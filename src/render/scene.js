@@ -4,7 +4,7 @@
 import { createEnvironment } from './materials.js';
 import {
   Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight,
-  ShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration,
+  ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration,
 } from '@babylonjs/core';
 
 export function autoQualityFor(backend) {
@@ -85,11 +85,20 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   sun.intensity = 1.72;
   sun.diffuse = new Color3(1, 0.84, 0.62);
   sun.position = new Vector3(200, 400, 200);
+  // Casters outlive the generator so quality changes keep them.
+  const casters = new Set();
   const createShadows = () => {
-    const generator = new ShadowGenerator(1024, sun);
+    const generator = new CascadedShadowGenerator(1536, sun, false, camera);
+    generator.numCascades = 3;
+    generator.shadowMaxZ = 130;
+    generator.lambda = 0.82;
+    generator.stabilizeCascades = true;
+    generator.cascadeBlendPercentage = 0.06;
     generator.usePercentageCloserFiltering = true;
-    generator.filteringQuality = ShadowGenerator.QUALITY_LOW;
-    generator.bias = 0.002;
+    generator.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+    generator.bias = 0.004; generator.normalBias = 0.012;
+    generator.transparencyShadow = false;
+    for (const c of casters) if (!c.isDisposed()) generator.addShadowCaster(c, false);
     return generator;
   };
   let shadows = createShadows();
@@ -128,7 +137,19 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   // We prefer the engine's MSAA and a clean, always-cleared backbuffer.
   const pipeline = null;
 
+  scene.__gaSun = sun; // foliage translucency reads the live sun
   const renderer = {
+    addCasters(list) {
+      for (const m of list) if (m && !casters.has(m)) { casters.add(m); shadows?.addShadowCaster(m, false); }
+    },
+    // Replaces the group of casters registered under a key.
+    casterGroups: new Map(),
+    setCasters(key, list) {
+      const next = new Set(list.filter((m) => m && !m.isDisposed?.())), prev = renderer.casterGroups.get(key) || new Set();
+      for (const m of prev) if (!next.has(m)) { casters.delete(m); shadows?.removeShadowCaster(m, false); }
+      for (const m of next) if (!prev.has(m)) { casters.add(m); shadows?.addShadowCaster(m, false); }
+      renderer.casterGroups.set(key, next);
+    },
     engine, scene, camera, sun, hemi, shadows, glow, pipeline, backend, env,
     quality: 'high',
     glowWanted: true,

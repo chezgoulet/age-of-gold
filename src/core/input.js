@@ -97,7 +97,9 @@ export class Input {
         this.look.x -= (e.movementX || 0) * this.sensitivity;
         this.look.y -= (e.movementY || 0) * this.sensitivity;
         this.look.y = Math.max(-1.2, Math.min(1.2, this.look.y));
-      } else if (this.mouse.buttons.has(0) && isGameCanvas(e)) {
+      } else if ((this.mouse.buttons.has(0) || this.mouse.buttons.has(2)) && isGameCanvas(e)) {
+        this.mouse.dx += e.movementX || 0;
+        this.mouse.dy += e.movementY || 0;
         this.look.x -= (e.movementX || 0) * this.sensitivity * 0.6;
         this.look.y = Math.max(-1.2, Math.min(1.2, this.look.y - (e.movementY || 0) * this.sensitivity * 0.6));
       }
@@ -136,8 +138,12 @@ export class Input {
     if (this.mouse.pressed.has(btn)) { this.mouse.pressed.delete(btn); return true; }
     return false;
   }
-  lookDelta() {
-    const dx = this.mouse.dx, dy = this.mouse.dy;
+  // Radians of look since the last call: +dx turns right, +dy looks down.
+  // Mouse travel uses the player's sensitivity; the right stick is a rate.
+  lookDelta(dt = 1 / 60) {
+    const s = this.sensitivity || 0.0022;
+    const dx = this.mouse.dx * s + (this.axis.lookX || 0) * 2.6 * dt;
+    const dy = (this.mouse.dy * s + (this.axis.lookY || 0) * 1.8 * dt) * (this.invertY ? -1 : 1);
     this.mouse.dx = 0; this.mouse.dy = 0;
     return { dx, dy };
   }
@@ -145,10 +151,11 @@ export class Input {
     // Gamepad
     const pads = navigator.getGamepads?.() || [];
     const gp = pads.find((p) => p && p.connected);
-    this.axis.x = 0; this.axis.y = 0;
+    this.axis.x = 0; this.axis.y = 0; this.axis.lookX = 0; this.axis.lookY = 0;
     if (gp) {
       const dz = (v) => (Math.abs(v) < 0.16 ? 0 : v);
       this.axis.x = dz(gp.axes[0] || 0);
+      this.axis.lookX = dz(gp.axes[2] || 0); this.axis.lookY = dz(gp.axes[3] || 0);
       this.axis.y = dz(gp.axes[1] || 0);
       const lx = dz(gp.axes[2] || 0), ly = dz(gp.axes[3] || 0);
       if (lx || ly) { this.look.x -= lx * 0.045; this.look.y = Math.max(-1.2, Math.min(1.2, this.look.y - ly * 0.04)); }

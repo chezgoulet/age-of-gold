@@ -2,17 +2,19 @@
 // All values are in world units (1 unit ≈ 1 metre) and simulated seconds unless
 // noted otherwise.
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export const WORLD = {
   // Map bounds in world units. The Caribbean is compressed to a playable sea.
   xMin: 0,
-  xMax: 4200,
+  xMax: 10500,
   zMin: 0,
-  zMax: 2800,
-  // Longitude/latitude -> world units.
-  lonToX: (lon) => (lon + 100) * 100,
-  latToZ: (lat) => (32 - lat) * 112,
+  zMax: 6900,
+  margin: 60,
+  // Longitude/latitude -> world units: +x east, +z north. Use geography.js for
+  // the final (separated) island positions.
+  lonToX: (lon) => (lon + 100) * 250,
+  latToZ: (lat) => (lat - 6.5) * 270,
   seaLevel: 0,
   edgeFade: 900,
 };

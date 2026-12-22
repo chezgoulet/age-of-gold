@@ -14,6 +14,9 @@ import { buildShipMesh, ShipBody, pointOfSail } from '../render/ship.js';
 import { buildPortVisuals, buildDistantIsland, generateTownLayout, islandHeightAt, walkHeightAt } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, createFirstPersonRig, prewarmCharacters } from '../render/character.js';
+import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
+import { loadRocks } from '../render/rocks.js';
+import { setFoliageWind } from '../render/foliage.js';
 import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.js';
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
 import { townProfile, townMoodLine } from '../sim/towns.js';
@@ -24,8 +27,9 @@ import { AudioEngine } from '../core/audio.js';
 import { Settings } from '../core/settings.js';
 import { SaveManager, migrate } from '../core/save.js';
 import { RNG, clamp, fmt } from '../core/rng.js';
-import { World, portPosition } from '../sim/world.js';
-import { TIME, SHIP, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
+import { World } from '../sim/world.js';
+import { portPosition, islandReach, toOpenWater } from '../sim/geography.js';
+import { WORLD, TIME, SHIP, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
 import {
   SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS,
   ITEM_BY_ID, GOODS, CITIES, TREASURES,
@@ -106,6 +110,11 @@ export class Game {
       console.warn('[assets] Quaternius library failed, using procedural fallback:', err?.message || err);
       this.assets = null;
     }
+    // Photoscanned ground and rocks; the world still works without them.
+    await Promise.all([
+      loadTerrainTextures(this.scene, { size: this.renderer.quality === 'low' ? 512 : 1024 }),
+      loadRocks(this.scene),
+    ]).catch((err) => console.warn('[world] scanned materials unavailable:', err?.message || err));
     try {
       this.fpRig = createFirstPersonRig(this.scene, this.camera, { name: 'captain', weaponId: 'cutlass', coatColor: '#23406a', trimColor: '#e6bd55' });
       this.fpRig.setEnabled(false);
@@ -268,8 +277,9 @@ export class Game {
     const port = this.world.ports[portId];
     const layout = this.layoutFor(portId);
     const pos = portPosition(port);
-    const dist = layout.islandRadius * 0.75 + 60 * offshore;
-    this.body = new ShipBody({ x: pos.x + dist * 0.7, z: pos.z + dist, heading: -0.4, classId: this.world.ship.classId, ocean: this.ocean });
+    // Lying off the harbour mouth, bows to the open sea.
+    const dist = layout.islandRadius * 0.8 + 70 * offshore;
+    this.body = new ShipBody({ x: pos.x + 26, z: pos.z + dist, heading: 0.35, classId: this.world.ship.classId, ocean: this.ocean });
     this.world.playerPos = { x: this.body.x, z: this.body.z };
     this.world.playerHeading = this.body.heading;
     this.world.flags.atPort = null;
@@ -324,8 +334,31 @@ export class Game {
     this.portGI = null;
   }
 
+  // Foliage LOD, wind and the shadow-caster set, all keyed to the camera.
+  updateWorldDressing(dt) {
+    const w = this.world.weather, cam = this.camera.globalPosition;
+    setFoliageWind(w.windDir, w.windSpeed + (w.storm || 0) * 22, dt);
+    const range = { low: 0.5, medium: 0.75, high: 1 }[this.renderer.quality] ?? 1;
+    const pv = this.portVisual?.root?.isEnabled() ? this.portVisual : null;
+    for (const f of pv?.flags || []) f.updateFlag(performance.now() / 1000, w.windDir, Math.min(1, w.windSpeed / 18));
+    const changed = pv?.flora?.update(cam.x, cam.z, range);
+    this._casterClock = (this._casterClock ?? 1) + dt;
+    if (!changed && this._casterClock < 0.7) return;
+    this._casterClock = 0;
+    const list = [], solid = (m) => m.getTotalVertices() > 0 && m.isVisible && !m.gaFlora && !m.name.startsWith('island_');
+    if (pv) {
+      for (const m of pv.root.getChildMeshes()) if (solid(m) && m.isEnabled()) list.push(m);
+      list.push(...(pv.flora?.shadowCasters() || []));
+      if (this.playerChar?.root.isEnabled()) list.push(...this.playerChar.root.getChildMeshes().filter(solid));
+    }
+    if (this.playerVisual?.root?.isEnabled()) list.push(...this.playerVisual.root.getChildMeshes().filter(solid));
+    this.renderer.setCasters('world', list);
+  }
+
   setAllDistantIslandsVisible(visible) {
-    for (const vis of this.islandVisuals.values()) vis.root.setEnabled(visible);
+    // Ashore, only the island underfoot is swapped out: neighbours stay on the horizon.
+    const here = this.world?.flags?.atPort || this.portVisual?.layout?.portId;
+    for (const [id, vis] of this.islandVisuals) vis.root.setEnabled(visible || id !== here);
   }
 
   layoutFor(portId) {
@@ -372,6 +405,7 @@ export class Game {
     // Weather, sky, ocean every frame.
     this.ocean.update(dt, { wind: this.world.weather });
     const skyState = this.sky.update(dt, this.world, this.camera, this.world.playerPos);
+    this.updateWorldDressing(dt);
     this.ocean.applySun({ direction: skyState.sunDir, color: this.renderer.sun.diffuse, intensity: this.renderer.sun.intensity, night: skyState.night, skyColor: skyState.skyColor, fogDensity: this.scene.fogDensity, storm: this.world.weather.storm });
     this.audio.setWeatherAmbient({ wind: this.world.weather.windSpeed, storm: this.world.weather.storm });
     if (this.godRays) {
@@ -478,16 +512,16 @@ export class Game {
     if (input.consume('raiseSails')) { this.body.sailState = Math.min(2, (this.body.sailState ?? 2) + 1); this.audio.sfx('sail'); }
     if (input.consume('lowerSails')) { this.body.sailState = Math.max(0, (this.body.sailState ?? 2) - 1); this.audio.sfx('sail'); }
     let rudder = 0;
-    if (input.isDown('left')) rudder += 1;
-    if (input.isDown('right')) rudder -= 1;
+    if (input.isDown('left')) rudder -= 1;
+    if (input.isDown('right')) rudder += 1;
     // Gamepad steering.
-    if (Math.abs(input.axis.x) > 0.05) rudder -= input.axis.x;
+    if (Math.abs(input.axis.x) > 0.05) rudder += input.axis.x;
     this.body.rudder = clamp(rudder, -1, 1);
     if (this.body) this.body.hullPct = w.ship.hull / Math.max(1, w.ship.hullMax);
 
     const result = this.body.update(dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed }, ocean: this.ocean, modifiers: w.modifiers });
-    this.body.x = clamp(this.body.x, 40, 4160);
-    this.body.z = clamp(this.body.z, 40, 2760);
+    this.body.x = clamp(this.body.x, WORLD.margin, WORLD.xMax - WORLD.margin);
+    this.body.z = clamp(this.body.z, WORLD.margin, WORLD.zMax - WORLD.margin);
     this.collideWithIslands();
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
     this.playerVisual.root.rotation.set(this.body.pitch, this.body.heading, this.body.heel, 'YXZ');
@@ -500,13 +534,13 @@ export class Game {
     this.collideWithIslands();
 
     // Docking / dig / city prompts.
-    const nearest = w.nearestPort(this.body.x, this.body.z, 500);
+    const nearest = w.nearestPort(this.body.x, this.body.z, 620);
     this.dockCandidate = null;
     this.digCandidate = null;
     this.cityCandidate = null;
     if (nearest) {
       const layout = this.layoutFor(nearest.port.id);
-      if (nearest.dist < layout.islandRadius * 0.8 + 40) this.dockCandidate = nearest.port;
+      if (nearest.dist < layout.islandRadius * 1.12 + 70) this.dockCandidate = nearest.port;
     }
     if (!this.dockCandidate) {
       const known = knownMaps(w);
@@ -590,7 +624,7 @@ export class Game {
     for (const port of Object.values(this.world.ports)) {
       const pp = portPosition(port);
       const d = Math.hypot(pp.x - pos.x, pp.z - pos.z);
-      if (d < 2400) {
+      if (d < 3000) {
         active.add(port.id);
         if (!this.islandVisuals.has(port.id)) {
           const vis = buildDistantIsland(this.scene, port);
@@ -610,9 +644,9 @@ export class Game {
     for (const port of Object.values(this.world.ports)) {
       const pp = portPosition(port);
       const d = Math.hypot(pp.x - pos.x, pp.z - pos.z);
-      if (d > 2600) continue;
+      if (d > 3000) continue;
       const layout = this.layoutFor(port.id);
-      list.push({ x: pp.x, z: pp.z, radius: layout.islandRadius * 0.62, dist: d });
+      list.push({ x: pp.x, z: pp.z, radius: layout.islandRadius, dist: d });
     }
     list.sort((a, b) => a.dist - b.dist);
     this.ocean.setIslands(list.slice(0, 10));
@@ -624,18 +658,27 @@ export class Game {
       const pp = portPosition(port);
       const layout = this.layoutFor(port.id);
       const dx = this.body.x - pp.x, dz = this.body.z - pp.z;
-      const d = Math.hypot(dx, dz) || 1;
-      const r = layout.islandRadius * 0.72 + this.body.cls.length * 0.4;
-      if (d < r) {
-        const nx = dx / d, nz = dz / d;
-        this.body.x = pp.x + nx * r;
-        this.body.z = pp.z + nz * r;
-        if (this.body.speed > 5) {
-          this.damagePlayer(Math.min(12, this.body.speed * 0.5), 'reef');
-          this.audio.sfx('hit');
-          this.body.speed = 1;
-        }
+      if (Math.hypot(dx, dz) > layout.islandRadius * 1.3) continue;
+      // Ground on the real seabed: a ship's draught scales with her length.
+      const draught = 1 + this.body.cls.length * 0.035;
+      const depth = (x, z) => -rawHeight(layout.terra, x, z);
+      const reach = this.body.cls.length * 0.32, sx = Math.sin(this.body.heading) * reach, sz = Math.cos(this.body.heading) * reach;
+      let push = null;
+      for (const k of [1, 0, -1]) {
+        const x = dx + sx * k, z = dz + sz * k;
+        if (depth(x, z) >= draught) continue;
+        const gx = depth(x + 6, z) - depth(x - 6, z), gz = depth(x, z + 6) - depth(x, z - 6), gl = Math.hypot(gx, gz);
+        push = gl > 0.02 ? { x: gx / gl, z: gz / gl } : { x: dx / (Math.hypot(dx, dz) || 1), z: dz / (Math.hypot(dx, dz) || 1) };
+        break;
       }
+      if (!push) continue;
+      this.body.x += push.x * 1.6; this.body.z += push.z * 1.6;
+      if (this.body.speed > 5) {
+        this.damagePlayer(Math.min(12, this.body.speed * 0.5), 'reef');
+        this.audio.sfx('hit');
+        this.ui.toast('She strikes the shoal!', 'bad', 3000);
+      }
+      this.body.speed = Math.min(this.body.speed, 1);
     }
   }
 
@@ -686,8 +729,8 @@ export class Game {
       if (this.input.consume('raiseSails')) this.body.sailState = Math.min(2, (this.body.sailState ?? 2) + 1);
       if (this.input.consume('lowerSails')) this.body.sailState = Math.max(0, (this.body.sailState ?? 2) - 1);
       let rudder = 0;
-      if (this.input.isDown('left')) rudder += 1;
-      if (this.input.isDown('right')) rudder -= 1;
+      if (this.input.isDown('left')) rudder -= 1;
+      if (this.input.isDown('right')) rudder += 1;
       this.body.rudder = rudder;
       if (this.input.consume('fire')) this.fireBroadside(enemy);
       if (this.input.consume('radial')) {
@@ -703,8 +746,8 @@ export class Game {
     // Player ship physics continue.
     this.body.hullPct = w.ship.hull / Math.max(1, w.ship.hullMax);
     this.body.update(dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed }, ocean: this.ocean, modifiers: w.modifiers });
-    this.body.x = clamp(this.body.x, 40, 4160);
-    this.body.z = clamp(this.body.z, 40, 2760);
+    this.body.x = clamp(this.body.x, WORLD.margin, WORLD.xMax - WORLD.margin);
+    this.body.z = clamp(this.body.z, WORLD.margin, WORLD.zMax - WORLD.margin);
     this.collideWithIslands();
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
     this.playerVisual.root.rotation.set(this.body.pitch, this.body.heading, this.body.heel, 'YXZ');
@@ -1143,9 +1186,9 @@ export class Game {
     this.mode = 'sail';
     const layout = this.layoutFor(port.id);
     const pp = portPosition(port);
-    this.body.x = pp.x + layout.islandRadius * 0.8;
-    this.body.z = pp.z + layout.islandRadius * 0.8;
-    this.body.heading = -Math.PI * 0.75;
+    this.body.x = pp.x + 24;
+    this.body.z = pp.z + layout.islandRadius * 0.72;
+    this.body.heading = 0.2;
     this.body.speed = 4;
     if (this.playerVisual) { this.playerVisual.root.setEnabled(true); }
     this.ensurePlayerVisual();
@@ -1457,10 +1500,11 @@ export class Game {
 
   updateCharacterWalk(dt, { speed = 5.2, bounds = false } = {}) {
     const input = this.input;
-    const look = input.lookDelta();
-    this.cameraYaw -= look.dx * 0.9;
+    input.invertY = !!this.settings.data.invertY;
+    const look = input.lookDelta(dt);
+    this.cameraYaw += look.dx;
     const first = this.portView === 'first';
-    this.cameraPitch = clamp(this.cameraPitch + look.dy * 0.6, first ? -0.66 : -0.45, first ? 0.66 : 0.65);
+    this.cameraPitch = clamp(this.cameraPitch + look.dy * 0.8, first ? -0.66 : -0.45, first ? 0.66 : 0.65);
     let mx = 0, mz = 0;
     if (input.isDown('forward')) mz += 1;
     if (input.isDown('back')) mz -= 1;
@@ -1488,7 +1532,11 @@ export class Game {
         const onPier = Math.abs(next.x) < 5.4 && next.z > 38 && next.z < 84;
         const onQuay = Math.abs(next.x) >= 5.4 && Math.abs(next.x) <= 19.4 && next.z >= 44 && next.z <= 61;
         if (!onPier && !onQuay && islandHeightAt(layout, next.x, next.z) < 0.22) ok = false; // no walking into the sea
-        if (r > layout.islandRadius * 0.94) ok = false;
+        if (r > layout.islandRadius * 1.15) ok = false;
+        // Cliffs and boulder slopes are too steep to climb.
+        const step = Math.hypot(next.x - this.charPos.x, next.z - this.charPos.z);
+        if (!onPier && !onQuay && r > layout.plateau && step > 1e-4
+          && (islandHeightAt(layout, next.x, next.z) - islandHeightAt(layout, this.charPos.x, this.charPos.z)) / step > 1.25) ok = false;
       }
       if (ok) { this.charPos.x = next.x; this.charPos.z = next.z; }
       const targetHeading = Math.atan2(dx, dz);
@@ -1504,8 +1552,8 @@ export class Game {
       const layout = this.portVisual?.layout;
       if (layout) {
         const r = Math.hypot(this.charPos.x, this.charPos.z);
-        if (r > layout.islandRadius * 0.94) {
-          const s = layout.islandRadius * 0.94 / r;
+        if (r > layout.islandRadius * 1.15) {
+          const s = layout.islandRadius * 1.15 / r;
           this.charPos.x *= s; this.charPos.z *= s;
         }
       }
@@ -2456,8 +2504,9 @@ export class Game {
 
   updateRuinWalk(dt) {
     const input = this.input;
-    const look = input.lookDelta();
-    this.cameraYaw -= look.dx * 0.9;
+    input.invertY = !!this.settings.data.invertY;
+    const look = input.lookDelta(dt);
+    this.cameraYaw += look.dx;
     this.cameraPitch = clamp(this.cameraPitch + look.dy * 0.6, -0.4, 0.5);
     let mx = 0, mz = 0;
     if (input.isDown('forward')) mz += 1;
@@ -3484,9 +3533,9 @@ export class Game {
     }
     const layout = this.layoutFor(portId);
     const pp = portPosition(port);
-    this.body.x = pp.x + layout.islandRadius * 0.55;
-    this.body.z = pp.z + layout.islandRadius * 0.55;
-    this.body.heading = -Math.PI * 0.75;
+    this.body.x = pp.x + 60;
+    this.body.z = pp.z + layout.islandRadius * 1.25;
+    this.body.heading = Math.PI * 1.04;
     this.body.speed = 2;
     this.world.playerPos = { x: this.body.x, z: this.body.z };
     this.world.flags.atPort = null;

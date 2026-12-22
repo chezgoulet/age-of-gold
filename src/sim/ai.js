@@ -5,7 +5,7 @@
 import { clamp } from '../core/rng.js';
 import { AI, NATIONS } from './config.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
-import { portPosition } from './world.js';
+import { portPosition, islandReach, avoidIslands, toOpenWater } from './geography.js';
 import { factionsAtWar } from './politics.js';
 
 const KIND_CLASS = {
@@ -81,8 +81,7 @@ export class AIDirector {
         : NATIONS[Math.floor(r.next() * 4)];
     const angle = r.float(0, Math.PI * 2);
     const dist = r.float(450, 1100);
-    const x = clamp(player.x + Math.cos(angle) * dist, 60, 4140);
-    const z = clamp(player.z + Math.sin(angle) * dist, 60, 2740);
+    const { x, z } = toOpenWater({ x: player.x + Math.cos(angle) * dist, z: player.z + Math.sin(angle) * dist });
     return this.spawnShip({ kind, nation, x, z });
   }
 
@@ -206,7 +205,7 @@ export class AIDirector {
       const wobble = Math.sin(w.time.totalDays * 0.4 + e.id) * 60;
       tx = gp.x + wobble; tz = gp.z + wobble * 0.6;
       const d = Math.hypot(tx - e.x, tz - e.z);
-      if (d < 90) {
+      if (d < islandReach(goal) + 110) {
         this.arriveAtPort(e, goal);
         const next = this.pickPort(e.nation === 'Pirate' ? 'Pirate' : e.nation, e.x, e.z);
         if (next && next.id === goal.id) {
@@ -216,8 +215,8 @@ export class AIDirector {
         } else if (next) e.goalPort = next.id;
       }
     }
-    const dx = tx - e.x, dz = tz - e.z;
-    const d = Math.hypot(dx, dz) || 1;
+    const via = avoidIslands(e.x, e.z, tx, tz, e.goalPort);
+    const dx = via.x - e.x, dz = via.z - e.z;
     const desired = Math.atan2(dx, dz);
     let diff = desired - e.heading;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -226,8 +225,9 @@ export class AIDirector {
     e.heading += clamp(diff, -turnRate * dt, turnRate * dt);
     const stormPenalty = 1 - w.weather.storm * 0.4;
     const speed = baseSpeed * speedMult * stormPenalty;
-    e.x = clamp(e.x + Math.sin(e.heading) * speed * dt, 30, 4170);
-    e.z = clamp(e.z + Math.cos(e.heading) * speed * dt, 30, 2770);
+    e.x += Math.sin(e.heading) * speed * dt;
+    e.z += Math.cos(e.heading) * speed * dt;
+    toOpenWater(e, 25);
     e.speed = speed;
   }
 
@@ -294,6 +294,7 @@ export class AIDirector {
     if (d > 70) {
       e.x += Math.sin(e.heading) * speed * dt;
       e.z += Math.cos(e.heading) * speed * dt;
+      toOpenWater(e, 25);
     }
     e.speed = speed;
   }
@@ -301,10 +302,9 @@ export class AIDirector {
 
 // Public helpers used by quests, governors and the world map.
 export function spawnEncounter(world, { kind = 'merchant', nation = 'Spain', distance = 260, bearing = null } = {}) {
-  const pos = world.playerPos || { x: 2000, z: 1400 };
+  const pos = world.playerPos || { x: 5000, z: 3400 };
   const angle = bearing ?? world.rng.float(0, Math.PI * 2);
-  const x = clamp(pos.x + Math.cos(angle) * distance, 80, 4120);
-  const z = clamp(pos.z + Math.sin(angle) * distance, 80, 2720);
+  const { x, z } = toOpenWater({ x: pos.x + Math.cos(angle) * distance, z: pos.z + Math.sin(angle) * distance });
   return world.ai.spawnShip({ kind, nation, x, z });
 }
 

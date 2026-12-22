@@ -1,0 +1,374 @@
+// Tropical vegetation. Every plant is built from one atlas of leaf cards baked
+// from photoscanned trees (tools/build-world-foliage.py), so a species is one
+// draw call per chunk. Plants are thin-instanced in chunks that swap between a
+// full and a reduced mesh by camera distance, and sway in a shared wind.
+import {
+  Mesh, VertexData, VertexBuffer, PBRMaterial, MaterialPluginBase, Texture, Color3, Matrix, Quaternion, Vector3, TransformNode,
+} from '@babylonjs/core';
+import { RNG, clamp } from '../core/rng.js';
+import { forestDensity, coastDistance, rawHeight } from './terrain.js';
+
+const A = 2048, IN = 6;
+const cell = (x, y, w, h) => ({ u0: (x + IN) / A, u1: (x + w - IN) / A, v0: 1 - (y + h - IN) / A, v1: 1 - (y + IN) / A });
+const ATLAS = {
+  c0: cell(0, 0, 512, 512), c1: cell(512, 0, 512, 512), c2: cell(1024, 0, 512, 512), c5: cell(1536, 0, 512, 512), c4: cell(1536, 1024, 512, 512),
+  grass0: cell(0, 512, 1024, 512), grass1: cell(1024, 512, 1024, 512),
+  frond: cell(0, 1024, 512, 1024), dead: cell(512, 1024, 512, 1024), banana: cell(1024, 1024, 512, 1024),
+  palmbark: cell(1536, 1536, 256, 512), bark: cell(1792, 1536, 256, 512),
+};
+
+export const wind = { time: 0, x: 0.8, z: 0.6, strength: 0.5 };
+export function setFoliageWind(dir, speed, dt) {
+  wind.time += dt * (0.7 + speed * 0.03);
+  wind.x = Math.sin(dir); wind.z = Math.cos(dir);
+  wind.strength = clamp(0.18 + speed / 34, 0.15, 1.6);
+}
+
+class FoliagePlugin extends MaterialPluginBase {
+  constructor(material) { super(material, 'GaFoliage', 160, { GAFOLIAGE: false }, true, true); }
+  getClassName() { return 'FoliagePlugin'; }
+  prepareDefines(d) { d.GAFOLIAGE = true; }
+  getAttributes(a) { a.push('sway'); }
+  getUniforms() {
+    return {
+      ubo: [{ name: 'gaWind', size: 4, type: 'vec4' }, { name: 'gaSun', size: 4, type: 'vec4' }],
+      vertex: 'uniform vec4 gaWind;', fragment: 'uniform vec4 gaSun;',
+    };
+  }
+  bindForSubMesh(ubo, scene) {
+    ubo.updateFloat4('gaWind', wind.x, wind.z, wind.strength, wind.time);
+    const sun = scene.__gaSun; const d = sun?.direction;
+    ubo.updateFloat4('gaSun', d ? -d.x : 0, d ? -d.y : 1, d ? -d.z : 0, sun ? sun.intensity : 1);
+  }
+  getCustomCode(type) {
+    if (type === 'vertex') return {
+      CUSTOM_VERTEX_DEFINITIONS: 'attribute vec2 sway;',
+      CUSTOM_VERTEX_UPDATE_WORLDPOS: `{
+        vec3 o = finalWorld[3].xyz;
+        float ph = dot(o.xz, vec2(0.071, 0.053));
+        float gust = 0.55 + 0.45 * sin(gaWind.w * 0.6 - dot(o.xz, gaWind.xy) * 0.03);
+        float trunk = sway.x * (0.45 + 0.35 * sin(gaWind.w * 1.1 + ph)) * gust;
+        float leaf = sway.y * sin(gaWind.w * 3.7 + ph * 9.0 + worldPos.x * 1.7 + worldPos.y * 1.3) * (0.4 + gust);
+        worldPos.xz += gaWind.xy * gaWind.z * (trunk + leaf * 0.6);
+        worldPos.y += gaWind.z * (leaf * 0.5 - trunk * 0.12);
+      }`,
+    };
+    return {
+      // Sunlight through leaves: strongest looking towards the sun.
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `{
+        float back = pow(clamp(dot(-viewDirectionW, normalize(gaSun.xyz)), 0.0, 1.0), 2.0);
+        finalEmissive += surfaceAlbedo * vec3(0.95, 1.12, 0.42) * gaSun.w * (0.05 + 0.34 * back) * max(gaSun.y, 0.0);
+      }`,
+    };
+  }
+}
+
+let shared = null;
+export function foliageMaterial(scene) {
+  if (shared && shared.getScene() === scene) return shared;
+  const m = new PBRMaterial('gaFoliage', scene, true);
+  const t = new Texture(`${import.meta.env?.BASE_URL || './'}assets/world/foliage.webp`, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+  t.hasAlpha = true; t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 4;
+  m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true;
+  m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST; m.alphaCutOff = 0.36;
+  m.metallic = 0; m.roughness = 0.72; m.specularIntensity = 0.35; m.environmentIntensity = 0.5;
+  m.backFaceCulling = false; m.twoSidedLighting = false;
+  m.plugin = new FoliagePlugin(m);
+  shared = m;
+  return m;
+}
+
+// ---- Geometry kit ----
+class Geo {
+  constructor() { this.p = []; this.n = []; this.uv = []; this.c = []; this.s = []; this.i = []; }
+  v(p, n, u, v, ao, s0, s1) {
+    this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.uv.push(u, v); this.c.push(ao, ao, ao, 1); this.s.push(s0, s1);
+    return this.p.length / 3 - 1;
+  }
+  quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
+  data() {
+    const vd = new VertexData();
+    vd.positions = new Float32Array(this.p); vd.normals = new Float32Array(this.n); vd.uvs = new Float32Array(this.uv);
+    vd.colors = new Float32Array(this.c); vd.indices = new Uint32Array(this.i);
+    return { vd, sway: new Float32Array(this.s), tris: this.i.length / 3 };
+  }
+}
+const V = (x, y, z) => new Vector3(x, y, z);
+
+function tube(g, pts, radii, sides, uv, swayAt, ao = 0.9) {
+  let prev = null;
+  for (let k = 0; k < pts.length; k++) {
+    const p = pts[k], q = pts[Math.min(pts.length - 1, k + 1)], o = pts[Math.max(0, k - 1)];
+    const d = q.subtract(o).normalize();
+    const side = Vector3.Cross(d, Math.abs(d.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0)).normalize(), up = Vector3.Cross(side, d);
+    const ring = [];
+    for (let j = 0; j <= sides; j++) {
+      const a = (j / sides) * Math.PI * 2;
+      const n = side.scale(Math.cos(a)).add(up.scale(Math.sin(a)));
+      ring.push(g.v(p.add(n.scale(radii[k])), n, uv.u0 + (uv.u1 - uv.u0) * (j / sides), k % 2 ? uv.v1 : uv.v0, ao, swayAt(p), 0));
+    }
+    if (prev) for (let j = 0; j < sides; j++) g.quad(prev[j], prev[j + 1], ring[j + 1], ring[j]);
+    prev = ring;
+  }
+}
+
+// An arching leaf folded along its midrib, following gravity.
+function blade(g, root, yaw, pitch, len, width, droop, segs, uv, sway0, fold = 0.35, ao = 1) {
+  const f = V(Math.sin(yaw), 0, Math.cos(yaw)), r = V(f.z, 0, -f.x);
+  let prev = null, p = root.clone(), ang = pitch;
+  for (let k = 0; k <= segs; k++) {
+    const t = k / segs;
+    const dir = V(f.x * Math.cos(ang), Math.sin(ang), f.z * Math.cos(ang));
+    const up = V(-f.x * Math.sin(ang), Math.cos(ang), -f.z * Math.sin(ang));
+    const n = up.scale(0.8).add(V(0, 0.4, 0)).normalize();
+    const v = uv.v1 + (uv.v0 - uv.v1) * t, um = (uv.u0 + uv.u1) / 2, sw = 0.03 + t * t * 0.34;
+    const e = up.scale(-fold * width * 0.5), shade = ao * (0.55 + 0.45 * Math.min(1, t * 2.2));
+    const ring = [
+      g.v(p.add(r.scale(-width / 2)).add(e), n.subtract(r.scale(0.35)).normalize(), uv.u0, v, shade, sway0, sw),
+      g.v(p, n, um, v, shade, sway0, sw * 0.8),
+      g.v(p.add(r.scale(width / 2)).add(e), n.add(r.scale(0.35)).normalize(), uv.u1, v, shade, sway0, sw),
+    ];
+    if (prev) { g.quad(prev[0], prev[1], ring[1], ring[0]); g.quad(prev[1], prev[2], ring[2], ring[1]); }
+    prev = ring;
+    p = p.add(dir.scale(len / segs)); ang -= (droop / segs) * (0.5 + t);
+  }
+}
+
+function card(g, c, size, normal, up, uv, ao, s0, s1, flip) {
+  const z = normal.clone().normalize();
+  let x = Vector3.Cross(up, z); if (x.lengthSquared() < 1e-4) x = V(1, 0, 0); x.normalize();
+  const y = Vector3.Cross(z, x), h = size / 2, u0 = flip ? uv.u1 : uv.u0, u1 = flip ? uv.u0 : uv.u1;
+  const at = (a, b) => c.add(x.scale(a * h)).add(y.scale(b * h));
+  return [[-1, -1, u0, uv.v0], [1, -1, u1, uv.v0], [1, 1, u1, uv.v1], [-1, 1, u0, uv.v1]].map(([a, b, u, v]) => ({ p: at(a, b), u, v, ao, s0, s1 }));
+}
+
+function palm(seed, lod) {
+  const r = new RNG(`palm${seed}`), g = new Geo(), H = 9.2 + r.float(-1, 1.6), lean = r.float(0.6, 2.6);
+  const la = r.float(0, 6.28), n = lod ? 3 : 9, pts = [], rad = [];
+  for (let k = 0; k <= n; k++) {
+    const t = k / n;
+    pts.push(V(Math.sin(la) * lean * t * t, H * t - 0.4 * (1 - t), Math.cos(la) * lean * t * t));
+    rad.push(0.15 + 0.17 * Math.pow(1 - t, 5) + 0.05 * (1 - t));
+  }
+  tube(g, pts, rad, lod ? 3 : 7, ATLAS.palmbark, (p) => 0.85 * Math.pow(Math.max(0, p.y) / H, 2));
+  const top = pts[n], count = lod ? 11 : 19;
+  for (let i = 0; i < count; i++) {
+    const t = i / count, yaw = i * 2.39996 + r.float(-0.2, 0.2);
+    blade(g, top.add(V(0, 0.12 - t * 0.2, 0)), yaw, 1.15 - t * 1.35, r.float(3.7, 4.7) * (lod ? 1.08 : 1), lod ? 1.65 : 1.45, 1.25 + r.float(0, 0.5), lod ? 3 : 6, ATLAS.frond, 0.85, 0.5, 0.78 + 0.22 * (1 - t));
+  }
+  if (!lod) {
+    for (let i = 0; i < 4; i++) blade(g, top.add(V(0, -0.25, 0)), r.float(0, 6.28), -0.75, 3.1, 1.1, 0.9, 4, ATLAS.dead, 0.85, 0.7, 0.8);
+    for (let i = 0; i < 6; i++) { // coconuts
+      const a = i * 1.05, c = top.add(V(Math.cos(a) * 0.27, -0.3 - (i % 2) * 0.13, Math.sin(a) * 0.27));
+      tube(g, [c.add(V(0, 0.15, 0)), c, c.add(V(0, -0.15, 0))], [0.03, 0.135, 0.03], 5, ATLAS.palmbark, () => 0.85, 0.6);
+    }
+  }
+  return g.data();
+}
+
+const BROAD = [
+  { h: 8.5, crown: [4.2, 2.6, 4.2], uv: ['c0', 'c1', 'c2'], trunk: 0.3, n: 46 }, // sea almond / mahoe
+  { h: 13.5, crown: [5.6, 4.0, 5.6], uv: ['c5', 'c5', 'c2'], trunk: 0.46, n: 60 }, // mahogany
+  { h: 7.4, crown: [5.8, 1.5, 5.8], uv: ['c4', 'c5', 'c4'], trunk: 0.34, n: 44 }, // flat-topped poinciana
+];
+function broadleaf(kind, lod) {
+  const K = BROAD[kind], r = new RNG(`broad${kind}`), g = new Geo(), C = V(0, K.h - K.crown[1] * 0.6, 0);
+  const sw = (p) => 0.4 * Math.pow(Math.max(0, p.y) / K.h, 2);
+  const fork = K.h * 0.42;
+  tube(g, [V(0, -0.5, 0), V(0.05, fork * 0.5, 0.04), V(0.1, fork, 0), V(0, K.h * 0.72, 0.1)], [K.trunk * 1.5, K.trunk, K.trunk * 0.8, K.trunk * 0.35], lod ? 3 : 7, ATLAS.bark, sw);
+  if (!lod) for (let i = 0; i < 5; i++) {
+    const a = i * 1.257 + r.float(-0.3, 0.3), e = V(Math.cos(a) * K.crown[0] * 0.62, C.y + r.float(-0.4, 0.8), Math.sin(a) * K.crown[2] * 0.62);
+    const m = V(e.x * 0.4, fork + (e.y - fork) * 0.55, e.z * 0.4);
+    tube(g, [V(0.08, fork * 0.92, 0), m, e], [K.trunk * 0.5, K.trunk * 0.3, 0.05], 5, ATLAS.bark, sw);
+  }
+  // Crowns are clumps of leaf cards around the branch ends, not one smooth ball.
+  const lobes = lod ? 5 : 8, per = lod ? 3 : Math.round(K.n / 8);
+  for (let l = 0; l < lobes; l++) {
+    const la = l * 2.39996, lr = l === 0 ? 0 : 0.42 + 0.3 * ((l * 0.37) % 1), ly = l === 0 ? 0.55 : ((l * 0.61) % 1) - 0.42;
+    const L = C.add(V(Math.cos(la) * K.crown[0] * lr, ly * K.crown[1], Math.sin(la) * K.crown[2] * lr));
+    const lobeR = K.crown[0] * (lod ? 0.5 : 0.44);
+    for (let i = 0; i < per; i++) {
+      const yy = 1 - ((i + 0.5) / per) * 1.7, rr = Math.sqrt(Math.max(0, 1 - yy * yy)), a = i * 2.39996 + l, d = r.float(0.35, 0.95);
+      const dir = V(Math.cos(a) * rr, yy * 0.7, Math.sin(a) * rr), c = L.add(dir.scale(lobeR * d));
+      const nr = V(r.float(-1, 1), r.float(-0.15, 1), r.float(-1, 1)).add(dir.scale(0.7));
+      const size = (lod ? 4.4 : 3.0) * r.float(0.8, 1.25) * (K.crown[0] / 4.8);
+      const q = card(g, c, size, nr, V(r.float(-0.6, 0.6), 1, r.float(-0.6, 0.6)), ATLAS[K.uv[i % 3]], 1, sw(c), 0.09, r.next() < 0.5);
+      const id = q.map((k) => {
+        const out = k.p.subtract(L).scale(1 / lobeR).add(k.p.subtract(C).scale(0.7 / K.crown[0])).add(V(0, 0.45, 0)).normalize();
+        const inner = Vector3.Distance(k.p, L) / lobeR, low = (k.p.y - (C.y - K.crown[1])) / (2 * K.crown[1]);
+        return g.v(k.p, out, k.u, k.v, clamp(0.38 + 0.28 * inner + 0.36 * low, 0.36, 1), k.s0, k.s1);
+      });
+      g.quad(id[0], id[1], id[2], id[3]);
+    }
+  }
+  return g.data();
+}
+
+function banana(lod) {
+  const r = new RNG('banana'), g = new Geo(), stems = lod ? 2 : 3;
+  for (let s = 0; s < stems; s++) {
+    const a = s * 2.1, base = V(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45), h = 1.9 + r.float(0, 0.9);
+    tube(g, [base, base.add(V(0, h * 0.5, 0)), base.add(V(0.05, h, 0))], [0.13, 0.11, 0.07], lod ? 3 : 6, ATLAS.palmbark, (p) => p.y * 0.05, 0.85);
+    const n = lod ? 5 : 8;
+    for (let i = 0; i < n; i++) blade(g, base.add(V(0.05, h - 0.05, 0)), i * 2.39996 + s, 1.3 - (i / n) * 0.85, r.float(1.9, 2.6), 0.72, 1.7 + r.float(0, 0.5), lod ? 3 : 6, ATLAS.banana, 0.15, 0.3, 0.9);
+  }
+  return g.data();
+}
+function shrub(kind, lod) {
+  const r = new RNG(`shrub${kind}`), g = new Geo(), n = lod ? 4 : 9, uv = [['c1', 'c2'], ['c0', 'c5']][kind];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996, d = Math.sqrt(i / n) * 0.75, y = 0.75 - d * 0.35 + r.float(-0.1, 0.15);
+    const c = V(Math.cos(a) * d, y, Math.sin(a) * d), nr = V(Math.cos(a) * 0.9, r.float(0.15, 0.7), Math.sin(a) * 0.9);
+    const q = card(g, c, (lod ? 2.1 : 1.5) * r.float(0.85, 1.15), nr, V(0, 1, 0), ATLAS[uv[i % 2]], 1, 0.05, 0.05, i % 2);
+    const id = q.map((k) => g.v(k.p, V(k.p.x, k.p.y + 0.4, k.p.z).normalize(), k.u, k.v, clamp(0.45 + k.p.y * 0.42, 0.4, 1), k.s0, k.s1));
+    g.quad(id[0], id[1], id[2], id[3]);
+  }
+  return g.data();
+}
+function fern(lod) {
+  const r = new RNG('fern'), g = new Geo(), n = lod ? 6 : 13;
+  for (let i = 0; i < n; i++) blade(g, V(0, 0.05, 0), i * 2.39996, 1.15 - (i / n) * 0.6, r.float(1.1, 1.7), 0.6, 1.7, lod ? 2 : 4, ATLAS.frond, 0.02, 0.35, 0.92);
+  return g.data();
+}
+function grass(kind) {
+  const g = new Geo(), uv = kind ? ATLAS.grass1 : ATLAS.grass0;
+  const r = new RNG(`grass${kind}`);
+  for (let i = 0; i < 5; i++) {
+    const a = r.float(0, 6.28), w = r.float(0.3, 0.46), h = r.float(0.3, 0.5), cx = r.float(-0.42, 0.42), cz = r.float(-0.42, 0.42);
+    const x = Math.cos(a) * w, z = Math.sin(a) * w, lx = r.float(-0.12, 0.12), lz = r.float(-0.12, 0.12), u = r.float(0, 0.45) * (uv.u1 - uv.u0), up = V(0, 1, 0);
+    const id = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, t]) => g.v(V(cx + x * s + lx * t, t * h - 0.04, cz + z * s + lz * t), up, uv.u0 + u + (s < 0 ? 0 : 0.55 * (uv.u1 - uv.u0)), t ? uv.v1 : uv.v0, 0.8 + 0.2 * t, 0, t * 0.1));
+    g.quad(id[0], id[1], id[2], id[3]);
+  }
+  return g.data();
+}
+
+const SPECIES = {
+  palm0: { lod: [() => palm(1, 0), () => palm(1, 1)], swap: 48, far: 1e9, shadow: true },
+  palm1: { lod: [() => palm(2, 0), () => palm(2, 1)], swap: 48, far: 1e9, shadow: true },
+  tree0: { lod: [() => broadleaf(0, 0), () => broadleaf(0, 1)], swap: 44, far: 1e9, shadow: true },
+  tree1: { lod: [() => broadleaf(1, 0), () => broadleaf(1, 1)], swap: 48, far: 1e9, shadow: true },
+  tree2: { lod: [() => broadleaf(2, 0), () => broadleaf(2, 1)], swap: 44, far: 1e9, shadow: true },
+  banana: { lod: [() => banana(0), () => banana(1)], swap: 26, far: 170, shadow: true },
+  shrub0: { lod: [() => shrub(0, 0), () => shrub(0, 1)], swap: 26, far: 170 },
+  shrub1: { lod: [() => shrub(1, 0), () => shrub(1, 1)], swap: 26, far: 170 },
+  fern: { lod: [() => fern(0), () => fern(1)], swap: 20, far: 90 },
+  grass0: { lod: [() => grass(0)], swap: 0, far: 46 },
+  grass1: { lod: [() => grass(1)], swap: 0, far: 46 },
+};
+const GEO = new Map();
+const geoFor = (sp, l) => { const k = `${sp}${l}`; if (!GEO.has(k)) GEO.set(k, SPECIES[sp].lod[l]()); return GEO.get(k); };
+
+function instanced(scene, sp, l, list, parent) {
+  const g = geoFor(sp, l), m = new Mesh(`flora_${sp}_${l}`, scene);
+  g.vd.applyToMesh(m);
+  m.setVerticesBuffer(new VertexBuffer(scene.getEngine(), g.sway, 'sway', false, false, 2));
+  const mat = new Float32Array(list.length * 16), col = new Float32Array(list.length * 4);
+  const M = new Matrix(), q = new Quaternion(), sc = new Vector3(), tr = new Vector3();
+  list.forEach((p, i) => {
+    Quaternion.RotationYawPitchRollToRef(p.yaw, p.tilt || 0, 0, q); sc.set(p.s, p.s * (p.sy || 1), p.s); tr.set(p.x, p.y, p.z);
+    Matrix.ComposeToRef(sc, q, tr, M); M.copyToArray(mat, i * 16);
+    col.set(p.c || [1, 1, 1, 1], i * 4);
+  });
+  m.thinInstanceSetBuffer('matrix', mat, 16, true);
+  m.thinInstanceSetBuffer('color', col, 4, true);
+  m.thinInstanceRefreshBoundingInfo(false);
+  m.material = foliageMaterial(scene); m.useVertexColors = true; m.hasVertexAlpha = false;
+  m.isPickable = false; m.receiveShadows = true; m.parent = parent; m.gaFlora = true;
+  return m;
+}
+
+const tint = (r, base = 1) => { const w = r.float(-0.12, 0.16), b = base * r.float(0.8, 1.14); return [b * (1 + w), b, b * (1 - w * 0.8), 1]; };
+
+// Deterministic planting plan for an island in island-local space.
+export function plantIsland(layout, { distant = false, density = 1 } = {}) {
+  const t = layout.terra, r = new RNG(layout.portId, distant ? 'floraFar' : 'flora'), out = [];
+  const R = t.islandRadius * 1.1, height = layout.heightAt || ((x, z) => rawHeight(t, x, z));
+  const blocked = (x, z, pad) => layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad)
+    || (Math.abs(x) < 9 && z > 0 && z < 90) || (Math.abs(x) < 23 && z > 40 && z < 66);
+  const slopeAt = (x, z) => Math.hypot(height(x + 2, z) - height(x - 2, z), height(x, z + 2) - height(x, z - 2)) / 4;
+  const step = (distant ? 9.5 : 6.6) / Math.sqrt(density);
+  for (let gz = -R; gz < R; gz += step) for (let gx = -R; gx < R; gx += step) {
+    const x = gx + r.float(0, step), z = gz + r.float(0, step), roll = r.next(), f = forestDensity(t, x, z);
+    const s = coastDistance(t, x, z);
+    if (s < 5) continue;
+    const y = height(x, z), rad = Math.hypot(x, z);
+    const scale = r.float(0.75, 1.25), yaw = r.float(0, 6.28), c = tint(r);
+    if (f > 0.12 && roll < f * 0.96) {
+      if (slopeAt(x, z) > 1.5) continue;
+      const wet = y > 18, k = r.next();
+      const sp = k < (wet ? 0.05 : 0.2) ? (yaw > 3 ? 'palm0' : 'palm1') : k < 0.52 ? 'tree1' : k < 0.83 ? 'tree0' : 'tree2';
+      out.push({ sp, x, y: y - 0.25, z, s: scale * (distant ? 1.25 : 1), yaw, c });
+    } else if (s < 46 && s > 9 && y > 0.75 && rad > t.plateau * 0.9 && roll < 0.24) {
+      out.push({ sp: yaw > 3 ? 'palm0' : 'palm1', x, y: y - 0.2, z, s: scale, yaw, c });
+    }
+    if (distant) continue;
+    // Understorey, thickest at the forest edge.
+    if (rad > t.plateau * 0.92 && s > 17 && slopeAt(x, z) < 0.95) {
+      const k = r.next(), x2 = x + r.float(-3, 3), z2 = z + r.float(-3, 3), y2 = height(x2, z2);
+      if (y2 < 1.1) continue;
+      const near = f > 0.05 ? 0.78 : 0.2;
+      if (k < near) out.push({ sp: k < near * 0.36 ? 'fern' : k < near * 0.62 ? 'shrub0' : k < near * 0.88 ? 'shrub1' : 'banana', x: x2, y: y2 - 0.08, z: z2, s: r.float(0.7, 1.45), yaw, c: tint(r, 0.95) });
+    }
+  }
+  if (distant) return out;
+  // Town planting: garden palms, shade trees, hedges and banana patches.
+  const road = layout.trodden || (() => 0);
+  for (let i = 0, n = 0; i < 700 && n < 150; i++) {
+    const a = r.float(0, 6.28), d = Math.sqrt(r.next()) * t.plateau * 1.02, x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const k = r.next(), big = k < 0.2;
+    if (coastDistance(t, x, z) < 12 || road(x, z) > (big ? 0.03 : 0.25) || blocked(x, z, big ? 3.6 : 0.9)) continue;
+    if (big && Math.hypot(x, z - 4) < t.plateau * 0.36 + 3) continue;
+    const y = height(x, z);
+    const sp = k < 0.12 ? (k < 0.06 ? 'palm0' : 'palm1') : k < 0.2 ? (k < 0.16 ? 'tree0' : 'tree2') : k < 0.4 ? 'banana' : k < 0.62 ? 'shrub0' : k < 0.84 ? 'shrub1' : 'fern';
+    out.push({ sp, x, y: y - 0.1, z, s: big ? r.float(0.7, 1) : r.float(0.6, 1.1), yaw: r.float(0, 6.28), c: tint(r) }); n++;
+  }
+  for (let gz = -R; gz < R; gz += 1.15) for (let gx = -R; gx < R; gx += 1.15) {
+    if (r.next() > 0.8 * density) continue;
+    const x = gx + r.float(0, 1.15), z = gz + r.float(0, 1.15), k = r.next(), s = coastDistance(t, x, z);
+    if (s < 19) continue;
+    const f = forestDensity(t, x, z);
+    if (f > 0.7 && k < 0.72) continue;
+    if (road(x, z) > 0.12 || blocked(x, z, 0.5)) continue;
+    const y = height(x, z); if (y < 1.35 || slopeAt(x, z) > 0.8) continue;
+    out.push({ sp: s < 34 || k > 0.8 ? 'grass1' : 'grass0', x, y, z, s: r.float(0.65, 1.35), yaw: r.float(0, 6.28), c: tint(r, 1.05) });
+  }
+  return out;
+}
+
+export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
+  const root = new TransformNode('flora', scene); root.parent = parent;
+  const size = distant ? 340 : 34, chunks = new Map();
+  for (const p of plan) {
+    const small = p.sp.startsWith('grass') || p.sp === 'fern', k = small || distant ? size : size * 1.5;
+    const key = `${p.sp}:${Math.floor(p.x / k)}:${Math.floor(p.z / k)}`;
+    if (!chunks.has(key)) chunks.set(key, { sp: p.sp, list: [], x: 0, z: 0, k });
+    const c = chunks.get(key); c.list.push(p); c.x += p.x; c.z += p.z;
+  }
+  const items = [];
+  for (const c of chunks.values()) {
+    const S = SPECIES[c.sp], n = c.list.length;
+    const lods = distant ? [instanced(scene, c.sp, S.lod.length - 1, c.list, root)] : S.lod.map((_, l) => instanced(scene, c.sp, l, c.list, root));
+    if (!distant) for (const m of lods) m.setEnabled(false);
+    items.push({ S, lods, x: c.x / n, z: c.z / n, r: c.k * 0.62, on: -1 });
+  }
+  return {
+    root, count: plan.length, chunks: items.length,
+    shadowCasters: () => items.filter((c) => c.S.shadow && c.on === 0).map((c) => c.lods[0]),
+    // Returns true when the visible set changed (so shadow lists can refresh).
+    update(cx, cz, range = 1) {
+      if (distant) return false;
+      let changed = false;
+      const o = root.getAbsolutePosition();
+      for (const c of items) {
+        const d = Math.max(0, Math.hypot(o.x + c.x - cx, o.z + c.z - cz) - c.r), h = c.on < 0 ? 0 : 6;
+        let want = d > c.S.far * range + h ? -1 : c.lods.length > 1 && d > c.S.swap * range + (c.on === 0 ? 8 : 0) ? 1 : 0;
+        if (want === c.on) continue;
+        if (c.on >= 0) c.lods[c.on].setEnabled(false);
+        if (want >= 0) c.lods[want].setEnabled(true);
+        c.on = want; changed = true;
+      }
+      return changed;
+    },
+    dispose() { root.dispose(false, false); },
+  };
+}

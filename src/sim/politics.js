@@ -3,7 +3,7 @@
 // cross the map carrying immigrants, troops, governors and declarations of war.
 import { clamp } from '../core/rng.js';
 import { PORTS, NEMESES, CITIES } from './content.js';
-import { portPosition } from './world.js';
+import { portPosition, toOpenWater } from './geography.js';
 
 const EMPIRES = ['England', 'France', 'Spain', 'Netherlands'];
 
@@ -124,7 +124,7 @@ export function spawnSpecial(world, kind, nation = null, from = null) {
     shipClass: kind === 'pirate' ? 'schooner' : kind === 'troops' ? 'brig' : kind === 'governor' ? 'yacht' : 'fluyt',
     name: names[kind] || 'A Strange Sail',
     goalPort: goal.id, originPort: origin.id,
-    x: start.x + rng.float(-30, 30), z: start.z + rng.float(-30, 30),
+    ...toOpenWater({ x: start.x + rng.float(-30, 30), z: start.z + rng.float(-30, 30) }),
     heading: 0, hull: kind === 'pirate' ? 320 : 200, hullMax: kind === 'pirate' ? 320 : 200,
     crew: kind === 'pirate' ? 55 : 24, crewMax: kind === 'pirate' ? 60 : 40,
     sails: 1, speed: 20, special: kind,

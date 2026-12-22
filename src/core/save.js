@@ -3,6 +3,7 @@
 // a migration chain so old careers keep loading. Full world state is captured;
 // nothing that affects the simulation lives only in the renderer.
 import { SAVE_VERSION } from '../sim/config.js';
+import { migrateLegacyPoint } from '../sim/geography.js';
 
 const DB_NAME = 'golden-age';
 const STORE = 'saves';
@@ -145,6 +146,12 @@ export function migrate(data) {
       d.relations = d.relations || {};
       d.portStates = d.portStates || {};
       v = 4;
+      return d;
+    },
+    4: (d) => {
+      // v5: the sea grew, islands were separated and +z became north.
+      for (const p of [d.playerPos, d.body, ...(d.entities || []), ...(d.fleet || [])]) migrateLegacyPoint(p);
+      v = 5;
       return d;
     },
   };

@@ -16,6 +16,11 @@ import { RNG, hashString, clamp } from '../core/rng.js';
 import { createCharacter, createCrowd } from './character.js';
 import { instantiateModel, assetsLoaded } from './assets.js';
 import { createTownFauna } from './fauna.js';
+import { terrainParams, rawHeight, gridHeight, coastDistance, buildTerrain, paintTownMask, TOWN_Y } from './terrain.js';
+import { plantIsland, buildFoliage } from './foliage.js';
+import { buildArchitecture, buildHarbour, surfaceMaterial } from './architecture.js';
+import { createFlag } from './flags.js';
+import { rocksReady, scatterRocks } from './rocks.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
 const MAT_CACHE = new Map();
@@ -100,7 +105,7 @@ function bakeVertexColors(m, mat) {
 
 function mergeStaticTown(root, portId, extraMaterials = []) {
   const targets = root.getChildMeshes().filter((m) => m.getTotalVertices() > 0 && m.material && m.isEnabled()
-    && !m.skeleton && !hasNoMergeAncestor(m, root) && !m.name.startsWith('island_') && !m.name.startsWith('merged_'));
+    && !m.skeleton && !hasNoMergeAncestor(m, root) && !m.gaFlora && !m.name.startsWith('island_') && !m.name.startsWith('merged_'));
   if (targets.length < 2) return [];
   const groups = new Map();
   for (const m of targets) {
@@ -219,8 +224,8 @@ export function generateTownLayout(port) {
   const deco = new RNG(port.id, 'deco');
   const style = styleFor(port);
   const size = port.size || 2;
-  const islandRadius = 150 + size * 24;
-  const plateau = 78 + size * 9;
+  const terra = terrainParams(port);
+  const { islandRadius, plateau } = terra;
   const buildings = [];
   const points = {};
 
@@ -257,24 +262,23 @@ export function generateTownLayout(port) {
   points.plaza = { x: 0, z: 6, label: 'Plaza' };
 
   // Scattered houses.
-  const houseCount = isVillage ? 8 : 6 + size * 3;
-  for (let i = 0; i < houseCount; i++) {
-    const a = rng.float(-Math.PI * 0.95, -Math.PI * 0.05) + (rng.next() < 0.5 ? Math.PI : 0);
-    const r = rng.float(38, plateau * 0.82);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9 - 6;
-    if (Math.hypot(x - 0, z + 40) < 22 && !isVillage) continue;
-    add(`house${i}`, 'House', x, z, rng.float(7, 12), rng.float(6, 10), rng.float(4.5, 7.5), {
+  // Rejection-sampled so no house overlaps another building, a street or the sea.
+  const houseCount = isVillage ? 10 : 8 + size * 5;
+  for (let i = 0, tries = 0; i < houseCount && tries < 900; tries++) {
+    const a = rng.float(0, Math.PI * 2), r = rng.float(isVillage ? 20 : 31, plateau * 0.9);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.92 - 4;
+    const w = rng.float(7, 12), d = rng.float(6, 10);
+    if (Math.abs(x) < 9 + w / 2 && z > -14) continue; // harbour road and plaza axis
+    if (Math.hypot(x, z) < plateau * 0.36 + Math.max(w, d) / 2 && !isVillage) continue;
+    if (buildings.some((b) => Math.abs(x - b.x) < (b.w + w) / 2 + 2.6 && Math.abs(z - b.z) < (b.d + d) / 2 + 2.6)) continue;
+    if ([-1, 1].some((sx) => [-1, 1].some((sz) => Math.abs(rawHeight(terra, x + sx * (w / 2 + 1), z + sz * (d / 2 + 1)) - TOWN_Y) > 0.12))) continue;
+    add(`house${i}`, 'House', x, z, w, d, rng.float(4.5, 7.5), {
       roof: isVillage ? 'thatch' : rng.pick(['gable', 'hip', 'tile']),
       house: true,
     });
+    i++;
   }
 
-  const palms = [];
-  for (let i = 0; i < 36 + size * 6; i++) {
-    const a = rng.float(0, Math.PI * 2);
-    const r = rng.float(plateau + 4, islandRadius * 0.74);
-    palms.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, h: rng.float(6, 12), lean: rng.float(-0.2, 0.2) });
-  }
   const props = [];
   if (!isVillage) {
     for (let i = 0; i < 6; i++) {
@@ -297,6 +301,8 @@ export function generateTownLayout(port) {
     });
   }
 
+  // Houses turn their fronts to the plaza.
+  for (const b of buildings) if (b.house && !isVillage) b.face = Math.abs(b.x) > Math.abs(b.z) * 1.15 ? (b.x > 0 ? 3 : 1) : b.z > 14 ? 2 : 0;
   // ---- Visual dressing (separate RNG stream so gameplay layout stays put) ----
   for (const b of buildings) {
     b.wallVariant = deco.int(0, 2);
@@ -317,76 +323,25 @@ export function generateTownLayout(port) {
       props.push({ type: deco.pick(['barrel', 'crate', 'crate', 'barrel']), x: x + deco.float(-1.2, 1.2), z: z + deco.float(-1.2, 1.2) });
     }
   }
-  const bushes = [];
-  for (let i = 0; i < 28 + size * 4; i++) {
-    const a = deco.float(0, Math.PI * 2);
-    const r = deco.float(18, plateau * 0.96);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.95 - 4;
-    if (buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + 1.6 && Math.abs(z - b.z) < b.d / 2 + 1.6)) continue;
-    bushes.push({ x, z, s: deco.float(0.75, 1.7), c: deco.int(0, 1) });
-  }
   const lanterns = [
     { x: -9, z: 27 }, { x: 9, z: 24 }, { x: -38, z: 4 }, { x: 22, z: 10 },
     { x: -6, z: 46 }, { x: 6, z: 46 }, { x: 30, z: -12 }, { x: -26, z: -34 },
     { x: -18, z: -8 }, { x: 34, z: 24 }, { x: -44, z: 28 }, { x: 14, z: -44 },
     { x: -12, z: 38 }, { x: 42, z: 4 },
   ];
-  // Vegetation belts, geology and shoreline flotsam (separate RNG stream).
-  const placedOK = (x, z, pad = 2.2) => {
-    if (Math.abs(x) < 8 && z > -2 && z < 80) return false; // road & dock corridor
-    if (buildings.some((b) => !b.open && Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad)) return false;
-    if (Math.abs(x) < 24 && Math.abs(z - 12) < 16) return false; // market square
-    return true;
-  };
-  const trees = [];
-  for (let i = 0; i < 48 + size * 8; i++) {
-    const a = deco.float(0, Math.PI * 2), r = deco.float(plateau * 0.55, islandRadius * 0.98);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.92 - 6;
-    const h = islandHeightAt({ plateau, islandRadius }, x, z);
-    if (h < 0.75 || (Math.abs(x) < 18 && z > 0)) continue;
-    if (r < plateau && buildings.some((b) => !b.open && Math.abs(x - b.x) < b.w / 2 + 3.2 && Math.abs(z - b.z) < b.d / 2 + 3.2)) continue;
-    if (Math.abs(x) < 6 && z > -2) continue;
-    trees.push({ x, z, s: deco.float(0.8, 1.45), type: deco.pick(['palm', 'palm', 'broad', 'broad', 'palm', 'bush']), yaw: deco.float(0, 6.28) });
-  }
-  // Leafy broadleaf trees around the town green, kept clear of doors, lanes and
-  // the market so they frame the plaza without blocking interactions.
-  let townTreeTarget = Math.min(14, 7 + size * 2);
-  let townTrees = 0;
-  for (let i = 0; i < 140 && townTrees < townTreeTarget; i++) {
-    const a = deco.float(0, Math.PI * 2), r = deco.float(26, plateau * 0.9);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9;
-    if (!placedOK(x, z, 4.4)) continue;
-    if (Math.hypot(x, z - 6) < 24) continue; // keep the central plaza open
-    if (islandHeightAt({ plateau, islandRadius }, x, z) < 2.1) continue;
-    trees.push({ x, z, s: deco.float(0.78, 1.12), type: 'broad', town: true, yaw: deco.float(0, 6.28) });
-    townTrees++;
-  }
-  const ferns = [];
-  for (let i = 0; i < 46 + size * 5; i++) {
-    const a = deco.float(0, Math.PI * 2), r = deco.float(14, plateau * 0.99);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9 - 2;
-    if (!placedOK(x, z, 1.4)) continue;
-    if (islandHeightAt({ plateau, islandRadius }, x, z) < 0.9) continue;
-    ferns.push({ x, z, s: deco.float(0.7, 1.35), yaw: deco.float(0, 6.28), kind: deco.pick(['fern', 'bush', 'flower_bush', 'fern', 'flower_bush']) });
-  }
-  const grassTufts = [];
-  for (let i = 0; i < 44 + size * 6; i++) {
-    const a = deco.float(0, Math.PI * 2), r = deco.float(12, islandRadius * 0.84);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9;
-    if (Math.abs(x) < 7 && z > 0) continue;
-    if (islandHeightAt({ plateau, islandRadius }, x, z) < 0.7) continue;
-    if (buildings.some((b) => !b.open && Math.abs(x - b.x) < b.w / 2 + 0.8 && Math.abs(z - b.z) < b.d / 2 + 0.8)) continue;
-    grassTufts.push({ x, z, s: deco.float(0.7, 1.4) });
-  }
+  // Geology and shoreline flotsam (separate RNG stream).
   const rocks = [];
-  for (let i = 0; i < 10 + size * 2; i++) {
-    const a = deco.float(0, Math.PI * 2);
-    const side = Math.sin(a) > 0.55 ? 0.8 : deco.float(0.7, 1.02);
-    const r = islandRadius * side * deco.float(0.82, 1.04);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.92;
-    const y = islandHeightAt({ plateau, islandRadius }, x, z);
-    if (y > 2.0 || (Math.abs(x) < 14 && z > 0)) continue;
-    rocks.push({ x, z, s: deco.float(0.9, 2.6), yaw: deco.float(0, 6.28), kind: deco.pick(['rock_a', 'rock_b', 'rock_moss', 'rock_b']) });
+  // Boulders cluster on headlands along the waterline and litter steep slopes.
+  for (let i = 0; i < 900 && rocks.length < 90 + size * 14; i++) {
+    const a = deco.float(0, Math.PI * 2), r = islandRadius * deco.float(0.32, 1.1);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r, s = coastDistance(terra, x, z);
+    if (Math.hypot(x, z) < plateau * 1.02 || (Math.abs(x) < 26 && z > 0)) continue;
+    const headland = Math.sin(a * 7 + terra.p2) > 0.15;
+    if (s > -14 && s < 9 ? !headland : s < 40 || deco.next() > 0.22) continue;
+    const cluster = s < 9 ? deco.int(2, 5) : 1;
+    for (let k = 0; k < cluster; k++) {
+      rocks.push({ x: x + deco.float(-4, 4) * (k > 0), z: z + deco.float(-4, 4) * (k > 0), s: deco.float(0.5, k ? 1.3 : 2.4), yaw: deco.float(0, 6.28), kind: deco.int(0, 5) });
+    }
   }
   const seaStacks = [];
   for (let i = 0; i < 3; i++) {
@@ -397,7 +352,7 @@ export function generateTownLayout(port) {
   const flotsam = [];
   for (let i = 0; i < 5; i++) {
     const sx = deco.next() < 0.5 ? -1 : 1;
-    const x = sx * deco.float(15, 38), z = deco.float(64, 88);
+    const x = sx * deco.float(21, 30), z = deco.float(48, 57);
     flotsam.push({ x, z, kind: deco.pick(['boat', 'barrel', 'crate', 'anchor', 'driftwood', 'driftwood']), yaw: deco.float(0, 6.28), s: deco.float(0.8, 1.2) });
   }
   // Scenic hillside paths linking plaza to fort, church, shipwright and shore.
@@ -416,128 +371,46 @@ export function generateTownLayout(port) {
   }
   const layout = {
     portId: port.id, name: port.name, style, isVillage, isMission, isHaven,
-    islandRadius, plateau, buildings, points, palms, props, guards, bushes, lanterns,
-    trees, ferns, grassTufts, rocks, seaStacks, flotsam, paths,
+    terra, islandRadius, plateau, buildings, points, props, guards, lanterns,
+    rocks, seaStacks, flotsam, paths,
     houses: buildings.filter((b) => b.house),
-    obstacles: buildings.filter((b) => !b.open && b.h > 2).map((b) => ({ x: b.x, z: b.z, w: b.w + 1, d: b.d + 1 })),
+    obstacles: buildings.filter((b) => !b.open && b.h > 2).map((b) => ({ x: b.x, z: b.z, w: b.w + 1, d: b.d + 1 }))
+      .concat(buildings.filter((b) => b.type === 'church' && b.kind !== 'mission').map((b) => ({ x: b.x + b.w * 0.71 - 0.4, z: b.z + b.d / 2 - b.w * 0.21 + 0.3, w: b.w * 0.42 + 0.4, d: b.w * 0.42 + 0.4 }))),
   };
   layout.heightAt = (x, z) => islandHeightAt(layout, x, z);
   return layout;
 }
 
-function smoothStep(a, b, x) {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
-
-// Coastal topography: a level town plateau, a carved harbour inlet in front of
-// the dock, a ring of rolling grassy dunes and ridges, wide sandy beaches and a
-// shelving seabed. Deterministic per layout so gameplay positions stay put.
+// Terrain height in island-local space. Uses the baked grid once a mesh exists
+// so characters stand exactly on the rendered ground.
 export function islandHeightAt(layout, x, z) {
-  const P = layout.plateau, R = layout.islandRadius;
-  const r = Math.hypot(x, z);
-  const a = Math.atan2(z, x);
-  const edge = R * (1 + Math.sin(a * 3 + 1) * 0.07 + Math.sin(a * 5) * 0.045 + Math.sin(a * 7 + 2) * 0.025);
-  // Harbour inlet: a sheltered bay cut into the plateau where the dock reaches water.
-  const inlet = smoothStep(50, 74, z) * (1 - smoothStep(14, 36, Math.abs(x)));
-  const base = 2.2 - inlet * 4.35;
-  if (r < P) return base;
-  const dockCorridor = Math.exp(-Math.pow(x / 18, 2)) * (z > 0 ? 1 : 0.15);
-  const ridge = 0.5 + 0.5 * Math.sin(a * 3 + Math.sin(a * 5) * 1.3 + 0.8);
-  const hillH = (1 - 0.86 * dockCorridor) * (3.2 + R * 0.034) * (0.32 + 0.68 * ridge);
-  const t = (r - P) / Math.max(1, edge - P);
-  if (t < 0.34) {
-    const k = t / 0.34;
-    return base + hillH * Math.sin(k * Math.PI * 0.5) + Math.sin(a * 6 + k * 4) * 0.32 * k;
-  }
-  if (t < 0.58) {
-    const k = smoothStep(0, 1, (t - 0.34) / 0.24);
-    const top = base + hillH;
-    return top * (1 - k) + 1.05 * k;
-  }
-  if (t < 0.78) {
-    const k = (t - 0.58) / 0.2;
-    return 1.05 * (1 - k) + 0.32 * k + Math.sin(a * 11 + k * 5) * 0.06 + Math.sin(x * 0.17) * 0.04;
-  }
-  const k = clamp((t - 0.78) / 0.22, 0, 1);
-  const y = 0.32 * (1 - k) - 2.7 * Math.sin(k * Math.PI * 0.5);
-  if (r > edge * 1.35) return Math.max(-11, y - (r - edge * 1.35) * 0.14);
-  return y;
+  return layout.grid ? gridHeight(layout.grid, x, z) : rawHeight(layout.terra || layout, x, z);
 }
 
-// Ground height used for walking: deck planks are solid, terrain varies
-// smoothly from beach to hills. Keeps the player's feet on the surface.
+// Ground height used for walking: deck planks and quays are solid.
 export function walkHeightAt(layout, x, z) {
   if (Math.abs(x) < 5.4 && z > 38 && z < 84) return 1.62;
   if (Math.abs(x) >= 5.4 && Math.abs(x) <= 19.4 && z >= 44 && z <= 61) return 2.26; // stone quays
-  const h = islandHeightAt(layout, x, z);
-  return Math.max(0.28, h);
-}
-
-function islandMesh(scene, layout, style) {
-  const rings = 44, seg = 88;
-  const R = layout.islandRadius * 1.45;
-  const positions = [], indices = [], colors = [], uvs = [];
-  const sand = new Color4(0.84, 0.75, 0.53, 1);
-  const wetSand = new Color4(0.55, 0.49, 0.36, 1);
-  const grass = new Color4(0.34, 0.52, 0.23, 1);
-  const lush = new Color4(0.22, 0.42, 0.18, 1);
-  const darkGrass = new Color4(0.13, 0.28, 0.12, 1);
-  const rock = new Color4(0.46, 0.43, 0.38, 1);
-  const dry = new Color4(0.55, 0.52, 0.3, 1);
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings;
-    const r = Math.pow(t, 0.92) * R;
-    for (let j = 0; j < seg; j++) {
-      const a = (j / seg) * Math.PI * 2;
-      const wobble = 1 + Math.sin(a * 3 + 1) * 0.07 + Math.sin(a * 5) * 0.045 + Math.sin(a * 7 + 2) * 0.025;
-      const x = Math.cos(a) * r * wobble;
-      const z = Math.sin(a) * r * wobble;
-      const y = islandHeightAt(layout, x, z);
-      const y1 = islandHeightAt(layout, x + 1.5, z), y2 = islandHeightAt(layout, x, z + 1.5);
-      const slope = Math.hypot(y1 - y, y2 - y) / 1.5;
-      positions.push(x, y, z);
-      uvs.push((x / 22), (z / 22));
-      const n = 0.5 + 0.5 * Math.sin(x * 0.09 + Math.sin(z * 0.07) * 2.1) * Math.cos(z * 0.11 + a);
-      let c;
-      if (y < 0.05) c = Color4.Lerp(wetSand, sand, clamp((y + 1.2) / 1.25, 0, 1));
-      else if (y < 0.48) c = sand;
-      else if (y < 1.05) c = Color4.Lerp(sand, grass, smoothStep(0.48, 1.05, y));
-      else if (y < 2.25) c = Color4.Lerp(grass, layout.isVillage ? Color4.Lerp(grass, darkGrass, 0.5) : lush, smoothStep(1.05, 2.25, y));
-      else c = Color4.Lerp(lush, Color4.Lerp(darkGrass, dry, n * 0.55), clamp(n + (y - 2.2) * 0.08, 0, 1));
-      if (slope > 0.72 && y > 0.9) c = Color4.Lerp(c, rock, clamp((slope - 0.72) * 2.2, 0, 0.85));
-      if (y > 4.2) c = Color4.Lerp(c, rock, clamp((y - 4.2) * 0.13, 0, 0.5));
-      if (layout.isHaven) c = Color4.Lerp(c, darkGrass, 0.12);
-      colors.push(c.r, c.g, c.b, 1);
-    }
-  }
-  for (let i = 0; i < rings; i++) {
-    for (let j = 0; j < seg; j++) {
-      const a = i * seg + j, b = i * seg + ((j + 1) % seg);
-      const c = (i + 1) * seg + j, d = (i + 1) * seg + ((j + 1) % seg);
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-  const mesh = new Mesh(`island_${layout.portId}`, scene);
-  const vd = new VertexData();
-  vd.positions = positions; vd.indices = indices; vd.colors = colors; vd.uvs = uvs;
-  const normals = [];
-  VertexData.ComputeNormals(positions, indices, normals);
-  vd.normals = normals;
-  vd.applyToMesh(mesh);
-  mesh.useVertexColors = true;
-  const mat = new Mat(`islandMat_${layout.portId}`, scene);
-  mat.diffuseColor = new Color3(0.97, 0.97, 0.93);
-  mat.diffuseTexture = grassTexture(scene);
-  mat.roughness = 0.93;
-  mat.metallic = 0;
-  mat.environmentIntensity = 0.35;
-  mesh.material = mat;
-  mesh.receiveShadows = true;
-  return mesh;
+  return Math.max(0.05, islandHeightAt(layout, x, z));
 }
 
 const SIMPLE_MAT_CACHE = new Map();
+function hangingSign(scene, root, sg, mats) {
+  const dt = new DynamicTexture(`sign_${sg.type}`, { width: 512, height: 320 }, scene, true), c = dt.getContext();
+  c.fillStyle = '#33221a'; c.fillRect(0, 0, 512, 320); c.strokeStyle = '#c99b3f'; c.lineWidth = 12; c.strokeRect(14, 14, 484, 292);
+  c.fillStyle = '#ead7a8'; c.textAlign = 'center';
+  const words = String(sg.label).split(' '), half = Math.ceil(words.length / 2), lines = words.length > 2 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [words.join(' ')];
+  c.font = `bold ${lines.some((l) => l.length > 11) ? 50 : 66}px Georgia`; lines.forEach((l, i) => c.fillText(l, 256, lines.length > 1 ? 140 + i * 84 : 180, 440)); dt.update();
+  const m = new Mat(`signMat_${sg.type}`, scene); m.diffuseTexture = dt; m.roughness = 0.8;
+  const dx = Math.cos(sg.ry), dz = -Math.sin(sg.ry);
+  // Two back-to-back faces, so the lettering reads correctly from either side.
+  for (const s of [0, Math.PI]) {
+    const p = MeshBuilder.CreatePlane('sign', { width: 1.5, height: 0.94 }, scene); p.material = m; p.metadata = { noMerge: true };
+    p.rotation.y = sg.ry + Math.PI / 2 + s; const o = s ? 0.035 : -0.035; p.position.set(sg.x + dx * o, sg.y, sg.z + dz * o); p.parent = root;
+  }
+  const arm = MeshBuilder.CreateBox('signArm', { width: 0.07, height: 0.07, depth: 1.7 }, scene); arm.material = mats.iron; arm.rotation.y = sg.ry; arm.position.set(sg.x, sg.y + 0.56, sg.z); arm.parent = root;
+}
+
 function mat(scene, name, hex, gloss = 0.08, opts = {}) {
   // Unlit/texture-free decorative materials (produce, blooms, rope, flags) are
   // cached by colour so identical parts can merge into single draw calls.
@@ -558,421 +431,20 @@ function mat(scene, name, hex, gloss = 0.08, opts = {}) {
   return m;
 }
 
-function roofFor(scene, b, mats, layout) {
-  const { w, d, h, roof } = b;
-  const root = new TransformNode(`roof_${layout.portId}_${b.id}`, scene);
-  const roofMat = (b.roofVariant && mats.roof2) ? mats.roof2 : mats.roof;
-  if (roof === 'thatch') {
-    const cone = MeshBuilder.CreateCylinder(`thatch`, { height: h * 0.7, diameterTop: 0.4, diameterBottom: Math.max(w, d) * 1.25, tessellation: 10 }, scene);
-    cone.material = mats.thatch;
-    cone.position.y = h * 0.55;
-    cone.parent = root;
-  } else if (roof === 'hip' || b.tower) {
-    const cone = MeshBuilder.CreateCylinder(`hip`, { height: Math.min(w, d) * 0.55, diameterTop: 0.2, diameterBottom: Math.max(w, d) * 1.18, tessellation: 4 }, scene);
-    cone.rotation.y = Math.PI / 4;
-    cone.material = roofMat;
-    cone.position.y = (b.tower ? h * 1.15 : h * 0.55);
-    cone.parent = root;
-  } else if (roof === 'tile') {
-    const cone = MeshBuilder.CreateCylinder(`tile`, { height: Math.min(w, d) * 0.42, diameterTop: 0.3, diameterBottom: Math.max(w, d) * 1.15, tessellation: 4 }, scene);
-    cone.rotation.y = Math.PI / 4;
-    cone.material = roofMat;
-    cone.position.y = h * 0.54;
-    cone.parent = root;
-  } else if (roof === 'flat') {
-    const parapet = MeshBuilder.CreateBox('parapet', { width: w + 0.6, height: 0.7, depth: d + 0.6 }, scene);
-    parapet.material = mats.wall2;
-    parapet.position.y = h + 0.3;
-    parapet.parent = root;
-  } else {
-    // Gable roof: two slanted boxes + a ridge cap.
-    for (const s of [-1, 1]) {
-      const slab = MeshBuilder.CreateBox('gable', { width: w * 1.18, height: 0.22, depth: d * 0.62 }, scene);
-      slab.material = roofMat;
-      slab.position.set(0, h + d * 0.16, s * d * 0.22);
-      slab.rotation.x = s * 0.55;
-      slab.parent = root;
-    }
-    const ridge = MeshBuilder.CreateBox('ridge', { width: w * 1.2, height: 0.24, depth: 0.32 }, scene);
-    ridge.material = roofMat;
-    ridge.position.y = h + d * 0.31;
-    ridge.parent = root;
-  }
-  return root;
-}
-
-function buildBuilding(scene, b, layout, mats, nightLights) {
-  const root = new TransformNode(`b_${layout.portId}_${b.id}`, scene);
-  const style = layout.style;
-  const profile = layout.profile || null;
-  if (b.open) {
-    // Market square: stall count, shabbiness and produce reflect town wealth.
-    // A poor port has one or two patched stalls; a wealthy one has a full row
-    // with heaped produce, sacks and hanging lanterns.
-    const stallCount = Math.max(1, Math.min(7, profile?.stalls ?? 4));
-    const extraSpots = [[-15, 8], [15, 7], [0, 12]];
-    for (let i = 0; i < stallCount; i++) {
-      const sx = i < 4 ? b.x + (i - 1.5) * 5.2 + (i > 1 ? 0.4 : -0.2) : extraSpots[i - 4][0];
-      const sz = i < 4 ? b.z + (i % 2 ? 2 : -2) : extraSpots[i - 4][1];
-      const stall = MeshBuilder.CreateBox(`stall${i}`, { width: 4.2, height: 1.1, depth: 2.6 }, scene);
-      stall.material = mats.wood; stall.position.set(sx, 2.2 + 0.55, sz); stall.parent = root;
-      const canopy = MeshBuilder.CreateBox(`canopy${i}`, { width: 5.2, height: 0.14, depth: 3.6 }, scene);
-      canopy.material = i % 2 ? mats.awningAlt : mats.awning;
-      canopy.position.set(sx, 2.2 + 2.9, sz); canopy.rotation.z = (profile?.poor ? 0.2 : 0.12) + (i % 3 - 1) * 0.03; canopy.parent = root;
-      const valance = MeshBuilder.CreateBox(`valance${i}`, { width: 5.2, height: 0.42, depth: 0.08 }, scene);
-      valance.material = i % 2 ? mats.awningAlt : mats.awning;
-      valance.position.set(sx, 2.2 + 2.62, sz + 1.75); valance.parent = root;
-      for (const px of [-2.05, 2.05]) for (const pz of [-1.4, 1.4]) {
-        const post = MeshBuilder.CreateCylinder('post', { height: 3, diameter: 0.12, tessellation: 5 }, scene);
-        post.material = mats.wood; post.position.set(sx + px, 2.2 + 1.5, sz + pz); post.parent = root;
-      }
-      const crate = MeshBuilder.CreateBox('mcrate', { size: 0.8 }, scene);
-      crate.material = mats.wood2; crate.position.set(sx + 1.05, 2.2 + 1.4, sz + 0.15); crate.rotation.y = 0.22; crate.parent = root;
-      const crate2 = MeshBuilder.CreateBox('mcrate', { size: 0.55 }, scene);
-      crate2.material = mats.wood2; crate2.position.set(sx + 0.35, 2.2 + 1.28, sz + 1.05); crate2.rotation.y = -0.3; crate2.parent = root;
-      const barrel = MeshBuilder.CreateCylinder('mbarrel', { height: 1.0, diameterTop: 0.66, diameterBottom: 0.78, tessellation: 9 }, scene);
-      barrel.material = mats.wood; barrel.position.set(sx - 1.25, 2.2 + 0.95, sz + 0.7); barrel.parent = root;
-      // Heaped goods on the counter: produce spheres / cloth bolts, richer with wealth.
-      const goodsCount = 3 + (profile?.wealth || 2);
-      const produceCols = ['#c9452f', '#e0a537', '#6b9b3d', '#8c3b63', '#d8c28a', '#a85a2c'];
-      for (let g = 0; g < goodsCount; g++) {
-        const isBolt = g % 4 === 0;
-        const gm = MeshBuilder.CreateSphere(`stallGood${i}_${g}`, { diameter: isBolt ? 0.34 : 0.22, segments: 6 }, scene);
-        if (isBolt) gm.scaling.set(2.2, 0.55, 0.9);
-        gm.material = mat(scene, `goods_${g % produceCols.length}`, produceCols[g % produceCols.length], 0.14);
-        gm.position.set(sx - 1.2 + (g % 5) * 0.56, 2.2 + 1.17 + (isBolt ? 0.08 : 0), sz - 0.25 + (g % 2) * 0.35);
-        gm.parent = root;
-      }
-      // Hanging lantern from the stall corner (only where the town can afford oil).
-      if (stallCount >= 3 || i === 0) {
-        const lamp = MeshBuilder.CreateSphere(`stallLamp${i}`, { diameter: 0.26, segments: 6 }, scene);
-        lamp.material = mats.lantern;
-        lamp.position.set(sx - 2.05, 2.2 + 2.45, sz + 1.4);
-        lamp.parent = root;
-        if (i === 0) nightLights.push(new Vector3(sx - 2, 4.5, sz + 1.5));
-      }
-    }
-    // Quaternius market stall models add recognisable period clutter where available.
-    if (assetsLoaded()) {
-      for (let i = 0; i < Math.min(2, Math.max(1, Math.floor(stallCount / 2))); i++) {
-        const inst = instantiateModel(scene, 'market_stall', { name: `${layout.portId}_mkt${i}`, scale: 0.95 + i * 0.1, yaw: i ? Math.PI + 0.2 : 0.15 });
-        if (inst) { inst.root.parent = root; inst.root.position.set(b.x + 13.5 - i * 27, 2.2, b.z - 4.5 + i * 3); }
-      }
-    }
-    // A plaza fountain for rich ports, a cracked well for modest ones.
-    if (profile && profile.wealth >= 3) {
-      const basin = MeshBuilder.CreateCylinder('fountainBasin', { height: 0.7, diameter: 4.6, tessellation: 18 }, scene);
-      basin.material = mats.stone; basin.position.set(0, 2.55, 6); basin.parent = root;
-      const water = MeshBuilder.CreateCylinder('fountainWater', { height: 0.08, diameter: 4.0, tessellation: 18 }, scene);
-      const wm = mat(scene, 'fountainWater', '#3f7d8f', 0.55); wm.emissiveColor = new Color3(0.05, 0.13, 0.15);
-      water.material = wm; water.position.set(0, 2.94, 6); water.parent = root;
-      const pedestal = MeshBuilder.CreateCylinder('fountainPedestal', { height: 1.5, diameterTop: 0.5, diameterBottom: 0.85, tessellation: 10 }, scene);
-      pedestal.material = mats.stone; pedestal.position.set(0, 3.65, 6); pedestal.parent = root;
-      const bowl = MeshBuilder.CreateCylinder('fountainBowl', { height: 0.24, diameterTop: 1.5, diameterBottom: 0.5, tessellation: 12 }, scene);
-      bowl.material = mats.stone; bowl.position.set(0, 4.35, 6); bowl.parent = root;
-      const statue = MeshBuilder.CreateSphere('fountainFinial', { diameter: 0.55, segments: 8 }, scene);
-      statue.material = mats.trim; statue.position.set(0, 4.85, 6); statue.parent = root;
-      nightLights.push(new Vector3(0, 4.5, 8));
-    }
-    return { root };
-  }
-  const base = MeshBuilder.CreateBox(`body_${b.id}`, { width: b.w, height: b.h, depth: b.d }, scene);
-  const wallMats = [mats.wall, mats.wall2, mats.wall3 || mats.wall];
-  base.material = wallMats[(b.wallVariant || 0) % wallMats.length];
-  base.position.set(b.x, 2.2 + b.h / 2, b.z);
-  base.parent = root;
-  // Plinth.
-  const plinth = MeshBuilder.CreateBox('plinth', { width: b.w + 1, height: 0.5, depth: b.d + 1 }, scene);
-  plinth.material = mats.stone; plinth.position.set(b.x, 2.2 + 0.25, b.z); plinth.parent = root;
-
-  if (b.roof !== 'flat') {
-    const roof = roofFor(scene, b, mats, layout);
-    roof.position.set(b.x, 2.2, b.z);
-    roof.parent = root;
-  } else {
-    const roof = roofFor(scene, b, mats, layout);
-    roof.position.set(b.x, 2.2, b.z);
-    roof.parent = root;
-  }
-  // Nation-specific roof/storey accents.
-  if (layout.style === 'dutch' && !b.tower && b.roof !== 'flat' && b.roof !== 'thatch') {
-    for (let st = 0; st < 3; st++) {
-      const wStep = b.w * (0.56 - st * 0.15);
-      const stepTop = MeshBuilder.CreateBox('dutchGable', { width: wStep, height: 0.75, depth: 0.55 }, scene);
-      stepTop.material = mats.trim;
-      stepTop.position.set(b.x, 2.2 + b.h + Math.min(b.w, b.d) * 0.22 + st * 0.62, b.z + b.d / 2 - 0.12);
-      stepTop.parent = root;
-    }
-  }
-  if (layout.style === 'french' && !b.tower && b.roof !== 'flat' && b.roof !== 'thatch' && b.h > 3.5) {
-    const dormer = MeshBuilder.CreateBox('dormer', { width: 1.7, height: 1.5, depth: 1.5 }, scene);
-    dormer.material = mats.wall; dormer.position.set(b.x, 2.2 + b.h + 1.1, b.z + b.d * 0.3); dormer.parent = root;
-    const dormerRoof = MeshBuilder.CreateCylinder('dormerRoof', { height: 0.9, diameterTop: 0.1, diameterBottom: 2.4, tessellation: 4 }, scene);
-    dormerRoof.rotation.y = Math.PI / 4; dormerRoof.material = mats.roof; dormerRoof.position.set(b.x, 2.2 + b.h + 2.2, b.z + b.d * 0.3); dormerRoof.parent = root;
-  }
-  if (layout.style === 'spanish' && !b.house && !b.tower && !b.fort && !b.bars) {
-    // Shaded arcade along the front for the tavern, market buildings and offices.
-    const cols = Math.max(3, Math.floor(b.w / 3.1));
-    for (let c = 0; c <= cols; c++) {
-      const cx = b.x - b.w / 2 + 0.6 + c * ((b.w - 1.2) / cols);
-      const col = MeshBuilder.CreateCylinder('arcadeCol', { height: 2.7, diameter: 0.3, tessellation: 8 }, scene);
-      col.material = mats.trim; col.position.set(cx, 2.2 + 1.35, b.z + b.d / 2 + 1.1); col.parent = root;
-    }
-    const beam = MeshBuilder.CreateBox('arcadeBeam', { width: b.w + 0.3, height: 0.28, depth: 0.45 }, scene);
-    beam.material = mats.wood; beam.position.set(b.x, 2.2 + 2.78, b.z + b.d / 2 + 1.1); beam.parent = root;
-    const arcadeRoof = MeshBuilder.CreateBox('arcadeRoof', { width: b.w + 0.6, height: 0.12, depth: 2.5 }, scene);
-    arcadeRoof.material = mats.roof2 || mats.roof; arcadeRoof.position.set(b.x, 2.2 + 3.1, b.z + b.d / 2 + 0.75); arcadeRoof.rotation.x = 0.16; arcadeRoof.parent = root;
-  }
-  if (layout.style === 'english' && !b.house && !b.tower) {
-    // White stone quoins on English civic buildings.
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const quoin = MeshBuilder.CreateBox('quoin', { width: 0.45, height: b.h, depth: 0.45 }, scene);
-      quoin.material = mats.trim;
-      quoin.position.set(b.x + sx * (b.w / 2), 2.2 + b.h / 2, b.z + sz * (b.d / 2));
-      quoin.parent = root;
-    }
-  }
-
-  // Facade trim band and optional timber framing.
-  if (b.h > 3) {
-    const band = MeshBuilder.CreateBox('trimband', { width: b.w + 0.18, height: 0.2, depth: b.d + 0.18 }, scene);
-    band.material = b.timber ? mats.wood : mats.trim;
-    band.position.set(b.x, 2.2 + b.h * 0.58, b.z);
-    band.parent = root;
-    if (b.timber) {
-      for (const s of [-1, 1]) {
-        const post = MeshBuilder.CreateBox('timber', { width: 0.2, height: b.h, depth: 0.2 }, scene);
-        post.material = mats.wood;
-        post.position.set(b.x + s * (b.w / 2 - 0.05), 2.2 + b.h / 2, b.z + b.d / 2 + 0.06);
-        post.parent = root;
-      }
-      const beam = MeshBuilder.CreateBox('timber', { width: b.w + 0.1, height: 0.22, depth: 0.22 }, scene);
-      beam.material = mats.wood;
-      beam.position.set(b.x, 2.2 + b.h - 0.24, b.z + b.d / 2 + 0.08);
-      beam.parent = root;
-    }
-  }
-
-  // Windows: painted warm panes with frames; lit by the shared emissive map at night.
-  const addWindow = (wx, wy, wz, ry, sw = 1.05, sh = 1.55) => {
-    const win = MeshBuilder.CreatePlane(`win_${b.id}`, { width: sw, height: sh, sideOrientation: Mesh.DOUBLESIDE }, scene);
-    win.material = mats.window;
-    win.position.set(wx, wy, wz);
-    win.rotation.y = ry;
-    win.parent = root;
-    // Shutters + sills; wealthy houses get flower boxes, poor ones get patched boards.
-    const hsh = Math.abs(hashString(`${b.id}:${Math.round(wx * 10)}:${Math.round(wy * 10)}:${Math.round(wz * 10)}`));
-    const richTown = (profile?.wealth || 2) >= 3;
-    const poorTown = (profile?.wealth || 2) <= 1;
-    for (const side of [-1, 1]) {
-      const shut = MeshBuilder.CreateBox('shutter', { width: sw * 0.36, height: sh * 1.02, depth: 0.06 }, scene);
-      shut.material = b.timber ? mats.wood : (hsh % 3 === 0 ? mats.awningAlt : mats.wood);
-      const off = side * (sw * 0.72);
-      shut.position.set(wx + Math.cos(ry) * off, wy, wz - Math.sin(ry) * off);
-      shut.rotation.y = ry;
-      shut.parent = root;
-    }
-    if (richTown && hsh % 3 !== 0 && Math.abs(ry) < 0.1) {
-      const box = MeshBuilder.CreateBox('flowerBox', { width: sw * 1.08, height: 0.2, depth: 0.26 }, scene);
-      box.material = mats.wood; box.position.set(wx, wy - sh / 2 - 0.12, wz + 0.16); box.parent = root;
-      const bloom = MeshBuilder.CreateSphere('flowerBloom', { diameter: sw * 0.8, segments: 6 }, scene);
-      bloom.material = mat(scene, `bloom_${hsh % 3}`, ['#c84a5a', '#e0b04a', '#8d6ac9'][hsh % 3], 0.06); bloom.scaling.set(1.2, 0.42, 0.5);
-      bloom.position.set(wx, wy - sh / 2 + 0.04, wz + 0.17); bloom.parent = root;
-    } else if (poorTown && hsh % 4 === 0 && Math.abs(ry) < 0.1) {
-      const plank = MeshBuilder.CreateBox('windowBoard', { width: sw * 1.15, height: 0.16, depth: 0.07 }, scene);
-      plank.material = mats.wood2; plank.position.set(wx, wy + (hsh % 2 ? 0.12 : -0.14), wz + 0.06); plank.rotation.z = (hsh % 2 ? 1 : -1) * 0.16; plank.parent = root;
-    }
-  };
-  const isChurch = b.type === 'church';
-  const rows = Math.min(3, Math.max(1, Math.floor((b.h - 1.3) / 3.1)));
-  const colsFront = Math.min(4, Math.max(1, Math.floor((b.w - 1.4) / 3.4)));
-  const frontZ = b.z + b.d / 2 + 0.045;
-  const backZ = b.z - b.d / 2 - 0.045;
-  for (let r = 0; r < rows; r++) {
-    const wy = 2.2 + 2.25 + r * 3.05;
-    if (wy + 0.9 > 2.2 + b.h) break;
-    for (let c = 0; c < colsFront; c++) {
-      const wx = b.x + (c - (colsFront - 1) / 2) * (b.w / (colsFront + 0.45));
-      if (Math.abs(wx - (b.x + (b.doorX || 0))) < 1.0 && r === 0 && !isChurch) continue;
-      addWindow(wx, wy, frontZ, 0, isChurch ? 0.85 : 1.05, isChurch ? 2.3 : 1.55);
-      if (!b.house) addWindow(wx, wy, backZ, Math.PI, isChurch ? 0.85 : 1.05, isChurch ? 2.3 : 1.55);
-    }
-    if (!isChurch) {
-      for (const side of [-1, 1]) {
-        const colsSide = Math.max(1, Math.min(2, Math.floor((b.d - 1.4) / 3.6)));
-        for (let c = 0; c < colsSide; c++) {
-          const wz = b.z + (c - (colsSide - 1) / 2) * (b.d / (colsSide + 0.6));
-          addWindow(b.x + side * (b.w / 2 + 0.045), wy, wz, side > 0 ? Math.PI / 2 : -Math.PI / 2);
-        }
-      }
-    }
-  }
-  // Door + stone step on the front facade.
-  if (b.type !== 'fort' && !b.bars) {
-    const doorX = b.x + (b.doorX || 0);
-    const door = MeshBuilder.CreatePlane(`door_${b.id}`, { width: isChurch ? 1.55 : 1.15, height: isChurch ? 2.6 : 2.2, sideOrientation: Mesh.DOUBLESIDE }, scene);
-    door.material = mats.wood2;
-    door.position.set(doorX, 2.2 + (isChurch ? 1.3 : 1.1), frontZ + 0.02);
-    door.parent = root;
-    const step = MeshBuilder.CreateBox('step', { width: 1.75, height: 0.22, depth: 0.55 }, scene);
-    step.material = mats.stone;
-    step.position.set(doorX, 2.2 + 0.11, frontZ + 0.28);
-    step.parent = root;
-    const lintel = MeshBuilder.CreateBox('lintel', { width: isChurch ? 2.0 : 1.5, height: 0.18, depth: 0.16 }, scene);
-    lintel.material = b.timber ? mats.wood : mats.trim;
-    lintel.position.set(doorX, 2.2 + (isChurch ? 2.68 : 2.28), frontZ + 0.02);
-    lintel.parent = root;
-    if (b.awning) {
-      const canopy = MeshBuilder.CreateBox('bAwning', { width: 3.1, height: 0.12, depth: 1.75 }, scene);
-      canopy.material = (b.wallVariant % 2) ? mats.awningAlt : mats.awning;
-      canopy.position.set(doorX, 2.2 + 2.86, frontZ + 0.72);
-      canopy.rotation.x = 0.24;
-      canopy.parent = root;
-      for (const s of [-1, 1]) {
-        const post = MeshBuilder.CreateCylinder('awnpost', { height: 2.75, diameter: 0.1, tessellation: 5 }, scene);
-        post.material = mats.wood;
-        post.position.set(doorX + s * 1.42, 2.2 + 1.38, frontZ + 1.46);
-        post.parent = root;
-      }
-    }
-  }
-  if (b.chimney) {
-    const chH = 2.2;
-    const roofH = Math.min(b.w, b.d) * 0.38;
-    const chimney = MeshBuilder.CreateBox('chimney', { width: 0.75, height: chH, depth: 0.75 }, scene);
-    chimney.material = mats.stone;
-    chimney.position.set(b.x + b.w * 0.26, 2.2 + b.h + roofH * 0.45, b.z - b.d * 0.12);
-    chimney.parent = root;
-    const cap = MeshBuilder.CreateBox('chimneyCap', { width: 0.95, height: 0.18, depth: 0.95 }, scene);
-    cap.material = mats.trim;
-    cap.position.set(chimney.position.x, chimney.position.y + chH / 2 + 0.08, chimney.position.z);
-    cap.parent = root;
-  }
-
-  if (b.grand) {
-    // Portico, steps and flanking lanterns.
-    const portico = MeshBuilder.CreateBox('portico', { width: b.w * 0.55, height: 3.6, depth: 1.4 }, scene);
-    portico.material = mats.trim; portico.position.set(b.x, 2.2 + 1.8, b.z + b.d / 2 + 0.7); portico.parent = root;
-    for (const s of [-1, 1]) {
-      const col = MeshBuilder.CreateCylinder('col', { height: 3.6, diameter: 0.5, tessellation: 8 }, scene);
-      col.material = mats.trim; col.position.set(b.x + s * b.w * 0.22, 2.2 + 1.8, b.z + b.d / 2 + 1.2); col.parent = root;
-      const lamp = MeshBuilder.CreateSphere('govLamp', { diameter: 0.34, segments: 6 }, scene);
-      lamp.material = mats.lantern;
-      lamp.position.set(b.x + s * b.w * 0.28, 2.2 + 3.25, b.z + b.d / 2 + 1.32);
-      lamp.parent = root;
-    }
-    const flagPole = MeshBuilder.CreateCylinder('flagpole', { height: 10, diameter: 0.12, tessellation: 6 }, scene);
-    flagPole.material = mats.wood; flagPole.position.set(b.x, 2.2 + b.h + 5, b.z - b.d / 2); flagPole.parent = root;
-    const flag = MeshBuilder.CreatePlane('townflag', { width: 3.4, height: 1.8, sideOrientation: Mesh.DOUBLESIDE }, scene);
-    const fm = new Mat('townFlagMat', scene);
-    fm.diffuseColor = Color3.FromHexString(NATION_FLAG[layout.nation] || '#c9463f');
-    fm.emissiveColor = Color3.FromHexString(NATION_FLAG[layout.nation] || '#c9463f').scale(0.4);
-    fm.backFaceCulling = false;
-    flag.material = fm; flag.position.set(b.x + 1.7, 2.2 + b.h + 8.5, b.z - b.d / 2); flag.parent = root;
-    nightLights.push(new Vector3(b.x, 5, b.z + b.d / 2 + 2));
-  }
-  if (b.tower) {
-    const tower = MeshBuilder.CreateBox('tower', { width: b.w * 0.42, height: b.h * 1.7, depth: b.w * 0.42 }, scene);
-    tower.material = mats.wall; tower.position.set(b.x + b.w * 0.38, 2.2 + b.h * 0.85, b.z + b.d * 0.35); tower.parent = root;
-    const spire = MeshBuilder.CreateCylinder('spire', { height: 4.5, diameterTop: 0.05, diameterBottom: b.w * 0.55, tessellation: 4 }, scene);
-    spire.rotation.y = Math.PI / 4; spire.material = mats.roof; spire.position.set(b.x + b.w * 0.38, 2.2 + b.h * 1.7 + 2.2, b.z + b.d * 0.35); spire.parent = root;
-  }
-  if (b.bars) {
-    for (let i = 0; i < 5; i++) {
-      const bar = MeshBuilder.CreateBox('bar', { width: 0.12, height: 2.2, depth: 0.12 }, scene);
-      bar.material = mats.iron; bar.position.set(b.x - 1.4 + i * 0.7, 2.2 + 1.6, b.z + b.d / 2 + 0.08); bar.parent = root;
-    }
-    nightLights.push(new Vector3(b.x, 4, b.z + b.d / 2 + 1));
-  }
-  if (b.fort) {
-    // Battlements and guns.
-    for (let i = 0; i < 6; i++) {
-      const merlon = MeshBuilder.CreateBox('merlon', { width: 1.6, height: 1.4, depth: 1.2 }, scene);
-      merlon.material = mats.stone; merlon.position.set(b.x - b.w / 2 + i * (b.w / 5), 2.2 + b.h + 0.7, b.z + b.d / 2); merlon.parent = root;
-    }
-    for (let i = 0; i < 4; i++) {
-      const gun = MeshBuilder.CreateCylinder('fortgun', { height: 2.6, diameter: 0.55, tessellation: 8 }, scene);
-      gun.material = mats.iron; gun.rotation.x = Math.PI / 2; gun.position.set(b.x - b.w / 2 + 3 + i * 4, 2.2 + 2.4, b.z + b.d / 2 + 1.4); gun.parent = root;
-    }
-    nightLights.push(new Vector3(b.x, 6, b.z));
-  }
-  if (b.sign) {
-    const sign = MeshBuilder.CreatePlane('sign', { width: 4.6, height: 1.2, sideOrientation: Mesh.DOUBLESIDE }, scene);
-    const dt = new DynamicTexture(`sign_${b.id}`, { width: 512, height: 128 }, scene, true);
-    const ctx = dt.getContext();
-    ctx.fillStyle = '#2a1c12'; ctx.fillRect(0, 0, 512, 128);
-    ctx.strokeStyle = '#d8b34a'; ctx.lineWidth = 6; ctx.strokeRect(4, 4, 504, 120);
-    ctx.fillStyle = '#e8d6b0'; ctx.font = 'bold 44px Georgia'; ctx.textAlign = 'center';
-    ctx.fillText(String(b.label).toUpperCase().slice(0, 22), 256, 80);
-    dt.update();
-    const sm = new Mat('signMat', scene);
-    sm.diffuseTexture = dt; sm.emissiveColor = new Color3(0.25, 0.2, 0.15);
-    sign.material = sm;
-    sign.position.set(b.x, 2.2 + 4.2, b.z + b.d / 2 + 0.7);
-    sign.parent = root;
-    nightLights.push(new Vector3(b.x, 4.5, b.z + b.d / 2 + 2));
-  }
-  return { root };
-}
-
 export function buildDistantIsland(scene, port) {
   const layout = generateTownLayout(port);
   layout.nation = port.owner || port.nation;
   const root = new TransformNode(`far_${port.id}`, scene);
   const style = layout.style;
-  const terrain = islandMesh(scene, layout, style);
-  terrain.name = `farTerrain_${port.id}`;
+  const terrain = buildTerrain(scene, layout, { segments: 104, name: `farTerrain_${port.id}` });
   terrain.parent = root;
-  // A town silhouette that reads from the sea: cream walls, warm roofs, a tower.
-  const wallM = mat(scene, `farWall_${port.id}`, style.wall, 0.06, { texture: plasterTexture(scene), roughness: 0.86 });
-  const roofM = mat(scene, `farRoof_${port.id}`, style.roof, 0.06, { texture: roofTileTexture(scene), roughness: 0.8 });
-  const stoneM = mat(scene, `farStone_${port.id}`, '#8a8272', 0.05, { texture: stoneTexture(scene), roughness: 0.9 });
-  const rng = new RNG(port.id, 'far');
-  const count = 7 + (port.size || 2) * 3;
-  for (let i = 0; i < count; i++) {
-    const a = rng.float(-Math.PI * 0.8, 0.2);
-    const r = rng.float(10, 46);
-    const w = rng.float(6, 12), h = rng.float(5, 11), d = rng.float(6, 11);
-    const b = MeshBuilder.CreateBox(`farb_${port.id}_${i}`, { width: w, height: h, depth: d }, scene);
-    b.material = wallM;
-    b.position.set(Math.cos(a) * r, 2.2 + h / 2, Math.sin(a) * r - 8);
-    b.parent = root;
-    const roof = MeshBuilder.CreateCylinder(`farr_${port.id}_${i}`, { height: Math.min(w, d) * 0.45, diameterTop: 0.2, diameterBottom: Math.max(w, d) * 1.2, tessellation: 4 }, scene);
-    roof.rotation.y = Math.PI / 4; roof.material = roofM;
-    roof.position.set(b.position.x, 2.2 + h + Math.min(w, d) * 0.18, b.position.z);
-    roof.parent = root;
-  }
-  // Church / fort tower.
-  const tower = MeshBuilder.CreateBox(`fartower_${port.id}`, { width: 8, height: 18, depth: 8 }, scene);
-  tower.material = stoneM; tower.position.set(0, 11, -24); tower.parent = root;
-  const spire = MeshBuilder.CreateCylinder(`farspire_${port.id}`, { height: 9, diameterTop: 0.1, diameterBottom: 9, tessellation: 4 }, scene);
-  spire.rotation.y = Math.PI / 4; spire.material = roofM; spire.position.set(0, 24.5, -24); spire.parent = root;
-  // Palms / trees.
-  const leafM = new Mat(`farLeaf_${port.id}`, scene);
-  leafM.diffuseColor = new Color3(1, 1, 1); leafM.diffuseTexture = foliageTexture(scene); leafM.roughness = 0.9; leafM.metallic = 0; leafM.backFaceCulling = false;
-  const trunkM = mat(scene, `farTrunk_${port.id}`, '#4a3522', 0.02, { texture: woodGrainTexture(scene), roughness: 0.9 });
-  for (let i = 0; i < 24; i++) {
-    const a = rng.float(0, Math.PI * 2);
-    const r = rng.float(layout.plateau * 0.8, layout.islandRadius * 0.68);
-    const y = islandHeightAt(layout, Math.cos(a) * r, Math.sin(a) * r);
-    if (y < 0.5) continue;
-    const trunk = MeshBuilder.CreateCylinder(`fart_${port.id}_${i}`, { height: rng.float(6, 10), diameterTop: 0.15, diameterBottom: 0.4, tessellation: 5 }, scene);
-    trunk.material = trunkM;
-    trunk.position.set(Math.cos(a) * r, y + 4, Math.sin(a) * r);
-    trunk.parent = root;
-    const crown = MeshBuilder.CreateCylinder(`farc_${port.id}_${i}`, { height: 4.5, diameterTop: 0.3, diameterBottom: 5, tessellation: 5 }, scene);
-    crown.material = leafM; crown.position.set(Math.cos(a) * r, y + 8.5, Math.sin(a) * r); crown.parent = root;
-  }
-  // Dock.
-  const dock = MeshBuilder.CreateBox(`fardock_${port.id}`, { width: 7, height: 0.5, depth: 34 }, scene);
-  dock.material = trunkM; dock.position.set(0, 1.4, 58); dock.parent = root;
-  try {
-    const parts = root.getChildMeshes().filter((m) => m.getTotalVertices() > 0 && m.name !== `farTerrain_${port.id}`);
-    const mergedFar = Mesh.MergeMeshes(parts, true, true, undefined, false, true);
-    if (mergedFar) { mergedFar.name = `farStatic_${port.id}`; mergedFar.parent = root; }
-  } catch (err) { console.warn('[port] far merge failed', err?.message || err); }
+  // The same buildings that stand ashore, at reduced detail, so nothing pops.
+  const prof = townProfile(port);
+  buildArchitecture(scene, layout, root, { wealth: prof.wealth, defense: prof.defense, detail: 0 });
+  buildHarbour(scene, layout, root, { detail: 0 });
+  const flora = buildFoliage(scene, plantIsland(layout, { distant: true }), root, { distant: true });
   return {
-    root,
+    root, layout, flora,
     position: port,
     dispose() { root.dispose(false, false); },
   };
@@ -1057,82 +529,16 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   };
   const timings = {}; let _t = performance.now();
   const nightLights = [];
-  const island = islandMesh(scene, layout, style);
+  const townMask = paintTownMask(scene, layout);
+  const island = buildTerrain(scene, layout, { segments: quality === 'low' ? 150 : 240, mask: townMask });
   timings.island = performance.now() - _t; _t = performance.now();
   island.parent = root;
 
   // ---- Plaza, harbour road, ramps and scenic paths ----
   const plazaR = layout.plateau * 0.36;
-  const plaza = MeshBuilder.CreateCylinder(`plaza_${port.id}`, { height: 0.18, diameter: plazaR * 2, tessellation: 48 }, scene);
-  plaza.material = mats.road; plaza.position.y = 2.2; plaza.parent = root;
-  const plazaRing = MeshBuilder.CreateTorus(`plazaRing_${port.id}`, { diameter: plazaR * 2 - 0.6, thickness: 0.32, tessellation: 40 }, scene);
-  plazaRing.material = mats.stone; plazaRing.position.y = 2.3; plazaRing.scaling.y = 0.28; plazaRing.parent = root;
-  const plazaInner = MeshBuilder.CreateTorus(`plazaInner_${port.id}`, { diameter: plazaR * 1.15, thickness: 0.22, tessellation: 32 }, scene);
-  plazaInner.material = mats.trim; plazaInner.position.y = 2.31; plazaInner.scaling.y = 0.22; plazaInner.parent = root;
-  const road = MeshBuilder.CreateBox(`road_${port.id}`, { width: 9, height: 0.2, depth: 36 }, scene);
-  road.material = mats.road; road.position.set(0, 2.2, 25); road.parent = root; // z 7..43
-  // Wide plaza-to-market lane.
-  const lane = MeshBuilder.CreateBox('marketLane', { width: 22, height: 0.12, depth: 4.2 }, scene);
-  lane.material = mats.road; lane.rotation.y = -0.25; lane.position.set(-14, 2.22, 10); lane.parent = root;
-  // Ramp from the cobbled road down to the dock planks.
-  const ramp = MeshBuilder.CreateBox('dockRamp', { width: 6.2, height: 0.22, depth: 5.6 }, scene);
-  ramp.material = mats.road; ramp.position.set(0, 1.86, 45.5); ramp.rotation.x = -0.135; ramp.parent = root;
-  // Stone harbour quays flanking the pier, with sea walls and bollards.
-  for (const s of [-1, 1]) {
-    const quay = MeshBuilder.CreateBox('quayApron', { width: 13.5, height: 0.7, depth: 17 }, scene);
-    quay.material = mats.road; quay.position.set(s * 12.6, 1.9, 52.5); quay.parent = root;
-    const seaWall = MeshBuilder.CreateBox('quayWall', { width: 13.6, height: 3.6, depth: 0.9 }, scene);
-    seaWall.material = mats.stone; seaWall.position.set(s * 12.6, 0.2, 61.2); seaWall.parent = root;
-    for (let k = 0; k < 4; k++) {
-      const post = MeshBuilder.CreateCylinder('quayBollard', { height: 0.75, diameter: 0.44, tessellation: 7 }, scene);
-      post.material = mats.wood; post.position.set(s * (6.6 + k * 3.6), 2.58, 60.5); post.parent = root;
-    }
-    const edgeRail = MeshBuilder.CreateBox('quayRail', { width: 11.8, height: 0.16, depth: 0.16 }, scene);
-    edgeRail.material = mats.wood; edgeRail.position.set(s * 12.2, 3.0, 60.6); edgeRail.parent = root;
-    for (let k = 0; k < 4; k++) {
-      const rp = MeshBuilder.CreateCylinder('quayRailPost', { height: 0.95, diameter: 0.16, tessellation: 5 }, scene);
-      rp.material = mats.wood; rp.position.set(s * (6.6 + k * 3.6), 2.7, 60.6); rp.parent = root;
-    }
-  }
-  // Scenic paths to landmarks.
-  for (const pts of layout.paths || []) {
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1];
-      const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
-      const seg = MeshBuilder.CreateBox('townPath', { width: 2.1, height: 0.06, depth: len + 0.6 }, scene);
-      seg.material = mats.dirt;
-      seg.position.set((a.x + b.x) / 2, 2.235, (a.z + b.z) / 2);
-      seg.rotation.y = Math.atan2(dx, dz);
-      seg.parent = root;
-    }
-  }
-
   // ---- Dock: weathered planks, piles, ropes, lanterns, cargo and moored boats ----
   const dock = new TransformNode(`dock_${port.id}`, scene);
-  const planks = MeshBuilder.CreateBox('dockplanx', { width: 9, height: 0.35, depth: 38 }, scene);
-  planks.material = mats.wood2; planks.position.set(0, 1.4, 63); planks.parent = dock;
-  for (let i = 0; i < 18; i++) {
-    const slat = MeshBuilder.CreateBox('dockSlat', { width: 9.1, height: 0.06, depth: 0.12 }, scene);
-    slat.material = mats.wood; slat.position.set(0, 1.6, 44.6 + i * 2.15); slat.parent = dock;
-  }
-  for (let i = 0; i < 9; i++) {
-    for (const s of [-1, 1]) {
-      const pile = MeshBuilder.CreateCylinder('pile', { height: 5.6, diameter: 0.36, tessellation: 6 }, scene);
-      pile.material = mats.wood; pile.position.set(s * 4.2, -0.9, 45 + i * 4.5); pile.parent = dock;
-      if (i % 2 === 0) {
-        const bollard = MeshBuilder.CreateCylinder('bollard', { height: 0.72, diameter: 0.44, tessellation: 7 }, scene);
-        bollard.material = mats.wood; bollard.position.set(s * 4.0, 1.98, 45 + i * 4.5); bollard.parent = dock;
-        const rope = MeshBuilder.CreateTorus('ropeCoil', { diameter: 0.72, thickness: 0.09, tessellation: 10 }, scene);
-        rope.material = mat(scene, 'rope', '#b49a6a', 0.02); rope.position.set(s * 3.55, 1.68, 45 + i * 4.5); rope.parent = dock;
-      }
-    }
-  }
-  // Mooring lines along the dock edges.
-  for (const s of [-1, 1]) {
-    const line = MeshBuilder.CreateCylinder('mooringLine', { height: 35, diameter: 0.07, tessellation: 5 }, scene);
-    line.rotation.x = Math.PI / 2; line.material = mat(scene, 'ropeDark', '#6e5a3e', 0.02);
-    line.position.set(s * 4.15, 2.48, 62); line.parent = dock;
-  }
+  buildHarbour(scene, layout, root, { detail: quality === 'low' ? 0 : 2 });
   // Cargo piles scale with wealth; poor ports have a couple of battered crates.
   const cargoN = Math.max(2, Math.min(9, wealth * 2 + (prof.isHaven ? 1 : 0)));
   const cargoSpots = [[-2.7, 53], [2.5, 57], [2.2, 61], [-2.9, 66], [2.8, 71], [-2.5, 75], [1.8, 78], [-3.0, 49], [3.0, 49]];
@@ -1172,15 +578,20 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   dock.parent = root;
 
   timings.roads = performance.now() - _t; _t = performance.now();
-  const buildingNodes = [];
-  const deferredHouses = [];
-  for (const b of layout.buildings) {
-    if (deferPeople) { deferredHouses.push(b); continue; }
-    const node = buildBuilding(scene, b, layout, mats, nightLights);
-    node.root.parent = root;
-    buildingNodes.push(node);
+  const arch = buildArchitecture(scene, layout, root, { wealth, defense: prof.defense, stalls: prof.stalls, detail: quality === 'low' ? 1 : 2 });
+  for (const l of arch.lamps) {
+    const lamp = MeshBuilder.CreateBox('wallLamp', { width: 0.2, height: 0.3, depth: 0.2 }, scene);
+    lamp.material = mats.lantern; lamp.position.set(l.x, l.y, l.z); lamp.parent = root; nightLights.push(new Vector3(l.x, l.y, l.z));
   }
-
+  for (const sg of arch.signs) hangingSign(scene, root, sg, mats);
+  const flags = layout.buildings.filter((b) => b.grand || b.fort).map((b) => {
+    const at = b.flag || { x: b.x, y: TOWN_Y + b.top, z: b.z }, h = b.fort ? 11 : 6;
+    const pole = MeshBuilder.CreateCylinder('flagpole', { height: h, diameterBottom: 0.16, diameterTop: 0.08, tessellation: 7 }, scene);
+    pole.material = mats.wood; pole.position.set(at.x, at.y + h / 2 - 0.3, at.z); pole.parent = root;
+    const flag = createFlag(scene, layout.nation, { width: b.fort ? 5 : 3.6, height: b.fort ? 3.1 : 2.2 });
+    flag.position.set(at.x, at.y + h - (b.fort ? 2.1 : 1.6), at.z); flag.parent = root;
+    return flag;
+  });
   timings.buildings = performance.now() - _t; _t = performance.now();
   // Lantern posts around the plaza and harbour road, driven by town wealth/defence.
   for (const l of (layout.lanterns || []).slice(0, Math.max(3, lightsCfg ? prof.lanternCount : 8))) {
@@ -1212,122 +623,19 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   // ---- Island dressing: palms, broadleaf trees, ferns, flowers, grass, rocks, flotsam ----
   const dressRoot = new TransformNode(`dress_${port.id}`, scene);
   dressRoot.parent = root;
-  let palmsPlanted = 0;
-  const useModels = assetsLoaded() && quality !== 'low';
-  if (useModels) {
-    const palmKinds = ['palm_a', 'palm_b', 'palm_c', 'palm_d'];
-    for (let i = 0; i < layout.palms.length; i++) {
-      const p = layout.palms[i];
-      const y = islandHeightAt(layout, p.x, p.z);
-      if (y < 0.35) continue;
-      const kind = palmKinds[i % palmKinds.length];
-      const inst = instantiateModel(scene, kind, { name: `${port.id}_palm${i}`, fit: p.h * 0.95, yaw: (i * 1.37) % 6.28 });
-      if (inst) {
-        inst.root.parent = dressRoot;
-        inst.root.position.set(p.x, y - 0.12, p.z);
-        inst.root.rotation.z = p.lean * 0.45;
-        palmsPlanted++;
-      }
+  const flora = buildFoliage(scene, plantIsland(layout, { density: { low: 0.35, medium: 0.7, high: 1 }[quality] ?? 1 }), dressRoot);
+  const palmsPlanted = flora.count;
+  if (rocksReady()) scatterRocks(scene, layout, dressRoot);
+  for (let i = 0; i < (layout.flotsam || []).length; i++) {
+    const fl = layout.flotsam[i];
+    const y = Math.max(0.05, islandHeightAt(layout, fl.x, fl.z));
+    if (fl.kind === 'driftwood') {
+      const log = MeshBuilder.CreateCylinder('driftwood', { height: 2.6 * fl.s, diameterTop: 0.18, diameterBottom: 0.3, tessellation: 6 }, scene);
+      log.rotation.z = 1.45 + (i % 3) * 0.12; log.rotation.y = fl.yaw; log.material = mats.wood2; log.position.set(fl.x, y + 0.16, fl.z); log.parent = dressRoot;
+    } else if (assetsLoaded() && quality !== 'low') {
+      const inst = instantiateModel(scene, fl.kind, { name: `${port.id}_flotsam${i}`, scale: fl.s, yaw: fl.yaw });
+      if (inst) { inst.root.parent = dressRoot; inst.root.position.set(fl.x, y, fl.z); }
     }
-    for (let i = 0; i < (layout.trees || []).length; i++) {
-      const tr = layout.trees[i];
-      const y = islandHeightAt(layout, tr.x, tr.z);
-      if (y < 0.55) continue;
-      // Lush Quaternius common trees in the inland belt, palms along the
-      // coast/town and a few bamboo clumps for variety.
-      const kind = tr.type === 'broad'
-        ? (!tr.town && i % 5 === 0 ? 'bamboo' : ['tree_a', 'tree_b', 'tree_c'][i % 3])
-        : ['palm_a', 'palm_d', 'palm_c', 'palm_b'][i % 4];
-      const fit = kind === 'bamboo' ? 5.2 * tr.s : kind.startsWith('tree_') ? (kind === 'tree_b' ? 9.6 : 8.4) * tr.s : 9.0 * tr.s;
-      const inst = instantiateModel(scene, kind, { name: `${port.id}_tree${i}`, fit, yaw: tr.yaw });
-      if (inst) {
-        inst.root.parent = dressRoot; inst.root.position.set(tr.x, y - 0.1, tr.z);
-        if (kind === 'palm_d' || kind === 'palm_b') inst.root.rotation.z = Math.sin(tr.yaw) * 0.1;
-      }
-    }
-    for (let i = 0; i < (layout.ferns || []).length; i++) {
-      const f = layout.ferns[i];
-      const y = islandHeightAt(layout, f.x, f.z);
-      if (y < 0.6) continue;
-      const fit = f.kind === 'fern' ? 2.5 * f.s : f.kind === 'flower_bush' ? 1.65 * f.s : 1.55 * f.s;
-      const inst = instantiateModel(scene, f.kind, { name: `${port.id}_fern${i}`, fit, yaw: f.yaw });
-      if (inst) { inst.root.parent = dressRoot; inst.root.position.set(f.x, y - 0.04, f.z); }
-    }
-    for (let i = 0; i < (layout.bushes || []).length; i++) {
-      const b = layout.bushes[i];
-      const y = islandHeightAt(layout, b.x, b.z);
-      if (y < 0.55) continue;
-      const kind = i % 3 === 0 ? 'flower_bush' : 'bush';
-      const inst = instantiateModel(scene, kind, { name: `${port.id}_bush${i}`, fit: (kind === 'flower_bush' ? 1.2 : 1.35) * b.s, yaw: b.c * 2.1 });
-      if (inst) { inst.root.parent = dressRoot; inst.root.position.set(b.x, y - 0.03, b.z); }
-    }
-    for (let i = 0; i < (layout.rocks || []).length; i++) {
-      const r = layout.rocks[i];
-      const y = islandHeightAt(layout, r.x, r.z);
-      const kind = r.kind;
-      const fit = (kind === 'rock_b' ? 3.4 : kind === 'rock_a' ? 2.2 : 1.7) * r.s;
-      const inst = instantiateModel(scene, kind, { name: `${port.id}_rock${i}`, fit, yaw: r.yaw });
-      if (inst) { inst.root.parent = dressRoot; inst.root.position.set(r.x, y - 0.25 * r.s, r.z); }
-    }
-    for (let i = 0; i < (layout.seaStacks || []).length; i++) {
-      const st = layout.seaStacks[i];
-      const inst = instantiateModel(scene, st.kind, { name: `${port.id}_stack${i}`, fit: 5.5 * st.s, yaw: st.yaw });
-      if (inst) { inst.root.parent = dressRoot; inst.root.position.set(st.x, -0.5, st.z); }
-    }
-    for (let i = 0; i < (layout.flotsam || []).length; i++) {
-      const fl = layout.flotsam[i];
-      const y = Math.max(0.12, islandHeightAt(layout, fl.x, fl.z));
-      if (fl.kind === 'driftwood') {
-        const log = MeshBuilder.CreateCylinder('driftwood', { height: 2.6 * fl.s, diameterTop: 0.18, diameterBottom: 0.3, tessellation: 6 }, scene);
-        log.rotation.z = 1.45 + (i % 3) * 0.12; log.rotation.y = fl.yaw; log.material = mats.wood2; log.position.set(fl.x, y + 0.16, fl.z); log.parent = dressRoot;
-      } else {
-        const inst = instantiateModel(scene, fl.kind, { name: `${port.id}_flotsam${i}`, scale: fl.s, yaw: fl.yaw });
-        if (inst) { inst.root.parent = dressRoot; inst.root.position.set(fl.x, y, fl.z); }
-      }
-    }
-  } else {
-    // Procedural fallback (quality-low / assets unavailable): thin-instanced palms + bushes.
-    const trunkGeo = MeshBuilder.CreateCylinder('palmTrunk', { height: 1, diameterTop: 0.04, diameterBottom: 0.09, tessellation: 5 }, scene);
-    trunkGeo.material = mats.wood; trunkGeo.isPickable = false;
-    const leafParts = [];
-    for (let i = 0; i < 6; i++) {
-      const leaf = MeshBuilder.CreatePlane('palmLeafPart', { width: 1, height: 0.22, sideOrientation: Mesh.DOUBLESIDE }, scene);
-      leaf.rotation.y = (i / 6) * Math.PI * 2; leaf.rotation.z = 0.5; leaf.position.y = Math.cos((i / 6) * Math.PI * 2) * 0.18; leafParts.push(leaf);
-    }
-    const crownGeo = Mesh.MergeMeshes(leafParts, true, true, undefined, false, true);
-    crownGeo.material = mats.leaf; crownGeo.isPickable = false;
-    for (const p of layout.palms) {
-      const y = islandHeightAt(layout, p.x, p.z); if (y < 0.35) continue;
-      trunkGeo.thinInstanceAdd(Matrix.Compose(new Vector3(1, p.h, 1), Quaternion.RotationYawPitchRoll(0, 0, p.lean), new Vector3(p.x, y + p.h / 2, p.z)));
-      crownGeo.thinInstanceAdd(Matrix.Compose(new Vector3(p.h * 0.42, p.h * 0.42, p.h * 0.42), Quaternion.RotationYawPitchRoll(p.lean * 2, p.h, 0), new Vector3(p.x, y + p.h - 0.3, p.z)));
-      palmsPlanted++;
-    }
-    trunkGeo.thinInstanceRefreshBoundingInfo(false); crownGeo.thinInstanceRefreshBoundingInfo(false);
-    trunkGeo.parent = dressRoot; crownGeo.parent = dressRoot;
-    const bushBase = MeshBuilder.CreateSphere('bushBase', { diameter: 1.7, segments: 6 }, scene);
-    bushBase.material = mats.leaf; bushBase.isPickable = false; let bc = 0;
-    for (const b of layout.bushes || []) {
-      const y = islandHeightAt(layout, b.x, b.z); if (y < 0.55) continue;
-      bushBase.thinInstanceAdd(Matrix.Compose(new Vector3(b.s, b.s * 0.7, b.s), Quaternion.RotationYawPitchRoll(b.c * 0.7, b.c * 2.1, 0), new Vector3(b.x, y + 0.35 * b.s, b.z))); bc++;
-    }
-    if (bc) { bushBase.thinInstanceRefreshBoundingInfo(false); bushBase.parent = dressRoot; } else bushBase.dispose();
-  }
-  // Cheap instanced grass tufts everywhere (also works on low quality).
-  if ((layout.grassTufts || []).length) {
-    const parts = [];
-    for (let i = 0; i < 3; i++) {
-      const p = MeshBuilder.CreatePlane('grassBlade', { width: 0.5, height: 0.75, sideOrientation: Mesh.DOUBLESIDE }, scene);
-      p.position.y = 0.37; p.rotation.y = (i / 3) * Math.PI; parts.push(p);
-    }
-    const tuft = Mesh.MergeMeshes(parts, true, true, undefined, false, true);
-    const grassMat = mat(scene, `grassTuft_${key}`, '#4e7d30', 0.02); grassMat.backFaceCulling = false;
-    grassMat.emissiveColor = new Color3(0.02, 0.04, 0.015);
-    tuft.material = grassMat; tuft.isPickable = false;
-    for (const gt of layout.grassTufts) {
-      const y = islandHeightAt(layout, gt.x, gt.z); if (y < 0.65) continue;
-      tuft.thinInstanceAdd(Matrix.Compose(new Vector3(gt.s, gt.s, gt.s), Quaternion.RotationYawPitchRoll(gt.x, 0, 0), new Vector3(gt.x, y, gt.z)));
-    }
-    tuft.thinInstanceRefreshBoundingInfo(false); tuft.parent = dressRoot;
   }
   timings.palms = performance.now() - _t; _t = performance.now();
 
@@ -1477,7 +785,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     bm.diffuseTexture = dt; bm.emissiveColor = new Color3(0.18, 0.18, 0.18); bm.backFaceCulling = false;
     bm.roughness = 0.9; bm.metadata = { noMerge: true };
     const cloth = MeshBuilder.CreatePlane(`bannerCloth_${bi}`, { width: 1.55, height: 2.35, sideOrientation: Mesh.DOUBLESIDE }, scene);
-    cloth.material = bm; cloth.position.set(bx + 0.85, 2.2 + 4.25, bz); cloth.rotation.y = 0.12 + bi * 0.08; cloth.parent = root;
+    cloth.material = bm; cloth.position.set(bx + 0.85, 2.2 + 4.25, bz); cloth.rotation.y = Math.PI + 0.12 + bi * 0.08; cloth.parent = root;
     cloth.metadata = { noMerge: true };
     bannerMeshes.push({ mesh: cloth, phase: bi * 1.3 });
   });
@@ -1698,12 +1006,6 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       const propsCopy = deferredProps.splice(0);
       peopleTasks.unshift(() => { for (const pr of propsCopy) buildProp(pr); });
     }
-    if (deferredHouses.length) {
-      const housesCopy = deferredHouses.splice(0);
-      const houseTasks = [];
-      for (const b of housesCopy) houseTasks.push(() => { const node = buildBuilding(scene, b, layout, mats, nightLights); node.root.parent = root; buildingNodes.push(node); });
-      peopleTasks.unshift(...houseTasks);
-    }
     peopleTotal = peopleTasks.length;
     const run = () => {
       if (disposedFlag) return;
@@ -1721,6 +1023,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     const cols = Color3.FromHexString(lightsCfg.color);
     const lit = night ? (0.75 + lightsCfg.windowsLit * 1.4) : (0.14 + lightsCfg.windowsLit * 0.08);
     mats.window.emissiveColor = cols.scale(lit);
+    surfaceMaterial(scene, 'glass').emissiveColor = night ? cols.scale(0.35 + lightsCfg.windowsLit * 0.6) : new Color3(0, 0, 0);
     mats.lantern.emissiveColor = cols.scale(night ? (0.75 + lightsCfg.intensity * 0.55) : 0.32);
     for (const l of lights) l.intensity = night ? 1.15 + lightsCfg.intensity * 0.9 : 0;
   }
@@ -1730,7 +1033,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   let lastNight = null;
   const api = {
     buildTimings: timings,
-    root, layout, island, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
+    root, layout, island, flora, flags, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
     profile: prof, profileSignature: PROFILE_SIG, reachable: true,
     get peopleReady() { return peopleMade && peopleProgress >= peopleTotal; },
     get peopleCounts() { return { fixed: npcDefs.length, crowd: crowd.length, guards: guards.length, total: npcDefs.length + crowd.length + guards.length }; },

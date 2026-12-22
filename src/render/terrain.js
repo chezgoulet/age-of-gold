@@ -1,0 +1,326 @@
+// Island terrain. One analytic height function describes every island (harbour
+// bay, shelving beaches, wooded hills and mountains); it is baked into a grid
+// that both the mesh and character grounding read, so feet meet the ground
+// exactly. Shading is a PBR material whose albedo, normal and roughness are
+// splatted from a texture array of photoscanned ground.
+import {
+  Mesh, VertexData, VertexBuffer, PBRMaterial, MaterialPluginBase, RawTexture2DArray,
+  DynamicTexture, Texture, Constants, Color3, Vector4,
+} from '@babylonjs/core';
+import { hashString, clamp } from '../core/rng.js';
+import { islandRadiusFor } from '../sim/geography.js';
+
+export const SEA_FLOOR = -16;
+export const TOWN_Y = 2.2;
+const LAYERS = 8;
+
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function hash2(ix, iz, seed) {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+export function noise2(x, z, seed = 0) {
+  const ix = Math.floor(x), iz = Math.floor(z);
+  const fx = x - ix, fz = z - iz;
+  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  return lerp(lerp(hash2(ix, iz, seed), hash2(ix + 1, iz, seed), u), lerp(hash2(ix, iz + 1, seed), hash2(ix + 1, iz + 1, seed), u), v);
+}
+function fbm(x, z, seed, oct) {
+  let v = 0, a = 0.5;
+  for (let i = 0; i < oct; i++) { v += a * noise2(x, z, seed + i * 17); x = x * 2.03 + 11.3; z = z * 2.03 - 7.7; a *= 0.5; }
+  return v / (1 - Math.pow(0.5, oct));
+}
+
+// Everything the height function needs, derived once per port.
+export function terrainParams(port) {
+  const size = port?.size || 2;
+  const h = hashString(`terrain:${port?.id || 'none'}`) >>> 0;
+  const f = (n) => ((h >>> n) & 255) / 255;
+  // The Bahamas and other low cays are flat coral; the Antilles are volcanic.
+  const lowCay = (port?.lat ?? 18) > 23.4 && (port?.lon ?? -70) > -80.5;
+  return {
+    islandRadius: islandRadiusFor(port), plateau: 78 + size * 9,
+    seed: h & 0xffff, p1: f(0) * 6.28, p2: f(8) * 6.28, p3: f(16) * 6.28,
+    peakX: (f(4) - 0.5) * 0.8, relief: (lowCay ? 9 : 40 + f(12) * 34) + size * (lowCay ? 1 : 5),
+  };
+}
+
+export function coastDistance(t, x, z) {
+  const R = t.islandRadius, r = Math.hypot(x, z), a = Math.atan2(z, x);
+  const coast = R * (1 + Math.sin(a * 3 + t.p1) * 0.06 + Math.sin(a * 5 + t.p2) * 0.035 + Math.sin(a * 11 + t.p3) * 0.015) - r;
+  // Harbour bay: a funnel of open water in front of the pier.
+  const half = 31 + Math.max(0, z - 56) * 0.6;
+  const bay = Math.max(56 - z, (Math.abs(x) - half) * 0.86);
+  const k = 14, d = clamp(0.5 + 0.5 * (bay - coast) / k, 0, 1);
+  return lerp(bay, coast, d) - k * d * (1 - d);
+}
+
+export function rawHeight(t, x, z) {
+  const s = coastDistance(t, x, z), r = Math.hypot(x, z), P = t.plateau;
+  if (s < 0) {
+    const d = -s;
+    const y = -8.5 * (1 - Math.exp(-d / 62)) - Math.max(0, d - 70) * 0.05;
+    return Math.max(SEA_FLOOR, y + (noise2(x / 14, z / 14, t.seed) - 0.5) * Math.min(1.1, d * 0.02));
+  }
+  const town = 1 - smooth(P * 0.95, P * 1.25, r);
+  const w = lerp(36, 11, town), k = Math.min(1, s / w);
+  let y = TOWN_Y * k * (2 - k);
+  const outside = smooth(P * 0.99, P + 62, r);
+  const inland = smooth(16, 112, s) * outside;
+  if (inland > 0) {
+    const R = t.islandRadius, mx = t.peakX * R, mz = -R * 0.56;
+    const g = 0.3 + 0.7 * Math.exp(-((x - mx) ** 2 + (z - mz) ** 2) / (2 * (R * 0.4) ** 2));
+    const n = fbm(x / 105, z / 105, t.seed, 4);
+    const ridge = 1 - Math.abs(2 * fbm(x / 74 + 9, z / 74 - 4, t.seed + 91, 4) - 1);
+    const front = 1 - 0.62 * smooth(-30, 110, z);
+    y += inland * g * front * t.relief * (0.22 + 0.55 * n + 0.75 * ridge * ridge);
+    y += inland * (noise2(x / 8, z / 8, t.seed + 5) - 0.5) * 1.3;
+  }
+  // Rolling dunes break up the back of the beach.
+  y += outside * smooth(8, 26, s) * (1 - inland) * noise2(x / 17, z / 17, t.seed + 3) * 1.5;
+  return y;
+}
+
+// 0..1 canopy cover: dense on wet slopes, thinning to nothing at beach and town.
+export function forestDensity(t, x, z) {
+  const r = Math.hypot(x, z);
+  if (r < t.plateau * 0.96) return 0;
+  const s = coastDistance(t, x, z);
+  if (s < 24) return 0;
+  const n = fbm(x / 46, z / 46, t.seed + 31, 3);
+  return smooth(24, 60, s) * smooth(t.plateau * 0.96, t.plateau + 26, r) * smooth(0.26, 0.5, n);
+}
+
+export function gridHeight(g, x, z) {
+  const u = (x + g.half) / g.cell, v = (z + g.half) / g.cell;
+  const i = Math.floor(u), j = Math.floor(v);
+  if (i < 0 || j < 0 || i >= g.n || j >= g.n) return SEA_FLOOR;
+  const fx = u - i, fz = v - j, w = g.n + 1, H = g.h;
+  const a = H[j * w + i], b = H[j * w + i + 1], c = H[(j + 1) * w + i], d = H[(j + 1) * w + i + 1];
+  // Same diagonal as the mesh triangles below.
+  return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+}
+
+export function bakeGrid(t, n) {
+  const half = t.islandRadius * 1.36, cell = (half * 2) / n, w = n + 1;
+  const h = new Float32Array(w * w);
+  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) h[j * w + i] = rawHeight(t, -half + i * cell, -half + j * cell);
+  return { n, half, cell, h };
+}
+
+const WHITE_BLACK = new Map();
+function emptyMask(scene) {
+  if (!WHITE_BLACK.has(scene)) {
+    const d = new DynamicTexture('terrNoMask', 4, scene, false);
+    const c = d.getContext(); c.fillStyle = '#000'; c.fillRect(0, 0, 4, 4); d.update();
+    WHITE_BLACK.set(scene, d);
+  }
+  return WHITE_BLACK.get(scene);
+}
+
+class TerrainPlugin extends MaterialPluginBase {
+  constructor(material, arrays, mask, maskHalf) {
+    super(material, 'GaTerrain', 150, { GATERRAIN: false }, true, true);
+    this.arrays = arrays; this.mask = mask; this.maskHalf = maskHalf;
+    this.origin = new Vector4(0, 0, 0, 0);
+  }
+  getClassName() { return 'TerrainPlugin'; }
+  prepareDefines(defines) { defines.GATERRAIN = true; }
+  isReadyForSubMesh() { return this.arrays.albedo.isReady() && this.mask.isReady(); }
+  getSamplers(s) { s.push('terrAlb', 'terrNrm', 'terrMask'); }
+  getAttributes(a) { a.push('terrInfo'); }
+  getUniforms() {
+    return { ubo: [{ name: 'terrOrigin', size: 4, type: 'vec4' }], fragment: 'uniform vec4 terrOrigin;' };
+  }
+  bindForSubMesh(ubo, scene, engine, subMesh) {
+    const m = subMesh.getMesh().getWorldMatrix().m;
+    ubo.updateFloat4('terrOrigin', m[12], m[14], this.maskHalf, 0);
+    ubo.setTexture('terrAlb', this.arrays.albedo);
+    ubo.setTexture('terrNrm', this.arrays.normal);
+    ubo.setTexture('terrMask', this.mask);
+  }
+  getCustomCode(type) {
+    if (type === 'vertex') return {
+      CUSTOM_VERTEX_DEFINITIONS: 'attribute vec2 terrInfo; varying vec2 vTerr;',
+      CUSTOM_VERTEX_MAIN_END: 'vTerr = terrInfo;',
+    };
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `
+        precision highp sampler2DArray;
+        varying vec2 vTerr;
+        uniform highp sampler2DArray terrAlb;
+        uniform highp sampler2DArray terrNrm;
+        uniform sampler2D terrMask;
+        vec3 gTAlb = vec3(0.5); float gTRough = 0.9;
+        float tHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+        float tNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(tHash(i), tHash(i+vec2(1,0)), f.x), mix(tHash(i+vec2(0,1)), tHash(i+vec2(1,1)), f.x), f.y); }
+        vec3 tToLin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+        // Two rotated scales hide the tile without a second material.
+        void tLayer(vec2 uv, float far, float l, float w, inout vec3 alb, inout vec3 nr, inout float tot) {
+          if (w < 0.01) return;
+          vec2 dx = dFdx(uv), dy = dFdy(uv);
+          vec3 a = textureGrad(terrAlb, vec3(uv, l), dx, dy).rgb;
+          vec2 uv2 = mat2(0.8, -0.6, 0.6, 0.8) * uv * 0.23;
+          vec3 b = textureGrad(terrAlb, vec3(uv2, l), dx * 0.23, dy * 0.23).rgb;
+          a = mix(a, b, 0.30 + 0.45 * far);
+          vec3 n = textureGrad(terrNrm, vec3(uv, l), dx, dy).rgb;
+          float hw = w * (0.35 + dot(a, vec3(0.5)));
+          alb += tToLin(a) * hw; nr += n * hw; tot += hw;
+        }`,
+      '!albedoOpacityOutParams albedoOpacityOut;': `{
+        vec2 wp = vPositionW.xz - terrOrigin.xy;
+        float y = vPositionW.y, dist = distance(vEyePosition.xyz, vPositionW);
+        float far = smoothstep(18.0, 110.0, dist);
+        float n1 = tNoise(wp * 0.045), n2 = tNoise(wp * 0.21 + 7.0), n3 = tNoise(wp * 0.9);
+        float slope = 1.0 - normalW.y;
+        vec3 mk = texture2D(terrMask, wp / (2.0 * terrOrigin.z) + 0.5).rgb;
+        mk *= step(max(abs(wp.x), abs(wp.y)), terrOrigin.z * 0.99);
+        float forest = clamp(vTerr.x + (n2 - 0.5) * 0.5, 0.0, 1.0);
+        float shore = vTerr.y;
+        float rock = smoothstep(0.30, 0.47, slope + (n2 - 0.5) * 0.10 + (n3 - 0.5) * 0.05);
+        float sand = 1.0 - smoothstep(20.0, 34.0, shore + (n1 - 0.5) * 16.0 + (n3 - 0.5) * 5.0);
+        sand = max(sand, 1.0 - smoothstep(0.7, 1.7, y));
+        float cob = mk.r, dirt = mk.g * (1.0 - mk.r);
+        float dirtN = smoothstep(0.25, 0.75, dirt + (n3 - 0.5) * 0.5 + (n2 - 0.5) * 0.35);
+        float soft = (1.0 - rock) * (1.0 - cob) * (1.0 - dirtN);
+        float shoal = sand * smoothstep(0.55, 0.8, n1) * smoothstep(0.2, -1.2, y);
+        vec3 alb = vec3(0.0), nr = vec3(0.0); float tot = 0.0;
+        tLayer(wp / 3.1, far, 0.0, soft * sand * (1.0 - shoal), alb, nr, tot);
+        tLayer(wp / 4.0, far, 6.0, soft * shoal, alb, nr, tot);
+        tLayer(wp / 2.7, far, 1.0, soft * (1.0 - sand) * (1.0 - forest), alb, nr, tot);
+        tLayer(wp / 3.0, far, 2.0, soft * (1.0 - sand) * forest, alb, nr, tot);
+        tLayer(wp / 3.2, far, 4.0, dirtN * (1.0 - rock), alb, nr, tot);
+        tLayer(wp / 2.6, far, 5.0, cob, alb, nr, tot);
+        if (rock > 0.01) {
+          vec2 side = abs(normalW.x) > abs(normalW.z) ? vPositionW.zy : vPositionW.xy;
+          tLayer(side / 7.5, far, 3.0, rock * (1.0 - cob), alb, nr, tot);
+        }
+        alb /= max(tot, 1e-4); nr /= max(tot, 1e-4);
+        float broadTint = 0.80 + 0.40 * tNoise(wp * 0.013 + 3.0) * (0.75 + 0.5 * n2);
+        alb *= broadTint;
+        alb = mix(alb, alb * vec3(1.16, 1.02, 0.62), (1.0 - sand) * (1.0 - rock) * soft * smoothstep(0.52, 0.85, n1) * 0.7);
+        float wet = 1.0 - smoothstep(0.10, 0.62, y + (n2 - 0.5) * 0.22);
+        alb *= mix(1.0, 0.56, wet);
+        gTAlb = alb;
+        gTRough = mix(clamp(nr.b * 1.05, 0.45, 1.0), 0.30, wet * step(-0.2, y));
+        vec2 tn = (nr.rg * 2.0 - 1.0) * mix(1.15, 0.25, far);
+        normalW = normalize(normalW + vec3(tn.x, 0.0, tn.y));
+      }
+      albedoOpacityOutParams albedoOpacityOut;`,
+      CUSTOM_FRAGMENT_UPDATE_ALBEDO: 'surfaceAlbedo = gTAlb;',
+      CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: 'metallicRoughness.g = gTRough;',
+    };
+  }
+}
+
+let arrays = null;
+// Decode the ground layers once and upload them as two mip-mapped arrays.
+export async function loadTerrainTextures(scene, { size = 1024 } = {}) {
+  if (arrays) return arrays;
+  const base = `${import.meta.env?.BASE_URL || './'}assets/world/terrain/`;
+  const read = async (suffix) => {
+    const out = new Uint8Array(size * size * 4 * LAYERS);
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const bitmaps = await Promise.all(Array.from({ length: LAYERS }, async (_, i) => {
+      const r = await fetch(`${base}0${i}_${suffix}.webp`);
+      if (!r.ok) throw new Error(`terrain layer ${i}${suffix}: HTTP ${r.status}`);
+      return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
+    }));
+    bitmaps.forEach((b, i) => { ctx.drawImage(b, 0, 0, size, size); out.set(ctx.getImageData(0, 0, size, size).data, i * size * size * 4); b.close(); });
+    const t = RawTexture2DArray.CreateRGBATexture(out, size, size, LAYERS, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+    t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
+    t.anisotropicFilteringLevel = 8;
+    t.name = `terrain_${suffix}`;
+    return t;
+  };
+  const [albedo, normal] = await Promise.all([read('a'), read('n')]);
+  arrays = { albedo, normal };
+  return arrays;
+}
+export function terrainReady() { return !!arrays; }
+
+function terrainMaterial(scene, name, mask, maskHalf) {
+  const m = new PBRMaterial(name, scene, true); // GLSL source on both backends
+  m.metallic = 0; m.roughness = 1; m.albedoColor = Color3.White();
+  m.environmentIntensity = 0.55;
+  m.specularIntensity = 0.6;
+  if (arrays) m.gaTerrain = new TerrainPlugin(m, arrays, mask || emptyMask(scene), maskHalf || 1);
+  else m.albedoColor = new Color3(0.2, 0.24, 0.1);
+  return m;
+}
+
+// Paints streets, plaza and trodden earth into a mask: R cobble, G dirt.
+export const MASK_HALF = 112;
+export function paintTownMask(scene, layout) {
+  const N = 1024, tex = new DynamicTexture(`terrMask_${layout.portId}`, N, scene, true);
+  const c = tex.getContext(), k = N / (MASK_HALF * 2);
+  const P = (x, z) => [(x + MASK_HALF) * k, (z + MASK_HALF) * k];
+  c.fillStyle = '#000'; c.fillRect(0, 0, N, N);
+  c.globalCompositeOperation = 'lighter'; c.lineCap = c.lineJoin = 'round';
+  const stroke = (pts, width, color, blur) => {
+    c.filter = `blur(${blur * k}px)`; c.strokeStyle = color; c.lineWidth = width * k; c.beginPath();
+    pts.forEach((p, i) => { const [u, v] = P(p.x, p.z); if (i) c.lineTo(u, v); else c.moveTo(u, v); }); c.stroke();
+  };
+  for (const b of layout.buildings) {
+    const [u, v] = P(b.x - b.w / 2 - 1.8, b.z - b.d / 2 - 1.8);
+    c.filter = `blur(${1.5 * k}px)`; c.fillStyle = 'rgb(0,190,0)'; c.fillRect(u, v, (b.w + 3.6) * k, (b.d + 3.6) * k);
+  }
+  const plazaR = layout.plateau * 0.36, rural = layout.isVillage || layout.isMission;
+  const disc = (x, z, r, color, blur) => { const [u, v] = P(x, z); c.filter = `blur(${blur * k}px)`; c.fillStyle = color; c.beginPath(); c.arc(u, v, r * k, 0, 7); c.fill(); };
+  disc(0, 0, plazaR + 3, 'rgb(0,235,0)', 2.5);
+  stroke([{ x: 0, z: 5 }, { x: 0, z: 50 }], 12, 'rgb(0,235,0)', 1.6);
+  for (const pts of layout.paths || []) stroke(pts, rural ? 2.4 : 3.6, 'rgb(0,240,0)', 0.9);
+  if (!rural) {
+    disc(0, 0, plazaR, 'rgb(255,0,0)', 0.35);
+    stroke([{ x: 0, z: 5 }, { x: 0, z: 47 }], 8.4, 'rgb(255,0,0)', 0.3);
+    stroke([{ x: -4, z: 8 }, { x: -25, z: 13 }], 4.2, 'rgb(255,0,0)', 0.3);
+  }
+  c.filter = 'none'; c.globalCompositeOperation = 'source-over';
+  tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+  // Keep a CPU copy so foliage stays off the streets.
+  const img = c.getImageData(0, 0, N, N).data;
+  layout.trodden = (x, z) => {
+    const [u, v] = P(x, z); if (u < 0 || v < 0 || u >= N || v >= N) return 0;
+    const i = ((v | 0) * N + (u | 0)) * 4; return Math.max(img[i], img[i + 1]) / 255;
+  };
+  tex.update(false);
+  return tex;
+}
+
+export function buildTerrain(scene, layout, { segments = 232, mask = null, name = null } = {}) {
+  const t = layout.terra, g = bakeGrid(t, segments), w = g.n + 1;
+  layout.grid = g;
+  const count = w * w;
+  const pos = new Float32Array(count * 3), nrm = new Float32Array(count * 3), info = new Float32Array(count * 2);
+  const keep = new Uint8Array(count);
+  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i, x = -g.half + i * g.cell, z = -g.half + j * g.cell, H = g.h;
+    pos[k * 3] = x; pos[k * 3 + 1] = H[k]; pos[k * 3 + 2] = z;
+    const l = H[k - (i > 0 ? 1 : 0)], r = H[k + (i < g.n ? 1 : 0)], d = H[k - (j > 0 ? w : 0)], u = H[k + (j < g.n ? w : 0)];
+    const nx = l - r, nz = d - u, ny = 2 * g.cell, il = 1 / Math.hypot(nx, ny, nz);
+    nrm[k * 3] = nx * il; nrm[k * 3 + 1] = ny * il; nrm[k * 3 + 2] = nz * il;
+    const s = coastDistance(t, x, z);
+    keep[k] = s > -150 ? 1 : 0;
+    info[k * 2] = forestDensity(t, x, z); info[k * 2 + 1] = clamp(s, -60, 120);
+  }
+  const idx = [];
+  for (let j = 0; j < g.n; j++) for (let i = 0; i < g.n; i++) {
+    const a = j * w + i, b = a + 1, c = a + w, d = c + 1;
+    if (!(keep[a] | keep[b] | keep[c] | keep[d])) continue;
+    idx.push(a, b, c, b, d, c);
+  }
+  const mesh = new Mesh(name || `island_${layout.portId}`, scene);
+  const vd = new VertexData();
+  vd.positions = pos; vd.normals = nrm; vd.indices = new Uint32Array(idx);
+  vd.applyToMesh(mesh);
+  mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), info, 'terrInfo', false, false, 2));
+  mesh.material = terrainMaterial(scene, `terrain_${layout.portId}_${segments}`, mask, MASK_HALF);
+  mesh.receiveShadows = true;
+  mesh.onDisposeObservable.addOnce(() => { mesh.material?.dispose(false, false); mask?.dispose(); });
+  return mesh;
+}

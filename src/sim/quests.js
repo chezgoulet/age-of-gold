@@ -3,7 +3,7 @@
 // progress hooks used by combat, stealth, trade, treasure and conquest.
 import { clamp } from '../core/rng.js';
 import { QUEST_TEMPLATES, PORTS, PORT_BY_ID, GOODS, NEMESES, LEGENDS, CITIES } from './content.js';
-import { portPosition } from './world.js';
+import { portPosition } from './geography.js';
 
 let seq = 0;
 

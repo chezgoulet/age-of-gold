@@ -3,7 +3,7 @@
 // settings, save slots and the retirement hall of fame.
 import { t } from '../core/i18n.js';
 import { fmt } from '../core/rng.js';
-import { FAME, dateParts, fameTitle } from '../sim/config.js';
+import { WORLD, FAME, dateParts, fameTitle } from '../sim/config.js';
 import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, LEGENDS, CODEX, CITIES, TREASURES } from '../sim/content.js';
 import { priceFor, cargoFree, bestSellPorts, itemStock, availabilityForShipyard } from '../sim/economy.js';
 import { SPECIALISTS, crewReport, SPECIALIST_BY_ID } from '../sim/crew.js';
@@ -11,6 +11,7 @@ import { repairCost, damageReport, SHOT_TYPES } from '../sim/combat.js';
 import { questSummary } from '../sim/quests.js';
 import { HALL_OF_FAME, hallOfFame } from '../sim/player.js';
 import { knownMaps } from '../sim/treasure.js';
+import { portPosition, cityPosition } from '../sim/geography.js';
 import { weaponStockFor, weaponSummaryText, weaponLoadout, RARITY_LABEL, slotForItem, allWeapons } from '../sim/weapons.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -225,8 +226,8 @@ export class UI {
       if (big) { ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.stroke(); }
     };
     for (const port of Object.values(world.ports)) {
-      const dx = (port.lon + 100) * 100 - p.x;
-      const dz = (32 - port.lat) * 112 - p.z;
+      const at = portPosition(port);
+      const dx = at.x - p.x, dz = at.z - p.z;
       const x = dx * scale, z = -dz * scale;
       if (Math.hypot(x, z) > W / 2 - 6) continue;
       const color = { England: '#c9463f', France: '#4a6fbf', Spain: '#d8b13c', Netherlands: '#e08a3c', Pirate: '#888', Native: '#5f8a4c' }[port.owner] || '#888';
@@ -799,10 +800,10 @@ export class UI {
     ctx.strokeStyle = 'rgba(232,194,106,.12)';
     for (let x = 0; x < W; x += 100) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
     for (let y = 0; y < H; y += 100) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-    const mapX = (lon) => ((lon + 100) / 42) * W;
-    const mapY = (lat) => ((32 - lat) / 25) * H;
+    const mapX = (x) => (x / WORLD.xMax) * W;
+    const mapY = (z) => (1 - z / WORLD.zMax) * H;
     for (const port of Object.values(world.ports)) {
-      const x = mapX(port.lon), y = mapY(port.lat);
+      const at = portPosition(port), x = mapX(at.x), y = mapY(at.z);
       ctx.fillStyle = NATION_FLAG_LOCAL[port.owner] || '#888';
       ctx.beginPath(); ctx.arc(x, y, port.type === 'port' ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(234,217,183,.85)'; ctx.font = '11px Georgia';
@@ -810,13 +811,13 @@ export class UI {
     }
     for (const c of CITIES) {
       if (!world.cityState[c.id]?.discovered) continue;
-      const x = mapX(c.lon), y = mapY(c.lat);
+      const at = cityPosition(c), x = mapX(at.x), y = mapY(at.z);
       ctx.strokeStyle = '#e8c26a'; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#e8c26a'; ctx.font = 'italic 12px Georgia'; ctx.fillText(c.name.split(',')[0], x + 11, y + 4);
     }
     const p = world.playerPos;
     if (p) {
-      const x = (p.x / 4200) * W, y = (p.z / 2800) * H;
+      const x = mapX(p.x), y = mapY(p.z);
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
     }
   }

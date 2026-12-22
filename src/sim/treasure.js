@@ -3,13 +3,13 @@
 // is, whether the spade finds it, and what waits inside the ruins.
 import { clamp } from '../core/rng.js';
 import { TREASURES, CITIES, FRAGMENTS, PORT_BY_ID } from './content.js';
-import { WORLD } from './config.js';
+import { treasurePosition, cityPosition } from './geography.js';
 
 export function treasureWorldPos(t) {
-  return { x: WORLD.lonToX(t.lon), z: WORLD.latToZ(t.lat) };
+  return treasurePosition(t);
 }
 export function cityWorldPos(c) {
-  return { x: WORLD.lonToX(c.lon), z: WORLD.latToZ(c.lat) };
+  return cityPosition(c);
 }
 
 export function unfoundTreasures(world) {

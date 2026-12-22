@@ -3,7 +3,7 @@
 // renderer never mutates simulation state directly.
 import { RNG, clamp, lerp } from '../core/rng.js';
 import { EventBus } from '../core/events.js';
-import { WORLD, TIME, DIFFICULTY, FAME, SAVE_VERSION } from './config.js';
+import { TIME, DIFFICULTY, FAME, SAVE_VERSION } from './config.js';
 import {
   PORTS, PORT_BY_ID, ERA_BY_ID, ERAS, SHIPS, SHIP_BY_ID, NEMESES, CITIES,
   TREASURES, FRAGMENTS, DAUGHTERS,
@@ -15,6 +15,7 @@ import { AIDirector } from './ai.js';
 import { createQuestLog, questTick, refreshBoard } from './quests.js';
 import { salvageShip } from './combat.js';
 import { crewTick } from './crew.js';
+import { portPosition, avoidIslands, islandReach } from './geography.js';
 import { tradeRouteTick } from './economy.js';
 
 export class World {
@@ -210,15 +211,17 @@ export class World {
     const target = portPosition(dest);
     const dx = target.x - e.x, dz = target.z - e.z;
     const d = Math.hypot(dx, dz);
-    if (d < 60) {
+    if (d < islandReach(dest) + 40) {
       this.applySpecialArrival(e);
       e.alive = false;
       return;
     }
     const speed = 26;
-    e.x += (dx / d) * speed * dt;
-    e.z += (dz / d) * speed * dt;
-    e.heading = Math.atan2(dx, dz);
+    const via = avoidIslands(e.x, e.z, target.x, target.z, dest.id);
+    const vx = via.x - e.x, vz = via.z - e.z, vd = Math.hypot(vx, vz) || 1;
+    e.x += (vx / vd) * speed * dt;
+    e.z += (vz / vd) * speed * dt;
+    e.heading = Math.atan2(vx, vz);
   }
 
   applySpecialArrival(e) {
@@ -395,9 +398,7 @@ export function createShipInstance(cls, world) {
   };
 }
 
-export function portPosition(port) {
-  return { x: WORLD.lonToX(port.lon), z: WORLD.latToZ(port.lat) };
-}
+export { portPosition };
 
 export function entityPosition(e) { return { x: e.x, z: e.z }; }
 
