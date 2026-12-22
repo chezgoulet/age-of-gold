@@ -30,6 +30,8 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
         gpu.initAsync(),
         new Promise((_, reject) => setTimeout(() => reject(new Error('WebGPU init timeout')), 4000)),
       ]);
+      // Cached per-draw bind groups: roughly halves CPU cost per draw call.
+      gpu.compatibilityMode = false;
       engine = gpu;
       backend = 'webgpu';
     } catch (err) {
@@ -88,9 +90,9 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   // Casters outlive the generator so quality changes keep them.
   const casters = new Set();
   const createShadows = () => {
-    const generator = new CascadedShadowGenerator(1536, sun, false, camera);
-    generator.numCascades = 3;
-    generator.shadowMaxZ = 130;
+    const generator = new CascadedShadowGenerator(2048, sun, false, camera);
+    generator.numCascades = 2;
+    generator.shadowMaxZ = 95;
     generator.lambda = 0.82;
     generator.stabilizeCascades = true;
     generator.cascadeBlendPercentage = 0.06;

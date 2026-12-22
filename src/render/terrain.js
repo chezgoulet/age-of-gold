@@ -160,9 +160,8 @@ class TerrainPlugin extends MaterialPluginBase {
           return mix(mix(tHash(i), tHash(i+vec2(1,0)), f.x), mix(tHash(i+vec2(0,1)), tHash(i+vec2(1,1)), f.x), f.y); }
         vec3 tToLin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
         // Two rotated scales hide the tile without a second material.
-        void tLayer(vec2 uv, float far, float l, float w, inout vec3 alb, inout vec3 nr, inout float tot) {
+        void tLayer(vec2 uv, vec2 dx, vec2 dy, float far, float l, float w, inout vec3 alb, inout vec3 nr, inout float tot) {
           if (w < 0.01) return;
-          vec2 dx = dFdx(uv), dy = dFdy(uv);
           vec3 a = textureGrad(terrAlb, vec3(uv, l), dx, dy).rgb;
           vec2 uv2 = mat2(0.8, -0.6, 0.6, 0.8) * uv * 0.23;
           vec3 b = textureGrad(terrAlb, vec3(uv2, l), dx * 0.23, dy * 0.23).rgb;
@@ -173,6 +172,7 @@ class TerrainPlugin extends MaterialPluginBase {
         }`,
       '!albedoOpacityOutParams albedoOpacityOut;': `{
         vec2 wp = vPositionW.xz - terrOrigin.xy;
+        vec3 pdx = dFdx(vPositionW), pdy = dFdy(vPositionW);
         float y = vPositionW.y, dist = distance(vEyePosition.xyz, vPositionW);
         float far = smoothstep(18.0, 110.0, dist);
         float n1 = tNoise(wp * 0.045), n2 = tNoise(wp * 0.21 + 7.0), n3 = tNoise(wp * 0.9);
@@ -189,15 +189,16 @@ class TerrainPlugin extends MaterialPluginBase {
         float soft = (1.0 - rock) * (1.0 - cob) * (1.0 - dirtN);
         float shoal = sand * smoothstep(0.55, 0.8, n1) * smoothstep(0.2, -1.2, y);
         vec3 alb = vec3(0.0), nr = vec3(0.0); float tot = 0.0;
-        tLayer(wp / 3.1, far, 0.0, soft * sand * (1.0 - shoal), alb, nr, tot);
-        tLayer(wp / 4.0, far, 6.0, soft * shoal, alb, nr, tot);
-        tLayer(wp / 2.7, far, 1.0, soft * (1.0 - sand) * (1.0 - forest), alb, nr, tot);
-        tLayer(wp / 3.0, far, 2.0, soft * (1.0 - sand) * forest, alb, nr, tot);
-        tLayer(wp / 3.2, far, 4.0, dirtN * (1.0 - rock), alb, nr, tot);
-        tLayer(wp / 2.6, far, 5.0, cob, alb, nr, tot);
+        tLayer(wp / 3.1, pdx.xz / 3.1, pdy.xz / 3.1, far, 0.0, soft * sand * (1.0 - shoal), alb, nr, tot);
+        tLayer(wp / 4.0, pdx.xz / 4.0, pdy.xz / 4.0, far, 6.0, soft * shoal, alb, nr, tot);
+        tLayer(wp / 2.7, pdx.xz / 2.7, pdy.xz / 2.7, far, 1.0, soft * (1.0 - sand) * (1.0 - forest), alb, nr, tot);
+        tLayer(wp / 3.0, pdx.xz / 3.0, pdy.xz / 3.0, far, 2.0, soft * (1.0 - sand) * forest, alb, nr, tot);
+        tLayer(wp / 3.2, pdx.xz / 3.2, pdy.xz / 3.2, far, 4.0, dirtN * (1.0 - rock), alb, nr, tot);
+        tLayer(wp / 2.6, pdx.xz / 2.6, pdy.xz / 2.6, far, 5.0, cob, alb, nr, tot);
         if (rock > 0.01) {
-          vec2 side = abs(normalW.x) > abs(normalW.z) ? vPositionW.zy : vPositionW.xy;
-          tLayer(side / 7.5, far, 3.0, rock * (1.0 - cob), alb, nr, tot);
+          bool sx = abs(normalW.x) > abs(normalW.z);
+          vec2 side = sx ? vPositionW.zy : vPositionW.xy;
+          tLayer(side / 7.5, (sx ? pdx.zy : pdx.xy) / 7.5, (sx ? pdy.zy : pdy.xy) / 7.5, far, 3.0, rock * (1.0 - cob), alb, nr, tot);
         }
         alb /= max(tot, 1e-4); nr /= max(tot, 1e-4);
         float broadTint = 0.80 + 0.40 * tNoise(wp * 0.013 + 3.0) * (0.75 + 0.5 * n2);

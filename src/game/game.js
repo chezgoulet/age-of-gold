@@ -309,6 +309,9 @@ export class Game {
     if (pv) return pv;
     pv = buildPortVisuals(this.scene, port, { quality: this.renderer.quality, deferPeople: !full, profile, camera: this.camera });
     pv.root.position.set(portPosition(port).x, 0, portPosition(port).z);
+    pv.root.computeWorldMatrix(true);
+    for (const m of pv.root.getChildMeshes()) if (m.gaArch || m.name.startsWith('island_')) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
+    pv.flora?.freeze();
     // Built visible only when the captain actually goes ashore; prebuilt ports
     // stay hidden so overlapping islands never double-render.
     pv.root.setEnabled(false);
@@ -347,8 +350,12 @@ export class Game {
     this._casterClock = 0;
     const list = [], solid = (m) => m.getTotalVertices() > 0 && m.isVisible && !m.gaFlora && !m.name.startsWith('island_');
     if (pv) {
-      for (const m of pv.root.getChildMeshes()) if (solid(m) && m.isEnabled()) list.push(m);
-      list.push(...(pv.flora?.shadowCasters() || []));
+      for (const m of pv.root.getChildMeshes()) {
+        if (!solid(m) || !m.isEnabled()) continue;
+        const b = m.getBoundingInfo().boundingSphere;
+        if (Math.hypot(b.centerWorld.x - cam.x, b.centerWorld.z - cam.z) - b.radiusWorld < 62) list.push(m);
+      }
+      list.push(...(pv.flora?.shadowCasters(cam.x, cam.z, 62 * range) || []));
       if (this.playerChar?.root.isEnabled()) list.push(...this.playerChar.root.getChildMeshes().filter(solid));
     }
     if (this.playerVisual?.root?.isEnabled()) list.push(...this.playerVisual.root.getChildMeshes().filter(solid));
@@ -629,6 +636,8 @@ export class Game {
         if (!this.islandVisuals.has(port.id)) {
           const vis = buildDistantIsland(this.scene, port);
           vis.root.position.set(pp.x, 0, pp.z);
+          vis.root.computeWorldMatrix(true);
+          for (const m of vis.root.getChildMeshes()) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
           this.islandVisuals.set(port.id, vis);
         }
       }

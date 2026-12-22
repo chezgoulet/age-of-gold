@@ -337,9 +337,9 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
 
 export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
   const root = new TransformNode('flora', scene); root.parent = parent;
-  const size = distant ? 340 : 34, chunks = new Map();
+  const size = distant ? 4000 : 44, chunks = new Map();
   for (const p of plan) {
-    const small = p.sp.startsWith('grass') || p.sp === 'fern', k = small || distant ? size : size * 1.5;
+    const small = p.sp.startsWith('grass') || p.sp === 'fern', k = distant ? size : small ? size : size * 1.7;
     const key = `${p.sp}:${Math.floor(p.x / k)}:${Math.floor(p.z / k)}`;
     if (!chunks.has(key)) chunks.set(key, { sp: p.sp, list: [], x: 0, z: 0, k });
     const c = chunks.get(key); c.list.push(p); c.x += p.x; c.z += p.z;
@@ -353,7 +353,10 @@ export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
   }
   return {
     root, count: plan.length, chunks: items.length,
-    shadowCasters: () => items.filter((c) => c.S.shadow && c.on === 0).map((c) => c.lods[0]),
+    shadowCasters: (cx, cz, reach) => {
+      const o = root.getAbsolutePosition();
+      return items.filter((c) => c.S.shadow && c.on >= 0 && Math.hypot(o.x + c.x - cx, o.z + c.z - cz) - c.r < reach).map((c) => c.lods[c.on]);
+    },
     // Returns true when the visible set changed (so shadow lists can refresh).
     update(cx, cz, range = 1) {
       if (distant) return false;
@@ -369,6 +372,8 @@ export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
       }
       return changed;
     },
+    // Static matrices need no per-frame work once the island is in place.
+    freeze() { for (const c of items) for (const m of c.lods) m.freezeWorldMatrix(); },
     dispose() { root.dispose(false, false); },
   };
 }
