@@ -275,11 +275,16 @@ export function createHeir(world, { name, specialty, nation }) {
   world.player = heir;
   world.flags.retirementDue = false;
   world.flags.forcedRetirement = false;
+  // The letter was signed to the old captain; his prisoners walked when he did. The family stays found.
+  world.flags.letterOfMarque = null; heir.family = old.family;
+  for (const st of Object.values(world.nemesisState || {})) if (st.fate === 'captive') Object.assign(st, { captured: false, fate: 'escaped', returnDay: world.time.totalDays + 40 });
   if (world.ship) {
     // The heir inherits a modest sloop, not the legendary flagship.
     world.ship.classId = 'sloop';
     world.ship.name = `${name}'s Folly`;
-    world.ship.hull = 1; world.ship.sails = 1;
+    const cls = SHIP_BY_ID.get('sloop'), s = world.ship;
+    Object.assign(s, { hull: cls.hull, hullMax: cls.hull, sails: 1, crewMax: cls.maxCrew, crew: Math.min(s.crew, Math.round(cls.maxCrew * 0.6)), wounded: 0, fatigue: 0, plunder: 0, unshared: 0, mastDown: false, morale: Math.max(65, s.morale || 0), food: Math.max(8, Math.min(s.food || 0, cls.cargo)) });
+    s.cargo = {};
     world.ship.upgrades = [];
   }
   return heir;

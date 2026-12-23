@@ -21,6 +21,7 @@ function shell(k, { W, D, H, floor = 'planks', floorTint = OAK, wall = 'plaster'
   const hw = W / 2, hd = D / 2; k.place(0, 0, 0);
   if (floor === 'planks') for (let i = 0; i < Math.round(W / 0.26); i++) { const x = -hw + (i + 0.5) * 0.26, v = 0.82 + ((i * 7919) % 13) / 40; k.box('planks', x, -0.05, 0, 0.25, 0.1, D, mul(floorTint, v)); }
   else k.poly(floor, [[-hw, 0, -hd], [hw, 0, -hd], [hw, 0, hd], [-hw, 0, hd]], [0, 1, 0], floorTint);
+  k.poly('planks', [[-hw - 0.2, -0.09, -hd - 0.2], [hw + 0.2, -0.09, -hd - 0.2], [hw + 0.2, -0.09, hd + 0.2], [-hw - 0.2, -0.09, hd + 0.2]], [0, 1, 0], [0.05, 0.035, 0.025]); // the dark below the boards
   // Wall frames: u runs along the wall, z out into the room.
   for (const [q, x, z, L, turn] of [[0, 0, hd, W, 2], [1, hw, 0, D, 3], [2, 0, -hd, W, 0], [3, -hw, 0, D, 1]]) {
     k.place(x, 0, z, turn); const mine = gaps.filter((g) => g.q === q), n = [0, 0, 1], h = L / 2, xs = [-h, h, ...mine.flatMap((g) => [g.u - g.w / 2, g.u + g.w / 2])].sort((a, b) => a - b), ys = [0, 1, H, ...mine.flatMap((g) => [g.y, g.y + g.h])].sort((a, b) => a - b);

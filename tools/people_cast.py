@@ -10,7 +10,6 @@ def beard(n='rehmanpolanski_beard', **k): return ('clothes', n, {'cap': 1200, 'o
 def man(**k): return dict(dict(gender=1.0, age=0.5, muscle=0.55, weight=0.5, proportions=0.6, height=0.52), **k)
 def woman(**k): return dict(dict(gender=0.0, age=0.5, muscle=0.45, weight=0.5, proportions=0.6, height=0.5, cupsize=0.5, firmness=0.6), **k)
 BOOTS = ('clothes', 'culturalibre_male_boots', {'cap': 3600, 'rough': 0.55}); SHOES = ('clothes', 'shoes04', {'cap': 1000, 'rough': 0.4}); BROWNS = ('clothes', 'shoes01', {'cap': 1000, 'rough': 0.5, 'gain': (0.6, 0.55, 0.5)})
-FLATS = ('clothes', 'toigo_flats', {'cap': 500, 'rough': 0.5, 'gain': (0.4, 0.35, 0.3)})
 LINEN, STOCK, BUFF = '#d8cfba', '#cfc6b2', '#c9b48a'
 TAN = (0.90, 0.77, 0.66); SUN = (0.82, 0.68, 0.56); PALE = (1.0, 0.92, 0.86)
 BLACK, BROWN, SAND, GREY = (1.0, 0.95, 0.9), (2.0, 1.5, 1.1), (3.2, 2.4, 1.6), (4.2, 4.2, 4.2)
@@ -72,16 +71,16 @@ CAST = {
         'assets': [EYES, brow('eyebrow006'), hair('rehmanpolanski_hair_bu', gain=(1.2, 1, 0.8)), SHOES]},
     'market': {'body': woman(age=0.55, weight=0.6, race='african'), 'skin': SKIN('middleage_african_female', (1, 1, 1)),
         'wear': {'bodice': {'color': LINEN, 'kind': 'linen', 'sleeve': 0.9, 'tint': 0, 'neck': 0.06}, 'skirt': {'color': '#a5988c', 'tint': 1, 'apron': '#c9b88f'}, 'kerchief': ('#c98a2c', 0.034, ('#8c2f28', 'h')), 'shawl': '#b5651f'},
-        'assets': [EYES, brow('eyebrow006'), FLATS]},
+        'assets': [EYES, brow('eyebrow006'), SHOES]},
     'goodwife': {'body': woman(age=0.78, weight=0.62, height=0.44), 'skin': SKIN('old_caucasian_female', PALE),
         'wear': {'stockings': STOCK, 'bodice': {'color': '#857a70', 'sleeve': 1.6, 'tint': 1}, 'skirt': {'color': '#4d4438', 'apron': '#c4baa2'}, 'shawl': '#6b6054', 'kerchief': ('#ddd5c0', 0.022)},
         'assets': [EYES, brow('eyebrow006', gain=GREY), hair('rehmanpolanski_hair_bu', gain=(2.6, 2.6, 2.6), sat=0.2), SHOES]},
     'lady': {'tris': 14000, 'body': woman(age=0.5, height=0.54), 'skin': SKIN('young_caucasian_female2', PALE),
         'wear': {'stockings': '#ece6d8', 'bodice': {'color': '#c2b0a8', 'kind': 'silk', 'chemise': '#efe9db', 'sleeve': 0.95, 'tint': 1, 'neck': 0.10}, 'skirt': {'color': '#c2b0a8', 'kind': 'silk', 'full': 0.24, 'tint': 1, 'hem': 0.02}, 'hat': ('felt', '#2a211c', '#c9a55a')},
-        'assets': [EYES, brow('eyebrow006'), hair('rehmanpolanski_hair_bu', gain=(1.5, 1.1, 0.8)), FLATS]},
+        'assets': [EYES, brow('eyebrow006'), hair('rehmanpolanski_hair_bu', gain=(1.5, 1.1, 0.8)), SHOES]},
     'daughter': {'hero': True, 'tris': 16000, 'body': woman(age=0.48, height=0.54, weight=0.46), 'skin': SKIN('young_caucasian_female', PALE),
         'wear': {'stockings': '#ece6d8', 'bodice': {'color': '#35567a', 'kind': 'silk', 'chemise': '#f2ede2', 'sleeve': 0.95, 'tint': 0, 'neck': 0.095}, 'skirt': {'color': '#35567a', 'kind': 'silk', 'full': 0.28, 'tint': 0, 'hem': 0.02, 'apron': '#d9c48e'}, 'belt': '#d2ab55', 'sash': True},
-        'assets': [EYES, brow('eyebrow006'), hair('rehmanpolanski_hair_bu', gain=(2.0, 1.4, 0.9)), FLATS]},
+        'assets': [EYES, brow('eyebrow006'), hair('rehmanpolanski_hair_bu', gain=(2.0, 1.4, 0.9)), SHOES]},
     'islander': {'body': woman(age=0.5, race='asian', height=0.46), 'skin': SKIN('young_asian_female', (0.76, 0.58, 0.46)),
         'wear': {'bodice': {'color': '#d0c09a', 'kind': 'linen', 'sleeve': 0.6, 'tint': 1, 'neck': 0.06}, 'skirt': {'color': '#c4ad7c', 'kind': 'linen', 'hem': 0.24, 'full': 0.07, 'tint': 1}, 'belt': '#9a3b26', 'sash': True},
         'assets': [EYES, brow('eyebrow006'), hair('long01', gain=BLACK)]},

@@ -33,3 +33,12 @@ describe('laying up', () => {
     }
   });
 });
+
+describe('the heir', () => {
+  it('gets a sound sloop, the family he was born to, and none of the old man\u2019s prisoners', async () => {
+    const { createHeir } = await import('../src/sim/player.js'); const w = make(); w.player.family.sister.rescued = true; captureNemesis(w, 'mendoza'); w.flags.letterOfMarque = 'France';
+    createHeir(w, { name: 'T II', specialty: 'Navigation', nation: 'England' });
+    expect(w.ship.classId).toBe('sloop'); expect(w.ship.hull).toBeGreaterThan(50); expect(w.ship.hull).toBe(w.ship.hullMax); expect(w.ship.crew).toBeLessThanOrEqual(w.ship.crewMax);
+    expect(w.player.family.sister.rescued).toBe(true); expect(w.nemesisState.mendoza.fate).toBe('escaped'); expect(w.flags.letterOfMarque).toBeNull();
+  });
+});

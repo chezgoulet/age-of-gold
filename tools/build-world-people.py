@@ -271,6 +271,66 @@ def tube(path, r, n=6):
     return V, F
 
 
+def btree(o): return BVHTree.FromPolygons([v.co for v in o.data.vertices], [p.vertices for p in o.data.polygons])
+
+
+def flesh(B):
+    """The bare body, to tell the outside of a garment from its inside."""
+    if 'flesh' not in B.cache: B.cache['flesh'] = BVHTree.FromPolygons([Vector(c) for c in B.co], [f for f in B.faces if all('body' in B.w[i] for i in f)])
+    return B.cache['flesh']
+
+
+def clear(B, o, tree, gap, out=True, reach=0.06, slack=0.010):
+    """Move a garment off another: outwards to lie over it, or inwards to lie under it. Points past the other's edge stay put."""
+    vs = o.data.vertices; push = {}
+    for v in vs:
+        p, n, _, d = tree.find_nearest(v.co, reach * B.k)
+        if p is None: continue
+        q = flesh(B).find_nearest(v.co)[1]
+        if n.dot(q) < 0: n = -n  # hems turn inwards
+        s = (v.co - p).dot(n)
+        if ((v.co - p) - n * s).length > slack * B.k: continue
+        need = gap - s if out else s + gap
+        if need > 0: push[v.index] = n * need if out else n * -need
+    if not push: return 0
+    if out:  # neighbours lean with it, so the cloth swells instead of denting
+        nb = {}
+        for e in o.data.edges: a, b = e.vertices; nb.setdefault(a, []).append(b); nb.setdefault(b, []).append(a)
+        full = {i: push.get(i, Vector()) for i in range(len(vs))}
+        for _ in range(6):
+            nxt = {}
+            for i, d in full.items():
+                m = sum((full[j] for j in nb.get(i, [])), Vector()) / max(1, len(nb.get(i, [])))
+                nxt[i] = m * 0.85 if m.length * 0.85 > d.length else d
+            full = nxt
+        push = full
+    for i, d in push.items(): vs[i].co += d
+    o.data.update(); return len(push)
+
+
+ORDER = ['stockings', 'chemise', 'shirt', 'breeches', 'waistcoat', 'bodice', 'skirt', 'bibskirt', 'bibtop', 'apron', 'coatskirt', 'coat']
+OVER = {'waistcoat': ('shirt', 'breeches'), 'bibskirt': ('breeches', 'waistcoat', 'shirt'), 'bibtop': ('shirt', 'waistcoat'), 'apron': ('skirt', 'bodice'), 'bodice': ('chemise',), 'skirt': ('bodice',)}
+
+
+def layer(B, objs, gap=0.007):
+    """Everything worn over something else is let out until it clears it."""
+    by = {}
+    for o in objs: by.setdefault(o.name.split('.')[0], o)
+    for n in ORDER:
+        for under in OVER.get(n, ()):
+            if n in by and under in by: clear(B, by[n], btree(by[under]), gap * B.k * (2 if n == 'apron' else 1), slack=0.035 if n == 'apron' else 0.010)
+
+
+def tuck(B, objs, gap=0.003):
+    """After thinning, sink whatever has come through back under what covers it."""
+    by = {}
+    for o in objs: by.setdefault(o.name.split('.')[0], o)
+    for n in reversed(ORDER):
+        for under in OVER.get(n, ()):
+            if n in by and under in by: clear(B, by[under], btree(by[n]), gap * B.k * (2 if n == 'apron' else 1), out=False, slack=0.02 if n == 'apron' else 0.004)
+    if 'shirt' in by and 'breeches' in by: clear(B, by['shirt'], btree(by['breeches']), gap * B.k, out=False, slack=0.004)
+
+
 def dress(B, spec):
     """All garments for one person. Returns (clothing objects, cover objects)."""
     g = spec['wear']; out = []; J = B.bones; W, C, KN, NK, k = B.waist, B.crotch, B.knee, B.neck, B.k
@@ -314,12 +374,13 @@ def dress(B, spec):
     if 'skirt' in g:
         s = g['skirt']; hem = s.get('hem', 0.05)
         full = s.get('full', 0.13)
-        add(B.cut('helper-skirt', lambda c, a, l, f: c[2] > hem and c[2] < W + 0.04, lambda p, a, l: 0.018 + full * max(0, W - p[2]) + 0.012 * math.sin(math.atan2(p[0], p[1]) * 15) * min(1, max(0, W - p[2]) * 3), 'skirt', material('skirt', s['color'], kind=s.get('kind', 'wool'), tint=s.get('tint', 1), stripe=s.get('stripe'), dirt=0.6), wrinkle=0.006, z=(hem,)))
-        if s.get('apron'): add(B.cut('helper-skirt', lambda c, a, l, f: c[2] > hem + 0.17 and c[2] < W + 0.03 and front(c) and abs(math.atan2(c[0], -c[1])) < 0.85, lambda p, a, l: 0.034 + full * max(0, W - p[2]) + 0.012 * math.sin(math.atan2(p[0], p[1]) * 15) * min(1, max(0, W - p[2]) * 3), 'apron', material('apron', s['apron'], kind='linen', dirt=0.7), wrinkle=0.005, z=(hem + 0.17,)))
+        add(B.cut('helper-skirt', lambda c, a, l, f: c[2] > hem and c[2] < W + 0.04, lambda p, a, l: 0.018 + full * max(0, W - p[2]) + 0.012 * math.sin(math.atan2(p[0], p[1]) * 15) * min(1, max(0, W - p[2]) * 3), 'skirt', material('skirt', s['color'], kind=s.get('kind', 'wool'), tint=s.get('tint', 1), stripe=s.get('stripe'), dirt=0.6), wrinkle=0.006, smooth=2, z=(hem,)))
+        if s.get('apron'): add(B.cut('helper-skirt', lambda c, a, l, f: c[2] > hem + 0.17 and c[2] < W + 0.03 and front(c) and abs(math.atan2(c[0], -c[1])) < 0.85, lambda p, a, l: 0.034 + full * max(0, W - p[2]) + 0.012 * math.sin(math.atan2(p[0], p[1]) * 15) * min(1, max(0, W - p[2]) * 3), 'apron', material('apron', s['apron'], kind='linen', dirt=0.7), wrinkle=0.005, smooth=6, z=(hem + 0.17,)))
     if g.get('bib'):
         col, kd = g['bib']; am = material('bib', col, kind=kd, dirt=0.5)
         add(B.cut('helper-skirt', lambda c, a, l, f: KN - 0.02 < c[2] < W + 0.03 and front(c) and abs(math.atan2(c[0], -c[1])) < 0.95, lambda p, a, l: 0.036, 'bibskirt', am, wrinkle=0.008))
         add(B.cut('helper-tights', lambda c, a, l, f: a < 0 and W - 0.01 < c[2] < NK - 0.13 * k and front(c) and abs(c[0]) < 0.115 * k, lambda p, a, l: 0.024, 'bibtop', am, wrinkle=0.002))
+    layer(B, out)
     if g.get('shawl'): add(B.cut('helper-tights', lambda c, a, l, f: a < 0.42 and c[2] > NK - (0.20 if not front(c) else 0.17 - abs(c[0]) * 0.5) * k and not (front(c) and abs(c[0]) < 0.02 + max(0, c[2] - (NK - 0.12 * k)) * 0.8), lambda p, a, l: 0.034, 'shawl', material('shawl', g['shawl'], kind='wool', dirt=0), wrinkle=0.008, smooth=2, rim=0.006))
     if g.get('neck'): add(B.cut('body', lambda c, a, l, f: NK - 0.03 < c[2] < NK + 0.03 * k and a < 0.02 and abs(c[0]) < 0.1, lambda p, a, l: 0.016, 'collar', material('collar', g['neck'], kind='linen', dirt=0), wrinkle=0.006, rim=0.005))
     if 'belt' in g:
@@ -412,7 +473,63 @@ def unline(o):
         for d in dirs:
             h = tree.ray_cast(c + f.normal * 0.0004, d, 0.3)[0]; hits += h is not None and h.x * side > 0
         if hits >= 4: inner.add(f)
+    seen, lining = set(), set()
+    for f in inner:  # a lining is one big sheet; a stray crease is part of the boot
+        if f in seen: continue
+        seen.add(f); part = [f]
+        for x in part:
+            for e in x.edges:
+                for y in e.link_faces:
+                    if y in inner and y not in seen: seen.add(y); part.append(y)
+        if len(part) > 60: lining |= set(part)
+    inner = lining
     bmesh.ops.delete(bm, geom=list(inner), context='FACES'); bm.to_mesh(o.data); bm.free(); print('@@ lining', len(inner), 'of', n)
+
+
+def sock(o):
+    """Some shoes come with a sock inside. Everyone here has their own stockings, or none."""
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table(); seen, parts = set(), []
+    for f in bm.faces:
+        if f in seen: continue
+        seen.add(f); part = [f]
+        for x in part:
+            for e in x.edges:
+                for y in e.link_faces:
+                    if y not in seen: seen.add(y); part.append(y)
+        parts.append((max(v.co.z for q in part for v in q.verts), len(part), part))
+    low = min(t for t, n, _ in parts if n > 40) * 1.5
+    bmesh.ops.delete(bm, geom=[f for t, n, part in parts if t > low for f in part], context='FACES'); bm.to_mesh(o.data); bm.free()
+
+
+def shod(B, shoe, objs):
+    """Feet and stockings stay inside the shoe: cut away below the collar, and sunk under the leather above it."""
+    tree = btree(shoe); top = max(v.co.z for v in shoe.data.vertices); flat = 'flats' in shoe['src']
+    for o in objs:
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        if not flat: bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z < top * 0.55], context='FACES')
+        for v in bm.verts:
+            if v.co.z > top * 1.02: continue
+            p, n, _, d = tree.find_nearest(v.co, 0.05)
+            if p is None: continue
+            q = flesh(B).find_nearest(v.co)[1]
+            if n.dot(q) < 0: n = -n
+            s = (v.co - p).dot(n)
+            if s > -0.005 and ((v.co - p) - n * s).length < 0.008: v.co += n * (-0.005 - s)
+        bm.to_mesh(o.data); bm.free()
+
+
+def unfold(o):
+    """Thinning can leave a triangle folded back on itself, which bakes as a dark tear. Press it flat."""
+    bm = bmesh.new(); bm.from_mesh(o.data); n = 0
+    for _ in range(6):
+        bm.normal_update(); bad = set()
+        for f in bm.faces:
+            near = [g.normal for e in f.edges for g in e.link_faces if g is not f]
+            if len(near) > 1 and f.normal.dot(sum(near, Vector())) < 0.15 * len(near): bad |= {v for v in f.verts if not v.is_boundary}
+        if not bad: break
+        n = max(n, len(bad)); to = {v: sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges) for v in bad}
+        for v, c in to.items(): v.co = v.co.lerp(c, 0.7)
+    bm.to_mesh(o.data); bm.free(); return n
 
 
 def attach(B, kind, name, cap, gain=(1, 1, 1), sat=1.0, tint=0.0, rough=0.7, mat=None):
@@ -429,14 +546,14 @@ def attach(B, kind, name, cap, gain=(1, 1, 1), sat=1.0, tint=0.0, rough=0.7, mat
     o.data.materials.append(material(f'{kind}_{name}', '#444444', img=dif if dif and os.path.exists(dif) else None, normal=nrm if nrm and os.path.exists(nrm) else None, gain=gain, sat=sat, tint=tint, rough=rough, alpha=kind in ('hair', 'eyebrows') or 'beard' in name or 'moust' in name))
     o.data.uv_layers[0].name = 'src'
     if o.data.shape_keys: o.shape_key_clear()
-    if 'boots' in name: unline(o)
+    if any(w in name for w in ('boots', 'shoes', 'flats')): sock(o); unline(o)
     n = sum(len(p.vertices) - 2 for p in o.data.polygons)
     if n > cap: bpy.context.view_layer.objects.active = o; m = o.modifiers.new('d', 'DECIMATE'); m.ratio = cap / n; bpy.ops.object.modifier_apply(modifier='d')
     for p in o.data.polygons: p.use_smooth = True
     keep = [g.name for g in o.vertex_groups if g.name in B.bones]
     for g in list(o.vertex_groups):
         if g.name not in keep: o.vertex_groups.remove(g)
-    o['kind'] = kind; return o
+    o['kind'] = kind; o['src'] = name; return o
 
 
 def skin(B, spec, clothes):
@@ -615,18 +732,20 @@ def write_glb(path, lods, imgs, names, parent, G, D):
 SCALE = {'skin': 1.0, 'eyes': 1.4, 'eyebrows': 1.2, 'hair': 0.62, 'buttons': 1.0}
 
 
-UNDER = {'stockings': 0, 'breeches': 1, 'shirt': 1, 'chemise': 1, 'waistcoat': 2, 'bodice': 3, 'skirt': 3, 'coat': 3, 'coatskirt': 3, 'cuffs': 4, 'apron': 4}
+UNDER = {'stockings': 0, 'breeches': 1, 'shirt': 0.5, 'chemise': 0.5, 'waistcoat': 2, 'bodice': 3, 'skirt': 3, 'coat': 3, 'coatskirt': 3, 'cuffs': 4, 'apron': 4}
 
 
-def bury(clothes, k):
+def bury(clothes, k, rings=3):
     """Drop cloth that lies wholly beneath other cloth, so nothing can poke through when it bends or thins."""
     rank = lambda o: 3 if o.get('kind') == 'clothes' else UNDER.get(o.name.split('.')[0], 9); trees = {o.name: (rank(o), BVHTree.FromPolygons([v.co for v in o.data.vertices], [p.vertices for p in o.data.polygons])) for o in clothes if rank(o) < 9}
     for o in clothes:
         mine = rank(o)
         if mine > 2: continue
         over = [t for r_, t in trees.values() if r_ > mine]; bm = bmesh.new(); bm.from_mesh(o.data); bm.normal_update()
-        hid = {f for f in bm.faces if any((t.ray_cast(f.calc_center_median() + f.normal * 0.0005, f.normal, 0.075 * k)[0]) is not None for t in over)}
-        for _ in range(3): hid = {f for f in hid if all(q in hid for e in f.edges for q in e.link_faces)}
+        lost = lambda p, n: any(t.ray_cast(p + n * 0.0005, n, 0.075 * k)[0] is not None for t in over)
+        # Corners count too: once thinned, one triangle can run from under a coat out into plain sight.
+        hid = {f for f in bm.faces if lost(c := f.calc_center_median(), f.normal) and (rings > 1 or all(lost(c.lerp(v.co, 0.98), f.normal) and lost(v.co + (v.co - c).normalized() * 0.012 * k, f.normal) for v in f.verts))}
+        for _ in range(rings): hid = {f for f in hid if all(q in hid for e in f.edges for q in e.link_faces)}
         bmesh.ops.delete(bm, geom=list(hid), context='FACES'); bm.to_mesh(o.data); bm.free()
 
 
@@ -637,6 +756,8 @@ def make(name, spec, rig):
         o = attach(B, kind, asset, opt.get('cap', 2200), gain=opt.get('gain', (1, 1, 1)), sat=opt.get('sat', 1), tint=opt.get('tint', 0), rough=opt.get('rough', 0.7), mat=opt.get('mat')); extra.append(o)
         if kind == 'clothes' and not opt.get('open'): clothes.append(o)
     body = skin(B, spec, clothes); g = spec['wear']
+    for o in extra:
+        if any(w in o.get('src', '') for w in ('shoes', 'flats')): shod(B, o, [body] + [c for c in clothes if c.name.split('.')[0] == 'stockings'])
     if g.get('hat') or g.get('kerchief'):
         lo = B.head()[0][2] + (0.012 if g.get('hat') else 0.004); cy = B.head()[0][1]
         for o in [body] + [e for e in extra if e.get('kind') == 'hair']:
@@ -649,6 +770,7 @@ def make(name, spec, rig):
         for o in objs: bpy.context.view_layer.objects.active = o; m = o.modifiers.new('d', 'DECIMATE'); m.ratio = cap / n; bpy.ops.object.modifier_apply(modifier='d')
     cap = spec.get('tris', 11000); thin([body], int(cap * 0.42)); rest = [body] + [e for e in extra if e not in clothes]; fine = [o for o in clothes if o.name.split('.')[0] in ('hat', 'hattrim', 'buttons', 'cravat', 'baldric', 'belt') or o.get('kind') == 'clothes']
     thin([o for o in clothes if o not in fine], max(3000, cap - sum(map(count, rest + fine))))
+    folds = sum(unfold(o) for o in clothes if o not in fine); tuck(B, clothes); bury(clothes, B.k, 1); clothes = [o for o in clothes if len(o.data.polygons)]; print('@@ folds', name, folds)
     B.obj.hide_render = True; B.rig.hide_render = True
     # Everyone is dressed: refuse to export a figure whose torso or hips are bare.
     bare = B.bare
@@ -671,10 +793,20 @@ def make(name, spec, rig):
         t = tag[me.materials[p.material_index].name]; flat.append(t not in ('skin', 'hair', 'eyes', 'eyebrows', 'clothes'))
     src = me.uv_layers['src'].data
     for i in range(len(src)): uv.data[i].uv = src[i].uv
+    for p, sm in zip(me.polygons, flat):  # keep asset maps clear of the sewn cloth while overlaps are looked for
+        if not sm:
+            for li in p.loop_indices: uv.data[li].uv.x += 10
     me.uv_layers.active = uv; uv.active_render = True
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_mode(type='FACE'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
     for p, s in zip(me.polygons, flat): p.select = s
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.0); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.0); bpy.ops.uv.pack_islands(rotate=False, margin=0.002)
+    # A fold can land on top of its neighbour in the atlas and bake dark: give those faces islands of their own.
+    bpy.context.scene.tool_settings.use_uv_select_sync = True; bpy.ops.uv.select_overlap(extend=False); bm = bmesh.from_edit_mesh(o.data); lap = [f for f in bm.faces if f.select and f.index < len(flat) and flat[f.index]]
+    for f in bm.faces: f.select = False
+    for f in lap: f.select = True
+    bmesh.update_edit_mesh(o.data); print('@@ overlap', name, len(lap))
+    if lap: bpy.ops.uv.smart_project(angle_limit=0.25, island_margin=0.0)
+    bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
     me = o.data; uv = me.uv_layers['atlas']  # layer handles go stale across mode switches
     faceZ = B.neck + 0.06
     for p in me.polygons:

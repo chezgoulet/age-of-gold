@@ -56,6 +56,10 @@
     {
       "id": "cities", "category": "Lore", "title": "The Cities That Wait",
       "text": "Four cities are known to the old peoples and to no map: Xibalba beneath the limestone, the Templo del Sol above the treeline, the Ciudad de Oro behind its river, and the moon temple carried into the isthmus. Each holds a treasury and a guardian. Each requires a complete map."
-    }
+    },
+    {"id": "standing", "category": "Politics", "title": "Letters & Prizes", "text": "Every ship you sink is remembered by her flag. Fall far enough out of favour and a crown shuts her harbours and hunts you. With a little reputation a governor will sign a letter of marque: prizes taken from her enemies in war are then lawful, and the prize court pays. Attack the hand that signed it and the letter is void. A pardon can be bought. Pirate havens ask no questions."},
+    {"id": "council", "category": "Politics", "title": "Before the Council", "text": "A governor will listen to a captain with money. Send privateers against a rival, bring troops or settlers to the town, or press for war. Each sails as a real ship and can be stopped by anyone, including you. A war begins only when its dispatch arrives. In wartime squadrons may blockade a harbour; beat them off and the town will not forget it."},
+    {"id": "rivals", "category": "Lore", "title": "Rivals in Irons", "text": "A beaten rival is brought to your cabin. Kill him, hold him, or let him go on his word. A prisoner can be ransomed to his own side or handed to a court that wants him. Prisoners slip their irons, most often from an unhappy ship, and those who go free may come back better armed."},
+    {"id": "years", "category": "Fame", "title": "The Years", "text": "A night at sea stands for about a week. In a tavern you may lay up for a season or a year: shares are paid, the ship is mended, and the world goes on without you. Your sword arm slows after thirty-five. You may retire when you please, and by sixty you must."}
   ]
 }

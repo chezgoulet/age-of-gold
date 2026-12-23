@@ -58,11 +58,11 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Requirement | Status | Notes |
 | --- | --- | --- |
 | Six eras, distinct maps/economy | ✅ | `eras.json`; e2e starts a career in all six; era strength seeds wealth/defence and starting ship/crew |
-| Four-empire politics, wars, captures, AI independence | ✅ | `sim/politics.js`; unit test captures a port without player involvement; news events |
-| Special ships physically traverse and alter ports | ✅ | immigrants, troops, pirates, governors, war dispatches; `spawnSpecial`, `advanceSpecial`, `applySpecialArrival`; unit test verifies wealth change |
-| Economy 2.0 with blockades, shortages, warehouses, AI routes | ✅ | per-good stock/demand/price, war/blockade multipliers, player price impact, warehouses, automated captain routes; tests |
+| Four-empire politics, wars, captures, AI independence | ✅ | `sim/politics.js`. An audit on 23 December 2026 found the map churning (about 40 wars and 60 to 96 captures an hour) because each four-second tick was charged as four days; it is now about 7 wars and 6 captures an hour, and `tests/fates.test.js` holds every empire on the map over ten hours of politics |
+| Special ships traverse, alter ports; player can intercept, escort, instigate | ✅ | Interception and escort existed. Instigation was only a message until 23 December 2026: a council now sends real raiders, troops, settlers or a declaration of war for a price (`sim/fates.js`), and a war starts only if its dispatch ship arrives, so she can be stopped. `tests/fates.test.js` |
+| Economy 2.0 with blockades, shortages, warehouses, AI routes | ✅ | per-good stock, demand and price, warehouses, captain routes. Blockades were read by the economy but never happened until 23 December 2026; squadrons now stand off a harbour in war, starve it, and can be beaten off (`sim/standing.js`, `tests/standing.test.js`) |
 | Weather/time cycle affecting sailing/visibility/AI | ✅ | day/night, trade winds, storms, rain, lightning, seasons, and a hurricane season with tracked storms that wreck ports (`sim/hurricane.js`) |
-| Full aging/retirement loop with ranked legacy | ✅ | age from career days, stat degradation past 35, forced retirement, hall of fame, narrative epilogue, heir |
+| Full aging/retirement loop with ranked legacy | ✅ | The calendar and the age ran at different speeds and forced retirement was never enforced until 23 December 2026. Date and age now agree, a captain can lay up for a season or a year while the world moves on, retirement is offered from 46 and required at 60 (`sim/layup.js`, `tests/layup.test.js` plays whole careers) |
 
 ## §6.3 Modes
 
@@ -78,6 +78,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Lost-city exploration with puzzles, hazards, rewards | ✅ | free walking through a 3D ruin, dart traps, glyph sequence puzzle, guardian duel fought on the spot, unique reward |
 | Family rescue questline affecting ending/fame | ✅ | four family members tied to nemeses; defeat rescues them, adds fame, alters retirement text; e2e verifies |
 | Trade/smuggling with contracts, contraband, customs | ✅ | full market, contracts, contraband price/suspicion; customs officers board on arrival and the captain chooses to declare, bribe, hide the cargo or refuse (`sim/customs.js`) |
+| Standing with the crowns, letters of marque, privateering | ✅ | Until 23 December 2026 sinking a nation's ships cost nothing and pirate havens read as hostile. Piracy now closes harbours, a letter of marque pays prize money for lawful captures, and goodwill outranks a war of birth (`sim/standing.js`) |
 | Crew/fleet management with prizes, wages, specialists | ✅ | hiring, wages, food/spoilage, morale/mutiny, specialists, prize fleet, flagship switch, sell prize |
 
 ## §6.4 Progression and endgame
@@ -97,13 +98,13 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Utility AI for every captain/governor | ✅ | captains score trade/patrol/raid/hunt/flee; governors weigh levies, forts, trade and war from their own treasury and temperament (`sim/governors.js`) |
 | AI pursues own goals and creates emergent stories | ✅ | traders move cargo and change prices; raiders damage ports; hunters chase the player; fleets flee |
 | Dynamic governor missions | ✅ | generated from wars, wealth, nemesis presence, pirate activity; tests |
-| Nemeses hunt, defend flagships, capture/kill consequences | ✅ | hunter spawns, unique flagship, defeat marks state, rescues family, quest completion |
+| Nemeses hunt, defend flagships, captured/ransomed/killed with consequences | ✅ | Built 23 December 2026: a beaten rival is brought to the great cabin and killed, held, ransomed, tried or freed on his word; prisoners escape, and the freed return stronger with a grudge. Taking him by boarding now counts, which it did not before (`sim/fates.js`, `tests/fates.test.js`) |
 
 ## §6.6 Graphics/audio polish
 
 | Requirement | Status | Notes |
 | --- | --- | --- |
-| FFT ocean, foam, caustics, underwater volumetrics, LOD | ✅ | CPU and **WebGPU WGSL compute** FFT with shared-memory radix-2 butterflies; GPU/CPU parity 0.9999999 (`compute-check`); multi-LOD meshes, foam, surf, caustics, sun glitter. Underwater volumetrics remain a tint/fog |
+| FFT ocean, foam, caustics, underwater volumetrics, LOD | ✅ | CPU and **WebGPU WGSL compute** FFT with shared-memory radix-2 butterflies; GPU/CPU parity 0.9999999 (`compute-check`); multi-LOD meshes, foam, surf, caustics, sun glitter. Underwater volumetrics remain a tint/fog Underwater was ticked here without existing until 23 December 2026: photo mode now takes the lens below the waves, with murk, light shafts, caustics on the seabed, the sky through the surface, and shoals (`render/underwater.js`), seen on WebGPU and WebGL2 |
 | Full PBR pipeline, GI/probes, volumetrics, storms | ✅/🟡 | All surfaces are PBRMaterial with metallic/roughness, a procedural sky IBL cube and **runtime local reflection probes** per port (`render/gi.js`, 92–96 town materials bound in the gauntlet build). ACES tone mapping, shadows, glow, fog, clouds, rain/lightning. Volumetric light-scattering god-rays run on **both WebGL2 and WebGPU** (verified `godRays:true`, 60 fps, `docs/qa/volumetric.json`) |
 | Visible crew, rigging animation, cloth/flag physics, damage states | ✅ | deck crew, sails trimmed and animated per vertex (belly, flap, luffing), braced yards, flags, torn canvas, fire, smoke, sinking wrecks; coat skirts and gowns follow a damped spring and the wind (a per-figure spring, not a full cloth solver) |
 | Facial animation, lip-sync, cloth, era costuming | ✅ | jaw, eyelid, smile and brow shapes on every townsperson, lips timed to the letters of the line on screen, blinking and moods (`render/faces.js`). No recorded voices, so the lips follow text |

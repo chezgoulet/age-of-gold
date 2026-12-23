@@ -547,6 +547,7 @@ export class Game {
 
   /** Step through the door: while a town panel is open, its room is on the screen behind it. */
   updateRoom(dt) {
+    if (this.world?.flags.forcedRetirement && !this.world.player.retired) this._ageCall = 'forced'; // also after a reload
     if (this._ageCall && ['sail', 'port'].includes(this.mode) && !this.ui.currentPanel && !this.uiPaused) { const forced = this._ageCall === 'forced'; this._ageCall = null; this.ui.agePanel(this.world, forced); }
     if (this._mercyFor && performance.now() > this._mercyAt && this.mode === 'sail' && !this.ui.currentPanel) { const id = this._mercyFor; this._mercyFor = null; this.openMercy(id); }
     const panel = this.ui.currentPanel, aft = panel === 'mercy' || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;

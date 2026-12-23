@@ -3,103 +3,103 @@
  "people": {
   "captain": {
    "offset": 0,
-   "count": 15012
+   "count": 14412
   },
   "sailor": {
-   "offset": 240192,
-   "count": 8159
+   "offset": 230592,
+   "count": 8145
   },
   "topman": {
-   "offset": 370736,
-   "count": 8129
+   "offset": 360912,
+   "count": 8154
   },
   "docker": {
-   "offset": 500800,
-   "count": 7874
+   "offset": 491376,
+   "count": 7690
   },
   "pirate": {
-   "offset": 626784,
-   "count": 10308
+   "offset": 614416,
+   "count": 10301
   },
   "buccaneer": {
-   "offset": 791712,
-   "count": 12520
+   "offset": 779232,
+   "count": 12326
   },
   "merchant": {
-   "offset": 992032,
-   "count": 9124
+   "offset": 976448,
+   "count": 8712
   },
   "gentleman": {
-   "offset": 1138016,
-   "count": 9179
+   "offset": 1115840,
+   "count": 8983
   },
   "governor": {
-   "offset": 1284880,
-   "count": 11092
+   "offset": 1259568,
+   "count": 10736
   },
   "publican": {
-   "offset": 1462352,
-   "count": 8679
+   "offset": 1431344,
+   "count": 8373
   },
   "smith": {
-   "offset": 1601216,
-   "count": 7836
+   "offset": 1565312,
+   "count": 7937
   },
   "carpenter": {
-   "offset": 1726592,
-   "count": 9799
+   "offset": 1692304,
+   "count": 9642
   },
   "friar": {
-   "offset": 1883376,
-   "count": 6598
+   "offset": 1846576,
+   "count": 6499
   },
   "soldier": {
-   "offset": 1988944,
-   "count": 10723
+   "offset": 1950560,
+   "count": 10261
   },
   "fisher": {
-   "offset": 2160512,
-   "count": 9428
+   "offset": 2114736,
+   "count": 9447
   },
   "beggar": {
-   "offset": 2311360,
-   "count": 8101
+   "offset": 2265888,
+   "count": 8130
   },
   "kalinago": {
-   "offset": 2440976,
-   "count": 8336
+   "offset": 2395968,
+   "count": 8496
   },
   "maid": {
-   "offset": 2574352,
-   "count": 7814
+   "offset": 2531904,
+   "count": 7757
   },
   "market": {
-   "offset": 2699376,
-   "count": 8116
+   "offset": 2656016,
+   "count": 8165
   },
   "goodwife": {
-   "offset": 2829232,
-   "count": 7867
+   "offset": 2786656,
+   "count": 7687
   },
   "lady": {
-   "offset": 2955104,
-   "count": 10059
+   "offset": 2909648,
+   "count": 9712
   },
   "daughter": {
-   "offset": 3116048,
-   "count": 11147
+   "offset": 3065040,
+   "count": 11008
   },
   "islander": {
-   "offset": 3294400,
-   "count": 8128
+   "offset": 3241168,
+   "count": 8024
   },
   "boy": {
-   "offset": 3424448,
-   "count": 6801
+   "offset": 3369552,
+   "count": 6657
   },
   "girl": {
-   "offset": 3533264,
-   "count": 6493
+   "offset": 3476064,
+   "count": 6199
   }
  }
 }

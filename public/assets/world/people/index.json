@@ -1,1 +1,127 @@
-{"beggar":{"scale":0.9694,"height":1.716,"female":false},"boy":{"scale":0.7689,"height":1.425,"female":false},"buccaneer":{"scale":0.9943,"height":1.789,"female":false},"captain":{"scale":1.0566,"height":1.895,"female":false},"carpenter":{"scale":0.9971,"height":1.774,"female":false},"daughter":{"scale":0.8969,"height":1.642,"female":true},"docker":{"scale":1.1027,"height":1.948,"female":false},"fisher":{"scale":0.9894,"height":1.749,"female":false},"friar":{"scale":0.9924,"height":1.754,"female":false},"gentleman":{"scale":1.0254,"height":1.849,"female":false},"girl":{"scale":0.742,"height":1.329,"female":true},"goodwife":{"scale":0.8665,"height":1.601,"female":true},"governor":{"scale":1.0142,"height":1.824,"female":false},"islander":{"scale":0.8141,"height":1.509,"female":true},"kalinago":{"scale":0.917,"height":1.664,"female":false},"lady":{"scale":0.9091,"height":1.668,"female":true},"maid":{"scale":0.8831,"height":1.637,"female":true},"market":{"scale":0.9126,"height":1.69,"female":true},"merchant":{"scale":0.9909,"height":1.789,"female":false},"pirate":{"scale":1.057,"height":1.862,"female":false},"publican":{"scale":0.9919,"height":1.765,"female":false},"sailor":{"scale":0.9712,"height":1.734,"female":false},"smith":{"scale":1.0819,"height":1.908,"female":false},"soldier":{"scale":1.0237,"height":1.845,"female":false},"topman":{"scale":1.0727,"height":1.902,"female":false}}
+{
+ "beggar": {
+  "scale": 0.9694,
+  "height": 1.716,
+  "female": false
+ },
+ "boy": {
+  "scale": 0.7665,
+  "height": 1.428,
+  "female": false
+ },
+ "buccaneer": {
+  "scale": 0.9934,
+  "height": 1.788,
+  "female": false
+ },
+ "captain": {
+  "scale": 1.0561,
+  "height": 1.894,
+  "female": false
+ },
+ "carpenter": {
+  "scale": 0.9943,
+  "height": 1.773,
+  "female": false
+ },
+ "daughter": {
+  "scale": 0.8902,
+  "height": 1.639,
+  "female": true
+ },
+ "docker": {
+  "scale": 1.1036,
+  "height": 1.95,
+  "female": false
+ },
+ "fisher": {
+  "scale": 0.9905,
+  "height": 1.751,
+  "female": false
+ },
+ "friar": {
+  "scale": 0.9925,
+  "height": 1.755,
+  "female": false
+ },
+ "gentleman": {
+  "scale": 1.0241,
+  "height": 1.851,
+  "female": false
+ },
+ "girl": {
+  "scale": 0.7321,
+  "height": 1.32,
+  "female": true
+ },
+ "goodwife": {
+  "scale": 0.8558,
+  "height": 1.592,
+  "female": true
+ },
+ "governor": {
+  "scale": 1.0103,
+  "height": 1.822,
+  "female": false
+ },
+ "islander": {
+  "scale": 0.8141,
+  "height": 1.509,
+  "female": true
+ },
+ "kalinago": {
+  "scale": 0.917,
+  "height": 1.664,
+  "female": false
+ },
+ "lady": {
+  "scale": 0.9019,
+  "height": 1.663,
+  "female": true
+ },
+ "maid": {
+  "scale": 0.8764,
+  "height": 1.633,
+  "female": true
+ },
+ "market": {
+  "scale": 0.906,
+  "height": 1.685,
+  "female": true
+ },
+ "merchant": {
+  "scale": 0.9863,
+  "height": 1.786,
+  "female": false
+ },
+ "pirate": {
+  "scale": 1.0561,
+  "height": 1.86,
+  "female": false
+ },
+ "publican": {
+  "scale": 0.9877,
+  "height": 1.763,
+  "female": false
+ },
+ "sailor": {
+  "scale": 0.9667,
+  "height": 1.731,
+  "female": false
+ },
+ "smith": {
+  "scale": 1.0788,
+  "height": 1.907,
+  "female": false
+ },
+ "soldier": {
+  "scale": 1.0241,
+  "height": 1.846,
+  "female": false
+ },
+ "topman": {
+  "scale": 1.0694,
+  "height": 1.901,
+  "female": false
+ }
+}
