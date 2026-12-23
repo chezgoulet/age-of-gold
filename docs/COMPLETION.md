@@ -147,9 +147,10 @@ gauntlet gaps noted in `GAUNTLET-REPORT.md` (LOD-capped animated townsfolk,
 zone-based town roaming, bounded fauna). The December 2026 cast rebuild closed
 most of the character and cloth gap at conversation distance; animation is still
 library clips, not bespoke motion capture, and nobody outside development has
-playtested the game. Frame rates of 23 December 2026 were taken on a machine
-busy with other work: interleaved with the build before the cast rebuild, the
-two were level, but the quiet-machine 60 fps figure has not been retaken since. Everything else in §6 is implemented and verified: 60 fps
+playtested the game. Frame rates retaken on a quiet machine on 23
+December 2026 (RX 590, WebGPU, 1080p, high): sea, town, night raid and lost city
+60 fps with no frame over 22 ms; the opening of a landing averaged 57 fps with one
+176 ms frame, which misses the no-spike target there. The rest of §6 is implemented and covered by automated checks: 60 fps
 sea/town/first-person at 1080p on RX 590 WebGPU and WebGL2 (p95 16.8 ms,
 benchmark gate passing), WebGPU compute ocean, PBR/IBL + runtime GI probes,
 battle theatre with save persistence, mid-duel/boarding/storm saves, walkable
