@@ -124,8 +124,8 @@ export const startPoints = {
   // A small allowance of fame goes a long way toward starting skills.
   specialty: {
     Swordfighting: { sword: 2, stamina: 0.15 },
-    Navigation: { speed: 0.12, turn: 0.12 },
-    'Wit & Charm': { charm: 2, dance: 0.15 },
+    Navigation: { speed: 0.12, turn: 0.12, windward: 0.06 },
+    'Wit & Charm': { charm: 2, dance: 0.15, haggle: 0.05 },
     Gunnery: { reload: 0.15, accuracy: 0.15 },
     Medicine: { heal: 0.3, morale: 10 },
   },

@@ -173,7 +173,7 @@ export function rollWeaponDiscovery(world, { source = 'boarding', guaranteed = f
 // Combine weapon stats with derived player/skill modifiers for duel HUD & combat.
 export function effectiveLoadout(player, modifiers = {}) {
   const base = weaponLoadout(player);
-  const skillDmg = clamp(modifiers.damage || 0, -0.5, 2);
+  const skillDmg = clamp(modifiers.blade || 0, -0.5, 2);
   const skillSpeed = clamp(modifiers.attackSpeed || 0, -0.5, 2);
   const skillParry = clamp(modifiers.parry || 0, -0.5, 2);
   const skillPistol = clamp(modifiers.pistol || 0, -0.5, 2);
@@ -182,11 +182,12 @@ export function effectiveLoadout(player, modifiers = {}) {
       ...base.sword,
       damage: +(base.sword.damage + skillDmg).toFixed(3),
       attackSpeed: +(base.sword.attackSpeed + skillSpeed).toFixed(3),
-      parryWindow: +(base.sword.parryWindow + skillParry * 0.1).toFixed(3),
+      parryWindow: +(base.sword.parryWindow + skillParry * 0.42).toFixed(3),
     },
     firearm: {
       ...base.firearm,
       damage: +(base.firearm.damage + skillPistol * 0.25).toFixed(3),
+      shots: base.firearm.shots + Math.max(0, Math.floor(skillPistol)),
     },
   };
 }

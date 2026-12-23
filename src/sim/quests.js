@@ -96,6 +96,7 @@ export function acceptQuest(world, questId, { fromGovernor = false } = {}) {
   if (log.active.length >= 6) return { ok: false, reason: 'You already carry six commissions' };
   const q = log.available.splice(idx, 1)[0];
   q.status = 'active';
+  if (world.modifiers?.missions) q.reward.gold = Math.round(q.reward.gold * (1 + 0.25 * world.modifiers.missions)); // a favourite is paid as one
   q.acceptedDay = world.time.totalDays;
   q.deadlineDay = world.time.totalDays + q.deadlineDays;
   log.active.push(q);

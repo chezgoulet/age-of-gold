@@ -187,7 +187,7 @@ export class StealthState {
   freePrisoner(player) {
     const d = Math.hypot(player.x - this.prison.x, player.z - this.prison.z);
     if (d > 12) return { ok: false, reason: 'The cell is farther on' };
-    if (this.guards.some((g) => !g.knockedOut && g.state === 'alert')) {
+    if (!player.lockpick && this.guards.some((g) => !g.knockedOut && g.state === 'alert')) {
       this.suspicion = Math.min(1, this.suspicion + 0.2);
       return { ok: false, reason: 'The guards are alert' };
     }

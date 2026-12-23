@@ -15,7 +15,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const report = { kind: 'campaign', requestedHours: HOURS, started: new Date().toISOString(), cycles: [], errors: [] };
 const browser = await chromium.launch({
   executablePath: CHROME, headless: true,
-  args: ['--no-sandbox', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPUDeveloperFeatures', '--use-angle=vulkan', '--disable-gpu-sandbox', '--enable-precise-memory-info', '--disable-dev-shm-usage'],
+  args: ['--no-sandbox', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPUDeveloperFeatures', '--use-angle=vulkan', '--disable-gpu-sandbox', '--enable-precise-memory-info', '--js-flags=--expose-gc', '--disable-dev-shm-usage'],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', (e) => report.errors.push(e.stack || e.message));
@@ -79,6 +79,7 @@ try {
       w = g.world;
       // Retire and continue as heir.
       w.player.fame = Math.max(w.player.fame, 60); g.retire(); await new Promise((r) => setTimeout(r, 300)); g.beginHeir(); await step(6);
+      if (globalThis.gc) { gc(); await wait(200); gc(); } // what is left is really held
       const sc = g.scene, res = { heapMB: Math.round((performance.memory?.usedJSHeapSize || 0) / 1048576), meshes: sc.meshes.length, materials: sc.materials.length, textures: sc.textures.length, lights: sc.lights.length, particles: sc.particleSystems.length, skeletons: sc.skeletons.length, dom: document.querySelectorAll('*').length };
       return { seed, ran, res, mode: g.mode, age: g.world.player.age, gen: g.world.dynasty?.generation, fame: g.world.player.fame, boardOk: !!boardOk, boardGuard: { ...boardGuard, before, restored, afterMode: g.mode }, port: g.world.flags.atPort };
     }, n);

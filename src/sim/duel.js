@@ -8,7 +8,7 @@ export const STANCES = ['high', 'mid', 'low', 'left', 'right'];
 export class DuelState {
   constructor({
     player = {}, enemy = {}, rng = Math.random,
-    difficulty = 1, weapon = null, loadout = null, pistolShots = 0, crateAvailable = true, ropeAvailable = crateAvailable,
+    difficulty = 1, weapon = null, loadout = null, pistolShots = 0, crateAvailable = true, ropeAvailable = crateAvailable, modifiers = {},
   } = {}) {
     this.rng = typeof rng === 'function' ? { next: rng, float: (a, b) => a + rng() * (b - a) } : rng;
     this.active = true;
@@ -44,6 +44,7 @@ export class DuelState {
       stagger: 0, guardBroken: 0, actionTimer: 1.2, guardTimer: 1.5,
       name: enemy.name || 'the enemy captain', hits: 0, taunted: 0,
     };
+    this.traits = { kick: modifiers.kick || 0, taunt: modifiers.taunt || 0, reflect: modifiers.reflect || 0, feintResist: modifiers.feintResist || 0, breath: modifiers.stamina || 0 };
     this.camera = { distance: 3.2, height: 1.6 };
     this.history = [];
   }
@@ -77,7 +78,7 @@ export class DuelState {
     p.exhaustFlash = Math.max(0, p.exhaustFlash - dt);
     e.stagger = Math.max(0, e.stagger - dt);
     e.guardBroken = Math.max(0, e.guardBroken - dt);
-    const regen = 8 * dt * (1 + (p.skill - 5) * 0.06);
+    const regen = 8 * dt * (1 + (p.skill - 5) * 0.06 + this.traits.breath * 0.6);
     p.stamina = clamp(p.stamina + regen, 0, p.maxStamina);
     e.stamina = clamp(e.stamina + 6 * dt, 0, e.maxStamina);
     e.taunted = Math.max(0, e.taunted - dt);
@@ -102,6 +103,14 @@ export class DuelState {
     // Resolve a telegraphed attack.
     if (e.attackQueued) {
       e.windup -= dt;
+      if (e.feint && e.windup < e.windupMax * 0.5) {
+        e.feint = false;
+        if (!this.traits.feintResist) {
+          const other = STANCES.filter((q) => q !== e.telegraphStance); e.telegraphStance = other[Math.floor(this.rng.next() * other.length)]; e.windup = Math.max(e.windup, 0.48);
+          if (p.parryTimer > 0) { p.parryTimer = 0; p.stagger = Math.max(p.stagger, 0.3); } // you bit on it
+          this.emit('enemyFeint', { stance: e.telegraphStance });
+        } else this.emit('feintRead', {});
+      }
       if (e.windup <= 0) this.resolveEnemyAttack();
     }
     if (p.hp <= 0 && this.active) this.finish('loss');
@@ -117,6 +126,7 @@ export class DuelState {
     e.windupMax = clamp(1.05 - e.skill * 0.04 - this.difficulty * 0.05, 0.45, 1.1);
     e.windup = e.windupMax;
     e.stamina = Math.max(0, e.stamina - 12);
+    e.feint = e.skill > 7 && this.rng.next() < (e.skill - 7) * 0.09; // masters show you one line and cut another
     this.emit('telegraph', { stance, windup: e.windupMax });
   }
 
@@ -135,6 +145,7 @@ export class DuelState {
       e.stamina = Math.max(0, e.stamina - 22);
       p.stamina = Math.max(0, p.stamina - 10);
       this.emit('parried', { stance, perfect: p.parryTimer > 0.18 });
+      if (this.traits.reflect) e.hp = Math.max(0, e.hp - Math.max(1, Math.round((9 + e.skill * 1.2) * this.traits.reflect)));
       if (p.parryTimer > 0.22) {
         e.hp = Math.max(0, e.hp - 8);
         this.emit('riposte', { damage: 8 });
@@ -258,7 +269,7 @@ export class DuelState {
     const connected = this.rng.next() < 0.55 + (this.player.skill - 5) * 0.05;
     if (connected) {
       e.stagger = Math.max(e.stagger, 0.8);
-      e.hp = Math.max(0, e.hp - Math.round(4 + this.player.skill * 0.4));
+      e.hp = Math.max(0, e.hp - Math.round((4 + this.player.skill * 0.4) * (1 + this.traits.kick)));
       this.emit('kick', { connected: true });
       if (e.hp <= 0) this.finish('win');
     } else {
@@ -312,7 +323,7 @@ export class DuelState {
     const connected = this.rng.next() < 0.6;
     if (connected) {
       this.enemy.stagger = 1.2;
-      this.enemy.hp = Math.max(0, this.enemy.hp - 14);
+      this.enemy.hp = Math.max(0, this.enemy.hp - Math.round(14 * (1 + this.traits.kick)));
       this.emit('crate', { connected: true });
       if (this.enemy.hp <= 0) this.finish('win');
     } else this.emit('crate', { connected: false });
@@ -336,14 +347,14 @@ export class DuelState {
     const e = this.enemy;
     if (!this.active || this.player.tauntTimer > 0) return false;
     this.player.tauntTimer = 5;
-    e.stamina = Math.max(0, e.stamina - 14 - (this.player.skill - 5) * 2);
+    e.stamina = Math.max(0, e.stamina - (14 + (this.player.skill - 5) * 2) * (1 + this.traits.taunt));
     this.emit('taunt');
     return true;
   }
 
   serialize() {
     return {
-      active: this.active, outcome: this.outcome, time: this.time, difficulty: this.difficulty,
+      active: this.active, outcome: this.outcome, time: this.time, difficulty: this.difficulty, traits: { ...this.traits },
       loadout: this.loadout ? JSON.parse(JSON.stringify(this.loadout)) : null,
       player: JSON.parse(JSON.stringify(this.player)),
       enemy: JSON.parse(JSON.stringify(this.enemy)),
@@ -361,6 +372,7 @@ export class DuelState {
     });
     Object.assign(d.player, data.player || {});
     Object.assign(d.enemy, data.enemy || {});
+    if (data.traits) Object.assign(d.traits, data.traits);
     if (data.loadout) d.loadout = JSON.parse(JSON.stringify(data.loadout));
     d.active = !!data.active;
     d.outcome = data.outcome || null;
@@ -381,7 +393,7 @@ export class DuelState {
 // Skill helper shared by boarding and duels.
 /** How well the captain fences: practice, training and the swordsman's trade. */
 export function duelSkill(player, modifiers = {}) {
-  return clamp(5 + (player.skills?.length || 0) * 0.22 + (modifiers.damage || 0) * 6 + (modifiers.sword || 0) * 0.5 + Math.min(1.5, (player.stats?.duelsWon || 0) * 0.08), 1, 12);
+  return clamp(5 + (player.skills?.length || 0) * 0.22 + (modifiers.blade || 0) * 6 + (modifiers.sword || 0) * 0.5 + Math.min(1.5, (player.stats?.duelsWon || 0) * 0.08), 1, 12);
 }
 
 export function captainSkillFor(entity) {

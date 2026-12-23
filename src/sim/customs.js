@@ -11,7 +11,7 @@ export function customsStop(world, port) {
   if (world.rng.next() >= risk) return null;
   const value = goods.reduce((s, g) => s + g.value, 0), tons = goods.reduce((s, g) => s + g.qty, 0), greed = world.rng.float(0.2, 0.95);
   return {
-    goods, value, duty: Math.max(40, Math.round(value * 0.35)), bribe: Math.max(30, Math.round(value * (0.12 + greed * 0.12))), greed,
+    goods, value, duty: Math.max(40, Math.round(value * 0.35)), bribe: Math.max(30, Math.round(value * (0.12 + greed * 0.12) * (1 - (world.modifiers?.bribe || 0)))), greed,
     // Small parcels hide well; a hold full of powder does not.
     hide: clamp(0.72 - tons * 0.012 + (world.modifiers?.haggle || 0) * 0.5 - (port.suspicion || 0) * 0.25, 0.08, 0.85),
   };
@@ -26,7 +26,7 @@ export function customsChoice(world, port, stop, choice) {
   }
   if (choice === 'bribe') {
     if (p.gold < stop.bribe) return customsChoice(world, port, stop, 'refuse');
-    if (world.rng.next() < 0.25 + stop.greed * 0.7) { p.gold -= stop.bribe; return { ok: true, text: `${stop.bribe} gold changes hands in a hymn book. The officer finds nothing but ballast.` }; }
+    if (world.rng.next() < 0.25 + stop.greed * 0.7 + (world.modifiers?.bribe || 0) * 0.4) { p.gold -= stop.bribe; return { ok: true, text: `${stop.bribe} gold changes hands in a hymn book. The officer finds nothing but ballast.` }; }
     pay(stop.bribe); seize(); port.suspicion = clamp(port.suspicion + 0.3, 0, 1.5); world.addReputation?.(port.owner, -10);
     return { ok: false, text: 'An honest officer! The coin is evidence now, the cargo is seized, and your name goes in the book.' };
   }

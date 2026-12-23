@@ -6,13 +6,13 @@ import { CREW } from './config.js';
 
 export const SPECIALISTS = [
   { id: 'cooper', name: 'Cooper', hire: 260, wage: 24, desc: 'Halves food spoilage.', effect: { spoilage: 0.5 } },
-  { id: 'cook', name: 'Cook', hire: 220, wage: 20, desc: 'Improves food and morale (+8).', effect: { morale: 8, food: 0.1 } },
-  { id: 'surgeon', name: 'Surgeon', hire: 420, wage: 32, desc: 'Heals the crew 40% faster.', effect: { heal: 0.4 } },
+  { id: 'cook', name: 'Cook', hire: 220, wage: 20, desc: '+10% food efficiency; better meals lift morale.', effect: { morale: 8, food: 0.1 } },
+  { id: 'surgeon', name: 'Surgeon', hire: 420, wage: 32, desc: 'Wounded and fevered hands mend 40% faster, and more of them live.', effect: { heal: 0.4 } },
   { id: 'gunner', name: 'Gunner', hire: 480, wage: 36, desc: '+12% reload speed and accuracy.', effect: { reload: 0.12, accuracy: 0.12 } },
   { id: 'navigator', name: 'Navigator', hire: 440, wage: 30, desc: '+8% speed and better windward sailing.', effect: { speed: 0.08, windward: 0.08 } },
   { id: 'carpenter', name: 'Carpenter', hire: 380, wage: 28, desc: 'Repairs hull between fights and limits flooding.', effect: { repair: 0.5, flooding: 0.25 } },
   { id: 'quartermaster', name: 'Quartermaster', hire: 340, wage: 26, desc: 'Better prices ashore (+6% haggle).', effect: { haggle: 0.06 } },
-  { id: 'musician', name: 'Musician', hire: 200, wage: 16, desc: 'Sea shanties raise morale (+5 at sea).', effect: { morale: 5 } },
+  { id: 'musician', name: 'Musician', hire: 200, wage: 16, desc: 'Sea shanties steadily raise morale.', effect: { morale: 5 } },
 ];
 
 export const SPECIALIST_BY_ID = new Map(SPECIALISTS.map((s) => [s.id, s]));
@@ -73,10 +73,10 @@ export function crewTick(world, days = 1) {
   const events = [];
   const crew = Math.max(0, ship.crew);
   const modifiers = world.modifiers;
-  const cook = specialistEffect(ship, 'food');
-  const spoilageRate = CREW.spoilagePerDay * (1 - specialistEffect(ship, 'spoilage')) * (1 + (modifiers.spoilage || 0));
+  const thrift = clamp(modifiers.food || 0, 0, 0.5);
+  const spoilageRate = CREW.spoilagePerDay * (1 - clamp(modifiers.spoilage || 0, 0, 0.85));
   const food = ship.food || 0;
-  const eat = crew * CREW.foodPerCrewPerDay * (1 - cook) * days;
+  const eat = crew * CREW.foodPerCrewPerDay * (1 - thrift) * days;
   ship.food = Math.max(0, food - eat);
   if (ship.food > 0) ship.food = Math.max(0, ship.food - ship.food * spoilageRate * days);
   const hungry = ship.food <= 0.001 && crew > 0;
@@ -102,7 +102,6 @@ export function crewTick(world, days = 1) {
   else if (ship.food < crew * CREW.foodPerCrewPerDay * 5) moraleDelta -= 0.4 * days;
   if (ship.morale < 40) moraleDelta -= 0.15 * days;
   if (ship.goldCache && ship.goldCache >= crew * CREW.cacheGoldPerCrew) moraleDelta += 0.25 * days;
-  moraleDelta += specialistEffect(ship, 'morale') * 0.02 * days;
   const musician = ship.specialists?.musician;
   if (musician) moraleDelta += 0.15 * days;
   ship.morale = clamp(ship.morale + moraleDelta + (modifiers.morale || 0) * 0.02 * days, 0, 100);
@@ -110,7 +109,7 @@ export function crewTick(world, days = 1) {
   // Mutiny: gradual. Warning at low morale, then a real attempt.
   if (ship.morale < CREW.mutinyThreshold && crew > 0) {
     const cache = (ship.goldCache || 0) >= crew * CREW.cacheGoldPerCrew;
-    const mutinyChance = (1 - ship.morale / CREW.mutinyThreshold) * 0.16 * days * (world.difficultyData?.mutiny ?? 1) * (cache ? 0 : 1);
+    const mutinyChance = (1 - ship.morale / CREW.mutinyThreshold) * 0.16 * days * (world.difficultyData?.mutiny ?? 1) * clamp(1 + (modifiers.mutiny || 0), 0, 1) * (cache ? 0 : 1);
     if (!cache && world.rng.next() < mutinyChance) {
       events.push({ type: 'mutiny' });
       world.events.emit('mutiny', { ship });
@@ -118,8 +117,33 @@ export function crewTick(world, days = 1) {
       events.push({ type: 'grumbling' });
     }
   }
-  if (ship.food === 0) ship.flooding = Math.max(0, (ship.flooding || 0));
+
+  // The sick berth: wounded and fevered hands mend a few at a time, more of them under a good surgeon.
+  const heal = Math.max(0, modifiers.heal || 0);
+  if (ship.wounded > 0) {
+    const out = Math.min(ship.wounded, Math.max(0.5, ship.wounded * 0.14) * (1 + heal) * days);
+    ship.wounded -= out; if (ship.wounded < 0.05) ship.wounded = 0;
+    ship._mending = (ship._mending || 0) + out * clamp(0.6 + heal * 0.35, 0, 1);
+    const back = Math.min(Math.floor(ship._mending), Math.max(0, (ship.crewMax || 20) - ship.crew));
+    ship._mending -= Math.floor(ship._mending); if (back > 0) { ship.crew += back; events.push({ type: 'healed', count: back }); }
+  }
+  // Fever finds crowded, hungry and miserable ships first.
+  if (crew > 6 && !modifiers.epidemic) {
+    const risk = 0.006 * (hungry ? 3 : 1) * (ship.morale < 40 ? 1.8 : 1) * (world.flags?.atPort ? 1.5 : 1) * clamp(1 - (modifiers.disease || 0), 0, 1) * days;
+    if (world.rng.next() < risk) {
+      const sick = Math.max(1, Math.round(crew * 0.12)); ship.crew = Math.max(1, ship.crew - sick); ship.wounded = (ship.wounded || 0) + sick;
+      events.push({ type: 'fever', count: sick }); world.log(`Fever below decks. ${sick} hands are in the sick berth.`, 'crew');
+    }
+  }
+  // A carpenter keeps her patched at sea, short of what a yard can do.
+  if (modifiers.repair && ship.hullMax && ship.hull < ship.hullMax * 0.85) ship.hull = Math.min(ship.hullMax * 0.85, ship.hull + ship.hullMax * 0.06 * modifiers.repair * days);
   return events;
+}
+
+/** Of the hands struck down, some are dead and some are carried below to mend. */
+export function crewCasualties(ship, lost) {
+  const n = Math.min(ship?.crew || 0, Math.max(0, Math.round(lost))); if (!n) return 0;
+  ship.crew -= n; ship.wounded = (ship.wounded || 0) + n * 0.45; return n;
 }
 
 export function adjustMorale(world, delta, reason) {
@@ -153,8 +177,7 @@ export function setGoldCache(world, amount) {
 export function crewFightPower(ship, modifiers = {}) {
   const crew = ship?.crew || 0;
   const morale = ship?.morale ?? 50;
-  const specialist = specialistEffect(ship, 'crewFight');
-  return crew * (0.5 + morale / 100) * (1 + (modifiers.crewFight || 0) + specialist) * (1 + specialistEffect(ship, 'damage') * 0);
+  return crew * (0.5 + morale / 100) * (1 + (modifiers.crewFight || 0));
 }
 
 export function crewReport(ship, modifiers = {}) {

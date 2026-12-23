@@ -2,6 +2,7 @@
 import { WORLD } from '../sim/config.js';
 import { CITIES } from '../sim/content.js';
 import { portPosition, cityPosition } from '../sim/geography.js';
+import { knownMaps, treasureWorldPos } from '../sim/treasure.js';
 import { HURRICANE } from '../sim/hurricane.js';
 import { terrainParams, coastDistance } from '../render/terrain.js';
 import { RNG } from '../core/rng.js';
@@ -50,6 +51,17 @@ export function drawChart(canvas, world) {
     boxes.push(best.b, [x - 6, y - 6, 12, 12]); c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(232,214,172,.9)'; c.strokeText(p.name, best.b[0], best.b[1] + 10); c.fillStyle = '#33210f'; c.fillText(p.name, best.b[0], best.b[1] + 10);
   }
   for (const q of CITIES) { if (!world.cityState?.[q.id]?.discovered) continue; const at = cityPosition(q), x = X(at.x), y = Y(at.z); c.strokeStyle = c.fillStyle = '#92341f'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 11, y + 7); c.lineTo(x, y - 10); c.lineTo(x + 11, y + 7); c.closePath(); c.moveTo(x - 6, y); c.lineTo(x + 6, y); c.stroke(); c.font = 'italic 17px Georgia'; c.fillText(q.name.split(',')[0], x + 15, y); }
+  // What this captain can see and reckon: sails in sight, and hoards with a map in hand.
+  const mods = world.modifiers || {}, me = world.playerPos;
+  if (me) for (const e of world.entities || []) {
+    if (!e.alive || Math.hypot(e.x - me.x, e.z - me.z) > 600 * Math.max(1, mods.sight || 1)) continue;
+    const x = X(e.x), y = Y(e.z); c.fillStyle = mods.charts ? FLAG[e.nation] || INK : INK; c.beginPath(); c.moveTo(x, y - 9); c.lineTo(x + 6, y + 3); c.lineTo(x - 6, y + 3); c.closePath(); c.fill();
+    if (mods.charts && e.name) { c.font = 'italic 13px Georgia'; c.fillText(e.name, x + 9, y); }
+  }
+  if (mods.treasure) for (const m of knownMaps(world)) {
+    if (!m.treasure || world.treasureState?.[m.treasureId]?.found) continue; const q = treasureWorldPos(m.treasure), x = X(q.x), y = Y(q.z);
+    c.strokeStyle = c.fillStyle = '#a01c14'; c.lineWidth = 3; c.beginPath(); c.moveTo(x - 7, y - 7); c.lineTo(x + 7, y + 7); c.moveTo(x + 7, y - 7); c.lineTo(x - 7, y + 7); c.stroke(); c.font = 'italic 15px Georgia'; c.fillText(m.treasure.name, x + 11, y);
+  }
   const h = world.weather?.hurricane;
   if (h) { const x = X(h.x), y = Y(h.z), R = HURRICANE.reach * k; c.fillStyle = 'rgba(48,60,72,.16)'; c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill(); c.strokeStyle = 'rgba(38,46,58,.8)'; for (let a = 0; a < 4; a++) { c.lineWidth = 3.4 - a * 0.4; c.beginPath(); for (let i = 0; i <= 30; i++) { const t = i / 30, q = a * TAU / 4 + t * 3.4, d = 9 + t * R * 0.8; c.lineTo(x + Math.cos(q) * d, y + Math.sin(q) * d); } c.stroke(); } c.font = 'italic 600 21px Georgia'; c.fillStyle = '#26303c'; c.fillText(h.name, x - c.measureText(h.name).width / 2, y - R * 0.88); }
   // Compass rose.

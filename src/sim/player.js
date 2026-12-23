@@ -2,6 +2,7 @@
 // dynasty and retirement. Pure logic; the renderer consumes the results.
 import { FAME, PLAYER, startPoints, fameTitle } from './config.js';
 import { SKILL_NODES, ITEM_BY_ID, SHIP_BY_ID } from './content.js';
+import { SPECIALIST_BY_ID } from './crew.js';
 
 export function createPlayer({ name = 'Diego Valdez', specialty = 'Swordfighting', nation = 'England', era, seed }) {
   return {
@@ -56,8 +57,7 @@ export function derivedStats(player, ship) {
   };
   const apply = (effect = {}) => {
     for (const [k, v] of Object.entries(effect)) {
-      if (k in out) out[k] += v;
-      else if (k === 'sight' || k === 'lockpick' || k === 'insight' || k === 'marry' || k === 'revive' || k === 'epidemic' || k === 'feintResist' || k === 'reflect') out[k] = (out[k] || 0) + v;
+      if (k !== 'crewCap' && typeof v === 'number') out[k] = (out[k] || 0) + v; // hammocks change the ship itself when fitted
     }
   };
   for (const id of player?.skills || []) apply(SKILL_NODES.get(id)?.effect);
@@ -73,8 +73,12 @@ export function derivedStats(player, ship) {
     }
     apply(it.effect);
   }
+  // Instruments, tools and good clothes serve you simply by being carried.
+  const worn = new Set(Object.values(player?.equipped || {}));
+  for (const [id, n] of Object.entries(player?.items || {})) { const it = n > 0 && !worn.has(id) && ITEM_BY_ID.get(id); if (it && ['tool', 'instrument', 'social', 'curio'].includes(it.type)) apply(it.effect); }
   for (const id of ship?.upgrades || []) apply(ITEM_BY_ID.get(id)?.effect);
-  for (const [k, v] of Object.entries(startPoints.specialty[player?.specialty] || {})) if (k in out) out[k] += v;
+  for (const id of Object.keys(ship?.specialists || {})) apply(SPECIALIST_BY_ID.get(id)?.effect); // the hired hands earn their wages
+  apply(startPoints.specialty[player?.specialty]);
   out.charmBonus = (out.charmBonus || 0) + (player?.charm || 0) + (out.charm || 0);
   return out;
 }

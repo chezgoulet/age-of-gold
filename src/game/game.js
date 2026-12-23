@@ -49,11 +49,11 @@ import {
   ITEM_BY_ID, GOODS, CITIES, TREASURES,
 } from '../sim/content.js';
 import { addFame, derivedStats, learnSkill, retirementSummary, createHeir, pushLog } from '../sim/player.js';
-import { trade, priceFor, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, itemStock, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
-import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale } from '../sim/crew.js';
-import { resolveBroadside, resolveBoarding, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
+import { trade, priceFor, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, buyItem, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
+import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties } from '../sim/crew.js';
+import { resolveBroadside, resolveBoarding, hullTick, setAlight, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
-import { DanceState, applyDanceResult, marry } from '../sim/dance.js';
+import { DanceState, applyDanceResult, marry, marryThreshold } from '../sim/dance.js';
 import { StealthState } from '../sim/stealth.js';
 import { LandBattle } from '../sim/landbattle.js';
 import { DigState, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, buyTreasureMap, findFragment } from '../sim/treasure.js';
@@ -578,7 +578,7 @@ export class Game {
     // A hurricane breaks ships that carry canvas in it.
     if (w.weather.force > 0.45) {
       const strain = hurricaneStrain(w.weather.force, (this.body.sailState || 0) / 2);
-      w.ship.sails = Math.max(0.1, (w.ship.sails ?? 1) - strain.sails * 0.01 * dt); this.damagePlayer(strain.hull * dt, 'hurricane');
+      w.ship.sails = Math.max(0.1, (w.ship.sails ?? 1) - strain.sails * 0.01 * dt * (1 - Math.min(0.8, w.modifiers.stormResist || 0))); this.damagePlayer(strain.hull * dt * (1 - Math.min(0.8, w.modifiers.stormResist || 0)), 'hurricane');
       if ((this._galeClock = (this._galeClock || 0) - dt) <= 0) { this._galeClock = 25; this.ui.toast(this.body.sailState > 1 ? 'She is being torn apart! Strike the sails!' : 'Hold her head to the sea and pray.', 'bad', 5000); this.audio.sfx('thunder'); }
     }
 
@@ -772,7 +772,7 @@ export class Game {
     this.ui.battleUI(this, this.world, entity);
     this.ui.setControls(this.controlsHint());
     entity.engaged = true;
-    this._battleLog = [];
+    this._battleLog = []; this._battleLost = 0; this.fleetOrder = 'engage';
     this.replay = new BattleReplay({
       playerName: this.world.ship.name, enemyName: entity.name,
       playerClass: this.world.ship.classId, enemyClass: entity.shipClass || entity.classId,
@@ -784,6 +784,7 @@ export class Game {
     const w = this.world;
     const enemy = w.entities.find((e) => e.id === this.combatTarget && e.alive);
     if (!enemy) { this.exitBattle(true); return; }
+    if (!paused) { hullTick(enemy, dt); hullTick(w.ship, dt); }
     const dist = Math.hypot(enemy.x - this.body.x, enemy.z - this.body.z);
     this.reloadTimer = Math.max(0, (this.reloadTimer || 0) - dt);
     if (!paused) {
@@ -804,11 +805,12 @@ export class Game {
       this.body.rudder = rudder;
       if (this.input.consume('fire')) this.fireBroadside(enemy);
       if (this.input.consume('radial')) {
-        this.fleetOrder = this.fleetOrder === 'hold' ? 'engage' : 'hold';
-        this.ui.toast(this.fleetOrder === 'hold' ? 'Fleet: hold fire.' : 'Fleet: engage.', 'info', 1800);
+        const orders = w.modifiers.fireship && w.fleet.length ? ['engage', 'hold', 'fireship'] : ['engage', 'hold'];
+        this.fleetOrder = orders[(orders.indexOf(this.fleetOrder || 'engage') + 1) % orders.length]; this._fleetClock = 0;
+        this.ui.toast({ hold: 'Fleet: hold fire.', engage: 'Fleet: engage.', fireship: `${w.fleet[0]?.name} is being rigged as a fire ship. Give another order to recall her.` }[this.fleetOrder], this.fleetOrder === 'fireship' ? 'bad' : 'info', this.fleetOrder === 'fireship' ? 5000 : 1800);
       }
       if (this.input.consume('interact')) {
-        if (dist < SHIP.boardRange + 20 && (enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5)) this.startBoarding(enemy);
+        if (dist < (SHIP.boardRange + 20) * (1 + (w.modifiers.board || 0)) && (enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5)) this.startBoarding(enemy);
         else this.ui.toast('She is still too strong to board. Shatter her first.', 'bad');
       }
       if (this.body.sailState === 0 && this.input.isDown('braceLeft')) this.body.rudder = 0;
@@ -846,18 +848,20 @@ export class Game {
     const dist = Math.hypot(enemy.x - this.body.x, enemy.z - this.body.z);
     const bearing = Math.atan2(enemy.x - this.body.x, enemy.z - this.body.z);
     let off = Math.abs(((bearing - this.body.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    const broadside = off > Math.PI * 0.25 && off < Math.PI * 0.78;
+    const mods = this.world.modifiers, arc = mods.rolling ? 0.07 : 0;
+    const broadside = off > Math.PI * (0.25 - arc) && off < Math.PI * (0.78 + arc);
     const guns = SHIP_BY_ID.get(this.world.ship.classId)?.maxGuns || 6;
-    const shots = broadside ? Math.max(1, Math.floor(guns / 2)) : Math.max(1, Math.floor(guns / 4));
-    if (dist > SHIP.cannonRange) { this.ui.toast('Out of range.', 'bad', 1000); return; }
+    const shots = broadside ? Math.max(1, Math.floor(guns / 2)) : Math.max(1, Math.floor(guns / (mods.rolling ? 3 : 4)));
+    if (dist > SHIP.cannonRange * (1 + (mods.range || 0))) { this.ui.toast('Out of range.', 'bad', 1000); return; }
     const res = resolveBroadside(this.world, { ...this.world.ship, heading: this.body.heading, sailState: this.body.sailState, gunsLost: 0 }, enemy, this.shotType || 'round', {
-      range: dist, shots, rng: this.world.rng, modifiers: this.world.modifiers,
-      wind: { dir: this.world.weather.windDir }, casualtyReduction: this.world.modifiers.casualty,
+      range: dist, shots, rng: this.world.rng, modifiers: mods,
+      wind: { dir: this.world.weather.windDir },
     });
     // Enemy captain's ship data lives on the entity; resolveBroadside wrote to it.
     this.reloadTimer = Math.max(1.2, SHIP.reloadSeconds * (1 - (this.world.modifiers.reload || 0)));
     this.showBroadside(this.playerVisual, this.aiVisuals.get(enemy.id), res, { type: this.shotType || 'round', chase: !broadside });
     this.ui.toast(`Broadside: ${res.hits} hits, ${res.damage} damage${res.crew ? `, ${res.crew} crew down` : ''}`, res.hits ? 'good' : 'bad', 2200);
+    if (res.alight) this.ui.toast(`${enemy.name} is alight!`, 'gold', 2600);
     if (!broadside) this.ui.toast('Poor angle — only the chase guns bear.', 'bad', 1400);
     this.replay?.event('broadside', `${this.shotType || 'round'} broadside: ${res.hits} hits, ${res.damage} damage`);
     if (res.sunk || enemy.hull <= 0) this.onEnemyDefeated(enemy, false);
@@ -887,12 +891,15 @@ export class Game {
       const guns = Math.max(2, Math.floor((cls?.maxGuns || 6) / 2));
       if (bearingOk) {
         const res = resolveBroadside(this.world, { ...enemy, heading: enemy.heading, crewMax: cls?.maxCrew }, { ...this.world.ship, heading: this.body.heading, sailState: this.body.sailState }, 'round', {
-          range: dist, shots: guns, rng: this.world.rng, modifiers: {},
+          range: dist, shots: guns, rng: this.world.rng, modifiers: { accuracy: ((this.world.difficultyData?.enemyAccuracy ?? 1) - 1) * 0.4 },
+          scale: this.world.difficultyData?.damageTaken ?? 1, casualtyReduction: this.world.modifiers.casualty,
         });
         // Copy ship damage back from temporary object.
         this.world.ship.hull = Math.max(0, this.world.ship.hull - res.hull);
         this.world.ship.sails = Math.max(0, (this.world.ship.sails ?? 1) - res.sails);
-        this.world.ship.crew = Math.max(0, this.world.ship.crew - res.crew);
+        this._battleLost = (this._battleLost || 0) + crewCasualties(this.world.ship, res.crew);
+        // Shot between wind and water: she makes water until the pumps gain on it.
+        this.world.ship.flooding = Math.min(1, (this.world.ship.flooding || 0) + res.hull / Math.max(1, this.world.ship.hullMax) * 0.6 * (1 - Math.min(0.8, this.world.modifiers.flooding || 0)));
         this.showBroadside(this.aiVisuals.get(enemy.id), this.playerVisual, res, { atPlayer: true });
         this.ui.toast(`${enemy.name} fires: ${res.hits} hits, ${res.damage} damage to you.`, 'bad', 2200);
         this.replay?.event('enemyFire', `${enemy.name} fires: ${res.damage} damage`);
@@ -913,6 +920,13 @@ export class Game {
     if (this._fleetClock > 8) {
       this._fleetClock = 0;
       const prize = fleet[0];
+      if (this.fleetOrder === 'fireship') {
+        this.fleetOrder = 'engage'; fleet.shift(); setAlight(enemy, 25);
+        const blast = Math.round(enemy.hullMax * 0.3); enemy.hull = Math.max(0, enemy.hull - blast); enemy.crew = Math.max(0, Math.round(enemy.crew * 0.75));
+        this.audio.sfx('cannon'); this.naval.shake = 1; this.ui.banner(`${prize.name} drives alongside and goes up in flame!`);
+        if (enemy.hull <= 0) this.onEnemyDefeated(enemy, false);
+        return;
+      }
       const cls = SHIP_BY_ID.get(prize.classId);
       const dmg = Math.round((cls?.maxGuns || 4) * 3);
       enemy.hull = Math.max(0, enemy.hull - dmg);
@@ -938,7 +952,7 @@ export class Game {
     const sea = ['sail', 'battle', 'duel'].includes(this.mode) && this.body && !this.duelStage;
     if (sea && !this.duel) {
       this.naval.wounds(this.playerVisual, w.ship.hull / Math.max(1, w.ship.hullMax), dt); this.playerVisual?.setSailDamage?.(w.ship.sails ?? 1);
-      for (const e of w.entities) { const v = this.aiVisuals.get(e.id); if (!v || !e.hullMax) continue; this.naval.wounds(v, e.hull / e.hullMax, dt); v.setSailDamage?.(e.sails ?? 1); }
+      for (const e of w.entities) { const v = this.aiVisuals.get(e.id); if (!v || !e.hullMax) continue; this.naval.wounds(v, e.burning > 0 ? Math.min(0.22, e.hull / e.hullMax) : e.hull / e.hullMax, dt); v.setSailDamage?.(e.sails ?? 1); }
     }
     this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, daylight: clamp((this.sky?.sunLight?.intensity ?? 2) / 2.5, 0, 1) });
   }
@@ -1008,7 +1022,14 @@ export class Game {
     this.audio.setMode('tense', 0.3);
   }
 
+  /** The Black Draught: some of the day's fallen open their eyes again. */
+  reviveFallen() {
+    const lost = this._battleLost || 0, back = Math.min(Math.round(lost * (this.world.modifiers.revive || 0)), Math.max(0, (this.world.ship.crewMax || 0) - this.world.ship.crew)); this._battleLost = 0;
+    if (back > 0) { this.world.ship.crew += back; this.ui.toast(`The Black Draught brings back ${back} of the fallen.`, 'good', 4500); }
+  }
+
   exitBattle(victory) {
+    this.reviveFallen();
     const foe = this.world.entities.find((e) => e.id === this.combatTarget); if (foe && foe.kind !== 'nemesis') foe.engaged = false;
     this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, 15); // time to make sail before the next one closes
     if (this.replay?.ok) { this.lastReplay = this.replay; this.replay = null; }
@@ -1031,11 +1052,12 @@ export class Game {
       player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina },
       enemy: { skill: captainSkillFor(enemy), name: `Captain of the ${enemy.name}`, hp: 80 + enemy.crewMax * 0.3 },
       rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy,
-      loadout,
+      loadout, modifiers: w.modifiers,
       crateAvailable: true,
     });
     // Crew melee first.
-    const boarding = resolveBoarding(w, w.ship, enemy, { modifiers: w.modifiers, rng: w.rng });
+    const bomb = w.player.items.grenado > 0; if (bomb) { if (--w.player.items.grenado <= 0) delete w.player.items.grenado; this.ui.toast('A grenado goes over the rail ahead of you.', 'info', 2600); }
+    const boarding = resolveBoarding(w, w.ship, enemy, { modifiers: w.modifiers, rng: w.rng, stunned: bomb });
     this.ui.toast(`Grappling hooks bite. Your crew takes ${boarding.atkLoss}, the enemy ${boarding.defLoss}.`, 'info', 5000);
     this.audio.sfx('board');
     this.replay?.event('board', `Boarding the ${enemy.name}`);
@@ -1053,7 +1075,7 @@ export class Game {
   finishBoarding(result) {
     const ctx = this.boardContext;
     if (!ctx) { this.mode = 'sail'; return; }
-    const { enemy } = ctx;
+    const { enemy } = ctx; this._battleLost = (this._battleLost || 0) + (ctx.boarding.atkLoss || 0); this.reviveFallen();
     if (result.outcome === 'win') {
       this.ui.banner(`${enemy.name} is taken!`);
       this.audio.sfx('treasure');
@@ -1774,7 +1796,7 @@ export class Game {
       ${this.ui.panelHeader('The Prison', `${port.name} · ${hostile ? 'hostile soil' : 'lawful'}`)}
       <p class="flavor">${hostile ? 'The jailer counts his keys and does not look up. Somewhere below, a prisoner is singing an old Spanish song.' : 'The jailer is bored, the cells are half empty, and the prisoners are mostly debtors.'}</p>
       <div class="actions">
-        ${hostile ? `<button class="btn" data-action="start-stealth" data-value="${portId}">Sneak in after dark and free a prisoner</button>` : `<button class="btn" data-action="bribe-jailer" data-value="${portId}">Bribe the jailer (500g)</button>`}
+        ${hostile ? `<button class="btn" data-action="start-stealth" data-value="${portId}">Sneak in after dark and free a prisoner</button>` : `<button class="btn" data-action="bribe-jailer" data-value="${portId}">Bribe the jailer (${Math.round(500 * (1 - (w.modifiers.bribe || 0)))}g)</button>`}
         <button class="btn ghost" data-action="close-panel">Leave</button>
       </div>`, { id: 'prison', className: 'prison-screen', closeable: true });
   }
@@ -1958,6 +1980,8 @@ export class Game {
     if (ev.type === 'enemyHit') { this.audio.sfx('sword'); this.duelEnemyChar?.setCombatStance?.('sword'); this.duelEnemyChar?.playAction?.('hit'); }
     if (ev.type === 'parried') { this.audio.sfx('clash'); this.duelEnemyChar?.playAction?.('parry'); this.ui.toast('Parried!', 'good', 1200); }
     if (ev.type === 'crate' || ev.type === 'swing') setTimeout(() => { if (!this.duel) return; if (ev.connected) { this.audio.sfx('hit'); if (this.duel.active) this.duelEnemyChar?.playAction?.('hit'); } this.ui.toast(ev.type === 'crate' ? (ev.connected ? 'The crate bursts on him.' : 'He sidesteps the crate.') : ev.connected ? 'Both boots, full in the chest!' : 'You swing wide.', ev.connected ? 'good' : 'bad', 1400); }, ev.type === 'crate' ? 420 : 860);
+    if (ev.type === 'enemyFeint') { this.duelEnemyChar?.playAction?.('feint'); this.ui.toast('A feint! The blow comes elsewhere!', 'bad', 900); }
+    if (ev.type === 'feintRead') this.ui.toast('You read his feint.', 'good', 900);
     if (ev.type === 'telegraph') { this.duelEnemyChar?.drawWeapon?.('sword'); this.duelEnemyChar?.playAction?.('swordHeavy'); this.ui.toast('He winds up — parry!', 'bad', 900); }
     if (ev.type === 'enemyBlocked') { this.duelEnemyChar?.playAction?.('block'); }
     if (ev.type === 'pistol' && ev.fired) { this.duelEnemyChar?.playAction?.('hit'); this.duelPlayerChar?.playAction?.('hit'); }
@@ -2189,7 +2213,7 @@ export class Game {
         <div class="speaker">${daughter.name}</div>
         <p class="line">${outcome.success ? '"You dance better than you talk, captain. Come back when the moon is up."' : '"You are kind, captain. Now if you will excuse me."'}</p>
         <div class="actions">
-          ${outcome.success && rel.affection >= 70 ? '<button class="btn primary" data-action="dance-end">Ask for her hand</button>' : '<button class="btn" data-action="dance-end">Take your leave</button>'}
+          ${outcome.success && rel.affection >= marryThreshold(w) ? '<button class="btn primary" data-action="dance-end">Ask for her hand</button>' : '<button class="btn" data-action="dance-end">Take your leave</button>'}
         </div>
       </div>`, { id: 'dance-end', className: 'dialogue-screen' });
     this.mode = 'port';
@@ -2213,7 +2237,7 @@ export class Game {
       world: w, guards: layout.guards, obstacles: layout.obstacles, nav: this.portVisual.life?.nav || null, lights: lamps, start: { x: layout.points.dock.x, z: layout.points.dock.z },
       prison: layout.points.prison || layout.points.chief || { x: 0, z: -30 },
       exit: layout.points.dock, difficulty: w.difficulty === 'hard' ? 1.4 : 1,
-      disguise: (w.player.items.disguise_moustache ? 0.2 : 0) + (w.player.items.disguise_monk ? 0.35 : 0),
+      disguise: (w.player.items.disguise_moustache ? 0.2 : 0) + (w.player.items.disguise_monk ? 0.35 : 0) + (w.modifiers.disguise || 0),
       night: true, rng: w.rng.next.bind(w.rng),
     });
     this.stealth = stealth;
@@ -2260,7 +2284,7 @@ export class Game {
     if (this.input.consume('pause')) { this.openPause(); return; }
     const low = this.input.isDown('crouch');
     this.updateCharacterWalk(dt, { speed: low ? 2.6 : 5, bounds: true, crouch: low });
-    const player = { x: this.charPos.x, z: this.charPos.z, heading: this.playerChar.root.rotation.y, crouch: this.input.isDown('crouch'), moving: !!this.portPlayerMoving };
+    const player = { x: this.charPos.x, z: this.charPos.z, heading: this.playerChar.root.rotation.y, crouch: this.input.isDown('crouch'), moving: !!this.portPlayerMoving, lockpick: !!this.world.modifiers.lockpick };
     if (this.input.consume('interact')) {
       const nearGuard = stealth.guards.find((g) => !g.knockedOut && Math.hypot(g.x - this.charPos.x, g.z - this.charPos.z) < 4);
       if (nearGuard) {
@@ -2453,7 +2477,7 @@ export class Game {
     this.audio.setMode('sail', 0.4);
     if (!battle) return;
     // Half of those who fell will be back on their feet; the rest are buried here.
-    const lost = battle.playerSquads.reduce((n, q) => n + q.maxSoldiers - q.soldiers, 0); if (battle.status === 'victory') this.world.ship.crew = Math.max(1, this.world.ship.crew - Math.round(lost * 0.5));
+    const lost = battle.playerSquads.reduce((n, q) => n + q.maxSoldiers - q.soldiers, 0); if (battle.status === 'victory') this.world.ship.crew = Math.max(1, this.world.ship.crew - Math.round(lost * 0.5 * (1 - Math.min(0.6, (this.world.modifiers.heal || 0) * 0.5))));
     this.companies?.dispose(); this.companies = null; this.landBattle = null;
     this.playerChar?.holsterWeapon?.();
     this.playerChar?.root.setEnabled(false);
@@ -2673,7 +2697,7 @@ export class Game {
         const duel = new DuelState({
           player: { skill: duelSkill(this.world.player, this.world.modifiers), stamina: this.world.modifiers.stamina },
           enemy: { skill: 8 + run.city.danger * 0.3, hp: run.guardian.maxHp, name: 'The Guardian' },
-          rng: this.world.rng.next.bind(this.world.rng), difficulty: 1.1 * this.world.difficultyData.enemyAccuracy, loadout: effectiveLoadout(this.world.player, this.world.modifiers), crateAvailable: false,
+          rng: this.world.rng.next.bind(this.world.rng), difficulty: 1.1 * this.world.difficultyData.enemyAccuracy, modifiers: this.world.modifiers, loadout: effectiveLoadout(this.world.player, this.world.modifiers), crateAvailable: false,
         });
         const at = this.playerChar.root.position, floor = at.y;
         this.startDuelMode({ duel, context: 'city', title: 'The Guardian', stage: { player: at.clone(), enemy: new Vector3(at.x, floor, at.z - 2.3) }, onEnd: (r) => {
@@ -3164,6 +3188,13 @@ export class Game {
         this.openShipyard(w.flags.atPort);
         break;
       }
+      case 'buy-item': {
+        const res = buyItem(w, w.flags.atPort, value);
+        this.ui.toast(res.ok ? `${res.item.name} bought for ${res.item.price} gold.` : res.reason, res.ok ? 'gold' : 'bad', 3000);
+        if (res.ok) this.audio.sfx('coin');
+        this.openMarket(w.flags.atPort);
+        break;
+      }
       case 'buy-weapon': {
         const res = buyWeapon(w, w.flags.atPort, value);
         this.ui.toast(res.ok ? `${res.item.name} purchased${res.equipped ? ' and equipped' : ''} for ${res.price} gold.` : res.reason, res.ok ? 'gold' : 'bad', 5000);
@@ -3215,8 +3246,9 @@ export class Game {
       case 'church-gossip': this.ui.toast(this.getGossip(w.ports[value])[1], 'info', 7000); break;
       case 'start-stealth': this.startStealth(value); break;
       case 'bribe-jailer': {
-        if (w.player.gold < 500) { this.ui.toast('Not enough gold.', 'bad'); break; }
-        w.player.gold -= 500;
+        const fee = Math.round(500 * (1 - (w.modifiers.bribe || 0)));
+        if (w.player.gold < fee) { this.ui.toast('Not enough gold.', 'bad'); break; }
+        w.player.gold -= fee;
         w.awardFame(2, 'Freed a debtor');
         this.ui.toast('A cell door opens. A debtor slips into the night.', 'good');
         this.closePanel();
@@ -3238,10 +3270,10 @@ export class Game {
       case 'dance-gift': {
         if (!this.dance) break;
         const daughter = this.dance.daughter;
-        const available = Object.keys(w.player.items).filter((id) => ITEM_BY_ID.get(id) && ['social', 'curio', 'instrument', 'treasure'].includes(ITEM_BY_ID.get(id).type));
-        if (!available.length) { this.ui.toast('You have nothing suitable to offer.', 'bad'); break; }
+        const available = Object.keys(w.player.items).filter((id) => ITEM_BY_ID.get(id) && (['gift', 'curio'].includes(ITEM_BY_ID.get(id).type) || id.includes(daughter.likes))); // never the coat off your back
+        if (!available.length) { this.ui.toast('You have nothing suitable to offer. A chandler sells presents.', 'bad'); break; }
         const liked = available.find((id) => id.includes(daughter.likes)) || available[0];
-        const res = this.dance.giveGift(liked);
+        const res = this.dance.giveGift(liked.replace('gift_', ''));
         w.player.items[liked] = (w.player.items[liked] || 0) - 1;
         if (w.player.items[liked] <= 0) delete w.player.items[liked];
         this.ui.toast(res.ok ? `You offer ${res.name}. ${res.liked ? 'Her eyes light up.' : 'She accepts it politely.'}` : res.reason, res.ok ? 'good' : 'bad', 5000);
@@ -3254,7 +3286,7 @@ export class Game {
         this.ui.hideDialogue();
         this.ui.hideScreen();
         const rel = this._danceEndChoice?.rel;
-        if (rel && rel.affection >= 70 && !w.player.marriedTo && this._danceEndChoice) {
+        if (rel && rel.affection >= marryThreshold(w) && !w.player.marriedTo && this._danceEndChoice) {
           this.ui.showScreen(`${this.ui.panelHeader('A Proposal', 'She waits. The room waits. Even the fiddler stops.')}
             <p class="flavor">${DAUGHTER_BY_ID.get(this._danceEndChoice.daughterId)?.name} looks at you with an expression somewhere between affection and calculation.</p>
             <div class="actions"><button class="btn primary" data-action="marry" data-value="${this._danceEndChoice.daughterId}">Ask for her hand</button><button class="btn ghost" data-action="close-panel">Wait for another evening</button></div>`, { id: 'proposal', className: 'dialogue-screen', closeable: true });
@@ -3270,6 +3302,7 @@ export class Game {
       }
       case 'learn-skill': {
         const res = learnSkill(w.player, value);
+        if (res.ok && res.node.effect?.fame) w.awardFame(res.node.effect.fame, res.node.name);
         this.ui.toast(res.ok ? `Learned ${res.node.name}.` : res.reason, res.ok ? 'good' : 'bad');
         this.openLog();
         break;
@@ -3411,7 +3444,7 @@ export class Game {
       adjustMorale(w, 25, 'You pay the crew and the knives go away.');
       this.ui.toast('The crew is paid. For now.', 'good');
     } else if (kind === 'duel') {
-      const duel = new DuelState({ player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina }, loadout: effectiveLoadout(w.player, w.modifiers), enemy: { skill: 6, name: 'the ringleader' }, rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy });
+      const duel = new DuelState({ player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina }, modifiers: w.modifiers, loadout: effectiveLoadout(w.player, w.modifiers), enemy: { skill: 6, name: 'the ringleader' }, rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy });
       this.startDuelMode({ duel, context: 'mutiny', title: 'The Ringleader', onEnd: (r) => {
         if (r.outcome === 'win') { adjustMorale(w, 20, 'You beat the ringleader. The crew remembers why they fear you.'); }
         else { w.ship.crew = Math.max(1, Math.floor(w.ship.crew * 0.6)); w.player.gold = Math.floor(w.player.gold * 0.5); this.ui.toast('You lose the fight and half the crew rows for shore.', 'bad'); }

@@ -468,7 +468,7 @@
       "name": "Spyglass",
       "type": "tool",
       "price": 350,
-      "desc": "See sails and shore details twice as far.",
+      "desc": "Marks sails on your chart from twice as far.",
       "effect": {
         "sight": 2
       }
@@ -478,9 +478,9 @@
       "name": "Brass Compass",
       "type": "tool",
       "price": 300,
-      "desc": "Never lose your heading. +5% navigation.",
+      "desc": "Never lose your heading. +5% sailing speed.",
       "effect": {
-        "navigation": 0.05
+        "speed": 0.05
       }
     },
     {
@@ -488,7 +488,7 @@
       "name": "Chronometer",
       "type": "tool",
       "price": 800,
-      "desc": "Find longitude at sea. Reveals treasure map bearings.",
+      "desc": "Find longitude at sea. Marks the hoards you hold maps for on your chart.",
       "effect": {
         "treasure": 1
       }
@@ -518,7 +518,7 @@
       "name": "Grappling Hook",
       "type": "tool",
       "price": 180,
-      "desc": "Board a ship or climb a wall.",
+      "desc": "Lets you grapple and board from farther off.",
       "effect": {
         "board": 0.1
       }
@@ -528,7 +528,7 @@
       "name": "Grenado",
       "type": "weapon",
       "price": 120,
-      "desc": "A clay bomb. Stuns a group in boarding actions.",
+      "desc": "A clay bomb. One is thrown as you board, leaving their crew reeling.",
       "effect": {
         "stun": 1
       }
@@ -619,7 +619,10 @@
       "name": "Parrot",
       "type": "curio",
       "price": 300,
-      "desc": "It repeats what it hears, including your secrets. +1 charm."
+      "desc": "It repeats what it hears, including your secrets. +1 charm.",
+      "effect": {
+        "charm": 1
+      }
     },
     {
       "id": "jade_mask",
@@ -627,6 +630,139 @@
       "type": "treasure",
       "price": 3200,
       "desc": "The death mask of a Maya king. The priests want it back."
+    },
+    {
+      "id": "gift_perfume",
+      "name": "French Perfume",
+      "type": "gift",
+      "price": 160,
+      "desc": "A cut-glass vial from Grasse, sealed in wax."
+    },
+    {
+      "id": "gift_silk",
+      "name": "Bolt of Silk",
+      "type": "gift",
+      "price": 220,
+      "desc": "Manila silk, the green of shallow water."
+    },
+    {
+      "id": "gift_jewels",
+      "name": "Garnet Earrings",
+      "type": "gift",
+      "price": 320,
+      "desc": "Spanish work. Best not to ask whose."
+    },
+    {
+      "id": "gift_pistols",
+      "name": "Cased Lady’s Pistols",
+      "type": "gift",
+      "price": 300,
+      "desc": "A pair small enough for a muff, and not for show."
+    },
+    {
+      "id": "gift_relics",
+      "name": "Saint’s Medal",
+      "type": "gift",
+      "price": 140,
+      "desc": "Worn smooth by three generations of thumbs."
+    },
+    {
+      "id": "gift_rum",
+      "name": "Bottle of Old Rum",
+      "type": "gift",
+      "price": 60,
+      "desc": "Twelve years in oak. Smuggled, naturally."
+    },
+    {
+      "id": "gift_spices",
+      "name": "Box of Spices",
+      "type": "gift",
+      "price": 150,
+      "desc": "Cinnamon, mace and clove from the far side of the world."
+    },
+    {
+      "id": "gift_pearls",
+      "name": "String of Pearls",
+      "type": "gift",
+      "price": 340,
+      "desc": "From the beds off Margarita."
+    },
+    {
+      "id": "gift_poetry",
+      "name": "Book of Poems",
+      "type": "gift",
+      "price": 90,
+      "desc": "Gongora, with somebody’s pencilled sighs."
+    },
+    {
+      "id": "gift_chocolate",
+      "name": "Box of Chocolate",
+      "type": "gift",
+      "price": 80,
+      "desc": "Ground with vanilla, as they do it in Oaxaca."
+    },
+    {
+      "id": "gift_flowers",
+      "name": "Wild Flowers",
+      "type": "gift",
+      "price": 20,
+      "desc": "Hibiscus and frangipani, cut this morning."
+    },
+    {
+      "id": "gift_maps",
+      "name": "Chart of the Main",
+      "type": "gift",
+      "price": 180,
+      "desc": "Hand-coloured, with sea monsters where nobody has been."
+    },
+    {
+      "id": "gift_rosaries",
+      "name": "Silver Rosary",
+      "type": "gift",
+      "price": 170,
+      "desc": "Blessed at Seville, or so the seller swears."
+    },
+    {
+      "id": "gift_daggers",
+      "name": "Silver-Mounted Dagger",
+      "type": "gift",
+      "price": 240,
+      "desc": "A lady’s blade, thin as a promise."
+    },
+    {
+      "id": "gift_books",
+      "name": "History of the Indies",
+      "type": "gift",
+      "price": 130,
+      "desc": "Las Casas. Banned in at least two ports."
+    },
+    {
+      "id": "gift_lace",
+      "name": "Length of Lace",
+      "type": "gift",
+      "price": 200,
+      "desc": "Flemish bobbin lace, a year of somebody’s eyesight."
+    },
+    {
+      "id": "gift_sweets",
+      "name": "Tin of Sweets",
+      "type": "gift",
+      "price": 40,
+      "desc": "Candied lime and ginger."
+    },
+    {
+      "id": "gift_tea",
+      "name": "Chest of Tea",
+      "type": "gift",
+      "price": 190,
+      "desc": "Bohea, by way of an East Indiaman’s purser."
+    },
+    {
+      "id": "gift_paintings",
+      "name": "Small Painting",
+      "type": "gift",
+      "price": 260,
+      "desc": "The bay at evening, by a hand that knew it."
     }
   ]
 }

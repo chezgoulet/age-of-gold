@@ -784,10 +784,13 @@ export class ShipBody {
     const cls = this.cls;
     const windFrom = wind?.dir ?? 0;
     const pos = pointOfSail(this.heading, windFrom);
-    const sailPower = [0, 0.5, 1][this.sailState ?? 2];
+    // Canvas takes time to make or hand; a drilled crew does it in half.
+    const want = [0, 0.5, 1][this.sailState ?? 2], haul = 0.45 / Math.max(0.3, 1 - (modifiers.sailSpeed || 0)) * dt;
+    this.canvas = this.canvas == null ? want : this.canvas + clamp(want - this.canvas, -haul, haul);
+    const sailPower = this.canvas, efficiency = pos.efficiency + (pos.deg < 80 ? (modifiers.windward || 0) * pos.deg / 80 : pos.deg > 140 ? (modifiers.running || 0) * pos.efficiency : 0);
     const windForce = clamp((wind?.speed ?? 12) / 16, 0.35, 1.7);
     const hullFactor = clamp((this.hullPct ?? 1) * 0.5 + 0.5, 0.35, 1);
-    const targetSpeed = cls.speed * 0.95 * pos.efficiency * sailPower * windForce * (1 + (modifiers.speed || 0)) * hullFactor;
+    const targetSpeed = cls.speed * 0.95 * efficiency * sailPower * windForce * (1 + (modifiers.speed || 0)) * hullFactor;
     this.speed = damp(this.speed, targetSpeed, targetSpeed > this.speed ? 0.55 : 0.9, dt);
 
     const turnRate = cls.turn * (0.35 + 0.65 * clamp(this.speed / (cls.speed * 0.8), 0, 1)) * (1 + (modifiers.turn || 0));

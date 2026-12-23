@@ -82,6 +82,12 @@ export function recomputePrices(port, world) {
   return port.market;
 }
 
+/** What this captain is asked, or offered: the market price after haggling and the difficulty of the times. */
+export function quoteFor(world, port, goodId, side = 'buy') {
+  const h = clamp(world?.modifiers?.haggle || 0, 0, 0.35), d = world?.difficultyData?.prices ?? 1, price = priceFor(port, goodId, side);
+  return price ? Math.max(1, Math.round(side === 'buy' ? price * (1 - h) * d : price * (1 + h) / d)) : 0;
+}
+
 export function priceFor(port, goodId, side = 'buy') {
   const m = port.market[goodId];
   if (!m) return 0;
@@ -133,10 +139,8 @@ export function trade(world, portId, goodId, qty, side, { contraband = false } =
   if (qty <= 0) return { ok: false, reason: 'Nothing to trade' };
   const m = port.market[goodId];
   if (!m) return { ok: false, reason: 'Not traded here' };
-  const price = priceFor(port, goodId, side);
   const player = world.player;
-  const haggle = 1 - clamp(world.modifiers?.haggle || 0, 0, 0.35);
-  const unit = Math.max(1, Math.round(price * haggle));
+  const unit = quoteFor(world, port, goodId, side);
 
   if (side === 'buy') {
     if (!world.flags.atPort) return { ok: false, reason: 'Must be in port' };
@@ -334,6 +338,20 @@ export function itemStock(port) {
     if (i.price > 800) return port.wealth >= 2 || rngish(i.id) > 0.5;
     return rngish(i.id) > 0.25;
   });
+}
+
+/** What the chandler has on the counter: tools, instruments, disguises and presents. */
+export function sundriesStock(port) {
+  return itemStock(port).filter((i) => ['tool', 'instrument', 'disguise', 'social', 'curio', 'gift'].includes(i.type) || i.id === 'grenado');
+}
+
+export function buyItem(world, portId, itemId) {
+  const port = world.ports[portId], item = port && sundriesStock(port).find((i) => i.id === itemId), p = world.player;
+  if (!item) return { ok: false, reason: 'Not sold here' };
+  if (p.items[itemId] > 0 && !['gift', 'weapon'].includes(item.type)) return { ok: false, reason: 'You already own one' };
+  if (p.gold < item.price) return { ok: false, reason: 'Not enough gold' };
+  p.gold -= item.price; p.items[itemId] = (p.items[itemId] || 0) + 1;
+  return { ok: true, item };
 }
 
 function hashCode(s) {

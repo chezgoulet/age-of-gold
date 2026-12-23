@@ -8,7 +8,7 @@ import { t } from '../core/i18n.js';
 import { fmt } from '../core/rng.js';
 import { WORLD, FAME, dateParts, fameTitle } from '../sim/config.js';
 import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, LEGENDS, CODEX, CITIES, TREASURES } from '../sim/content.js';
-import { priceFor, cargoFree, bestSellPorts, itemStock, availabilityForShipyard } from '../sim/economy.js';
+import { quoteFor, cargoFree, bestSellPorts, sundriesStock, availabilityForShipyard } from '../sim/economy.js';
 import { SPECIALISTS, crewReport, SPECIALIST_BY_ID } from '../sim/crew.js';
 import { repairCost, damageReport, SHOT_TYPES } from '../sim/combat.js';
 import { questSummary } from '../sim/quests.js';
@@ -448,7 +448,7 @@ export class UI {
     const tab = game.uiState.marketTab || 'buy';
     const rows = GOODS.map((g) => {
       const m = port.market[g.id];
-      const price = priceFor(port, g.id, tab);
+      const price = quoteFor(world, port, g.id, tab === 'sell' ? 'sell' : 'buy');
       const held = ship.cargo[g.id] || 0;
       const wh = port.warehouse?.[g.id] || 0;
       return `<tr>
@@ -471,9 +471,10 @@ export class UI {
           <div class="tabs">
             <button class="tab ${tab === 'buy' ? 'active' : ''}" data-action="market-tab" data-value="buy">Buy</button>
             <button class="tab ${tab === 'sell' ? 'active' : ''}" data-action="market-tab" data-value="sell">Sell</button>
+            <button class="tab ${tab === 'sundries' ? 'active' : ''}" data-action="market-tab" data-value="sundries">Chandler</button>
           </div>
         </div>
-        <table class="market-table"><thead><tr><th>Good</th><th>Price</th><th>Stock</th><th>Hold</th><th>Store</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+        ${tab === 'sundries' ? `<div class="sundries">${sundriesStock(port).map((i) => { const own = world.player.items[i.id] || 0, once = own > 0 && !['gift', 'weapon'].includes(i.type); return `<div class="list-row"><div><strong>${esc(i.name)}</strong><span>${esc(i.desc)}${own ? ` <em>Aboard: ${own}.</em>` : ''}</span></div><button class="btn small" data-action="buy-item" data-value="${i.id}" ${once ? 'disabled' : ''}>${once ? 'Owned' : `${fmt(i.price)}g`}</button></div>`; }).join('')}</div>` : `<table class="market-table"><thead><tr><th>Good</th><th>Price</th><th>Stock</th><th>Hold</th><th>Store</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
         <div class="market-foot">
           ${port.warehouseInvested ? '' : this.actions([{ action: 'invest-warehouse', label: `Invest in a warehouse (${1200 + port.wealth * 400}g)`, kind: 'ghost' }])}
           ${this.actions([{ action: 'close-panel', label: 'Done' }, { action: 'open-tavern', label: 'Tavern', kind: 'ghost' }, { action: 'open-shipwright', label: 'Shipwright', kind: 'ghost' }])}
@@ -491,7 +492,7 @@ export class UI {
       <div class="tavern-grid">
         <div class="tavern-col">
           <h3>The Crew</h3>
-          <p class="muted">${crew.crew}/${crew.max} hands · wage ${crew.wages}g/month · food ${crew.food}t (${crew.foodDays} days)</p>
+          <p class="muted">${crew.crew}/${crew.max} hands${world.ship.wounded >= 1 ? ` · ${Math.round(world.ship.wounded)} in the sick berth` : ''} · wage ${crew.wages}g/month · food ${crew.food}t (${crew.foodDays} days)</p>
           ${this.actions([
             { action: 'hire-crew', value: '5', label: 'Hire 5 hands (150g)' },
             { action: 'hire-crew', value: '20', label: 'Hire 20 hands' },
@@ -631,13 +632,13 @@ export class UI {
   }
 
   danceDialogue(dance) {
-    const opts = dance.pendingDialogue || [];
+    const opts = dance.pendingDialogue || [], best = Math.max(...opts.map((o) => o.delta || 0));
     this.showScreen(`
       <div class="dialogue-card">
         <div class="speaker">${esc(dance.daughter.name)}</div>
         <p class="line">${esc(opts[0]?.text || '"Shall we continue?"')}</p>
         <div class="choices">
-          ${opts.map((o, i) => `<button class="choice-btn" data-action="dance-choice" data-value="${i}">${esc(o.text)}</button>`).join('')}
+          ${opts.map((o, i) => `<button class="choice-btn" data-action="dance-choice" data-value="${i}">${esc(o.text)}${dance.insight ? `<span class="sub">${o.delta === best ? 'She will like this best.' : o.delta > 0 ? 'This will please her.' : 'This will not please her.'}</span>` : ''}</button>`).join('')}
         </div>
         <p class="hint">Your grace is ${Math.round(dance.grace)}. Choose what kind of captain you are.</p>
       </div>`, { id: 'dance-dialogue', className: 'dialogue-screen' });

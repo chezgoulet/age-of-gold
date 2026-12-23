@@ -149,9 +149,10 @@ export class AIDirector {
     scores.push({ mode: 'patrol', score: e.kind === 'navy' ? 0.9 : 0.1 });
     scores.push({ mode: 'raid', score: e.kind === 'pirate' ? 1.1 + (w.politics.wars.length * 0.1) : 0.15 });
     // Hunting the player is a utility decision, not a scripted aggro.
-    if (hostile && dist < 900) {
+    const eager = w.difficultyData?.aiAggression ?? 1;
+    if (hostile && dist < 900 * (1 - Math.min(0.8, w.modifiers?.evasion || 0))) {
       const odds = playerStrength > 0 ? strength / playerStrength : 2;
-      scores.push({ mode: 'hunt', score: 0.6 + odds * 0.8 + (player.fame / 126) * 0.5 - storm * 0.3 });
+      scores.push({ mode: 'hunt', score: (0.6 + odds * 0.8) * eager + (player.fame / 126) * 0.5 - storm * 0.3 });
       if (odds < 0.5) scores.push({ mode: 'flee', score: 1.6 - odds });
     }
     if (e.hull < e.hullMax * 0.35) scores.push({ mode: 'flee', score: 2.0 });

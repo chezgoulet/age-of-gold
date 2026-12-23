@@ -134,6 +134,7 @@ export class DanceState {
     this.rng = typeof rng === 'function' ? { next: rng, float: (a, b) => a + rng() * (b - a), pick: (arr) => arr[Math.floor(rng() * arr.length)] } : rng;
     this.daughter = daughter;
     this.charm = charm + (modifiers.charm || 0);
+    this.giftBonus = modifiers.gift || 0; this.wooing = modifiers.romance || 0; this.insight = !!modifiers.insight;
     this.danceBonus = modifiers.dance || 0;
     this.difficulty = difficulty;
     this.gifts = gifts;
@@ -273,7 +274,7 @@ export class DanceState {
     if (this.phase !== 'dialogue' || !this.pendingDialogue) return null;
     const opt = this.pendingDialogue[index];
     if (!opt) return null;
-    const personalityFit = 1;
+    const personalityFit = opt.delta > 0 ? 1 + this.wooing : 1;
     const charm = 1 + this.charm * 0.04;
     const delta = Math.round(opt.delta * charm * personalityFit * (this.difficulty > 1 ? 1.1 : 1));
     this.affection = clamp(this.affection + delta, 0, 100);
@@ -304,7 +305,7 @@ export class DanceState {
     const liked = itemId === this.daughter.likes;
     let delta = liked ? 18 : 6;
     if (this.lute && itemId === 'lute') delta += 4;
-    delta = Math.round(delta * (1 + this.charm * 0.05));
+    delta = Math.round(delta * (1 + this.charm * 0.05) * (1 + this.giftBonus));
     this.affection = clamp(this.affection + delta, 0, 100);
     this.giftOffered = itemId;
     this.emit('gift', { itemId, delta, liked });
@@ -348,12 +349,14 @@ export function applyDanceResult(world, daughterId, outcome) {
   return rel;
 }
 
+export function marryThreshold(world) { return world.modifiers?.marry ? 40 : 70; }
+
 export function canMarry(world, daughterId) {
   const rel = world.relations[daughterId];
   const d = world.daughterById?.(daughterId);
   if (!rel) return { ok: false, reason: 'You have not met her' };
   if (world.player.marriedTo) return { ok: false, reason: 'You are already married' };
-  const threshold = 70;
+  const threshold = marryThreshold(world);
   if (rel.affection < threshold) return { ok: false, reason: `She is not yet fond enough (${Math.round(rel.affection)}/${threshold})` };
   return { ok: true };
 }

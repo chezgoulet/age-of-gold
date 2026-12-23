@@ -4,7 +4,7 @@
 import { clamp } from '../core/rng.js';
 import { SHIP } from './config.js';
 import { SHIP_BY_ID, ITEM_BY_ID } from './content.js';
-import { crewFightPower } from './crew.js';
+import { crewFightPower, crewCasualties } from './crew.js';
 
 export const SHOT_TYPES = {
   round: { id: 'round', name: 'Round Shot', desc: 'Smashes hull and guns.', hull: 1, sails: 0.15, crew: 0.15, powder: 1 },
@@ -62,14 +62,33 @@ export function resolveBroadside(world, shooter, target, shotType = 'round', opt
       raw += (20 + (opts.rng?.float?.(0, 8) ?? Math.random() * 8)) * rangeFactor;
     }
   }
-  const base = raw * shooterStats.damage;
+  const mods = opts.modifiers || {};
+  const base = raw * shooterStats.damage * (opts.scale ?? 1)
+    * (range < maxRange * 0.25 ? 1 + (mods.pointBlank || 0) : 1)
+    * (LINE.has(shipClassOf(shooter).id) ? 1 + (mods.lineDamage || 0) : 1);
   const applied = applyDamage(world, target, base, shotType, { ...opts, targetStats });
   const sunk = (target.hull ?? 1) <= 0;
+  const alight = shotType === 'round' && hits > 0 && mods.fire > 0 && !sunk && (opts.rng?.next?.() ?? Math.random()) < mods.fire;
+  if (alight) setAlight(target, 10 + mods.fire * 20);
   return {
     hits, misses: count - hits, damage: Math.round(applied.total), sunk,
     hull: Math.round(applied.hull), sails: applied.sails, crew: Math.round(applied.crew),
-    destroyedGuns: applied.guns,
+    destroyedGuns: applied.guns, alight,
   };
+}
+
+const LINE = new Set(['ship_of_the_line', 'first_rate', 'war_galleon']);
+
+export function setAlight(ship, seconds) { ship.burning = Math.max(ship.burning || 0, seconds); }
+
+/** Fire and flooding work on after the guns fall silent. Returns hull lost. */
+export function hullTick(ship, dt) {
+  if (!ship || !(ship.hull > 0)) return 0;
+  const max = ship.hullMax || ship.hull, before = ship.hull; let lost = 0;
+  if (ship.burning > 0) { ship.burning = Math.max(0, ship.burning - dt); lost += max * 0.006 * dt; }
+  if (ship.flooding > 0) { lost += max * 0.01 * ship.flooding * dt; ship.flooding = Math.max(0, ship.flooding - 0.03 * dt); }
+  ship.hull = Math.max(1, before - lost); // the crew always wins in the end, at a price
+  return before - ship.hull;
 }
 
 export function applyDamage(world, target, amount, shotType = 'round', opts = {}) {
@@ -82,14 +101,14 @@ export function applyDamage(world, target, amount, shotType = 'round', opts = {}
   target.hull = Math.max(0, (target.hull ?? 1) - hullDamage);
   out.hull = hullDamage;
   if (type.sails > 0) {
-    const sailDamage = clamp(amount * type.sails * 0.0016, 0, 0.12);
+    const sailDamage = clamp(amount * type.sails * 0.0016, 0, 0.12) * (shotType === 'chain' ? 1 + (opts.modifiers?.chain || 0) : 1);
     target.sails = clamp((target.sails ?? 1) - sailDamage, 0, 1);
     out.sails = sailDamage;
     if ((opts.rng?.next?.() ?? Math.random()) < 0.08) target.mastDown = true;
   }
   if (type.crew > 0) {
     const casualtyMod = 1 - (opts.casualtyReduction || 0);
-    const killed = Math.min(target.crew ?? 0, Math.round(amount * type.crew * 0.028 * casualtyMod * (0.6 + (opts.rng?.next?.() ?? Math.random()) * 0.8)));
+    const killed = Math.min(target.crew ?? 0, Math.round(amount * type.crew * 0.028 * casualtyMod * (shotType === 'grape' ? 1 + (opts.modifiers?.grape || 0) : 1) * (0.6 + (opts.rng?.next?.() ?? Math.random()) * 0.8)));
     target.crew = Math.max(0, (target.crew ?? 0) - killed);
     out.crew = killed;
   }
@@ -115,15 +134,15 @@ export function canBoard(attacker, defender, dist) {
 }
 
 // Crew-vs-crew melee. The player's duel outcome modifies this result.
-export function resolveBoarding(world, attacker, defender, { duelVictory = null, modifiers = {}, rng = null } = {}) {
+export function resolveBoarding(world, attacker, defender, { duelVictory = null, modifiers = {}, rng = null, stunned = false } = {}) {
   const r = rng || world.rng;
   const atk = crewFightPower(attacker, modifiers) * (0.85 + r.next() * 0.3);
-  const def = crewFightPower(defender, {}) * (0.85 + r.next() * 0.3) * 1.05;
+  const def = crewFightPower(defender, {}) * (0.85 + r.next() * 0.3) * 1.05 * (stunned ? 0.82 : 1);
   const atkLossRatio = clamp(def / Math.max(1, atk + def), 0.08, 0.7);
   const defLossRatio = clamp(atk / Math.max(1, atk + def), 0.08, 0.7);
   const atkLoss = Math.max(0, Math.round((attacker.crew || 0) * atkLossRatio * 0.55));
   const defLoss = Math.max(0, Math.round((defender.crew || 0) * defLossRatio * 0.6));
-  attacker.crew = Math.max(0, attacker.crew - atkLoss);
+  crewCasualties(attacker, atkLoss);
   defender.crew = Math.max(0, defender.crew - defLoss);
   let captured;
   if (duelVictory === true) captured = true;
