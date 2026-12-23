@@ -27,6 +27,8 @@ import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
 import { townProfile, townMoodLine } from '../sim/towns.js';
 import { createTownGI, createGodRays } from '../render/gi.js';
+import { hurricaneStrain } from '../sim/hurricane.js';
+import { customsStop, customsChoice } from '../sim/customs.js';
 import { buildSimpleShip } from './scenes.js';
 import { buildBallroom, buildRuinScene, buildDigSite } from '../render/setpieces.js';
 import { Input, DEFAULT_BINDINGS } from '../core/input.js';
@@ -195,6 +197,13 @@ export class Game {
     const bus = world.events;
     bus.on('worldEvent', ({ text, kind }) => this.ui?.toast(text, kind === 'war' ? 'bad' : 'info', 6000));
     bus.on('specialShip', ({ message }) => this.ui?.toast(message, 'info', 7000));
+    bus.on('hurricane', ({ phase, name, portId }) => {
+      if (phase === 'forms') this.ui?.toast(`A hurricane is making in the east. They call it ${name}. Watch the chart.`, 'bad', 9000);
+      else if (phase === 'strikes') this.ui?.toast(`${name} has struck ${this.world.ports[portId].name}.`, 'bad', 6000);
+      else this.ui?.toast(`${name} has blown itself out.`, 'info', 5000);
+    });
+    // Only neighbours hear what a governor has done; the rest arrives as gossip.
+    bus.on('policy', ({ portId, text }) => { const p = this.world?.playerPos, at = portPosition(this.world.ports[portId]); if (p && Math.hypot(p.x - at.x, p.z - at.z) < 1100) this.ui?.toast(text, 'info', 5000); });
     bus.on('storm', () => { this.ui?.toast('Storm front approaching. Reef your sails.', 'bad'); this.audio.sfx('thunder'); });
     bus.on('lightning', () => { if (this.world?.weather.storm > 0.4) this.audio.sfx('thunder'); });
     bus.on('mutiny', () => this.onMutiny());
@@ -557,6 +566,13 @@ export class Game {
     this.ocean.follow({ x: this.body.x, z: this.body.z, heading: this.body.heading });
     this.ensureIslandVisuals();
     this.collideWithIslands();
+
+    // A hurricane breaks ships that carry canvas in it.
+    if (w.weather.force > 0.45) {
+      const strain = hurricaneStrain(w.weather.force, (this.body.sailState || 0) / 2);
+      w.ship.sails = Math.max(0.1, (w.ship.sails ?? 1) - strain.sails * 0.01 * dt); this.damagePlayer(strain.hull * dt, 'hurricane');
+      if ((this._galeClock = (this._galeClock || 0) - dt) <= 0) { this._galeClock = 25; this.ui.toast(this.body.sailState > 1 ? 'She is being torn apart! Strike the sails!' : 'Hold her head to the sea and pray.', 'bad', 5000); this.audio.sfx('thunder'); }
+    }
 
     // Docking / dig / city prompts.
     this.dockCandidate = this.portInReach(this.body.x, this.body.z);
@@ -1192,23 +1208,10 @@ export class Game {
     this.applyPortView();
     this.ui.toast(`Ashore at ${port.name}. ${port.tagline}`, 'info', 5000);
     this.ui.toast(townMoodLine(townProf, port), 'info', 6500);
-    // Customs inspection: contraband is risky.
-    const contrabandGoods = Object.keys(w.ship.cargo || {}).filter((g) => ECONOMY.contraband.includes(g) && (w.ship.cargo[g] || 0) > 0);
-    if (contrabandGoods.length && !port.isHaven && port.owner !== 'Pirate') {
-      const risk = 0.22 + contrabandGoods.length * 0.08;
-      if (w.rng.next() < risk) {
-        const fine = Math.min(w.player.gold, 200 + contrabandGoods.length * 150);
-        w.player.gold -= fine;
-        w.ship.cargo[contrabandGoods[0]] = Math.max(0, (w.ship.cargo[contrabandGoods[0]] || 0) - 5);
-        w.addReputation(port.owner, -8);
-        this.ui.toast(`Customs search! Contraband found. Fine ${fine} gold.`, 'bad', 7000);
-      } else if (w.rng.next() < 0.5) {
-        this.ui.toast('A customs officer looks hard at your hold, then waves you on.', 'info', 5000);
-      }
-    }
     if (!this.portSeen) { this.portSeen = true; }
     this.ui.toast(`${port.governor}: ${w.isHostile(port.owner, w.player.nation) ? 'You are not welcome here, captain. Say your business and be gone.' : `Welcome to ${port.name}. Mind the law, the prices and the governor's daughter.`}`, 'info', 6000);
     this.ui.hideDialogue();
+    const stop = customsStop(w, port); if (stop) this.openCustoms(port, stop);
     this.enterTimings = { ...(this.enterTimings || {}), syncMs: +(performance.now() - _t0).toFixed(1) };
     setTimeout(() => this.autosave(), 6000);
   }
@@ -3337,7 +3340,27 @@ export class Game {
     this.ui.hideScreen();
   }
 
+  openCustoms(port, stop) {
+    this._customs = { port, stop, choices: ['declare', 'bribe', 'hide', 'refuse'] };
+    const list = stop.goods.map((g) => `${g.qty} tons of ${g.name.toLowerCase()}`).join(', ');
+    this.ui.dialogue({
+      speaker: `Customs officer, ${port.name}`,
+      text: `A boat bumps alongside. "In ${port.owner}'s name, Captain. My clerk believes you carry ${list}. My clerk is seldom wrong, and never popular."`,
+      choices: [
+        { text: `Declare it and pay the duty (${stop.duty} gold)` }, { text: `Offer a consideration (${stop.bribe} gold)` },
+        { text: `Say nothing and let them search (${stop.hide > 0.6 ? 'well stowed' : stop.hide > 0.35 ? 'a gamble' : 'badly hidden'})` }, { text: 'Refuse the boarding and put to sea' },
+      ],
+    });
+  }
+
   handleDialogueChoice(idx) {
+    if (this._customs) {
+      const { port, stop, choices } = this._customs; this._customs = null; this.ui.hideDialogue();
+      const res = customsChoice(this.world, port, stop, choices[idx] || 'refuse');
+      this.ui.toast(res.text, res.ok ? 'good' : 'bad', 7000); this.audio.sfx(res.ok ? 'coin' : 'hit');
+      if (res.leave) this.leavePort();
+      return;
+    }
     if (this._introChoices) {
       this._introChoices = false;
       const w = this.world;

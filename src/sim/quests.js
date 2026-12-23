@@ -27,7 +27,7 @@ export function generateQuest(world, template, opts = {}) {
   const targetNames = ['The Greyhound', 'La Paloma', 'The Widow\u2019s Son', 'Black Nell', 'Santa Rosa', 'The Cormorant'];
   const target = rng.pick(targetNames);
   const rewardGold = template.reward?.gold || [400, 900];
-  const gold = Math.round(rng.int(rewardGold[0], rewardGold[1]) * (1 + (world.era?.strength?.[originPort.nation] || 3) * 0.03));
+  const gold = Math.round(rng.int(rewardGold[0], rewardGold[1]) * (1 + (world.era?.strength?.[originPort.nation] || 3) * 0.03) * (world.ports?.[originPort.id]?.policy === 'privateers' ? 1.25 : 1));
   const vars = {
     target, origin: originPort.name, dest: destPort.name, orbit: rng.pick(PORTS).name,
     qty, good: good.name, port: originPort.name,

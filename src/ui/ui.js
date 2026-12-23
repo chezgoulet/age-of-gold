@@ -1,6 +1,8 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { drawChart } from './chart.js';
+import { POLICIES } from '../sim/governors.js';
 import { Vector3, Matrix } from '@babylonjs/core';
 import { t } from '../core/i18n.js';
 import { fmt } from '../core/rng.js';
@@ -195,7 +197,7 @@ export class UI {
       $('#hud-date').textContent = `${d.day} ${d.month} ${d.year} · ${phase}`;
       $('#wind-arrow').style.transform = `rotate(${deg}deg)`;
       $('#hud-wind-text').textContent = `${dirName} ${Math.round(world.weather.windSpeed)}kn`;
-      $('#hud-weather').textContent = world.weather.storm > 0.4 ? 'Storm' : world.weather.rain > 0.2 ? 'Rain' : world.weather.cloud > 0.6 ? 'Overcast' : 'Fair skies';
+      $('#hud-weather').textContent = world.weather.force > 0.5 ? 'Hurricane' : world.weather.storm > 0.4 ? 'Storm' : world.weather.rain > 0.2 ? 'Rain' : world.weather.cloud > 0.6 ? 'Overcast' : 'Fair skies';
       $('#hud-gold').textContent = `${fmt(world.player.gold)} 🪙`;
       $('#hud-fame').textContent = `Fame ${Math.round(world.player.fame)} · Age ${world.player.age}`;
       if (pos) {
@@ -558,6 +560,7 @@ export class UI {
       ${this.panelHeader(`The Governor's House`, `${port.governor} of ${port.name}`)}
       <div class="gov-wrap">
         <p class="flavor">The governor receives you in a room of dark wood and darker politics. ${port.owner} colours hang above the mantel. ${world.isHostile(port.owner, world.player.nation) ? 'Your welcome is colder than the wine.' : 'You are offered wine and a chair.'}</p>
+        ${POLICIES[port.policy] ? `<p class="flavor">This week the governor ${POLICIES[port.policy].say}. Harbour dues stand at ${Math.round((port.taxRate ?? 0.05) * 100)}%.</p>` : ''}
         <div class="gov-grid">
           <div>
             <h3>Missions</h3>
@@ -804,40 +807,12 @@ export class UI {
   mapScreen(world) {
     return this.showScreen(`
       ${this.panelHeader('The Chart Table', 'Ports, politics, rumours and the places that are not on any map.')}
-      <div class="map-wrap"><canvas id="worldmap" width="1100" height="620" aria-label="Caribbean chart"></canvas>
+      <div class="map-wrap"><canvas id="worldmap" width="1650" height="1084" aria-label="Caribbean chart"></canvas>
       <div class="map-legend">${['England', 'France', 'Spain', 'Netherlands', 'Pirate', 'Native'].map((n) => `<span><i style="background:${NATION_FLAG_LOCAL[n]}"></i>${n}</span>`).join('')}</div></div>
       <div class="actions"><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'map', className: 'map-screen', closeable: true });
   }
 
-  drawWorldMap(canvas, world) {
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    ctx.fillStyle = '#0d2430'; ctx.fillRect(0, 0, W, H);
-    // Parchment grid.
-    ctx.strokeStyle = 'rgba(232,194,106,.12)';
-    for (let x = 0; x < W; x += 100) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let y = 0; y < H; y += 100) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-    const mapX = (x) => (x / WORLD.xMax) * W;
-    const mapY = (z) => (1 - z / WORLD.zMax) * H;
-    for (const port of Object.values(world.ports)) {
-      const at = portPosition(port), x = mapX(at.x), y = mapY(at.z);
-      ctx.fillStyle = NATION_FLAG_LOCAL[port.owner] || '#888';
-      ctx.beginPath(); ctx.arc(x, y, port.type === 'port' ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(234,217,183,.85)'; ctx.font = '11px Georgia';
-      ctx.fillText(port.name, x + 7, y + 4);
-    }
-    for (const c of CITIES) {
-      if (!world.cityState[c.id]?.discovered) continue;
-      const at = cityPosition(c), x = mapX(at.x), y = mapY(at.z);
-      ctx.strokeStyle = '#e8c26a'; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#e8c26a'; ctx.font = 'italic 12px Georgia'; ctx.fillText(c.name.split(',')[0], x + 11, y + 4);
-    }
-    const p = world.playerPos;
-    if (p) {
-      const x = mapX(p.x), y = mapY(p.z);
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
-    }
-  }
+  drawWorldMap(canvas, world) { drawChart(canvas, world); }
 
   settingsScreen(settings) {
     const s = settings.data;

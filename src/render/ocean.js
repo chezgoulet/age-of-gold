@@ -116,7 +116,7 @@ void main() {
   vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.02; R = normalize(R);
   vec3 refl = mix(atmosphere(R), horizon * (1.0 - storm * 0.5), 0.22);
 
-  float day = (1.0 - night * 0.97) * (1.0 - storm * 0.55), sunUp = clamp(sunDir.y * 1.8 + 0.12, 0.0, 1.0);
+  float day = (1.0 - night * 0.97) * (1.0 - storm * 0.55) * (1.0 - smoothstep(0.55, 1.0, storm) * 0.55), sunUp = clamp(sunDir.y * 1.8 + 0.12, 0.0, 1.0);
   // Caribbean water: red dies within metres, white sand glows turquoise.
   vec3 absorb = exp(-depth * vec3(0.42, 0.085, 0.060));
   vec3 deep = mix(vec3(0.0035, 0.034, 0.072), vec3(0.012, 0.038, 0.048), storm);

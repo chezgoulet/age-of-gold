@@ -45,6 +45,11 @@ export function townNews(world, port) {
   }
   const rich = world.entities?.find((e) => e.alive && e.kind === 'merchant' && e.valuable && e.goalPort);
   if (rich) add('prize', 1.6, `A fat ${rich.nation} merchantman is bound for ${PORT_BY_ID.get(rich.goalPort)?.name}. Low in the water, my cousin says.`);
+  const blow = w.hurricane;
+  if (blow) add('weather', 5, `${blow.name}, they're calling it. The pelicans went inland on Tuesday and they are not stupid birds.`);
+  if (port.stormDay != null && world.time.totalDays - port.stormDay < 60) add('weather', 4, 'We found the church bell in a mango tree. The rest of the church is still travelling.');
+  const POLICY = { relief: 'The governor opened the granary. Bread at last, and only half of it weevils.', rebuild: 'There\u2019s coin for anyone who can hold a hammer. I can hold one. I didn\u2019t say more.', fortify: 'New guns on the wall. They point at the sea, mostly.', levy: 'The drum\u2019s been round. My lad hid in the oven.', patrol: 'They\u2019ve sent a warship after the pirates. The pirates sent their regards.', privateers: 'There\u2019s a bounty on enemy sails, Captain. Paid in silver, eventually.', warrant: 'There\u2019s a paper on the customs house door with your nose on it. It flatters you.', tax: 'Harbour dues are up again. The harbour looks the same.', easeTax: 'Dues are down! Somebody must have frightened him.', festival: 'Fiddlers and roast pig, by order of the governor. I have never obeyed faster.' };
+  if (POLICY[port.policy]) add('governor', 2.4, POLICY[port.policy]);
   if (w.storm > 0.4) add('weather', 4, 'Get indoors! That sky means it.');
   else if (w.rain > 0.3) add('weather', 2, 'Rain at last. The cistern was down to frogs.');
   else if (w.season === 'hurricane' || w.season === 'wet') add('weather', 1.2, 'It\u2019s the season for it. When the birds go quiet, find a stone house.');

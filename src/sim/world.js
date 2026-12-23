@@ -2,6 +2,8 @@
 // player. This module owns state only; systems live in sibling modules and the
 // renderer never mutates simulation state directly.
 import { RNG, clamp, lerp } from '../core/rng.js';
+import { hurricaneTick, hurricaneForce, hurricaneWind } from './hurricane.js';
+import { governorTick } from './governors.js';
 import { EventBus } from '../core/events.js';
 import { TIME, DIFFICULTY, FAME, SAVE_VERSION } from './config.js';
 import {
@@ -103,6 +105,7 @@ export class World {
       politicsTick(this, 4);
       nemesisTick(this);
     }
+    if (Math.floor(this.time.totalDays) !== this._governedDay) { this._governedDay = Math.floor(this.time.totalDays); governorTick(this); }
     const dayFraction = this.time.totalDays - prevDay;
     for (const port of Object.values(this.ports)) portTick(port, dt * speed, this);
     this.ai.update(dt * speed);
@@ -143,6 +146,9 @@ export class World {
   advanceWeather(dt) {
     const w = this.weather;
     const r = this.rng;
+    // `storm` is what the player feels: the passing front, or a hurricane laid
+    // over it. Set the front aside so the eye of the storm can fall calm.
+    if (w.storm === w.felt) w.storm = w.front;
     // Trade winds drift slowly; storms build and pass in fronts.
     w.windDir += Math.sin(this.time.totalDays * 0.05 + w.windDir) * 0.004 * dt + r.gauss(0, 0.002) * dt;
     const seasonal = Math.sin((this.time.day / 360) * Math.PI * 2 + 1.2);
@@ -170,6 +176,17 @@ export class World {
       w.rain = Math.max(0, w.rain - dt * 0.05);
       w.cloud = lerp(w.cloud, 0.22, clamp(dt * 0.004, 0, 1));
     }
+    w.front = w.storm;
+    hurricaneTick(this, dt, TIME.secondsPerDay);
+    const at = this.flags.atPort && this.ports[this.flags.atPort] ? portPosition(this.ports[this.flags.atPort]) : this.playerPos, h = w.hurricane;
+    const force = h && at ? hurricaneForce(h, at.x, at.z) : 0;
+    if (force > 0.02) {
+      if (force > w.storm) { w.storm = force; w.rain = clamp(force * 1.25, 0, 1); w.cloud = Math.max(w.cloud, 0.5 + force * 0.5); }
+      const turn = hurricaneWind(h, at.x, at.z) - w.windDir;
+      w.windDir += Math.atan2(Math.sin(turn), Math.cos(turn)) * clamp(dt * 0.4 * force, 0, 1);
+      w.windSpeed = lerp(w.windSpeed, 12 + force * 32, clamp(dt * 0.25, 0, 1));
+    }
+    w.force = force; w.felt = w.storm;
     w.visibility = clamp(1 - w.storm * 0.55 - w.rain * 0.25, 0.25, 1);
     w.season = ['dry', 'wet', 'hurricane', 'dry'][Math.floor(((this.time.day - 1) / 90) % 4)] || 'dry';
   }
@@ -356,7 +373,8 @@ export class World {
       ship: data.ship, fleet: data.fleet || [], stats: data.stats || { ticks: 0 },
       tradeRoutes: data.tradeRoutes || [], _wageClock: data._wageClock || 0, difficultyData: DIFFICULTY[data.difficulty || 'normal'],
       playerPos: null,
-      _lastAgingDay: data._lastAgingDay || 0, _lastPoliticsDay: data._lastPoliticsDay || 0,
+      _lastAgingDay: data._lastAgingDay || 0, // Measured on the simulation clock, which restarts at zero with each load.
+      _lastPoliticsDay: 0,
       _simClock: 0,
     });
     w.ai = new AIDirector(w);

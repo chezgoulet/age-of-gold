@@ -85,7 +85,8 @@ export function recomputePrices(port, world) {
 export function priceFor(port, goodId, side = 'buy') {
   const m = port.market[goodId];
   if (!m) return 0;
-  const mult = side === 'buy' ? ECONOMY.buyMarkup : ECONOMY.sellMarkdown;
+  const dues = (port.taxRate ?? 0.05) - 0.05; // harbour dues above or below the usual twentieth
+  const mult = side === 'buy' ? ECONOMY.buyMarkup * (1 + dues) : ECONOMY.sellMarkdown * (1 - dues);
   return Math.max(1, Math.round(m.price * mult));
 }
 

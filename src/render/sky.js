@@ -158,7 +158,7 @@ export class SkySystem {
     ctx.fillStyle = g;
     ctx.fillRect(12, 0, 4, 64);
     dt.update();
-    const ps = new ParticleSystem('rain', 4000, this.scene);
+    const ps = new ParticleSystem('rain', 6000, this.scene);
     ps.particleTexture = dt;
     ps.emitter = new Vector3(0, 0, 0);
     ps.minEmitBox = new Vector3(-160, 20, -160);
@@ -221,11 +221,14 @@ export class SkySystem {
     const quality = this.renderer?.quality, ldr = this.renderer?.hdr === false ? 1 : 0;
 
     const sunColor = mixC3(new Color3(1.0, 0.95, 0.86), new Color3(1.0, 0.50, 0.20), low).scale(1 - night * 0.97);
-    const stormDim = 1 - w.storm * 0.72;
+    const stormDim = (1 - w.storm * 0.72) * (1 - (w.force || 0) * 0.6);
     let zenith = mixC3(new Color3(0.075, 0.215, 0.56), new Color3(0.085, 0.13, 0.33), low);
     let horizon = mixC3(new Color3(0.50, 0.68, 0.86), new Color3(0.95, 0.46, 0.22), low * 0.92);
     zenith = mixC3(zenith, new Color3(0.0035, 0.006, 0.017), night);
     horizon = mixC3(horizon, new Color3(0.014, 0.024, 0.048), night);
+    // A hurricane shuts out the day: a low, slate-green lid with no horizon.
+    const gale = Math.max(0, Math.min(1, ((w.force || 0) - 0.15) / 0.7)), lid = 1 - gale * 0.72;
+    zenith = mixC3(zenith, new Color3(0.05, 0.075, 0.085), gale * 0.8).scale(lid); horizon = mixC3(horizon, new Color3(0.20, 0.245, 0.24), gale * 0.85).scale(lid);
     this.mat.setVector3('sunDir', dir);
     this.mat.setColor3('sunColor', sunColor);
     this.mat.setColor3('zenith', zenith);
@@ -236,8 +239,8 @@ export class SkySystem {
     this.mat.setFloat('uSteps', { low: 0, medium: 9, high: 16 }[quality] ?? 14);
     this.mat.setFloat('cloudCover', Math.min(1, 0.05 + w.cloud * 0.72 + w.storm * 0.5));
     this.mat.setFloat('time', this.time);
-    this.mat.setColor3('cloudColor', mixC3(new Color3(0.9, 0.92, 0.95), new Color3(1.0, 0.7, 0.5), low).scale(1 - night * 0.96));
-    Object.assign(this.state, { sunColor, zenith, horizon, ldr });
+    this.mat.setColor3('cloudColor', mixC3(new Color3(0.9, 0.92, 0.95), new Color3(1.0, 0.7, 0.5), low).scale((1 - night * 0.96) * lid));
+    Object.assign(this.state, { sunColor: sunColor.scale(lid), zenith, horizon, ldr });
     // Haze matches the band of sky it fades into. Babylon expects gamma space.
     const grey = (horizon.r + horizon.g + horizon.b) / 3 * 0.55;
     const haze = mixC3(horizon.scale(0.92), new Color3(grey * 0.85, grey * 0.95, grey * 1.05), w.storm * 0.85);
@@ -273,7 +276,7 @@ export class SkySystem {
     this.mat.setFloat('flash', this.flash);
 
     if (this.scene.fogColor) this.scene.fogColor.copyFrom(this.state.fogColor);
-    const fogDensity = (quality === 'low' ? 0.00026 : 0.00016) + w.storm * 0.0006 + (w.fog || 0) * 0.002;
+    const fogDensity = (quality === 'low' ? 0.00026 : 0.00016) + w.storm * 0.0006 + gale * 0.0042 + (w.fog || 0) * 0.002;
     this.state.fogDensity = fogDensity;
     if (Math.abs(fogDensity - this._lastFogDensity) > 1e-6) {
       this._lastFogDensity = fogDensity;
@@ -285,7 +288,9 @@ export class SkySystem {
     if (w.rain > 0.15) {
       if (!this._rain) this._rain = this._makeRain();
       this._rain.ps.emitter = camera.position.clone();
-      this._rain.ps.emitRate = 1800 * w.rain;
+      const blow = Math.max(0, w.windSpeed - 10) * 1.5, bx = -Math.sin(w.windDir) * blow, bz = -Math.cos(w.windDir) * blow, ps = this._rain.ps;
+      ps.emitRate = 1800 * w.rain * (1 + gale * 2.2); ps.minSize = 0.25 + gale * 0.25; ps.maxSize = 0.7 + gale * 0.7; ps.direction1.set(bx - 3, -30, bz - 3); ps.direction2.set(bx + 3, -30, bz + 3); ps.gravity.set(bx * 1.4, -90, bz * 1.4);
+      ps.emitter.x -= bx * 0.4; ps.emitter.z -= bz * 0.4;
       if (!this._rain.ps.isStarted?.()) { /* started below */ }
       this._rain.ps.start();
     } else if (this._rain) this._rain.ps.stop();
@@ -293,7 +298,7 @@ export class SkySystem {
     if (w.storm > 0.3) {
       if (!this._spray) this._spray = this._makeSpray();
       this._spray.ps.emitter = new Vector3(playerPos?.x ?? 0, 1, playerPos?.z ?? 0);
-      this._spray.ps.emitRate = 240 * w.storm;
+      this._spray.ps.emitRate = 240 * w.storm * (1 + gale);
       this._spray.ps.start();
     } else if (this._spray) this._spray.ps.stop();
     return this.state;

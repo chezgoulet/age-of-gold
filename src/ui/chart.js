@@ -1,0 +1,65 @@
+// The captain's chart: an ink-and-wash sheet drawn from the real coastlines.
+import { WORLD } from '../sim/config.js';
+import { CITIES } from '../sim/content.js';
+import { portPosition, cityPosition } from '../sim/geography.js';
+import { HURRICANE } from '../sim/hurricane.js';
+import { terrainParams, coastDistance } from '../render/terrain.js';
+import { RNG } from '../core/rng.js';
+
+const INK = '#4a3320', FLAG = { England: '#a8342c', France: '#2f5597', Spain: '#c08a1e', Netherlands: '#c4641c', Pirate: '#2b2522', Native: '#4f7a3c' }, TAU = Math.PI * 2;
+const coasts = new Map();
+function coastline(port) {
+  if (coasts.has(port.id)) return coasts.get(port.id);
+  const t = terrainParams(port), out = [];
+  for (let i = 0; i < 90; i++) {
+    const a = i / 90 * TAU; let lo = 0, hi = t.islandRadius * 1.35;
+    for (let k = 0; k < 11; k++) { const m = (lo + hi) / 2; if (coastDistance(t, Math.cos(a) * m, Math.sin(a) * m) > 0) lo = m; else hi = m; }
+    out.push([Math.cos(a) * lo, Math.sin(a) * lo]);
+  }
+  coasts.set(port.id, out); return out;
+}
+
+export function drawChart(canvas, world) {
+  const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height, M = 34, r = new RNG('chart', 'paper');
+  const X = (x) => M + x / WORLD.xMax * (W - M * 2), Y = (z) => H - M - z / WORLD.zMax * (H - M * 2), k = (W - M * 2) / WORLD.xMax;
+  // Paper: warm wash, foxing and folds.
+  const g = c.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.68); g.addColorStop(0, '#ecdcb6'); g.addColorStop(0.75, '#dcc595'); g.addColorStop(1, '#b8945c'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 160; i++) { const s = r.float(2, 46); c.fillStyle = `rgba(120,78,36,${r.float(0.01, 0.045)})`; c.beginPath(); c.arc(r.float(0, W), r.float(0, H), s, 0, TAU); c.fill(); }
+  for (const f of [1 / 3, 2 / 3]) { c.fillStyle = 'rgba(90,58,26,.10)'; c.fillRect(W * f, 0, 3, H); c.fillStyle = 'rgba(255,244,214,.22)'; c.fillRect(W * f + 3, 0, 3, H); }
+  // Rhumb lines from the rose.
+  const rx = W * 0.115, ry = H * 0.25; c.save(); c.beginPath(); c.rect(M, M, W - M * 2, H - M * 2); c.clip(); c.lineWidth = 1;
+  for (let i = 0; i < 32; i++) { const a = i / 32 * TAU; c.strokeStyle = i % 4 ? 'rgba(74,51,32,.10)' : 'rgba(146,52,34,.20)'; c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx + Math.cos(a) * W * 1.2, ry + Math.sin(a) * W * 1.2); c.stroke(); }
+  const ports = Object.values(world.ports), trace = (p, grow) => { const at = portPosition(p), x = X(at.x), y = Y(at.z); c.beginPath(); for (const [u, v] of coastline(p)) c.lineTo(x + u * k * grow, y - v * k * grow); c.closePath(); };
+  // Shoal lines all round, then land over every line, so neighbours don't overlap.
+  for (const [grow, a] of [[1.5, 0.12], [1.32, 0.2], [1.16, 0.34]]) for (const p of ports) { trace(p, grow); c.strokeStyle = `rgba(74,51,32,${a})`; c.lineWidth = 1; c.stroke(); }
+  for (const p of ports) {
+    trace(p, 1); c.fillStyle = '#d3bb82'; c.fill(); c.save(); c.clip(); const at = portPosition(p), x = X(at.x), y = Y(at.z), h = new RNG(p.id, 'hills');
+    trace(p, 1); c.strokeStyle = 'rgba(96,110,58,.38)'; c.lineWidth = 12; c.stroke(); c.restore();
+    c.strokeStyle = 'rgba(74,51,32,.65)'; c.lineWidth = 1.3; for (let i = 0; i < 4; i++) { const hx = x + h.float(-17, 15), hy = y - h.float(4, 20), s = h.float(4, 8); c.beginPath(); c.moveTo(hx - s, hy + s * 0.6); c.quadraticCurveTo(hx - s * 0.2, hy - s * 0.9, hx + s, hy + s * 0.6); c.stroke(); c.beginPath(); c.moveTo(hx + s * 0.2, hy - s * 0.1); c.lineTo(hx + s * 0.4, hy + s * 0.5); c.stroke(); }
+    trace(p, 1); c.strokeStyle = INK; c.lineWidth = 2.2; c.stroke();
+  }
+  // Names, pushed clear of one another.
+  const boxes = []; c.textBaseline = 'middle';
+  for (const p of [...ports].sort((a, b) => (b.size || 1) - (a.size || 1))) {
+    const at = portPosition(p), x = X(at.x), y = Y(at.z) + 6, big = p.type === 'port'; c.font = big ? '600 19px Georgia' : 'italic 16px Georgia'; const w = c.measureText(p.name).width;
+    c.fillStyle = FLAG[p.owner] || INK; c.beginPath(); c.arc(x, y, big ? 6 : 4.5, 0, TAU); c.fill(); c.strokeStyle = '#f4e8c8'; c.lineWidth = 1.5; c.stroke();
+    let best = null; for (const [dx, dy] of [[12, 0], [-w - 12, 0], [-w / 2, 21], [-w / 2, -21], [12, 19], [-w - 12, 19], [12, -19], [-w - 12, -19], [-w / 2, 40], [-w / 2, -40]]) {
+      const b = [x + dx, y + dy - 10, w, 20], out = b[0] < M || b[0] + w > W - M || b[1] < M || b[1] > H - M - 20, hits = boxes.filter((q) => b[0] < q[0] + q[2] && q[0] < b[0] + b[2] && b[1] < q[1] + q[3] && q[1] < b[1] + b[3]).length + (out ? 5 : 0);
+      if (!best || hits < best.hits) best = { b, hits }; if (!hits) break;
+    }
+    boxes.push(best.b, [x - 6, y - 6, 12, 12]); c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(232,214,172,.9)'; c.strokeText(p.name, best.b[0], best.b[1] + 10); c.fillStyle = '#33210f'; c.fillText(p.name, best.b[0], best.b[1] + 10);
+  }
+  for (const q of CITIES) { if (!world.cityState?.[q.id]?.discovered) continue; const at = cityPosition(q), x = X(at.x), y = Y(at.z); c.strokeStyle = c.fillStyle = '#92341f'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 11, y + 7); c.lineTo(x, y - 10); c.lineTo(x + 11, y + 7); c.closePath(); c.moveTo(x - 6, y); c.lineTo(x + 6, y); c.stroke(); c.font = 'italic 17px Georgia'; c.fillText(q.name.split(',')[0], x + 15, y); }
+  const h = world.weather?.hurricane;
+  if (h) { const x = X(h.x), y = Y(h.z), R = HURRICANE.reach * k; c.fillStyle = 'rgba(48,60,72,.16)'; c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill(); c.strokeStyle = 'rgba(38,46,58,.8)'; for (let a = 0; a < 4; a++) { c.lineWidth = 3.4 - a * 0.4; c.beginPath(); for (let i = 0; i <= 30; i++) { const t = i / 30, q = a * TAU / 4 + t * 3.4, d = 9 + t * R * 0.8; c.lineTo(x + Math.cos(q) * d, y + Math.sin(q) * d); } c.stroke(); } c.font = 'italic 600 21px Georgia'; c.fillStyle = '#26303c'; c.fillText(h.name, x - c.measureText(h.name).width / 2, y - R * 0.88); }
+  // Compass rose.
+  c.save(); c.translate(rx, ry); for (let i = 0; i < 16; i++) { const L = i % 4 === 0 ? 74 : i % 2 === 0 ? 50 : 32; c.save(); c.rotate(i / 16 * TAU); for (const e of [-1, 1]) { c.beginPath(); c.moveTo(0, -L); c.lineTo(e * L * 0.13, -L * 0.2); c.lineTo(0, 0); c.closePath(); c.fillStyle = e > 0 ? '#92341f' : '#e8d6aa'; c.fill(); c.strokeStyle = INK; c.lineWidth = 0.9; c.stroke(); } c.restore(); }
+  c.fillStyle = INK; c.font = '600 24px Georgia'; c.textAlign = 'center'; c.fillText('N', 0, -90); c.restore();
+  const p = world.playerPos || (world.flags?.atPort && portPosition(world.ports[world.flags.atPort]));
+  if (p) { const x = X(p.x), y = Y(p.z); c.strokeStyle = '#a01c14'; c.lineWidth = 4.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 9, y - 9); c.lineTo(x + 9, y + 9); c.moveTo(x + 9, y - 9); c.lineTo(x - 9, y + 9); c.stroke(); c.beginPath(); c.lineWidth = 1.6; c.arc(x, y, 17, 0, TAU); c.stroke(); }
+  c.restore();
+  // Border with degree ticks, and the title.
+  c.strokeStyle = INK; c.lineWidth = 3; c.strokeRect(M, M, W - M * 2, H - M * 2); c.lineWidth = 1; c.strokeRect(M - 9, M - 9, W - M * 2 + 18, H - M * 2 + 18); c.fillStyle = INK;
+  for (let i = 0; i < 42; i += 2) { const w = (W - M * 2) / 42; c.fillRect(M + i * w, M - 9, w, 9); c.fillRect(M + (i + 1) * w, H - M, w, 9); } for (let i = 0; i < 28; i += 2) { const w = (H - M * 2) / 28; c.fillRect(M - 9, M + i * w, 9, w); c.fillRect(W - M, M + (i + 1) * w, 9, w); }
+  c.textAlign = 'right'; c.fillStyle = '#33210f'; c.font = 'italic 34px Georgia'; c.fillText('A New Chart of the Spanish Main', W - M - 26, M + 38); c.font = 'italic 18px Georgia'; c.fillText(`as it stood in the year ${world.time.year}`, W - M - 26, M + 68); c.textAlign = 'left';
+}
