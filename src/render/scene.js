@@ -182,6 +182,8 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     return awake;
   };
   const renderer = {
+    /** Something large was just shown or hidden: look again this frame. */
+    wake() { look = 0; },
     addCasters(list) {
       for (const m of list) if (m && !casters.has(m)) { casters.add(m); shadows?.addShadowCaster(m, false); }
     },

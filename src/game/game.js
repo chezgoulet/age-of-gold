@@ -467,6 +467,7 @@ export class Game {
       case 'retire': break;
       default: break;
     }
+    if (this.mode !== this._shownMode) { this._shownMode = this.mode; this.renderer.wake?.(); if (this.mode !== 'port') this.ui.speech([], null, this.scene, this.camera); }
     if (!paused) this.updateAI(dt, paused);
     this.updateProjectiles(dt);
     this.updateEnvironmentVisuals(dt);
@@ -1808,7 +1809,7 @@ export class Game {
     this.duelTitle = title;
     this.duelContext = { context, onEnd, deckOf };
     this.ui.clearModeHud();
-    this.ui.duelUI(duel, deckOf?.name ? `Captain of the ${deckOf.name}` : 'Your enemy');
+    this.ui.duelUI(duel, deckOf?.name ? `Captain of the ${deckOf.name}` : duel.enemy?.name || 'Your enemy');
     this.ui.setControls('');
     this.ui.prompt(null);
     this.audio.setMode('combat', 1);
@@ -1822,7 +1823,7 @@ export class Game {
       if (deckVis?.floorAt) { pPos.y = deckVis.floorAt(pPos.x, pPos.z); ePos.y = deckVis.floorAt(ePos.x, ePos.z); }
     }
     if (!this.duelPlayerChar) this.duelPlayerChar = createCharacter(this.scene, { kind: 'captain', name: 'duelPlayer' });
-    const foeKind = deckOf?.kind === 'navy' ? 'guard' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
+    const foeKind = deckOf?.kind === 'navy' ? 'guard' : this._guardianDuel ? 'native' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
     this.duelEnemyChar?.root.setEnabled(false);
     this.duelEnemyChar = (foes[foeKind] ||= createCharacter(this.scene, { kind: foeKind, name: `duelEnemy_${foeKind}` }));
     this.duelPlayerChar.root.setEnabled(true);
