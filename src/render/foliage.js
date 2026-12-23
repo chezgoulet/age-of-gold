@@ -416,6 +416,8 @@ const SPECIES = {
   banana: { lod: [() => banana(0), () => banana(1)], swap: 26, far: 170, shadow: true },
   shrub0: { lod: [() => shrub(0, 0), () => shrub(0, 1)], swap: 26, far: 170 },
   shrub1: { lod: [() => shrub(1, 0), () => shrub(1, 1)], swap: 26, far: 170 },
+  scrub0: { lod: [() => shrub(0, 0), () => shrub(0, 1)], swap: 26, far: 1e9 },
+  scrub1: { lod: [() => shrub(1, 0), () => shrub(1, 1)], swap: 26, far: 1e9 },
   fern: { lod: [() => fern(0), () => fern(1)], swap: 20, far: 90 },
   grass0: { lod: [() => grass(0, 0), () => grass(0, 1)], swap: 15, far: 52 },
   grass1: { lod: [() => grass(1, 0), () => grass(1, 1)], swap: 15, far: 52 },
@@ -447,6 +449,12 @@ const tint = (r, base = 1) => { const w = r.float(-0.12, 0.16), b = base * r.flo
 // Grass goes over to straw in dry patches and stays deep green in the hollows.
 const turf = (r, x, z) => { const d = 0.5 + 0.28 * Math.sin(x * 0.11 + 2 * Math.sin(z * 0.05)) + 0.22 * Math.sin(z * 0.17 - x * 0.06), k = d + r.float(-0.22, 0.22), b = r.float(0.78, 1.08); return [b * (0.82 + 0.62 * k), b * (0.86 + 0.12 * k), b * (0.88 - 0.34 * k), 1]; };
 
+/** How likely scrub is to have taken hold here: thick on broken slopes, in drifts, thinning to nothing on a sheer face. */
+export function cliffCover(x, z, slope) {
+  const drift = 0.5 + 0.3 * Math.sin(x * 0.13 + 1.7 * Math.sin(z * 0.06)) + 0.2 * Math.sin(z * 0.21 - x * 0.08);
+  return clamp(0.35 + 0.75 * drift, 0, 0.95) * clamp((3.4 - slope) / 1.6, 0, 1);
+}
+
 // Deterministic planting plan for an island in island-local space.
 export function plantIsland(layout, { distant = false, density = 1 } = {}) {
   const t = layout.terra, r = new RNG(layout.portId, distant ? 'floraFar' : 'flora'), out = [];
@@ -462,10 +470,10 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     const y = height(x, z), rad = Math.hypot(x, z);
     const scale = r.float(0.75, 1.25), yaw = r.float(0, 6.28), c = tint(r);
     if (f > 0.12 && roll < f * 0.96) {
-      if (slopeAt(x, z) > 1.5) continue;
+      const steep = slopeAt(x, z); if (steep > 1.5 && (steep > 2.7 || ((roll * 91) % 1) < (steep - 1.5) * 0.7)) continue;
       const wet = y > 18, k = r.next();
       const sp = k < (wet ? 0.05 : 0.2) ? (yaw > 3 ? 'palm0' : 'palm1') : k < 0.42 ? 'tree1' : k < 0.6 ? 'tree0' : k < 0.72 ? 'tree4' : k < 0.86 ? 'tree5' : k < 0.95 || s < 70 ? 'tree2' : 'tree3';
-      out.push({ sp, x, y: y - 0.25, z, s: scale * (distant ? 1.25 : 1), sy: 0.86 + 0.3 * ((k * 37) % 1), yaw, c });
+      out.push({ sp, x, y: y - 0.25 - Math.min(1, Math.max(0, steep - 0.8) * 0.5), z, s: scale * (distant ? 1.25 : 1) * (steep > 1.5 ? 0.8 : 1), sy: 0.86 + 0.3 * ((k * 37) % 1), yaw, c });
     } else if (s < 46 && s > 9 && y > 0.75 && rad > t.plateau * 0.9 && roll < 0.24) {
       out.push({ sp: yaw > 3 ? 'palm0' : 'palm1', x, y: y - 0.2, z, s: scale, yaw, c });
     }
@@ -477,6 +485,14 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
       const near = f > 0.05 ? 0.78 : 0.2;
       if (k < near) out.push({ sp: k < near * 0.36 ? 'fern' : k < near * 0.62 ? 'shrub0' : k < near * 0.88 ? 'shrub1' : 'banana', x: x2, y: y2 - 0.08, z: z2, s: r.float(0.7, 1.45), yaw, c: tint(r, 0.95) });
     }
+  }
+  // Cliffs are green too: scrub takes every crack and ledge, and leaves the sheerest faces bare.
+  const C = (distant ? 6.5 : 3.1) / Math.sqrt(density);
+  for (let gz = -R; gz < R; gz += C) for (let gx = -R; gx < R; gx += C) {
+    const x = gx + r.float(0, C), z = gz + r.float(0, C), k = r.next(), size = r.float(1.1, 2.5), yaw = r.float(0, 6.28), c = tint(r, 0.92);
+    if (Math.hypot(x, z) < t.plateau * 0.98 || coastDistance(t, x, z) < 20) continue; const slope = slopeAt(x, z); if (slope < 0.75) continue;
+    if (k > cliffCover(x, z, slope)) continue;
+    out.push({ sp: k * 53 % 1 < 0.55 ? 'scrub0' : 'scrub1', x, y: height(x, z) - 0.25 * size, z, s: size * (distant ? 1.7 : 1), sy: 0.8 + (k * 17 % 1) * 0.5, yaw, c });
   }
   if (distant) return out;
   // Town planting: garden palms, shade trees, hedges and banana patches.

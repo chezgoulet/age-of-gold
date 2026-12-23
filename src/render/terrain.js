@@ -91,7 +91,7 @@ export function forestDensity(t, x, z) {
   const s = coastDistance(t, x, z);
   if (s < 24) return 0;
   const n = fbm(x / 46, z / 46, t.seed + 31, 3);
-  return smooth(24, 60, s) * smooth(t.plateau * 0.96, t.plateau + 26, r) * smooth(0.26, 0.5, n);
+  return smooth(24, 60, s) * smooth(t.plateau * 0.96, t.plateau + 26, r) * smooth(0.18, 0.42, n);
 }
 
 export function gridHeight(g, x, z) {
@@ -200,20 +200,28 @@ class TerrainPlugin extends MaterialPluginBase {
         tLayer(wp / 3.0, pdx.xz / 3.0, pdy.xz / 3.0, far, 2.0, soft * (1.0 - sand) * forest, alb, nr, tot);
         tLayer(wp / 3.2, pdx.xz / 3.2, pdy.xz / 3.2, far, 4.0, dirtN * (1.0 - rock), alb, nr, tot);
         tLayer(wp / 2.6, pdx.xz / 2.6, pdy.xz / 2.6, far, 5.0, cob, alb, nr, tot);
+        // Moss, creeper and grass hold any face that is not sheer; the rest weathers in long dark stains.
+        float green = smoothstep(0.40, 0.62, n1 * 0.35 + n2 * 0.40 + n3 * 0.25 + (0.62 - slope) * 0.9);
         if (rock > 0.01) {
           bool sx = abs(normalW.x) > abs(normalW.z);
           vec2 side = sx ? vPositionW.zy : vPositionW.xy;
-          tLayer(side / 7.5, (sx ? pdx.zy : pdx.xy) / 7.5, (sx ? pdy.zy : pdy.xy) / 7.5, far, 3.0, rock * (1.0 - cob), alb, nr, tot);
+          tLayer(side / 7.5, (sx ? pdx.zy : pdx.xy) / 7.5, (sx ? pdy.zy : pdy.xy) / 7.5, far, 3.0, rock * (1.0 - cob) * (1.0 - green), alb, nr, tot);
+          tLayer(side / 3.0, (sx ? pdx.zy : pdx.xy) / 3.0, (sx ? pdy.zy : pdy.xy) / 3.0, far, 2.0, rock * (1.0 - cob) * green, alb, nr, tot);
         }
         alb /= max(tot, 1e-4); nr /= max(tot, 1e-4);
         float broadTint = 0.80 + 0.40 * tNoise(wp * 0.013 + 3.0) * (0.75 + 0.5 * n2);
         alb *= broadTint;
+        { bool ax = abs(normalW.x) > abs(normalW.z); float run = ax ? wp.y : wp.x;
+          float stain = smoothstep(0.35, 0.8, tNoise(vec2(run * 0.55, y * 0.045 + n1 * 2.0))) * 0.6 + smoothstep(0.5, 0.75, tNoise(vec2(run * 0.09, y * 0.42 + n2))) * 0.35;
+          vec3 bare = alb * mix(vec3(0.92, 0.86, 0.78), vec3(0.42, 0.44, 0.42), clamp(stain, 0.0, 1.0));
+          alb = mix(alb, mix(bare, alb * vec3(0.80, 1.12, 0.58), green), rock * (1.0 - cob)); }
         alb = mix(alb, alb * vec3(1.16, 1.02, 0.62), (1.0 - sand) * (1.0 - rock) * soft * smoothstep(0.52, 0.85, n1) * 0.7);
         // Turf is not a lawn: olive overall, straw where it dries, deep where it holds water.
         float turf = (1.0 - sand) * (1.0 - rock) * soft * (1.0 - forest * 0.6), dry = tNoise(wp * 0.075 + 21.0);
         alb = mix(alb, alb * mix(vec3(0.74, 0.80, 0.74), vec3(1.34, 1.06, 0.66), smoothstep(0.25, 0.8, dry)) * vec3(1.0, 0.92, 0.84), turf);
         // Under the trees the ground is old leaves, not lawn.
-        alb = mix(alb, alb * vec3(1.75, 1.32, 1.05), forest * soft * (1.0 - sand));
+        alb = mix(alb, alb * mix(vec3(1.75, 1.32, 1.05), vec3(0.62, 0.86, 0.50), smoothstep(30.0, 110.0, dist)), forest * soft * (1.0 - sand)); // far off, what shows between the crowns is undergrowth
+        alb *= mix(vec3(1.0), vec3(0.66, 0.84, 0.62), smoothstep(0.10, 0.30, slope) * smoothstep(40.0, 140.0, dist) * (1.0 - sand) * (1.0 - cob) * (1.0 - rock) * (1.0 - forest));
         float wet = 1.0 - smoothstep(0.10, 0.62, y + (n2 - 0.5) * 0.22);
         alb *= mix(1.0, 0.56, wet);
         if (terrOrigin.w > 0.0 && y < 0.2) { // caustics, seen from below the surface

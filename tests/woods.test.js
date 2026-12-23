@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { generateTownLayout } from '../src/render/port.js';
-import { plantIsland } from '../src/render/foliage.js';
+import { plantIsland, cliffCover } from '../src/render/foliage.js';
 import { forestDensity } from '../src/render/terrain.js';
 import { hillRise } from '../src/game/game.js';
 
@@ -23,5 +23,12 @@ describe('camera on a hillside', () => {
     expect(hillRise(() => 0, at, 0, 9)).toBeLessThan(0.0); // level ground never lifts it
     const up = hillRise((x, z) => Math.max(0, -z * 0.8), at, 0, 9); expect(at.y + Math.tan(up) * 9).toBeGreaterThan(7.2);
     expect(hillRise((x, z) => Math.max(0, -z * 0.8), at, Math.PI, 9)).toBeLessThan(0); // facing the other way it is downhill
+  });
+});
+describe('cliffs', () => {
+  const layout = generateTownLayout({ id: 'havana', size: 5, wealth: 0.8, owner: 'Spain' }), slope = (x, z) => Math.hypot(layout.heightAt(x + 2, z) - layout.heightAt(x - 2, z), layout.heightAt(x, z + 2) - layout.heightAt(x, z - 2)) / 4;
+  it('are clothed in scrub, near and far, except where they are sheer', () => {
+    for (const distant of [false, true]) { const scrub = plantIsland(layout, { distant }).filter((p) => p.sp.startsWith('scrub')); expect(scrub.length).toBeGreaterThan(distant ? 100 : 500); for (const p of scrub) expect(slope(p.x, p.z)).toBeLessThan(3.4); }
+    expect(cliffCover(0, 0, 3.6)).toBe(0); expect(cliffCover(0, 0, 1.2)).toBeGreaterThan(0.3);
   });
 });
