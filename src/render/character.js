@@ -508,6 +508,7 @@ function createRiggedCharacter(scene, opts, cfg) {
     setTraining(moving = 0) { curBaseMoving = moving; },
     face: inst.face || null,
     update(dt, moving = 0, talking = 0) {
+      if (inst.drape && !inst.face.off) { const m = root.computeWorldMatrix().m; inst.drape.update(dt, m[12], m[14], Math.atan2(m[8], m[10])); }
       if (inst.face) inst.face.update(dt, talking > 0.5 || state === 'talk', state);
       if (animPaused) return;
       t += dt;

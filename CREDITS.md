@@ -6,6 +6,26 @@ selection of **Quaternius CC0 1.0** assets, copied into
 `public/assets/quaternius/` with their licence texts in
 `public/assets/quaternius/licenses/`.
 
+## World assets (`public/assets/world/`)
+
+Everything here is rebuilt by a script in `tools/`; each script's header gives
+the command.
+
+- **Poly Haven, CC0 1.0** ([polyhaven.com](https://polyhaven.com)) — ground,
+  wall, roof and timber materials (`build-world-textures.py`), rock scans
+  (`build-world-rocks.py`), street props (`build-world-props.py`), ship models
+  re-rigged with our own sails and yards (`build-world-ships.py`), and the
+  scanned plants that the foliage atlas is rendered from
+  (`build-world-foliage.py`; palms and bananas are modelled in that script).
+- **MakeHuman / MPFB2, CC0 output and CC0 asset packs**
+  ([makehumancommunity.org](http://www.makehumancommunity.org)) — body shapes,
+  skins, hair and a few garments of the 25 townsfolk (`build-world-people.py`),
+  and the expression units behind their faces (`build-world-faces.py`). Most
+  period clothing is cut in our own script.
+- **Own work** — the animals (`build-world-fauna.py`, `fauna_cast.py`), all
+  weapons, buildings, the lost cities, the ballroom and every effect.
+- People move with Quaternius' Universal Animation Library (below).
+
 ## Quaternius — CC0 1.0 Universal (public domain dedication)
 
 Source: [quaternius.com](https://quaternius.com) · [poly.pizza/@Quaternius](https://poly.pizza/u/Quaternius) ·

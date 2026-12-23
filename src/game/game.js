@@ -28,6 +28,7 @@ import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor
 import { townProfile, townMoodLine } from '../sim/towns.js';
 import { createTownGI, createGodRays } from '../render/gi.js';
 import { NightWatch, Companies } from '../render/fieldops.js';
+import { setBreeze } from '../render/faces.js';
 import { Stunts } from '../render/stunts.js';
 import { NavalEffects } from '../render/naval.js';
 import { createFirstPersonArms } from '../render/fpArms.js';
@@ -450,6 +451,7 @@ export class Game {
     const skyState = this.sky.update(dt, this.world, this.camera, this.world.playerPos);
     // Indoors, daylight stays outside and the candles do the work.
     if (this.danceScene && this.mode === 'dance') { this.sky.sunLight.intensity = 0; this.sky.hemi.intensity = 0.34; }
+    setBreeze(this.world.weather.windDir, this.danceScene ? 0 : this.world.weather.windSpeed, performance.now() / 1000);
     this.updateWorldDressing(dt);
     this.ocean.applySun({ ...skyState, direction: skyState.sunDir, storm: this.world.weather.storm });
     this.audio.setWeatherAmbient({ wind: this.world.weather.windSpeed, storm: this.world.weather.storm });

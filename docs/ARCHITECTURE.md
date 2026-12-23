@@ -87,6 +87,17 @@ core simulation uses explicit arrays for predictable save/load.
   national architectural styles, docks, forts, churches, prisons, governor's
   houses, markets, signs, palms, props, NPCs and night lights. The same layout
   powers stealth obstacles and interaction points.
+* **`render/people.js` + `render/faces.js`** — townsfolk as baked-animation thin
+  instances up close and far, live skeletons for the captain and set pieces.
+  One shader plugin adds dyes, expressions and swinging skirts, reading
+  per-vertex data from `faces.bin`; a crowd member's face is one packed float.
+* **`render/townlife.js`** — daily round, errands and talk; owns the A* grid that
+  guards and landing parties also use.
+* **`render/fieldops.js`** — night watch (raids) and companies (landings).
+* **`render/naval.js`, `render/stunts.js`** — gunfire, splashes, fire and wrecks;
+  crate and rope in duels.
+* **`render/fpArms.js`, `render/weapons.js`** — first-person arms by two-bone IK,
+  period weapons built from profiles.
 * **`render/assets.js`** — loads the selected Quaternius CC0 library
   (`public/assets/quaternius`: 14 native-part role recipe glTFs + 3 skinned
   foundry garment GLBs authored from the Universal Base Characters mannequin by

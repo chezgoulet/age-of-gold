@@ -12,7 +12,7 @@ import {
 import '@babylonjs/core/ShadersWGSL/ShadersInclude/bakedVertexAnimation.js';
 import '@babylonjs/core/Shaders/ShadersInclude/bakedVertexAnimation.js';
 import { getAssetLib } from './assets.js';
-import { Face } from './faces.js';
+import { Face, Drape, breeze } from './faces.js';
 
 // The CPU picks frames, so the stock time-driven include is replaced by one
 // that interpolates frame x and crossfades to frame y by z.
@@ -54,16 +54,16 @@ const lib = { scene: null, index: null, people: new Map(), loading: null };
 const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
 // Albedo alpha is a dye mask: 1 undyed .. 0.55 fully dyed (0 is cut away).
 class DyePlugin extends MaterialPluginBase {
-  constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; }
+  constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; this.sway = breeze; }
   getClassName() { return 'DyePlugin'; }
   isCompatible() { return true; }
   prepareDefines(d) { d.GADYE = true; d.GAFACE = !!this.face; }
   getSamplers(l) { l.push('gaFaceTex'); }
   getUniforms(lang) {
-    return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }, { name: 'gaFace', size: 4, type: 'vec4' }], vertex: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;', fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;' };
+    return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }, { name: 'gaFace', size: 4, type: 'vec4' }, { name: 'gaSway', size: 4, type: 'vec4' }], vertex: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;', fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;' };
   }
   bindForSubMesh(ubo) {
-    ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, this.face?.count || 0); const w = this.weights; ubo.updateFloat4('gaFace', w[0], w[1], w[2], w[3]);
+    ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, this.face?.count || 0); const w = this.weights; ubo.updateFloat4('gaFace', w[0], w[1], w[2], w[3]); const v = this.sway; ubo.updateFloat4('gaSway', v[0], v[1], v[2], v[3]);
     if (this.face) ubo.setTexture('gaFaceTex', this.face.tex);
   }
   getCustomCode(type, lang) {
@@ -75,11 +75,21 @@ var gaFaceTex: texture_2d<f32>;
 #ifdef GAFACE
 {var fw: vec4f=uniforms.gaFace;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
-let fp: u32=u32(vertexInputs.bakedVertexAnimationSettingsInstanced.w+0.5);fw=vec4f(f32(fp&63u),f32((fp>>6u)&63u),f32((fp>>12u)&63u),f32((fp>>18u)&63u))/63.0;
+let fp: u32=u32(vertexInputs.bakedVertexAnimationSettingsInstanced.w+0.5);fw=vec4f(f32(fp&63u),f32((fp>>6u)&63u),f32((fp>>12u)&63u),f32((fp>>18u)&31u)*2.0323)/63.0;
 #endif
 if (fw.x+fw.y+fw.z+fw.w>0.004) {let fc: i32=i32(uniforms.gaDye.w+0.5);
 for (var k: i32=0;k<4;k++) {let fi: i32=i32(vertexInputs.vertexIndex)+k*fc;
 positionUpdated+=(textureLoad(gaFaceTex,vec2i(fi&255,fi>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*fw[k];}}}
+#endif
+`, CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+#ifdef GAFACE
+{var on: bool=uniforms.gaSway.w>0.0;
+#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+on=on&&vertexInputs.bakedVertexAnimationSettingsInstanced.w>8388607.0;
+#endif
+if (on) {let ci: i32=i32(vertexInputs.vertexIndex);let cw: f32=(textureLoad(gaFaceTex,vec2i(ci&255,ci>>8u),0).w*255.0-128.0)/127.0;
+if (cw>0.01) {let ph: f32=uniforms.gaSway.z*4.3+worldPos.x*5.0+worldPos.z*4.0+worldPos.y*3.0;let fl: f32=uniforms.gaSway.w*cw;
+worldPos=vec4f(worldPos.x+uniforms.gaSway.x*cw+sin(ph)*fl,worldPos.y+length(uniforms.gaSway.xy)*cw*0.3,worldPos.z+uniforms.gaSway.y*cw+cos(ph*0.83)*fl,worldPos.w);}}}
 #endif
 ` } : { CUSTOM_VERTEX_DEFINITIONS: `
 #ifdef GAFACE
@@ -89,11 +99,21 @@ uniform highp sampler2D gaFaceTex;
 #ifdef GAFACE
 {vec4 fw=gaFace;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
-int fp=int(bakedVertexAnimationSettingsInstanced.w+0.5);fw=vec4(float(fp&63),float((fp>>6)&63),float((fp>>12)&63),float((fp>>18)&63))/63.0;
+int fp=int(bakedVertexAnimationSettingsInstanced.w+0.5);fw=vec4(float(fp&63),float((fp>>6)&63),float((fp>>12)&63),float((fp>>18)&31)*2.0323)/63.0;
 #endif
 if (fw.x+fw.y+fw.z+fw.w>0.004) {int fc=int(gaDye.w+0.5);
 for (int k=0;k<4;k++) {int fi=gl_VertexID+k*fc;
 positionUpdated+=(texelFetch(gaFaceTex,ivec2(fi&255,fi>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*fw[k];}}}
+#endif
+`, CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+#ifdef GAFACE
+{bool on=gaSway.w>0.0;
+#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+on=on&&bakedVertexAnimationSettingsInstanced.w>8388607.0;
+#endif
+if (on) {float cw=(texelFetch(gaFaceTex,ivec2(gl_VertexID&255,gl_VertexID>>8),0).w*255.0-128.0)/127.0;
+if (cw>0.01) {float ph=gaSway.z*4.3+worldPos.x*5.0+worldPos.z*4.0+worldPos.y*3.0;float fl=gaSway.w*cw;
+worldPos.xyz+=vec3(gaSway.x*cw+sin(ph)*fl,length(gaSway.xy)*cw*0.3,gaSway.y*cw+cos(ph*0.83)*fl);}}}
 #endif
 ` };
     if (type !== 'fragment') return null;
@@ -188,8 +208,8 @@ export function instantiatePerson(scene, name, { id = name, dye = null } = {}) {
   // Each live figure owns its material: the face is a uniform.
   let material = p.material.clone(`${id}_mat`); material.dyePlugin = null;
   material = dress(material); material.dyePlugin.face = p.material.dyePlugin.face; if (dye) material.dyePlugin.dye = dyeColor(dye);
-  mesh.material = material; const face = new Face(hashSeed(id)); material.dyePlugin.weights = face.w;
-  return { face, root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
+  mesh.material = material; const face = new Face(hashSeed(id)); material.dyePlugin.weights = face.w; const drape = new Drape(); material.dyePlugin.sway = drape.v;
+  return { face, drape, root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
 }
 
 // ------------------------------------------------------------------ baking

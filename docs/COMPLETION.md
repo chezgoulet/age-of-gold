@@ -61,7 +61,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Four-empire politics, wars, captures, AI independence | ✅ | `sim/politics.js`; unit test captures a port without player involvement; news events |
 | Special ships physically traverse and alter ports | ✅ | immigrants, troops, pirates, governors, war dispatches; `spawnSpecial`, `advanceSpecial`, `applySpecialArrival`; unit test verifies wealth change |
 | Economy 2.0 with blockades, shortages, warehouses, AI routes | ✅ | per-good stock/demand/price, war/blockade multipliers, player price impact, warehouses, automated captain routes; tests |
-| Weather/time cycle affecting sailing/visibility/AI | 🟡 | day/night, wind drift, storms, rain, lightning, visibility, seasonal label; storms affect speed/AI/ambience. No separate hurricane season mechanic |
+| Weather/time cycle affecting sailing/visibility/AI | ✅ | day/night, trade winds, storms, rain, lightning, seasons, and a hurricane season with tracked storms that wreck ports (`sim/hurricane.js`) |
 | Full aging/retirement loop with ranked legacy | ✅ | age from career days, stat degradation past 35, forced retirement, hall of fame, narrative epilogue, heir |
 
 ## §6.3 Modes
@@ -69,14 +69,14 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Mode | Status | Evidence |
 | --- | --- | --- |
 | Naval combat with sail management, wind gauge, shot types, reload, fleet | ✅ | sail/furl, rudder, point-of-sail HUD, round/chain/grape, reload timers, fleet auto-fire and hold/engage order, ram/board; tests + e2e |
-| Boarding/deck combat + directional duel | ✅ | crew melee resolution then 3D duel with 5 stances, parry, feint, stamina, pistol, kick, dodge, crate, taunt |
-| Real-time land battles with squads, artillery, morale | ✅ | 2–4 player squads, garrison, fort HP, bombard, charge/hold/move, morale rout; test and e2e capture a port |
-| Stealth with LOS, sound, disguises, suspicion, takedowns | ✅ | guard patrols, cones, obstacles line-of-sight, crouch, noise, disguise items, knockouts, prison rescue; tests + e2e |
+| Boarding/deck combat + directional duel | ✅ | crews fight in pairs across grappled decks while the captains duel: 5 stances, parry, feint, stamina, pistol, kick, dodge, thrown crate, rope swing, taunt |
+| Real-time land battles with squads, artillery, morale | ✅ | ranked companies follow the captain, path round buildings, fire volleys, charge, break and run; fort guns and naval bombardment; outcomes tested for weak, even and strong crews |
+| Stealth with LOS, sound, disguises, suspicion, takedowns | ✅ | lantern-carrying watchmen on street patrols, sight blocked by walls and dimmed away from lamps, crouch, noise, disguises, knockouts; the freed prisoner must be walked to the boat |
 | Dancing/courtship with rhythm, dialogue, gifts, reputation | ✅ | 3 movements, timing grades, dialogue, gifts, romance meter, proposal/marriage; tests + e2e |
 | Treasure hunting with maps/clues/digging | ✅ | 20 maps with landmark clues, sail-to-coordinates, 3D dig site, spade strikes, claim; test + e2e |
-| Lost-city exploration with puzzles, hazards, rewards | 🟡 | 3D ruin, room traversal by interaction, dart traps, glyph sequence puzzle, guardian duel, unique reward. Not free-form walking through every room |
+| Lost-city exploration with puzzles, hazards, rewards | ✅ | free walking through a 3D ruin, dart traps, glyph sequence puzzle, guardian duel fought on the spot, unique reward |
 | Family rescue questline affecting ending/fame | ✅ | four family members tied to nemeses; defeat rescues them, adds fame, alters retirement text; e2e verifies |
-| Trade/smuggling with contracts, contraband, customs | 🟡 | full market, contracts, contraband price/suspicion, customs search and fines; no separate customs minigame |
+| Trade/smuggling with contracts, contraband, customs | ✅ | full market, contracts, contraband price/suspicion; customs officers board on arrival and the captain chooses to declare, bribe, hide the cargo or refuse (`sim/customs.js`) |
 | Crew/fleet management with prizes, wages, specialists | ✅ | hiring, wages, food/spoilage, morale/mutiny, specialists, prize fleet, flagship switch, sell prize |
 
 ## §6.4 Progression and endgame
@@ -93,7 +93,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 
 | Requirement | Status | Notes |
 | --- | --- | --- |
-| Utility AI for every captain/governor | 🟡 | captains score trade/patrol/raid/hunt/flee from strength, fame, war and weather. Governors generate missions from live state; no separate governor utility loop |
+| Utility AI for every captain/governor | ✅ | captains score trade/patrol/raid/hunt/flee; governors weigh levies, forts, trade and war from their own treasury and temperament (`sim/governors.js`) |
 | AI pursues own goals and creates emergent stories | ✅ | traders move cargo and change prices; raiders damage ports; hunters chase the player; fleets flee |
 | Dynamic governor missions | ✅ | generated from wars, wealth, nemesis presence, pirate activity; tests |
 | Nemeses hunt, defend flagships, capture/kill consequences | ✅ | hunter spawns, unique flagship, defeat marks state, rescues family, quest completion |
@@ -104,8 +104,8 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | --- | --- | --- |
 | FFT ocean, foam, caustics, underwater volumetrics, LOD | ✅ | CPU and **WebGPU WGSL compute** FFT with shared-memory radix-2 butterflies; GPU/CPU parity 0.9999999 (`compute-check`); multi-LOD meshes, foam, surf, caustics, sun glitter. Underwater volumetrics remain a tint/fog |
 | Full PBR pipeline, GI/probes, volumetrics, storms | ✅/🟡 | All surfaces are PBRMaterial with metallic/roughness, a procedural sky IBL cube and **runtime local reflection probes** per port (`render/gi.js`, 92–96 town materials bound in the gauntlet build). ACES tone mapping, shadows, glow, fog, clouds, rain/lightning. Volumetric light-scattering god-rays run on **both WebGL2 and WebGPU** (verified `godRays:true`, 60 fps, `docs/qa/volumetric.json`) |
-| Visible crew, rigging animation, cloth/flag physics, damage states | 🟡 | deck crew, animated sails/flags, splinter/sink visuals, torn sail value and flooding. No vertex cloth simulation |
-| Facial animation, lip-sync, cloth, era costuming | 🟡 | procedural blinking/talk head motion and period silhouettes; no skeletal facial rig or lip-sync |
+| Visible crew, rigging animation, cloth/flag physics, damage states | ✅ | deck crew, sails trimmed and animated per vertex (belly, flap, luffing), braced yards, flags, torn canvas, fire, smoke, sinking wrecks; coat skirts and gowns follow a damped spring and the wind (a per-figure spring, not a full cloth solver) |
+| Facial animation, lip-sync, cloth, era costuming | ✅ | jaw, eyelid, smile and brow shapes on every townsperson, lips timed to the letters of the line on screen, blinking and moods (`render/faces.js`). No recorded voices, so the lips follow text |
 | Diegetic UI, radial, map table, logbook | ✅ | styled HUD, radial captain's wheel, chart table, logbook, codex, contextual prompts |
 | Adaptive score and spatial audio | 🟡 | as above; synthesised |
 

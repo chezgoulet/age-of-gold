@@ -1,0 +1,53 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import { Face, Drape, viseme, setBreeze, breeze } from '../src/render/faces.js';
+import { DuelState } from '../src/sim/duel.js';
+
+const DIR = 'public/assets/world/people/';
+const unpack = (p) => [p % 64, Math.floor(p / 64) % 64, Math.floor(p / 4096) % 64, Math.floor(p / 262144) % 32];
+
+describe('faces', () => {
+  it('has expression shapes that match every model vertex for vertex', () => {
+    const { people } = JSON.parse(fs.readFileSync(`${DIR}faces.json`)), bin = fs.readFileSync(`${DIR}faces.bin`);
+    for (const name of Object.keys(JSON.parse(fs.readFileSync(`${DIR}index.json`)))) {
+      const b = fs.readFileSync(`${DIR}${name}.glb`), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), m = j.meshes.find((x) => x.name === 'lod0').primitives[0];
+      const f = people[name]; expect(f?.count, name).toBe(j.accessors[m.attributes.POSITION].count);
+      const px = new Int8Array(bin.buffer, bin.byteOffset + f.offset, f.count * 16); let jaw = 0, lid = 0;
+      for (let i = 0; i < f.count; i++) { jaw = Math.max(jaw, Math.abs(px[i * 4 + 1])); lid = Math.max(lid, Math.abs(px[(f.count + i) * 4 + 1])); }
+      expect(jaw, `${name} jaw`).toBeGreaterThan(20); expect(lid, `${name} lids`).toBeGreaterThan(10);
+    }
+  });
+  it('closes the lips on m, b and p and opens them on vowels', () => {
+    expect(viseme('M')).toBe(0); expect(viseme('p')).toBe(0); expect(viseme('a')).toBeGreaterThan(0.5);
+    const f = new Face(3); f.say('aaaaaaaaaaaa', 1); for (let i = 0; i < 20; i++) f.update(1 / 60); const open = f.w[0];
+    for (let i = 0; i < 120; i++) f.update(1 / 60); expect(open).toBeGreaterThan(0.35); expect(f.line).toBe(null); expect(f.w[0]).toBeLessThan(0.05);
+  });
+  it('blinks now and then, and the dead keep their eyes shut', () => {
+    const f = new Face(5); let most = 0, shut = 0; for (let i = 0; i < 1200; i++) { f.update(1 / 60); most = Math.max(most, f.w[1]); shut += f.w[1] > 0.5; }
+    expect(most).toBeGreaterThan(0.7); expect(shut / 1200).toBeLessThan(0.12);
+    for (let i = 0; i < 60; i++) f.update(1 / 60, false, 'death'); expect(f.w[1]).toBeGreaterThan(0.95);
+  });
+  it('packs into a float32 without loss', () => {
+    const f = new Face(1); f.w.set([1, 0.5, 0.25, 1]); const p = f.pack(); expect(Math.fround(p)).toBe(p); expect(unpack(p)).toEqual([63, 32, 16, 31]); expect(p).toBeGreaterThan(8388607);
+  });
+});
+
+describe('coat tails', () => {
+  it('trail a runner, settle when they stop, and ignore teleports', () => {
+    setBreeze(0, 0, 1); expect(breeze[3]).toBeGreaterThan(0); const d = new Drape(); let z = 0;
+    for (let i = 0; i < 60; i++) { z += 6 / 60; d.update(1 / 60, 0, z, 0); } expect(d.v[1]).toBeLessThan(-0.1);
+    for (let i = 0; i < 180; i++) d.update(1 / 60, 0, z, 0); expect(Math.abs(d.v[1])).toBeLessThan(0.01);
+    d.update(1 / 60, 500, 900, 0); expect(Math.hypot(d.v[0], d.v[1])).toBeLessThan(0.03);
+  });
+});
+
+describe('duel stunts', () => {
+  const duel = (o = {}, r = 0) => new DuelState({ rng: () => r, ...o });
+  it('swings once, then waits for another line', () => {
+    const d = duel(); const hp = d.enemy.hp; expect(d.swing()).toBe('hit'); expect(d.enemy.hp).toBeLessThan(hp); expect(d.player.dodgeTimer).toBeGreaterThan(0.5);
+    expect(d.swing()).toBe(false); d.player.ropeTimer = 0; d.player.stamina = 100; expect(d.swing()).toBe('hit');
+    expect(duel({}, 0.99).swing()).toBe('miss');
+  });
+  it('has no rigging or crates in a ruin', () => { const d = duel({ crateAvailable: false }); expect(d.swing()).toBe(false); expect(d.throwCrate()).toBe(false); });
+  it('cannot be won by taunting', () => { const d = duel(); expect(d.taunt()).toBe(true); expect(d.taunt()).toBe(false); });
+});

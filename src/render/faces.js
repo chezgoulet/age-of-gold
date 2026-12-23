@@ -36,6 +36,23 @@ export class Face {
     for (let i = 0; i < 4; i++) this.w[i] += (Math.min(1, to[i]) - this.w[i]) * Math.min(1, dt * q[i]);
     return this.w;
   }
-  /** Four 6-bit weights in one exactly representable float. */
-  pack() { const w = this.w, q = (v) => Math.max(0, Math.min(63, Math.round(v * 63))); return q(w[0]) + q(w[1]) * 64 + q(w[2]) * 4096 + q(w[3]) * 262144; }
+  /** Three 6-bit weights, brows in 5, and the close-up flag, in one exactly representable float. */
+  pack() { const w = this.w, q = (v, n = 63) => Math.max(0, Math.min(n, Math.round(v * n))); return q(w[0]) + q(w[1]) * 64 + q(w[2]) * 4096 + q(w[3], 31) * 262144 + 8388608; }
+}
+
+/** The breeze in town, shared by everybody's coat tails. x,z metres of lean, then time and flutter. */
+export const breeze = [0, 0, 0, 0];
+export function setBreeze(dirFrom, speed, time) { const k = Math.min(1, speed / 26); breeze[0] = -Math.sin(dirFrom) * k * 0.09; breeze[1] = -Math.cos(dirFrom) * k * 0.09; breeze[2] = time % 1000; breeze[3] = 0.006 + k * 0.03; }
+
+/** Skirts of one live figure: a damped spring dragged about by the body. */
+export class Drape {
+  constructor() { this.v = [0, 0, 0, 0]; this.px = this.pz = null; this.sx = this.sz = this.vx = this.vz = 0; this.yaw = null; }
+  update(dt, x, z, yaw) {
+    if (!(dt > 0)) return; if (this.px === null) { this.px = x; this.pz = z; this.yaw = yaw; }
+    let mx = (x - this.px) / dt, mz = (z - this.pz) / dt; this.px = x; this.pz = z; if (Math.hypot(mx, mz) > 14) mx = mz = 0; // carried or teleported
+    let turn = yaw - this.yaw; this.yaw = yaw; turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2; const spin = Math.max(-1, Math.min(1, turn / dt * 0.12));
+    const tx = breeze[0] - mx * 0.03 + Math.cos(yaw) * spin * 0.1, tz = breeze[1] - mz * 0.03 - Math.sin(yaw) * spin * 0.1, h = Math.min(dt, 0.033);
+    this.vx += ((tx - this.sx) * 95 - this.vx * 9) * h; this.vz += ((tz - this.sz) * 95 - this.vz * 9) * h; this.sx += this.vx * h; this.sz += this.vz * h;
+    const l = Math.hypot(this.sx, this.sz), m = l > 0.2 ? 0.2 / l : 1; this.v[0] = this.sx * m; this.v[1] = this.sz * m; this.v[2] = breeze[2]; this.v[3] = breeze[3] + Math.min(0.02, Math.hypot(mx, mz) * 0.004);
+  }
 }

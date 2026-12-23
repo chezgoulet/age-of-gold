@@ -6,7 +6,8 @@
 Rebuilds each body, reads MakeHuman's CC0 expression units (jaw, eyelids, smile,
 brows) and carries their offsets onto the finished lod0 mesh, beards included.
 Writes faces.bin: per person, one signed RGBA8 row set per shape, indexed by
-vertex, plus faces.json with offsets. Models and textures are left alone.
+vertex, plus faces.json with offsets. The first shape's alpha says how freely a
+vertex hangs: coat skirts and gowns, not breeches. Models and textures are left alone.
 """
 import sys, os, json, gzip, struct
 import numpy as np
@@ -79,6 +80,14 @@ for name, spec in g['CAST'].items():
     for i in np.nonzero((hw > 0.05) & ~eye)[0]:
         dd = np.linalg.norm(co[rim] - P[i], axis=1) / fit; r = dd.argmin(); k = np.clip((0.0062 - dd[r]) / 0.0025, 0, 1)
         if k > 0: D[1, i] = D[1, i] * (1 - k) + (co[rim[r]] + shapes[1][rim[r]] - P[i]) * k
-    q = np.zeros((4, len(P), 4), np.int8); q[..., :3] = np.clip(np.round(D / RANGE * 127), -127, 127); table[name] = {'offset': len(out), 'count': len(P)}; out += q.tobytes()
-    print('@@', name, len(P), 'eyes', int(eye.sum()), 'max mm', [round(float(np.linalg.norm(D[s], axis=1).max() * 1000 / fit), 1) for s in range(4)], flush=True)
+    q = np.zeros((4, len(P), 4), np.int8); q[..., :3] = np.clip(np.round(D / RANGE * 127), -127, 127)
+    # Cloth: how far below the waist, and how far clear of the leg inside it.
+    jn = [names[n].lower() for n in j['skins'][0]['joints']]; jp = {n: np.linalg.inv(ibm[k].T)[:3, 3] for k, n in enumerate(jn)}; low = np.array([n.startswith(('upperarm', 'lowerarm', 'hand', 'index', 'middle', 'ring', 'pinky', 'thumb', 'clavicle')) for n in jn])
+    armed = np.where(low[J], W, 0).sum(1) > 20; R = np.full(len(P), 9.0)
+    for s in 'lr':
+        for u, v in ((f'thigh_{s}', f'calf_{s}'), (f'calf_{s}', f'foot_{s}')):
+            ax = jp[v] - jp[u]; t = np.clip(((P - jp[u]) @ ax) / (ax @ ax), 0, 1); R = np.minimum(R, np.linalg.norm(P - (jp[u] + t[:, None] * ax), axis=1) / fit)
+    top = jp['pelvis'][1]; depth = np.clip((top - P[:, 1]) / (top - jp['calf_l'][1]), 0, 1); free = np.clip((R - 0.095) / 0.055, 0, 1); hang = np.where(armed, 0, depth ** 1.4 * free * free * (3 - 2 * free))
+    q[0, :, 3] = np.round(hang * 127); table[name] = {'offset': len(out), 'count': len(P)}; out += q.tobytes()
+    print('@@', name, len(P), 'cloth', int((hang > 0.3).sum()), 'eyes', int(eye.sum()), 'max mm', [round(float(np.linalg.norm(D[s], axis=1).max() * 1000 / fit), 1) for s in range(4)], flush=True)
 open(os.path.join(DIR, 'faces.bin'), 'wb').write(out); json.dump({'range': RANGE, 'people': table}, open(os.path.join(DIR, 'faces.json'), 'w'), indent=1)
