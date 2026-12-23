@@ -1,7 +1,8 @@
 // Player character: progression, derived stat effects, aging, fame, skills,
 // dynasty and retirement. Pure logic; the renderer consumes the results.
 import { FAME, PLAYER, startPoints, fameTitle } from './config.js';
-import { SKILL_NODES, ITEM_BY_ID, SHIP_BY_ID } from './content.js';
+import { SKILL_NODES, ITEM_BY_ID, SHIP_BY_ID, NEMESIS_BY_ID } from './content.js';
+import { FATE_TEXT } from './fates.js';
 import { SPECIALIST_BY_ID } from './crew.js';
 import { handEffects } from './hands.js';
 
@@ -226,6 +227,7 @@ export function retirementSummary(world) {
   if (familyRescued.length) parts.push(`You rescued ${familyRescued.length} of your family: ${familyRescued.join(', ')}.`);
   else parts.push('Your family was never found. The sea keeps its own.');
   if (defeated.length) parts.push(`You brought down ${defeated.length} of your enemies, including ${defeated.map((d) => d.replace(/_/g, ' ')).join(', ')}.`);
+  for (const d of defeated) { const n = NEMESIS_BY_ID.get(d), t = FATE_TEXT[nemeses[d].atLarge ? 'escaped' : nemeses[d].fate]; if (n && t) parts.push(t(n, nemeses[d])); }
   if (p.marriedTo) parts.push(`You married ${p.marriedTo} and the bells rang across the harbour.`);
   if (familyRescued.length === 4 && defeated.length >= 4) parts.push('The Montalban name is dust. Your family is whole. The sea, at last, is quiet.');
   if (p.stats.portsTaken > 0) parts.push(`You took ${p.stats.portsTaken} towns in your own name.`);

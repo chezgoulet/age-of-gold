@@ -38,7 +38,7 @@ export function townNews(world, port) {
     }
   }
   for (const n of NEMESES) {
-    const st = world.nemesisState?.[n.id]; if (!st || st.defeated || st.captured) continue;
+    const st = world.nemesisState?.[n.id]; if (!st || st.captured || (st.defeated && !st.atLarge)) continue;
     const e = world.entities?.find((x) => x.alive && x.nemesisId === n.id);
     if (e) add('nemesis', 3, `${n.name} is at sea. A fisherman saw the sails and rowed home without his nets.`);
     else if (st.lastSeen) add('nemesis', 1.2, `They say ${n.name} was seen in ${PORT_BY_ID.get(st.lastSeen)?.name || 'the Main'}. They say it quietly.`);

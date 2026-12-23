@@ -12,7 +12,8 @@ import {
 } from './content.js';
 import { createPlayer, pushLog, ageTick, derivedStats, addFame } from './player.js';
 import { initPortState, portTick } from './economy.js';
-import { initPolitics, politicsTick, factionsAtWar, nemesisTick, spawnSpecial } from './politics.js';
+import { fateTick } from './fates.js';
+import { initPolitics, politicsTick, factionsAtWar, nemesisTick, spawnSpecial, declareWar } from './politics.js';
 import { AIDirector } from './ai.js';
 import { createQuestLog, questTick, refreshBoard } from './quests.js';
 import { salvageShip } from './combat.js';
@@ -102,7 +103,7 @@ export class World {
     this.advanceWeather(dt * speed);
     if (this._simClock - (this._lastPoliticsDay || 0) > 4) {
       this._lastPoliticsDay = this._simClock;
-      politicsTick(this, 4);
+      politicsTick(this, TIME.politicsDays);
       nemesisTick(this);
     }
     if (Math.floor(this.time.totalDays) !== this._governedDay) { this._governedDay = Math.floor(this.time.totalDays); governorTick(this); }
@@ -119,7 +120,7 @@ export class World {
         this._crewAccum -= days;
         const crewEvents = crewTick(this, days);
         for (const ev of crewEvents) if (ev.type === 'mutiny') this.events.emit('mutiny', { ship: this.ship });
-        tradeRouteTick(this, days);
+        tradeRouteTick(this, days); fateTick(this, days);
       }
     }
     this.checkAging();
@@ -251,7 +252,7 @@ export class World {
     if (!port) return;
     switch (e.kind) {
       case 'immigrant':
-        port.wealth = Math.min(4, port.wealth + 1);
+        port.wealthF = Math.min(4.4, port.wealthF + 1); port.wealth = Math.min(4, Math.round(port.wealthF));
         port.population = (port.population || 0) + 40;
         this.events.emit('worldEvent', { text: `Immigrants have landed at ${port.name}. Its wealth rises.` });
         break;
@@ -261,12 +262,12 @@ export class World {
         this.events.emit('worldEvent', { text: `Troop transports have reinforced ${port.name}.` });
         break;
       case 'governor':
-        port.wealth = Math.min(4, port.wealth + 1);
+        port.wealthF = Math.min(4.4, port.wealthF + 1); port.wealth = Math.min(4, Math.round(port.wealthF));
         port.unrest = Math.max(0, port.unrest - 0.2);
         this.events.emit('worldEvent', { text: `A new governor takes office at ${port.name}. The town prospers.` });
         break;
       case 'war_declaration':
-        this.events.emit('worldEvent', { text: `War is declared in ${port.name}!` });
+        if (e.foe) declareWar(this, e.nation, e.foe); else this.events.emit('worldEvent', { text: `War is declared in ${port.name}!` });
         break;
       case 'pirate':
         port.wealthF = Math.max(1, port.wealthF - 0.5);

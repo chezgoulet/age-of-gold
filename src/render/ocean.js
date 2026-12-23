@@ -151,13 +151,14 @@ void main() {
   float set = sin(d0 * 2.6 + time * 0.85 + nz(p * 0.06) * 7.0) * 0.5 + 0.5;
   float surf = smoothstep(1.9, 0.15, d0) * (0.22 + 0.95 * set * set * set) + smoothstep(0.30, 0.0, d0) * 0.85;
   // Every hull breaks water: a ring at the waterline, then churn and bow arms.
-  float wash = 0.0, shade = 0.0;
+  float wash = 0.0, shade = 0.0, aboard = 0.0;
   for (int i = 0; i < 8; i++) {
     vec4 S = uShips[i], K = uHulls[i]; vec2 rel = p - S.xy;
     float L = K.x * 0.5, B = K.y * 0.5, al = -dot(rel, S.zw), sg = rel.x * S.w - rel.y * S.z, sd = abs(sg);
     if (K.x < 1.0 || al < -L * 1.6 || al > L + 190.0 || sd > 75.0) continue;
     vec2 q = vec2(al / (L * 0.94), sg / (B * max(0.15, 1.0 - pow(min(abs(al) / L * 0.92, 1.0), 3.0))));
     float ring = length(q), one = exp(-pow((ring - 1.03) / 0.16, 2.0)) * (0.85 + 0.25 * K.z) * smoothstep(-L * 1.08, -L * 0.9, al);
+    aboard = max(aboard, step(ring, 0.66)); // dry inside the planking
     shade = max(shade, smoothstep(2.3, 0.95, ring) * smoothstep(L * 1.12, L * 0.9, abs(al)));
     float b = max(al - L, 0.0), bowA = max(al + L, 0.0);
     float churn = smoothstep(B * 1.25 + b * 0.05, B * 0.3, sd) * smoothstep(L * 0.7, L * 1.1, al) * exp(-b * 0.011);
@@ -165,6 +166,7 @@ void main() {
     wash = max(wash, max(one, (churn * 1.05 + arm * 0.85) * K.z));
     col = mix(col, vec3(0.05, 0.30, 0.31) * (0.2 + sunUp) * day, clamp(churn * K.z * 0.5, 0.0, 0.6));
   }
+  if (aboard > 0.5) discard;
   col *= 1.0 - shade * 0.5;
   // Spindrift: thin torn streaks laid down the wind in a gale.
   float drift = smoothstep(0.54, 0.80, nz((along + 1.2 * nz(p * 0.11)) * vec2(0.16, 2.6) + 17.0) * 0.55 + nz(along * vec2(0.05, 0.7)) * 0.45) * smoothstep(17.0, 34.0, uWind) * calm * mid * smoothstep(0.35, 0.75, lf * 0.6 + lc * 0.4);

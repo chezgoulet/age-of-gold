@@ -11,7 +11,7 @@ const DARK = [0.42, 0.32, 0.24], WOOD = [1.15, 0.92, 0.7], INNER = [0.62, 0.48, 
 const KEEL = -0.42;
 
 export function buildCanoe(scene, { nation = 'Native', nameKey = 'a', quality = 'high', hero = false } = {}) {
-  const cls = SHIP_BY_ID.get('war_canoe'), L = cls.length, root = new TransformNode(`ship_war_canoe_${nameKey}`, scene), body = new TransformNode(`shipBody_${nameKey}`, scene); body.parent = root;
+  const cls = SHIP_BY_ID.get('war_canoe'), L = cls.length, root = new TransformNode(`ship_war_canoe_${nameKey}`, scene), body = new TransformNode(`shipBody_${nameKey}`, scene); body.parent = root; body.position.y = 0.14;
   const k = new Kit(), N = 28, M = 8;
   const half = (e) => 0.06 + 0.8 * (1 - e ** 2.8), sheer = (e) => 0.62 + 0.62 * e ** 3.2, keel = (e) => KEEL + 0.5 * e ** 5;
   const P = (i, j, s, t) => { const u = i / N * 2 - 1, e = Math.abs(u), a = j / M * Math.PI / 2, y0 = keel(e) + t, y1 = sheer(e); return [s * Math.max(0.01, half(e) - t) * Math.sin(a) ** 0.85, y0 + (y1 - y0) * (1 - Math.cos(a)) ** 0.9, u * (L / 2 - t * 3 * e)]; };

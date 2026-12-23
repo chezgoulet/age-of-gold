@@ -1,6 +1,7 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
 import { drawChart } from './chart.js';
 import { POLICIES } from '../sim/governors.js';
 import { Vector3, Matrix } from '@babylonjs/core';
@@ -578,6 +579,7 @@ export class UI {
         ${POLICIES[port.policy] ? `<p class="flavor">This week ${who} ${POLICIES[port.policy].say}. Harbour dues stand at ${Math.round((port.taxRate ?? 0.05) * 100)}%.</p>` : ''}
         <div class="gov-grid">
           <div>
+            ${captiveOffers(world, port).map((o) => `<div class="list-row"><div><strong>${esc(o.name)}, in your hold</strong><span>${o.fate === 'ransomed' ? `His friends will pay ${fmt(o.gold)} gold for him.` : 'This court would dearly like to try him.'}</span></div><button class="btn small" data-action="fate" data-value="${o.id}:${o.fate}">${o.fate === 'ransomed' ? 'Ransom' : 'Hand over'}</button></div>`).join('')}
             <h3>Missions</h3>
             ${missions.map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g · ${q.deadlineDays} days</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Accept</button></div>`).join('')}
             ${this.actions([...(['Native', 'Pirate'].includes(port.owner) || port.type === 'mission' ? [] : [{ action: 'request-letter', label: 'Request a letter of marque' }]), { action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
@@ -589,11 +591,21 @@ export class UI {
             </div>` : '<p class="muted">There is no daughter in this house.</p>'}
             <h3>Disposition</h3>
             <p class="muted">${port.owner === 'Native' ? 'The islanders' : port.owner === 'Pirate' ? 'The Brethren' : port.owner}: ${Math.round(world.reputation(port.owner))} reputation · town unrest ${Math.round((port.unrest || 0) * 100)}%</p>
-            ${['village', 'mission'].includes(port.type) ? '' : this.actions([{ action: 'council-raid', value: port.id, label: 'Propose an attack on a rival port', kind: 'ghost' }])}
+            ${['village', 'mission'].includes(port.type) ? '' : this.councilHTML(world, port)}
           </div>
         </div>
       </div>
       ${this.actions([{ action: 'close-panel', label: 'Take your leave' }])}`, { id: 'governor', className: 'gov-screen', closeable: true });
+  }
+
+  mercyPanel(world, n) {
+    const st = world.nemesisState[n.id], nation = n.nation !== 'Pirate', b = (fate, label, note, kind = '') => `<div class="list-row"><div><strong>${label}</strong><span>${note}</span></div><button class="btn small ${kind}" data-action="fate" data-value="${n.id}:${fate}">${label.split(' ')[0]}</button></div>`;
+    return this.showScreen(`
+      ${this.panelHeader(n.name, `${n.title} \u00b7 your prisoner`)}
+      <p class="flavor">${st.first === false ? 'You have stood like this before. Neither of you enjoys the repetition.' : 'Two of your hands bring him aft in irons. The cabin is very quiet. Everyone aboard is listening through the deck.'}</p>
+      ${b('captive', 'Hold him in the hold', `He may be ransomed (${fmt(ransomFor(n, st))} gold) at a ${{ Spain: 'Spanish', France: 'French', England: 'English', Netherlands: 'Dutch' }[n.nation] || 'pirate'} port, or tried by a rival crown. Prisoners have been known to escape.`)}
+      ${b('killed', 'End it here', `The debt is paid, and the hands will cheer.${nation ? ` ${n.nation} will not.` : ''}`)}
+      ${b('paroled', 'Free him on his word', `${nation ? `${n.nation} will think better of you.` : 'The Brethren admire a gesture.'} He may keep his word. He may not.`)}`, { id: 'mercy', className: 'mercy-screen', closeable: true });
   }
 
   danceUI(dance) {
@@ -789,10 +801,18 @@ export class UI {
       }).join('')}</div>`).join('')}`;
   }
 
+  councilHTML(world, port) {
+    if (port.owner === 'Pirate') return '';
+    const foe = rivalOf(world, port), goal = raidTarget(world, port), rep = world.reputation(port.owner);
+    const rows = [goal && ['raid', `Send privateers against ${goal.name}`], ['troops', 'Bring troops to this garrison'], ['settlers', 'Bring settlers to this town'], foe && ['war', `Press for war with ${foe === 'Netherlands' ? 'the Netherlands' : foe}`]].filter(Boolean);
+    return `<h3>Before the council</h3>${rows.map(([id, label]) => { const c = PETITIONS[id], no = rep < c.rep ? `needs ${c.rep} reputation` : world.player.gold < c.gold ? 'you cannot pay' : ''; return `<div class="list-row"><div><strong>${esc(label)}</strong><span>${fmt(c.gold)} gold${no ? ` \u00b7 ${no}` : ''}</span></div><button class="btn small" data-action="council-raid" data-value="${id}" ${no ? 'disabled' : ''}>Propose</button></div>`; }).join('')}`;
+  }
+
   crewHTML(world) {
     const s = world.ship, hands = musterHands(s, world.rng), mood = (l) => (l < 25 ? 'sullen' : l < 45 ? 'grumbling' : l < 70 ? 'steady' : l < 88 ? 'loyal' : 'would follow you anywhere');
     const line = (k, v) => `<div class="stat"><span>${k}</span><strong>${v}</strong></div>`;
     return `<div class="market-top">${line('Hands', `${s.crew}/${s.crewMax}`)}${line('Sick berth', Math.round(s.wounded || 0))}${line('Morale', Math.round(s.morale))}${line('Weariness', `${Math.round(s.fatigue || 0)}%`)}${line('Plunder unshared', `${fmt(s.plunder || 0)}g`)}</div>
+      ${captives(world).map((n) => `<div class="list-row"><div><strong>${esc(n.name)}, in irons</strong><span>Ransom him, have him tried, or settle it yourself.</span></div><button class="btn small" data-action="visit-captive" data-value="${n.id}">Send for him</button></div>`).join('')}
       <p class="muted">Old hands add to the ship in their own trade, and learn when you win. The sullen do no more than they must. Pay shares in a tavern to keep them sweet.</p>
       <div class="crew-roll">${hands.map((h) => `<div class="list-row"><div><strong>${esc(h.name)}</strong><span>${esc(h.trade)} ${'\u2605'.repeat(h.skill)} \u00b7 of ${esc(h.from)} \u00b7 ${esc(h.trait)}</span></div><em>${mood(h.loyalty)}</em></div>`).join('') || '<p class="muted">Nobody aboard but you.</p>'}</div>`;
   }

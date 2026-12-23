@@ -26,6 +26,10 @@ export const TIME = {
   monthsPerYear: 12,
   daysPerYear: 360,
   startHour: 8,
+  // Affairs of state move faster than the calendar, or a voyage would see none of
+  // them: each four-second tick counts as this many days of politics. At 0.35 an
+  // hour's sailing sees a few wars, a few towns taken and a special ship every couple of minutes.
+  politicsDays: 0.35,
   // Speed multipliers exposed to the player (1× / 3× / 10×).
   speeds: [1, 3, 10],
 };

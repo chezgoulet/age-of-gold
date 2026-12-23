@@ -150,6 +150,20 @@ const ROOMS = {
     table(k, -2.1, -0.9, 1.2, 0.7, DARK); candle(k, -2.45, 0.76, -0.85); mug(k, -1.8, 0.76, -0.75); f.add('stool', -2.1, 0, -0.1, 0); f.add('bucket', 2.7, 0, hd - 0.5, 0); f.add('barrel', hw - 0.6, 0, -0.6, 0); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; k.beam('iron', [-1.55 + Math.cos(a) * 0.06, 0.775, -1.05 + Math.sin(a) * 0.06], [-1.55 + Math.cos(a) * 0.16, 0.775, -1.05 + Math.sin(a) * 0.16], 0.012); }
     person('guard', -0.75, -0.2, Math.PI - 0.25, 'talk', { host: true }); person('beggar', -2.6, hd - 0.42, Math.PI, 'sit'); person('drunk', 2.2, 1.5, Math.PI + 0.3, 'railLean'); person('refugee', 1.1, hd - 0.6, 2.7, 'armsFolded'); hang(-1.3, -0.5, 2.25);
   },
+  cabin(r) { // the great cabin: stern windows, a chart table, and whoever has been brought aft
+    const { k, f, rng, W, D, person, guest } = r, hd = D / 2;
+    shell(k, { W, D, H: r.H, wall: 'planks', wallTint: [0.5, 0.33, 0.21], floorTint: [0.6, 0.45, 0.31], beams: 5, ceiling: [0.42, 0.3, 0.2], gaps: r.gaps });
+    for (let i = 0; i <= 5; i++) { const x = -3 + i * 1.2; k.cyl('timber', x, 0.72, hd - 0.12, 0.07, 0.07, 1.42, 10, [0.5, 0.2, 0.12]); k.box('gilt', x, 2.16, hd - 0.12, 0.2, 0.08, 0.2); k.box('gilt', x, 0.7, hd - 0.12, 0.2, 0.06, 0.2); }
+    k.box('planks', 0, 0.42, hd - 0.42, 6.6, 0.1, 0.8, OAK); k.box('cloth', 0, 0.51, hd - 0.42, 6.4, 0.09, 0.74, RED); k.box('planks', 0, 0.2, hd - 0.8, 6.6, 0.4, 0.04, DARK);
+    k.box('cloth', 0, 0.012, -0.2, 3.8, 0.02, 2.6, [0.3, 0.07, 0.06]); k.box('cloth', 0, 0.02, -0.2, 3.5, 0.02, 2.3, [0.42, 0.28, 0.12]); k.box('cloth', 0, 0.026, -0.2, 3.3, 0.02, 2.1, [0.2, 0.06, 0.06]); for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const x = -1.3 + i * 0.65, z = -0.85 + j * 0.65, q = (i + j) % 2 ? 0.2 : 0.13; k.poly('cloth', [[x - q, 0.04, z], [x, 0.04, z - q], [x + q, 0.04, z], [x, 0.04, z + q]], [0, 1, 0], (i + j) % 2 ? [0.42, 0.28, 0.12] : [0.1, 0.12, 0.2]); }
+    table(k, -2.35, 0.55, 1.5, 2.0, [0.45, 0.27, 0.17]); r.chart = [-2.35, 0.774, 0.5, 1.15, 1.55]; candle(k, -2.9, 0.76, -0.2); k.cyl('gilt', -1.85, 0.775, 0.1, 0.07, 0.07, 0.03, 14); k.beam('gilt', [-2.2, 0.79, 0.9], [-2.05, 0.79, 0.62], 0.015); k.beam('gilt', [-2.2, 0.79, 0.9], [-1.95, 0.79, 0.72], 0.015); f.add('bottles', -2.7, 0.76, 1.35, 0.6, 0.6); mug(k, -1.8, 0.76, 1.25, [0.6, 0.45, 0.2]); chair(k, -2.35, 1.95, Math.PI, OAK);
+    globe(k, 2.9, 0, 1.4, 0.3); f.add('chest', 2.8, 0, -0.5, -Math.PI / 2); f.add('cannon', 3.5, 0, -2.0, Math.PI / 2, 0.8); f.add('barrel', -3.4, 0, -2.1, 0, 0.8);
+    shelf(k, W / 2, 1.5, 0.5, 1.8, 3); books(k, W / 2 - 0.15, 1.52, 0.5, 1.5, rng, 3); for (let i = 0; i < 3; i++) { k.beam('iron', [-W / 2 + 0.08, 1.3 + i * 0.24, -1.7], [-W / 2 + 0.08, 1.5 + i * 0.24, -0.7], 0.03); k.cyl('gilt', -W / 2 + 0.1, 1.27 + i * 0.24, -1.7, 0.06, 0.06, 0.05, 8); }
+    r.hang(-0.9, 0.1, 1.95);
+    if (guest) {
+      person(guest.kind, 0.1, 0.75, Math.PI, 'idle', { host: true }); person('crew', -0.75, 1.05, Math.PI - 0.6, 'armsFolded'); person('pirate', 1.0, 1.1, Math.PI + 0.5, 'armsFolded');
+    } else person('crew', 0.2, 1.15, Math.PI, 'idle', { host: true });
+  },
   bohio(r) { // the great house: posts, thatch, a fire, carved seats and hammocks
     const { k, f, rng, person } = r, R = 5.6; k.place(0, 0, 0); const N = 20;
     k.poly('plaster_worn', [[-R, 0, -R], [R, 0, -R], [R, 0, R], [-R, 0, R]], [0, 1, 0], [0.42, 0.29, 0.18]);
@@ -172,6 +186,7 @@ const SPEC = {
   shipyard: { W: 11, D: 8, H: 3.1, gaps: [{ q: 3, u: 0.4, y: 0.9, w: 1.8, h: 1.6 }, { q: 1, u: 0, y: 0.05, w: 2.6, h: 2.7, kind: 'door' }], eye: [-3.0, 1.7, -3.5], look: [-0.3, 1.2, 1.2], line: ['Oak remembers how it was cut. So do I.', 'She is weeping at the seams, Captain. I can stop that.', 'Bring her in on the flood and mind my slip.', 'Copper, cordage or canvas? One of them is killing your speed.'] },
   church: { W: 8, D: 12, H: 4.6, gaps: [{ q: 1, u: 2.4, y: 1.7, w: 0.9, h: 2.3 }, { q: 1, u: -1.4, y: 1.7, w: 0.9, h: 2.3 }, { q: 3, u: -2.4, y: 1.7, w: 0.9, h: 2.3 }, { q: 3, u: 1.4, y: 1.7, w: 0.9, h: 2.3 }], eye: [-0.1, 1.7, -2.4], look: [1.5, 1.6, 4.0], line: ['God hears sailors best. They shout.', 'Leave the sword by the font, my child.', 'I have buried better men than you, and worse.', 'The poor box has a hole in it. I have prayed on the matter.'] },
   prison: { W: 8, D: 7, H: 2.8, gaps: [{ q: 0, u: 0.4, y: 1.7, w: 0.8, h: 0.6, kind: 'bars' }], eye: [-1.4, 1.62, -3.0], look: [0.75, 1.15, 0.9], line: ['Visitors pay. Prisoners pay more.', 'Keep your hands off the bars.', 'That one sings. All night. You may have him.'] },
+  cabin: { W: 8, D: 6.4, H: 2.35, gaps: [0, 1, 2, 3, 4].map((i) => ({ q: 0, u: -2.4 + i * 1.2, y: 0.75, w: 1.05, h: 1.35 })), eye: [-0.95, 1.55, -2.75], look: [1.05, 1.2, 1.2], line: ['The glass is steady, Captain, and the hands are fed.', 'Nothing on the horizon but more of it.', 'We are making our northing, sir. Slowly.', 'The cook asks about the hens. I said it was above me.'] },
   bohio: { W: 11, D: 11, H: 2.5, gaps: [], eye: [-0.95, 1.6, -3.4], look: [1.2, 1.15, 1.4], line: ['You come in a loud house of wood. Sit. Speak quietly.', 'We have traded with worse men. They are gone now.', 'The sea brought you. The sea may take you back.', 'Eat first. Then say what you want.'] },
 };
 
@@ -186,7 +201,7 @@ export function roomFor(panel, port) {
   return panel;
 }
 
-export function buildRoom(scene, kind, port, { daylight = 1 } = {}) {
+export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}) {
   const S = SPEC[kind], rng = new RNG(port.id, `room-${kind}`), root = new TransformNode(`room_${kind}_${port.id}`, scene); root.position.copyFrom(AT);
   const k = new Kit(), f = new PropField(), throng = peopleReady() ? new Crowd(scene) : null, folk = [], walkers = [], own = [], lamps = [], fires = [];
   const person = (role, x, z, yaw, state, { host = false, female = false, y = 0, drinks = false, name = '' } = {}) => {
@@ -194,7 +209,7 @@ export function buildRoom(scene, kind, port, { daylight = 1 } = {}) {
     if (host || !throng) { c = createCharacter(scene, { ...o, minimalGear: true }); own.push(c); } else c = throng.actor(o);
     c.root.parent = root; c.setPosition(x, y, z); c.setRotation(yaw); c.setBaseState?.(state === 'sitGround' ? 'workPlant' : state); folk.push({ c, role, host, drinks, state, next: 3 + rng.next() * 12, x, z, yaw }); return c;
   };
-  const r = { k, f, rng, ...S, port, person, fires, lamps, flags: [], spot() {}, walk: (c, path, state = 'walk') => walkers.push({ c, path, i: 0, x: path[0][0], z: path[0][1], yaw: 0, state, rest: 0 }),
+  const r = { k, f, rng, ...S, port, person, guest, fires, lamps, flags: [], spot() {}, walk: (c, path, state = 'walk') => walkers.push({ c, path, i: 0, x: path[0][0], z: path[0][1], yaw: 0, state, rest: 0 }),
     hang: (x, z, y) => { k.beam('iron', [x, S.H - 0.2, z], [x, y + 0.3, z], 0.015); f.add('lantern', x, y, z, 0.4); k.cyl('flame', x, y + 0.08, z, 0.018, 0.004, 0.09, 6); lamps.push([x, y + 0.05, z]); } };
   ROOMS[kind](r); k.build(scene, root, `room_${kind}`); if (propsReady()) f.build(scene, root, `room_${kind}`);
 
@@ -231,7 +246,7 @@ export function buildRoom(scene, kind, port, { daylight = 1 } = {}) {
   const hemi = scene.lights.find((l) => l.getClassName() === 'HemisphericLight'), envWas = scene.environmentIntensity;
   let t = 0; const eye = new Vector3(...S.eye).addInPlace(AT), look = new Vector3(...S.look).addInPlace(AT);
   return {
-    root, kind, eye, look, folk, line: rng.pick(kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line),
+    root, kind, eye, look, folk, line: guest?.line || rng.pick(kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line),
     update(dt) {
       t += dt; scene.environmentIntensity = 0.2 + 0.16 * daylight; if (hemi) hemi.intensity = 0.14 + 0.24 * daylight;
       for (const l of lights) { const { power, flick } = l.metadata; l.intensity = power * (1 + flick * (Math.sin(t * 9.1) * 0.06 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 41.3) * 0.03)); }

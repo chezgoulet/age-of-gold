@@ -34,8 +34,6 @@ export function declareWar(world, a, b) {
   world.politics.warHistory.push({ day: world.time.totalDays, year: world.time.year, a, b, action: 'war' });
   world.events.emit('worldEvent', { text: `${a} and ${b} are at war. Every flag is a question now.`, kind: 'war' });
   world.log(`${a} declares war on ${b}.`, 'politics');
-  // A declaration is delivered by a physical dispatch ship.
-  spawnSpecial(world, 'war_declaration', a, randomPort(world, b));
   return true;
 }
 
@@ -65,7 +63,11 @@ export function politicsTick(world, days = 1) {
   if (rng.next() < 0.05 * days * (0.6 + p.tension)) {
     const a = EMPIRES[Math.floor(rng.next() * EMPIRES.length)];
     const b = EMPIRES.filter((n) => n !== a)[Math.floor(rng.next() * (EMPIRES.length - 1))];
-    if (!factionsAtWar(world, a, b) && p.wars.length < 3) declareWar(world, a, b);
+    if (!factionsAtWar(world, a, b) && p.wars.length < 3 && !world.entities.some((e) => e.alive && e.kind === 'war_declaration')) {
+      // War waits on the ship that carries it: stop her, and it never comes.
+      const goal = randomPort(world, b);
+      if (!goal || !spawnSpecial(world, 'war_declaration', a, null, { goal, foe: b, force: true })) declareWar(world, a, b);
+    }
   }
   if (p.wars.length && rng.next() < 0.03 * days) {
     const [a, b] = p.wars[Math.floor(rng.next() * p.wars.length)];
@@ -74,12 +76,14 @@ export function politicsTick(world, days = 1) {
 
   // Ports change hands.
   for (const [a, b] of p.wars) {
-    if (rng.next() > 0.10 * days) continue;
+    if (rng.next() > 0.035 * days) continue;
     const targetPort = randomPort(world, rng.next() < 0.5 ? b : a);
     if (!targetPort) continue;
     const attacker = targetPort.nation === a ? b : a;
-    const power = (p.standings[attacker] || 3) * 1.2 + rng.float(0, 3);
-    const defence = targetPort.defense + targetPort.garrison / 90 + rng.float(0, 2);
+    // Empires overreach, and a nation down to its last harbours fights for them.
+    const held = (n) => Object.values(world.ports).filter((q) => q.owner === n && q.isPort).length;
+    const power = (p.standings[attacker] || 3) * 1.2 + rng.float(0, 3) - Math.max(0, held(attacker) - 18) * 0.35;
+    const defence = targetPort.defense + targetPort.garrison / 90 + rng.float(0, 2) + Math.max(0, 6 - held(targetPort.nation)) * 0.7;
     if (power > defence) {
       capturePort(world, targetPort.id, attacker, { player: false, note: 'Taken in war' });
     } else {
@@ -103,16 +107,16 @@ export function politicsTick(world, days = 1) {
   p.lastEventDay = world.time.totalDays;
 }
 
-export function spawnSpecial(world, kind, nation = null, from = null) {
+export function spawnSpecial(world, kind, nation = null, from = null, { goal: aim = null, foe = null, force = false } = {}) {
   const specials = world.entities.filter((e) => e.alive && e.special);
-  if (specials.length >= 12) return null;
+  if (specials.length >= 12 && !force) return null;
   const rng = world.rng;
   const origin = from || randomPort(world, nation || EMPIRES[Math.floor(rng.next() * EMPIRES.length)]);
   if (!origin) return null;
   const enemies = EMPIRES.filter((n) => n !== origin.nation);
-  const goal = kind === 'pirate'
+  const goal = aim || (kind === 'pirate'
     ? randomPort(world, enemies[Math.floor(rng.next() * enemies.length)])
-    : randomPort(world, origin.nation);
+    : randomPort(world, origin.nation));
   if (!goal || goal.id === origin.id) return null;
   const start = portPosition(origin);
   const names = {
@@ -123,7 +127,7 @@ export function spawnSpecial(world, kind, nation = null, from = null) {
     kind, nation: kind === 'pirate' ? 'Pirate' : origin.nation,
     shipClass: kind === 'pirate' ? 'schooner' : kind === 'troops' ? 'brig' : kind === 'governor' ? 'yacht' : 'fluyt',
     name: names[kind] || 'A Strange Sail',
-    goalPort: goal.id, originPort: origin.id,
+    goalPort: goal.id, originPort: origin.id, foe,
     ...toOpenWater({ x: start.x + rng.float(-30, 30), z: start.z + rng.float(-30, 30) }),
     heading: 0, hull: kind === 'pirate' ? 320 : 200, hullMax: kind === 'pirate' ? 320 : 200,
     crew: kind === 'pirate' ? 55 : 24, crewMax: kind === 'pirate' ? 60 : 40,
@@ -132,9 +136,9 @@ export function spawnSpecial(world, kind, nation = null, from = null) {
     message: {
       immigrant: 'An immigrant ship is carrying settlers to a colony.',
       troops: 'A troop transport is bound for a garrison.',
-      pirate: 'A pirate raider is stalking a Spanish port.',
+      pirate: `A pirate raider is stalking ${goal.name}.`,
       governor: 'A new governor is travelling to take office.',
-      war_declaration: 'A dispatch rider carries a declaration of war.',
+      war_declaration: foe ? `A dispatch ship carries war from ${origin.nation} to ${goal.name}. Stop her, and there is no war.` : 'A dispatch rider carries a declaration of war.',
     }[kind],
     target: null, ai: { mode: 'travel', timer: 0 }, spawnedDay: world.time.totalDays,
   });
@@ -197,13 +201,13 @@ export function nemesisTick(world) {
   const p = world.player;
   for (const n of NEMESES) {
     const st = world.nemesisState[n.id];
-    if (!st || st.defeated) continue;
+    if (!st || (st.defeated && !st.atLarge)) continue;
     if (world.rng.next() < 0.02) {
       st.lastSeen = randomPort(world, n.nation)?.id || st.lastSeen;
       st.sightings++;
     }
     // Hunt the player once they are notorious enough and near the nemesis port.
-    if (!st.hunting && p.fame > (n.fame || 12) && world.rng.next() < 0.05) {
+    if (!st.hunting && p.fame > (n.fame || 12) && world.rng.next() < 0.015) {
       st.hunting = true;
       world.events.emit('nemesisHunt', { nemesis: n });
       world.log(`${n.name} has taken up your trail.`, 'danger');

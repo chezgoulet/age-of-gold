@@ -265,18 +265,18 @@ export class AIDirector {
   updateNemeses() {
     const w = this.world;
     for (const [id, st] of Object.entries(w.nemesisState)) {
-      if (st.defeated) continue;
+      if (st.defeated && !st.atLarge) continue;
       const n = NEMESIS_BY_ID.get(id);
       if (!n) continue;
       const active = w.entities.find((e) => e.alive && e.kind === 'nemesis' && e.nemesisId === id);
       if (st.hunting && !active && w.playerPos) {
         const angle = w.rng.float(0, Math.PI * 2);
         const dist = 700 + w.rng.float(0, 200);
-        const cls = SHIP_BY_ID.get(n.flagship);
+        const cls = SHIP_BY_ID.get(n.flagship), might = n.strength * (1 + 0.12 * (st.grudge || 0)); // a man with a grudge refits
         const e = w.spawnEntity({
           kind: 'nemesis', nemesisId: id, nation: n.nation, shipClass: n.flagship,
           name: n.flagshipName || cls.name, x: w.playerPos.x + Math.cos(angle) * dist, z: w.playerPos.z + Math.sin(angle) * dist,
-          heading: 0, hull: cls.hull * n.strength, hullMax: cls.hull * n.strength,
+          heading: 0, hull: cls.hull * might, hullMax: cls.hull * might,
           sails: 1, crew: Math.round(cls.maxCrew * 0.9), crewMax: cls.maxCrew,
           valuable: n.gold, gold: n.gold, cargo: { silver: 20, jewels: 4 },
           speed: cls.speed, ai: { mode: 'hunt', timer: 999 }, engaged: true, cannotFlee: true,
@@ -317,7 +317,7 @@ export function spawnEncounter(world, { kind = 'merchant', nation = 'Spain', dis
 
 export function spawnNemesisAt(world, nemesisId, { distance = 700 } = {}) {
   const st = world.nemesisState[nemesisId];
-  if (!st || st.defeated) return null;
+  if (!st || (st.defeated && !st.atLarge)) return null;
   st.hunting = true;
   world.ai.updateNemeses();
   return world.entities.find((e) => e.kind === 'nemesis' && e.nemesisId === nemesisId) || null;
