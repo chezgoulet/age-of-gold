@@ -1,0 +1,320 @@
+// Townsfolk. Bodies and clothes come from tools/build-world-people.py; every
+// person shares the Universal Animation Library skeleton. Two ways to draw one:
+//  - instantiatePerson(): a live skeleton for the player, duels and set pieces
+//  - Crowd: baked skinning matrices in a texture plus thin instances, so a
+//    whole town of animated people costs a couple of draws per archetype.
+import '@babylonjs/loaders/glTF/index.js';
+import {
+  LoadAssetContainerAsync, TransformNode, Matrix, Quaternion, Vector3, Color3, RawTexture, Texture, Engine,
+  MaterialPluginBase, PBRMaterial, BakedVertexAnimationManager, Frustum, Plane, ShaderStore, ShaderLanguage,
+} from '@babylonjs/core';
+import '@babylonjs/core/ShadersWGSL/ShadersInclude/bakedVertexAnimation.js';
+import '@babylonjs/core/Shaders/ShadersInclude/bakedVertexAnimation.js';
+import { getAssetLib } from './assets.js';
+
+// The CPU picks frames, so the stock time-driven include is replaced by one
+// that interpolates frame x and crossfades to frame y by z.
+const influences = (idx, w) => [0, 1, 2, 3].map((i) => `${idx}[${i}]|${w}[${i}]`);
+ShaderStore.IncludesShadersStoreWGSL.bakedVertexAnimation = `#ifdef BAKED_VERTEX_ANIMATION_TEXTURE
+{
+#ifdef INSTANCES
+let vs: vec4f=vertexInputs.bakedVertexAnimationSettingsInstanced;
+#else
+let vs: vec4f=uniforms.bakedVertexAnimationSettings;
+#endif
+let f0: f32=floor(vs.x);let ft: f32=vs.x-f0;var vm: mat4x4<f32>;
+${influences('vertexInputs.matricesIndices', 'vertexInputs.matricesWeights').map((s, i) => { const [a, b] = s.split('|'); return `vm=${i ? 'vm+' : ''}(readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},f0)*(1.0-ft)+readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},f0+1.0)*ft)*${b};`; }).join('\n')}
+if (vs.z>0.001) {var vb: mat4x4<f32>;
+${influences('vertexInputs.matricesIndices', 'vertexInputs.matricesWeights').map((s, i) => { const [a, b] = s.split('|'); return `vb=${i ? 'vb+' : ''}readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},floor(vs.y))*${b};`; }).join('\n')}
+vm=vm*(1.0-vs.z)+vb*vs.z;}
+finalWorld=finalWorld*vm;}
+#endif
+`;
+ShaderStore.IncludesShadersStore.bakedVertexAnimation = `#ifdef BAKED_VERTEX_ANIMATION_TEXTURE
+{
+#ifdef INSTANCES
+vec4 vs=bakedVertexAnimationSettingsInstanced;
+#else
+vec4 vs=bakedVertexAnimationSettings;
+#endif
+float f0=floor(vs.x);float ft=vs.x-f0;mat4 vm=mat4(0.0);
+${influences('matricesIndices', 'matricesWeights').map((s) => { const [a, b] = s.split('|'); return `vm+=(readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},f0)*(1.0-ft)+readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},f0+1.0)*ft)*${b};`; }).join('\n')}
+if (vs.z>0.001) {mat4 vb=mat4(0.0);
+${influences('matricesIndices', 'matricesWeights').map((s) => { const [a, b] = s.split('|'); return `vb+=readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},floor(vs.y))*${b};`; }).join('\n')}
+vm=vm*(1.0-vs.z)+vb*vs.z;}
+finalWorld=finalWorld*vm;}
+#endif
+`;
+
+const BASE = `${import.meta.env?.BASE_URL || '/'}assets/world/people/`;
+const lib = { scene: null, index: null, people: new Map(), loading: null };
+
+// Albedo alpha is a dye mask: 1 undyed .. 0.55 fully dyed (0 is cut away).
+class DyePlugin extends MaterialPluginBase {
+  constructor(m) { super(m, 'GaDye', 170, { GADYE: false }, true, true); this.dye = new Color3(1, 1, 1); }
+  getClassName() { return 'DyePlugin'; }
+  isCompatible() { return true; }
+  prepareDefines(d) { d.GADYE = true; }
+  getUniforms(lang) {
+    return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }], fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;' };
+  }
+  bindForSubMesh(ubo) { ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, 1); }
+  getCustomCode(type, lang) {
+    if (type !== 'fragment') return null;
+    return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+      let dm: f32=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);var dc: vec3f=uniforms.gaDye.rgb;
+      #if defined(INSTANCESCOLOR) && defined(INSTANCES)
+      dc=fragmentInputs.vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3f(0.01));
+      #endif
+      surfaceAlbedo=surfaceAlbedo*mix(vec3f(1.0),dc,dm);}` }
+      : { CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+      float dm=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);vec3 dc=gaDye.rgb;
+      #if defined(INSTANCESCOLOR) && defined(INSTANCES)
+      dc=vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3(0.01));
+      #endif
+      surfaceAlbedo=surfaceAlbedo*mix(vec3(1.0),dc,dm);}` };
+  }
+}
+
+function dress(m) {
+  m.dyePlugin = new DyePlugin(m);
+  m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST; m.alphaCutOff = 0.42; m.useAlphaFromAlbedoTexture = true;
+  m.backFaceCulling = false; m.twoSidedLighting = false; m.metallic = 0; m.environmentIntensity = 0.6; m.specularIntensity = 0.5;
+  return m;
+}
+
+/** Hex cloth colour to a multiplier for the pale dyeable weave. */
+export function dyeColor(hex) {
+  const c = (typeof hex === 'string' ? Color3.FromHexString(hex) : hex).toLinearSpace();
+  return new Color3(Math.max(0.02, c.r * 2.5), Math.max(0.02, c.g * 2.5), Math.max(0.02, c.b * 2.5));
+}
+
+export async function loadPeople(scene) {
+  if (lib.scene === scene && lib.loading) return lib.loading;
+  lib.scene = scene; lib.people.clear();
+  lib.loading = (async () => {
+    lib.index = await (await fetch(`${BASE}index.json`)).json();
+    await Promise.all(Object.entries(lib.index).map(async ([name, info]) => {
+      const c = await LoadAssetContainerAsync(`${BASE}${name}.glb`, scene, { pluginExtension: '.glb' });
+      const mat = dress(c.materials[0]);
+      for (const t of c.textures) t.anisotropicFilteringLevel = 4;
+      lib.people.set(name, { name, info, container: c, material: mat, vat: null });
+    }));
+    return lib;
+  })();
+  return lib.loading;
+}
+export const peopleReady = () => lib.people.size > 0;
+export const getPerson = (name) => lib.people.get(name) || null;
+
+// Which bodies can play a role; index by seed for variety.
+const CAST = {
+  captain: ['captain'], pirate: ['pirate', 'buccaneer'], scoundrel: ['pirate', 'buccaneer', 'topman'], smuggler: ['buccaneer', 'topman', 'pirate'],
+  sailor: ['sailor', 'topman', 'docker'], crew: ['topman', 'sailor', 'docker', 'pirate'], dockworker: ['docker', 'topman', 'sailor'],
+  merchant: ['merchant', 'gentleman'], vendor: ['merchant', 'publican', 'fisher'], patrician: ['gentleman', 'merchant'], courtier: ['gentleman'],
+  governor: ['governor'], daughter: ['daughter'], tavern: ['publican'], shipwright: ['carpenter'], carpenter: ['carpenter'], blacksmith: ['smith'],
+  priest: ['friar'], guard: ['soldier'], soldier: ['soldier'], native: ['kalinago'], beggar: ['beggar'], refugee: ['beggar', 'fisher'], drunk: ['sailor', 'fisher', 'buccaneer'],
+  pickpocket: ['boy', 'sailor'], musician: ['gentleman', 'sailor'], child: ['boy'], guardian: ['pirate'], fisher: ['fisher'],
+};
+const CAST_F = {
+  merchant: ['market', 'goodwife'], vendor: ['market', 'goodwife', 'maid'], tavern: ['maid'], courtier: ['lady'], patrician: ['lady'], daughter: ['daughter'],
+  native: ['islander'], child: ['girl'], refugee: ['goodwife', 'market'], beggar: ['goodwife'], musician: ['lady', 'maid'], pickpocket: ['girl', 'maid'],
+};
+export function personFor(kind, female = false, seed = 0) {
+  const l = (female && (CAST_F[kind] || ['maid', 'market', 'goodwife'])) || CAST[kind] || CAST.sailor;
+  return l[Math.abs(Math.floor(seed)) % l.length];
+}
+export function hashSeed(s) { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
+
+/** Live, individually skinned copy. Root faces +Z. */
+export function instantiatePerson(scene, name, { id = name, dye = null } = {}) {
+  const p = lib.people.get(name);
+  if (!p || lib.scene !== scene) return null;
+  const inst = p.container.instantiateModelsToScene((n) => `${id}_${n}`, false, { doNotInstantiate: true });
+  const root = new TransformNode(`rig_${id}`, scene);
+  for (const n of inst.rootNodes) n.parent = root;
+  let mesh = null;
+  for (const m of root.getChildMeshes()) {
+    if (/lod1/.test(m.name)) { m.dispose(); continue; }
+    if (m.getTotalVertices()) mesh = m;
+  }
+  mesh.isPickable = false; mesh.receiveShadows = true;
+  let material = p.material;
+  if (dye) {
+    material = p.material.clone(`${id}_mat`); material.dyePlugin = null;
+    material = dress(material); material.dyePlugin.dye = dyeColor(dye);
+    mesh.material = material;
+  }
+  return { root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
+}
+
+// ------------------------------------------------------------------ baking
+const FPS = 30;
+export const CROWD_CLIPS = {
+  idle: 'Idle_Loop', walk: 'Walk_Loop', stroll: 'Walk_Formal_Loop', run: 'Jog_Fwd_Loop', talk: 'Idle_Talking_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop',
+  armsFolded: 'Idle_FoldArms_Loop', railLean: 'Idle_Rail_Loop', workLantern: 'Idle_Lantern_Loop', workTorch: 'Idle_Torch_Loop', workChop: 'TreeChopping_Loop', workHarvest: 'Farm_Harvest', workPlant: 'Farm_PlantSeed',
+  workFix: 'Fixing_Kneeling', workCarry: 'Walk_Carry_Loop', workPush: 'Push_Loop', dance: 'Dance_Loop', drink: 'Consume', cheer: 'Yes', interact: 'Interact',
+};
+const ONCE = new Set(['drink', 'cheer', 'interact']);
+let sampled = null;
+
+function sampleClips() {
+  const clips = getAssetLib().clips, table = {}, frames = [];
+  for (const [state, clip] of Object.entries(CROWD_CLIPS)) {
+    const g = clips.get(clip);
+    if (!g) continue;
+    const fps = g.targetedAnimations[0].animation.framePerSecond, dur = (g.to - g.from) / fps, n = Math.max(2, Math.round(dur * FPS));
+    table[state] = { start: frames.length, n, loop: !ONCE.has(state) };
+    const tracks = g.targetedAnimations.map((ta) => ({ bone: ta.target.name, prop: ta.animation.targetProperty, anim: ta.animation }));
+    for (let i = 0; i <= n; i++) { // the last frame closes the loop for interpolation
+      const pose = new Map(), f = g.from + (g.to - g.from) * (i / n);
+      for (const t of tracks) {
+        if (t.prop === 'scaling' || (t.prop === 'position' && !/^(root|pelvis)$/i.test(t.bone))) continue;
+        const e = pose.get(t.bone) || {}; const v = t.anim.evaluate(f);
+        e[t.prop] = v.clone ? v.clone() : v; pose.set(t.bone, e);
+      }
+      frames.push(pose);
+    }
+  }
+  return { table, frames };
+}
+
+function bakePerson(scene, p) {
+  if (p.vat) return p.vat;
+  sampled ||= sampleClips();
+  const mesh = p.container.meshes.find((m) => m.name.startsWith('lod0')), bones = mesh.skeleton.bones, nb = bones.length;
+  const nodes = bones.map((b) => b.getTransformNode()), index = new Map(nodes.map((n, i) => [n, i]));
+  const rest = nodes.map((n) => ({ q: n.rotationQuaternion.clone(), t: n.position.clone(), parent: index.get(n.parent) ?? -1, name: n.name }));
+  const order = rest.map((_, i) => i); // glTF writes parents first
+  const world = rest.map(() => new Matrix()), inv = [], one = Vector3.One(), local = new Matrix(), skin = new Matrix();
+  const solve = (pose) => {
+    for (const i of order) {
+      const r = rest[i], a = pose?.get(r.name);
+      Matrix.ComposeToRef(one, a?.rotationQuaternion || r.q, a?.position || r.t, local);
+      if (r.parent < 0) world[i].copyFrom(local); else local.multiplyToRef(world[r.parent], world[i]);
+    }
+  };
+  solve(null); for (const w of world) inv.push(w.clone().invert());
+  const { frames, table } = sampled, data = new Float32Array(nb * 16 * frames.length), hand = { l: rest.findIndex((r) => r.name === 'hand_l'), r: rest.findIndex((r) => r.name === 'hand_r') };
+  const hands = { l: new Float32Array(16 * frames.length), r: new Float32Array(16 * frames.length) };
+  // Bone texture index follows the skeleton's own matrix order.
+  const slot = bones.map((b, i) => (b._index ?? i) < 0 ? i : (b._index ?? i));
+  frames.forEach((pose, f) => {
+    solve(pose);
+    for (let i = 0; i < nb; i++) { inv[i].multiplyToRef(world[i], skin); skin.copyToArray(data, (f * nb + slot[i]) * 16); }
+    world[hand.l].copyToArray(hands.l, f * 16); world[hand.r].copyToArray(hands.r, f * 16);
+  });
+  const tex = RawTexture.CreateRGBATexture(data, nb * 4, frames.length, scene, false, false, Texture.NEAREST_NEAREST, Engine.TEXTURETYPE_FLOAT);
+  tex.name = `vat_${p.name}`;
+  const mgr = new BakedVertexAnimationManager(scene); mgr.texture = tex;
+  p.vat = { table, mgr, tex, hands };
+  return p.vat;
+}
+
+// ------------------------------------------------------------------- crowd
+const NEAR = 15, FADE = 0.22;
+const tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
+
+export class Crowd {
+  constructor(scene) { this.scene = scene; this.groups = new Map(); this.actors = new Set(); this.planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0)); this.stats = { drawn: 0 }; }
+
+  _group(name) {
+    let g = this.groups.get(name);
+    if (g) return g;
+    const p = lib.people.get(name), vat = bakePerson(this.scene, p);
+    const base = p.container.rootNodes[0]; base.computeWorldMatrix(true);
+    const fix = base.getWorldMatrix().clone(), unfix = Matrix.Invert(fix);
+    const lods = [0, 1].map((k) => {
+      const src = p.container.meshes.find((m) => m.name.startsWith(`lod${k}`));
+      const m = src.clone(`crowd_${name}_${k}`, null, true); m.makeGeometryUnique();
+      if (!this.scene.meshes.includes(m)) this.scene.addMesh(m);
+      m.parent = null; m.rotationQuaternion = new Quaternion(); m.position.setAll(0); m.scaling.setAll(1);
+      fix.decompose(m.scaling, m.rotationQuaternion, m.position);
+      m.material = p.material; m.isPickable = false; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; m.metadata = { noMerge: true, crowd: true };
+      m.bakedVertexAnimationManager = vat.mgr;
+      const l = { mesh: m, cap: 0, n: 0 }; this._grow(l, 24); m.thinInstanceCount = 0; m.setEnabled(false);
+      return l;
+    });
+    g = { p, vat, lods, fix, unfix }; this.groups.set(name, g);
+    return g;
+  }
+
+  _grow(l, cap) {
+    const keep = (old, k) => { const a = new Float32Array(cap * k); if (old) a.set(old); return a; };
+    l.mats = keep(l.mats, 16); l.anim = keep(l.anim, 4); l.dyes = keep(l.dyes, 4); l.cap = cap;
+    l.mesh.thinInstanceSetBuffer('matrix', l.mats, 16, false);
+    l.mesh.thinInstanceSetBuffer('bakedVertexAnimationSettingsInstanced', l.anim, 4, false);
+    l.mesh.thinInstanceSetBuffer('color', l.dyes, 4, false);
+  }
+
+  /** A person with the same handle shape as createCharacter(). */
+  actor({ kind = 'sailor', female = false, name = 'npc', color = null, scale = 1, person = null } = {}) {
+    const seed = hashSeed(name), who = person || personFor(kind, female, seed), g = this._group(who), T = g.vat.table, crowd = this;
+    const root = new TransformNode(`char_${name}`, this.scene); root.metadata = { noMerge: true, character: true };
+    const size = g.p.info.scale * scale * (0.97 + (seed % 61) / 1000);
+    const dye = color ? dyeColor(color) : new Color3(1, 1, 1);
+    const a = {
+      root, kind, person: who, female: g.p.info.female, isRigged: true, animatedBy: 'baked-clips', group: g, size, dye,
+      clip: T.idle, state: 'idle', baseState: 'idle', auto: true, t: (seed % 1000) / 97, speed: 0.92 + (seed % 17) / 100, from: 0, fade: 0, hold: null, distance: 0, frame: 0,
+      weaponNodes: {}, activeWeapons: { type: null, node: null },
+      setPosition(x, y, z) { root.position.set(x, y, z); }, setRotation(y) { root.rotation.y = y; }, setEnabled(v) { root.setEnabled(!!v); },
+      _go(state, force) {
+        const c = T[state] || T.idle; if (a.state === state && !force) return;
+        a.from = a.frame; a.fade = 1; a.state = state; if (c !== a.clip || !c.loop) a.t = c.loop ? (seed % 7) / 7 : 0; a.clip = c;
+      },
+      setBaseState(s) { a.auto = false; a.baseState = s; a._go(s); }, setState(s) { a._go(s); }, setIdleMode() { a.auto = true; a.baseState = 'idle'; a._go('idle'); },
+      playAction(s) { a._go(s, true); return s; }, setAnimationActive() {}, get animationPaused() { return false; },
+      update(dt, moving = 0, talking = 0) {
+        a.t += dt * a.speed * (a.state === 'walk' ? 0.75 + moving * 0.5 : 1);
+        if (!a.clip.loop && a.t * FPS >= a.clip.n - 1) a._go(a.baseState);
+        if (a.fade > 0) a.fade = Math.max(0, a.fade - dt / FADE);
+        if (a.auto && a.clip.loop) a._go(talking > 0.5 ? 'talk' : moving > 0.7 ? 'run' : moving > 0.08 ? 'walk' : a.baseState);
+        const n = a.clip.n; a.frame = a.clip.start + (a.clip.loop ? (a.t * FPS) % n : Math.min(n - 1, a.t * FPS));
+      },
+      /** World matrix of a hand this frame, for held things. */
+      handMatrix(side, out) {
+        Matrix.FromArrayToRef(g.vat.hands[side], Math.floor(a.frame) * 16, out);
+        return out.multiplyToRef(g.fix, out).multiplyToRef(a._matrix(tmpM), out);
+      },
+      _matrix(out) {
+        const w = root.parent ? root.parent.getAbsolutePosition() : Vector3.ZeroReadOnly;
+        tmpP.set(root.position.x + w.x, root.position.y + w.y, root.position.z + w.z); tmpS.setAll(size); Quaternion.RotationYawPitchRollToRef(root.rotation.y, 0, 0, tmpQ);
+        return Matrix.ComposeToRef(tmpS, tmpQ, tmpP, out);
+      },
+      debugInfo() { return { rigged: true, mode: 'baked-clips', outfit: who, state: a.state, clip: CROWD_CLIPS[a.state], animating: true, frame: a.frame, boneCount: 65, weapon: null, position: root.position.asArray(), scale: size }; },
+      animationSnapshot() { return { state: a.state, clip: CROWD_CLIPS[a.state], group: true, frame: a.frame, boneQuat: null, bonePos: null }; },
+      dispose() { crowd.actors.delete(a); root.dispose(); },
+    };
+    a.update(0); this.actors.add(a);
+    return a;
+  }
+
+  /** Fill instance buffers for whoever can be seen (or can cast a shadow into view). */
+  render(camera, range = 170) {
+    for (const g of this.groups.values()) for (const l of g.lods) l.n = 0;
+    Frustum.GetPlanesToRef(this.scene.getTransformMatrix(), this.planes);
+    const c = camera.globalPosition; let drawn = 0;
+    for (const a of this.actors) {
+      if (!a.root.isEnabled()) continue;
+      const w = a._matrix(tmpM), m = w.m, d = Math.hypot(m[12] - c.x, m[13] - c.y, m[14] - c.z); a.distance = d;
+      if (d > range) continue;
+      if (d > 22) { tmpP.set(m[12], m[13] + 1, m[14]); if (this.planes.some((p) => p.dotCoordinate(tmpP) < -2.2)) continue; }
+      const g = a.group, l = g.lods[d < NEAR ? 0 : 1];
+      if (l.n >= l.cap) this._grow(l, l.cap * 2);
+      g.fix.multiplyToRef(w, w).multiplyToRef(g.unfix, w); w.copyToArray(l.mats, l.n * 16);
+      const o = l.n * 4; l.anim[o] = a.frame; l.anim[o + 1] = a.from; l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = 0;
+      l.dyes[o] = a.dye.r; l.dyes[o + 1] = a.dye.g; l.dyes[o + 2] = a.dye.b; l.dyes[o + 3] = 1;
+      l.n++; drawn++;
+    }
+    for (const g of this.groups.values()) for (const { mesh, n } of g.lods) {
+      if (mesh.isEnabled() !== n > 0) mesh.setEnabled(n > 0);
+      mesh.thinInstanceCount = n;
+      if (n) for (const k of ['matrix', 'bakedVertexAnimationSettingsInstanced', 'color']) mesh.thinInstanceBufferUpdated(k);
+    }
+    this.stats.drawn = drawn;
+  }
+
+  casters() { const out = []; for (const g of this.groups.values()) for (const l of g.lods) if (l.n) out.push(l.mesh); return out; }
+
+  dispose() { for (const a of [...this.actors]) a.dispose(); for (const g of this.groups.values()) for (const l of g.lods) l.mesh.dispose(false, false); this.groups.clear(); }
+}

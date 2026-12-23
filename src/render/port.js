@@ -21,6 +21,7 @@ import { plantIsland, buildFoliage } from './foliage.js';
 import { buildArchitecture, buildHarbour, surfaceMaterial } from './architecture.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
+import { Crowd, peopleReady } from './people.js';
 import { rocksReady, scatterRocks } from './rocks.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
@@ -752,6 +753,9 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   };
   const hitsBuilding = (x, z, pad = 0.9) => (layout.obstacles || []).some((o) => Math.abs(x - o.x) < o.w / 2 + pad && Math.abs(z - o.z) < o.d / 2 + pad);
   const p = layout.points;
+  // Townsfolk are drawn by one GPU crowd; the old per-skeleton path only covers missing assets.
+  const throng = peopleReady() ? new Crowd(scene) : null;
+  const makePerson = (o) => (throng ? throng.actor(o) : createCharacter(scene, o));
   const fixedList = [];
   fixedList.push(['governor', port.governor, p.governor, 0, 9, false, 'armsFolded']);
   if (port.daughterId) fixedList.push(['daughter', port.daughterName || 'The Governor\u2019s Daughter', p.governor, 6, 6, true, 'idle']);
@@ -772,8 +776,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   // visible rigged roster is capped per preset while the profile still carries
   // the full simulation target (ambientTarget). Proportional caps preserve the
   // wealth/war signal (rich > poor) on every preset.
-  const crowdCap = quality === 'high' ? 10 : quality === 'medium' ? 8 : 6;
-  const guardCap = quality === 'high' ? 4 : quality === 'medium' ? 3 : 2;
+  const crowdCap = throng ? { low: 14, medium: 28 }[quality] ?? 48 : quality === 'high' ? 10 : quality === 'medium' ? 8 : 6;
+  const guardCap = throng ? 8 : quality === 'high' ? 4 : quality === 'medium' ? 3 : 2;
   const richScale = clamp(prof.ambientCount / 28, 0.3, 1);
   const visibleCrowdCap = Math.max(3, Math.round(crowdCap * richScale));
   const visibleGuardCap = Math.max(1, Math.round(guardCap * clamp(prof.guards / 9, 0.25, 1)));
@@ -787,7 +791,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         for (const [kind, label, point, dx, dz, female, state] of batch) {
           if (!point) continue;
           const x = point.x + dx, z = point.z + dz;
-          const c = createCharacter(scene, { kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' });
+          const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' });
           c.setPosition(x, yAt(x, z), z);
           c.setRotation(Math.atan2(-x, 16 - z));
           c.root.parent = root;
@@ -799,7 +803,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     }
   };
   for (const def of fixedList) pushFixedTask(def);
-  if (fixedBatch.length) { const batch = fixedBatch; fixedBatch = []; peopleTasks.push(() => { for (const [kind, label, point, dx, dz, female, state] of batch) { if (!point) continue; const x = point.x + dx, z = point.z + dz; const c = createCharacter(scene, { kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' }); c.setPosition(x, yAt(x, z), z); c.setRotation(Math.atan2(-x, 16 - z)); c.root.parent = root; c.setBaseState?.(state || 'idle'); npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind })); npcs[kind] = c; } }); }
+  if (fixedBatch.length) { const batch = fixedBatch; fixedBatch = []; peopleTasks.push(() => { for (const [kind, label, point, dx, dz, female, state] of batch) { if (!point) continue; const x = point.x + dx, z = point.z + dz; const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' }); c.setPosition(x, yAt(x, z), z); c.setRotation(Math.atan2(-x, 16 - z)); c.root.parent = root; c.setBaseState?.(state || 'idle'); npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind })); npcs[kind] = c; } }); }
 
   // Zones where ambient townsfolk gather.
   const mkB = layout.buildings.find((b) => b.type === 'market');
@@ -852,7 +856,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     const batch = guardRoster.slice(b, b + 2).map((gr, j) => ({ ...gr, idx: b + j }));
     peopleTasks.push(() => {
       for (const gr of batch) {
-        const c = createCharacter(scene, { kind: gr.kind, name: `${port.id}_${gr.kind}${gr.idx}`, color: layout.isVillage ? null : prof.ownerColors.coat, scale: gr.kind === 'soldier' ? 1.02 : 1, quality, minimalGear: true, static: quality === 'low' });
+        const c = makePerson({ kind: gr.kind, name: `${port.id}_${gr.kind}${gr.idx}`, color: layout.isVillage ? null : prof.ownerColors.coat, scale: gr.kind === 'soldier' ? 1.02 : 1, quality, minimalGear: true, static: quality === 'low' });
         c.setPosition(gr.x, yAt(gr.x, gr.z), gr.z);
         c.setRotation(popRng.float(0, 6.28));
         c.root.parent = root;
@@ -895,7 +899,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     const batch = crowdRoster.slice(b, b + 3).map((c, j) => ({ ...c, idx: b + j }));
     peopleTasks.push(() => {
       for (const cr of batch) {
-        const c = createCharacter(scene, { kind: cr.role, name: `${port.id}_${cr.role}${cr.idx}`, female: cr.female, color: cr.color, scale: cr.role === 'child' ? 1 : 0.96 + (cr.idx % 3) * 0.025, quality, minimalGear: true, static: quality === 'low' });
+        const c = makePerson({ kind: cr.role, name: `${port.id}_${cr.role}${cr.idx}`, female: cr.female, color: cr.color, scale: cr.role === 'child' ? 1 : 0.96 + (cr.idx % 3) * 0.025, quality, minimalGear: true, static: quality === 'low' });
         c.setPosition(cr.x, yAt(cr.x, cr.z), cr.z);
         c.setRotation(cr.rng2.float(0, 6.28));
         c.root.parent = root;
@@ -951,7 +955,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   let lastNight = null;
   const api = {
     buildTimings: timings,
-    root, layout, island, flora, flags, seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
+    root, layout, island, flora, flags, throng, seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
     profile: prof, profileSignature: PROFILE_SIG, reachable: true,
     get peopleReady() { return peopleMade && peopleProgress >= peopleTotal; },
     get peopleCounts() { return { fixed: npcDefs.length, crowd: crowd.length, guards: guards.length, total: npcDefs.length + crowd.length + guards.length }; },
@@ -1001,7 +1005,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       // 65-bone UAL clips; hidden/far rigs pause their animatables. This keeps
       // the visible street alive while avoiding tens of MB/s of keyframe GC
       // churn (and keeps 1080p port pacing smooth on WebGPU).
-      if (quality !== 'low' && camera && animRecords.length) {
+      if (!throng && quality !== 'low' && camera && animRecords.length) {
         animClock += dt;
         if (animClock >= 0.2) {
           animClock = 0;
@@ -1081,6 +1085,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       }
       // Key NPCs.
       for (const n of npcDefs) if (n._animActive !== false) n.character.update(dt, 0, 0);
+      if (throng && camera) throng.render(camera, quality === 'low' ? 90 : 170);
       // Ambient life: fauna, pennants and banners.
       fauna?.update(dt, t);
       for (const b of bannerMeshes) { b.mesh.rotation.y = 0.12 + Math.sin(t * 1.4 + b.phase) * 0.16; b.mesh.rotation.z = Math.sin(t * 2.1 + b.phase) * 0.025; }
@@ -1088,6 +1093,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     get isDisposed() { return disposedFlag; },
     dispose() {
       disposedFlag = true;
+      try { throng?.dispose(); } catch { /* ignore */ }
       try { fauna?.dispose(); } catch { /* ignore */ }
       root.dispose(false, false);
       for (const m of townMadeMats) { try { m.dispose(false, false); } catch { /* ignore */ } }

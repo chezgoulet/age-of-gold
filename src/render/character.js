@@ -11,6 +11,7 @@ import { Mat } from './materials.js';
 import {
   assetsLoaded, getOutfitContainer, instantiateOutfit, instantiateHair, instantiateFpArm, retargetClip, getLibraryClip, libraryClipNames,
 } from './assets.js';
+import { peopleReady, personFor, hashSeed, instantiatePerson } from './people.js';
 import charStyles from '../data/character_styles.json';
 import garmentRecipes from '../data/garment_recipes.json';
 import { buildWeaponMesh } from './weapons.js';
@@ -114,13 +115,15 @@ function createRiggedCharacter(scene, opts, cfg) {
   const palette = { ...cfg.pal };
   if (color) palette.coat = color;
   const outfit = opts.outfit || cfg.outfit;
-  if (!getOutfitContainer(outfit)) return null;
+  const person = peopleReady() && !opts.outfit ? (opts.person || personFor(kind, cfg.female, hashSeed(name))) : null;
+  if (!person && !getOutfitContainer(outfit)) return null;
   const gender = cfg.female ? 'female' : 'male';
   const colorKey = color ? String(color).toLowerCase() : null;
   const texRole = colorKey && charStyles.overrides?.[colorKey]
     ? `tint_${colorKey.replace('#', '')}`
     : kind;
-  const inst = instantiateOutfit(scene, outfit, { name: uid, role: texRole, gender, cloneMaterials: true });
+  const inst = (person && instantiatePerson(scene, person, { id: uid, dye: color }))
+    || instantiateOutfit(scene, outfit, { name: uid, role: texRole, gender, cloneMaterials: true });
   if (!inst || !inst.skeleton) return null;
 
   // Outer rig root is the gameplay handle (+Z facing forward, matching existing
@@ -132,12 +135,13 @@ function createRiggedCharacter(scene, opts, cfg) {
   modelRoot.parent = root;
   // The imported Quaternius model faces -Z; turn it so the rig root faces +Z
   // (matching atan2(dx,dz) heading).
-  modelRoot.rotation.y = Math.PI;
+  modelRoot.rotation.y = person ? 0 : Math.PI;
   inst.root.parent = modelRoot;
   inst.root.position.set(0, 0, 0);
   inst.root.rotation.set(0, 0, 0);
   inst.root.scaling.setAll(1);
-  root.scaling.setAll(scale * (cfg.scale || 1) * (opts.scaleMul || 1));
+  const bodyScale = scale * (person ? inst.scale : (cfg.scale || 1)) * (opts.scaleMul || 1);
+  root.scaling.setAll(bodyScale);
 
   const skeleton = inst.skeleton;
   const boneMap = new Map(skeleton.bones.map((b) => [b.name, b]));
@@ -227,9 +231,9 @@ function createRiggedCharacter(scene, opts, cfg) {
     attachToBone(h.root, 'Head', Vector3.Zero(), yawPi, 1);
     return h.root;
   }
-  const hairStyle = opts.hair !== undefined ? opts.hair : cfg.hair;
+  const hairStyle = person ? null : (opts.hair !== undefined ? opts.hair : cfg.hair);
   const hairNode = addHair(hairStyle);
-  const beardNode = (!cfg.female && cfg.beard) ? addHair('beard') : null;
+  const beardNode = (!person && !cfg.female && cfg.beard) ? addHair('beard') : null;
   const hatNode = null;
   const regaliaNode = null;
   const pelvisRest = restPos('pelvis');
@@ -479,12 +483,12 @@ function createRiggedCharacter(scene, opts, cfg) {
     if (currentGroup) { /* state machine */ }
   }
 
-  root.scaling.setAll(scale * (cfg.scale || 1) * (opts.scaleMul || 1));
+  root.scaling.setAll(bodyScale);
   let curBaseMoving = 0;
 
   const isFoundry = !!cfg.foundry || Object.prototype.hasOwnProperty.call(garmentRecipes.outfits || {}, outfit);
   const api = {
-    root, modelRoot, skeleton, bones: boneMap, boneNode, outfit, kind, female: cfg.female,
+    root, modelRoot, skeleton, bones: boneMap, boneNode, outfit: person || outfit, person, kind, female: cfg.female,
     isRigged: true, animatedBy: 'ual-clips', gearRoot, hatNode, regaliaNode, hairNode, beardNode, scabbard,
     nativeOutfit: !isFoundry, foundryOutfit: isFoundry,
     nativeRecipe: isFoundry ? (cfg.nativeRecipe || cfg.nativeRecipeF) : outfit,

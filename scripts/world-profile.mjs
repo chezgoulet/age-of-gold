@@ -29,6 +29,8 @@ const rows = await page.evaluate(async (port) => {
   await test('no ocean', ...vis((m) => m.name.startsWith('ocean')));
   await test('no terrain', ...vis((m) => m.name.startsWith('island_')));
   await test('no architecture', ...vis((m) => m.gaArch));
+  await test('no props', ...vis((m) => m.name.startsWith('prop')));
+  await test('no lamps', () => g.portVisual.lights.forEach((l) => l.setEnabled(false)), () => g.portVisual.lights.forEach((l) => l.setEnabled(true)));
   await test('no post', () => { g.__pp = sc.postProcessesEnabled; sc.postProcessesEnabled = false; }, () => { sc.postProcessesEnabled = g.__pp; });
   let paused; await test('no sim update', () => { paused = g.update; g.update = () => {}; }, () => { g.update = paused; });
   const cost = {}; const a = sc.getActiveMeshes(); for (let i = 0; i < a.length; i++) { const m = a.data[i], k = m.skeleton ? 'skinned' : m.name.replace(/[_\d].*/, ''); const c = (cost[k] ||= [0, 0]); c[0]++; c[1] += (m.getTotalIndices() / 3) * (m.thinInstanceCount || 1); }

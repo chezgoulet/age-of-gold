@@ -7,3 +7,4 @@ dist/
 docs/qa/*-inprogress.json
 docs/qa/*.log
 docs/qa/*.pid
+__pycache__/

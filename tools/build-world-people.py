@@ -1,0 +1,626 @@
+"""Tailor period townsfolk and bind them to the game's 65-bone skeleton.
+
+  BLENDER_USER_RESOURCES=<profile with MPFB2 + CC0 asset packs> \
+  blender --background --python tools/build-world-people.py -- <out_dir> [name ...]
+
+Bodies come from MPFB2 (CC0 output); garments are cut from its clothing helper
+surfaces; everything is baked to one atlas per person. Joints keep their real
+proportions but take the rest orientations of the Universal Animation Library,
+so every existing clip plays unchanged. Writes <name>.glb with meshes lod0/lod1.
+"""
+import bpy, bmesh, sys, os, json, math, struct, importlib, io
+import numpy as np
+from mathutils import Vector, Matrix
+from mathutils.bvhtree import BVHTree
+from mathutils import noise as mnoise
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from people_cast import CAST
+args = sys.argv[sys.argv.index('--') + 1:]; OUT = args[0]; only = args[1:]
+os.makedirs(OUT, exist_ok=True)
+MOD = 'bl_ext.user_default.mpfb'
+RIG_SRC = os.path.join(HERE, 'public/assets/quaternius/characters/outfits/Male_Peasant.glb')
+ATLAS = 2048
+
+
+def lin(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return [((v + 0.055) / 1.055) ** 2.4 if v > 0.04045 else v / 12.92 for v in c]
+
+
+# ---------------------------------------------------------------- materials
+FABRIC = {  # weave scale, bump, roughness, mottling
+    'wool': (520, 0.35, 0.95, 0.20), 'linen': (640, 0.28, 0.92, 0.12), 'silk': (900, 0.08, 0.45, 0.10), 'leather': (90, 0.35, 0.55, 0.34),
+    'felt': (300, 0.2, 0.97, 0.18), 'straw': (160, 0.7, 0.85, 0.22), 'metal': (30, 0.05, 0.32, 0.12), 'canvas': (420, 0.45, 0.95, 0.25),
+}
+
+
+def material(name, color=None, img=None, normal=None, kind=None, rough=None, tint=0.0, gain=(1, 1, 1), dirt=0.35, stripe=None, alpha=False, sat=1.0):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+    N, L = nt.nodes, nt.links
+    def node(t, **kw):
+        n = N.new(t)
+        for k, v in kw.items(): setattr(n, k, v)
+        return n
+    out = node('ShaderNodeOutputMaterial'); bsdf = node('ShaderNodeBsdfPrincipled'); L.new(bsdf.outputs[0], out.inputs[0])
+    uv = node('ShaderNodeUVMap', uv_map='src'); co = node('ShaderNodeTexCoord')
+    if img:
+        t = node('ShaderNodeTexImage', image=bpy.data.images.load(img, check_existing=True)); L.new(uv.outputs[0], t.inputs[0])
+        hsv = node('ShaderNodeHueSaturation'); hsv.inputs['Saturation'].default_value = sat; L.new(t.outputs[0], hsv.inputs['Color'])
+        mul = node('ShaderNodeMix', data_type='RGBA', blend_type='MULTIPLY'); mul.inputs[0].default_value = 1; L.new(hsv.outputs[0], mul.inputs[6]); mul.inputs[7].default_value = (*gain, 1)
+        col = mul.outputs[2]; al = t.outputs[1] if alpha else None
+    else:
+        base = node('ShaderNodeRGB'); base.outputs[0].default_value = (*lin(color), 1); col = base.outputs[0]; al = None
+    if normal:
+        nm = node('ShaderNodeNormalMap', uv_map='src'); t = node('ShaderNodeTexImage', image=bpy.data.images.load(normal, check_existing=True)); t.image.colorspace_settings.name = 'Non-Color'
+        L.new(uv.outputs[0], t.inputs[0]); L.new(t.outputs[0], nm.inputs[1]); L.new(nm.outputs[0], bsdf.inputs['Normal'])
+    r = rough if rough is not None else 0.6
+    if kind:
+        sc, bump, r0, mott = FABRIC[kind]; r = rough if rough is not None else r0
+        if stripe:
+            sx = node('ShaderNodeSeparateXYZ'); L.new(co.outputs['Object'], sx.inputs[0])
+            ang = node('ShaderNodeMath', operation='ARCTAN2'); L.new(sx.outputs[0], ang.inputs[0]); L.new(sx.outputs[1], ang.inputs[1])
+            src = ang.outputs[0]; k = 26
+            if stripe[1] == 'h': src = sx.outputs[2]; k = 190
+            mu = node('ShaderNodeMath', operation='MULTIPLY'); mu.inputs[1].default_value = k; L.new(src, mu.inputs[0])
+            si = node('ShaderNodeMath', operation='SINE'); L.new(mu.outputs[0], si.inputs[0]); gt = node('ShaderNodeMath', operation='GREATER_THAN'); gt.inputs[1].default_value = 0.2; L.new(si.outputs[0], gt.inputs[0])
+            mx = node('ShaderNodeMix', data_type='RGBA'); L.new(gt.outputs[0], mx.inputs[0]); L.new(col, mx.inputs[6]); mx.inputs[7].default_value = (*lin(stripe[0]), 1); col = mx.outputs[2]
+        # Wear: broad mottling, faded high spots, grime towards the hem.
+        big = node('ShaderNodeTexNoise'); big.inputs['Scale'].default_value = 7; big.inputs['Detail'].default_value = 6; L.new(co.outputs['Object'], big.inputs[0])
+        rng = node('ShaderNodeMapRange'); L.new(big.outputs[0], rng.inputs[0]); rng.inputs[1].default_value = 0.3; rng.inputs[2].default_value = 0.7; rng.inputs[3].default_value = 1 - mott; rng.inputs[4].default_value = 1 + mott * 0.7
+        mul = node('ShaderNodeVectorMath', operation='SCALE'); L.new(col, mul.inputs[0]); L.new(rng.outputs[0], mul.inputs[3]); col = mul.outputs[0]
+        if dirt:
+            sx = node('ShaderNodeSeparateXYZ'); L.new(co.outputs['Object'], sx.inputs[0]); g = node('ShaderNodeMapRange'); L.new(sx.outputs[2], g.inputs[0]); g.inputs[1].default_value = 0.0; g.inputs[2].default_value = 0.42; g.inputs[3].default_value = dirt; g.inputs[4].default_value = 0.0
+            gm = node('ShaderNodeMath', operation='MULTIPLY'); L.new(g.outputs[0], gm.inputs[0]); L.new(big.outputs[0], gm.inputs[1])
+            mx = node('ShaderNodeMix', data_type='RGBA'); L.new(gm.outputs[0], mx.inputs[0]); L.new(col, mx.inputs[6]); mx.inputs[7].default_value = (*lin('#6b5a42'), 1); col = mx.outputs[2]
+        # Weave plus soft drape folds as bump.
+        wv = node('ShaderNodeTexNoise'); wv.inputs['Scale'].default_value = sc; L.new(co.outputs['Object'], wv.inputs[0])
+        st = node('ShaderNodeMapping'); st.inputs['Scale'].default_value = (10, 10, 2.8); L.new(co.outputs['Object'], st.inputs[0])
+        fo = node('ShaderNodeTexNoise'); fo.inputs['Detail'].default_value = 3; fo.inputs['Distortion'].default_value = 0.7; L.new(st.outputs[0], fo.inputs[0])
+        b1 = node('ShaderNodeBump'); b1.inputs['Strength'].default_value = 0.0 if kind in ('metal',) else (0.45 if kind != 'leather' else 0.3); b1.inputs['Distance'].default_value = 0.02; L.new(fo.outputs[0], b1.inputs['Height'])
+        b2 = node('ShaderNodeBump'); b2.inputs['Strength'].default_value = bump; b2.inputs['Distance'].default_value = 0.0015; L.new(wv.outputs[0], b2.inputs['Height']); L.new(b1.outputs[0], b2.inputs['Normal']); L.new(b2.outputs[0], bsdf.inputs['Normal'])
+        # Fold shading survives at a distance where normals blur out.
+        fr = node('ShaderNodeMapRange'); L.new(fo.outputs[0], fr.inputs[0]); fr.inputs[1].default_value = 0.32; fr.inputs[2].default_value = 0.62; fr.inputs[3].default_value = 0.72; fr.inputs[4].default_value = 1.08
+        ml = node('ShaderNodeVectorMath', operation='SCALE'); L.new(col, ml.inputs[0]); L.new(fr.outputs[0], ml.inputs[3]); col = ml.outputs[0]
+    m['rough'] = float(r); m['tint'] = float(tint)
+    PASS[m.name] = (col, al)
+    return m
+
+
+PASS = {}
+
+
+# ---------------------------------------------------------------- geometry
+def obj_from(verts, faces, name, groups=None):
+    me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in verts], [], faces); me.update()
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    if groups:
+        for g, d in groups.items():
+            vg = o.vertex_groups.new(name=g)
+            for i, w in d: vg.add([i], w, 'REPLACE')
+    return o
+
+
+class Body:
+    def __init__(s, spec):
+        H = importlib.import_module(MOD + '.services.humanservice').HumanService
+        T = importlib.import_module(MOD + '.services.targetservice').TargetService
+        s.cache = {}; s.H = H; b = spec['body']; race = b.get('race', 'caucasian')
+        d = T.get_default_macro_info_dict()
+        d.update({k: b.get(k, d[k]) for k in ('gender', 'age', 'muscle', 'weight', 'proportions', 'height', 'cupsize', 'firmness')})
+        d['race'] = {r: (0.86 if r == race else 0.07) for r in ('asian', 'caucasian', 'african')}
+        s.obj = H.create_human(macro_detail_dict=d, scale=0.1, feet_on_ground=True, mask_helpers=False)
+        TS = T
+        for tgt, w in (b.get('targets') or {}).items():
+            try: TS.set_target_value(s.obj, tgt, w, delete_target_on_zero=True)
+            except Exception as e: print('@@ target', tgt, e)
+        s.rig = H.add_builtin_rig(s.obj, 'game_engine'); s.spec = spec
+        dg = bpy.context.evaluated_depsgraph_get(); ev = s.obj.evaluated_get(dg).to_mesh()
+        s.co = np.array([v.co[:] for v in ev.vertices]); s.nor = np.array([v.normal[:] for v in ev.vertices])
+        me = s.obj.data; s.faces = [tuple(p.vertices) for p in me.polygons]
+        s.gn = [g.name for g in s.obj.vertex_groups]; s.w = [{s.gn[g.group]: g.weight for g in v.groups if g.weight > 1e-4} for v in me.vertices]
+        s.bones = {x.name: np.array(x.head_local[:]) for x in s.rig.data.bones}; s.tails = {x.name: np.array(x.tail_local[:]) for x in s.rig.data.bones}
+        J = s.bones; s.waist = J['spine_01'][2] + 0.02; s.crotch = J['thigh_l'][2] - 0.07; s.knee = J['calf_l'][2]; s.chin = J['head'][2] if 'head' in J else J['neck_01'][2] + 0.09; s.neck = J['neck_01'][2]
+        s.k = s.co[[i for i, w in enumerate(s.w) if 'body' in w]][:, 2].max() / 1.72  # build scale
+        # Limb parameters: 0..1 upper segment, 1..2 lower segment.
+        s.arm = np.full(len(s.co), -1.0); s.leg = np.full(len(s.co), -1.0)
+        for i, w in enumerate(s.w):
+            for side in 'lr':
+                a = sum(w.get(f'{b}_{side}', 0) for b in ('upperarm', 'lowerarm', 'hand')); l = sum(w.get(f'{b}_{side}', 0) for b in ('thigh', 'calf', 'foot'))
+                if a > 0.4: s.arm[i] = s.seg(s.co[i], J[f'upperarm_{side}'], J[f'lowerarm_{side}'], J[f'hand_{side}'])
+                if l > 0.4: s.leg[i] = s.seg(s.co[i], J[f'thigh_{side}'], J[f'calf_{side}'], J[f'foot_{side}'])
+        me = s.obj.data; uvl = me.uv_layers[0].data; s.uv = [tuple(uvl[i].uv) for i in range(len(uvl))]; s.loopstart = [p.loop_start for p in me.polygons]
+
+    @staticmethod
+    def seg(p, a, b, c):
+        def t(p, a, b): d = b - a; return float(np.dot(p - a, d) / np.dot(d, d))
+        u = t(p, a, b); v = t(p, b, c)
+        return 1 + max(0, v) if v > 0 and u > 0.8 else min(1, max(0, u))
+
+    def topo(s, group):
+        """Faces of one vertex group; clothing helpers are split once so cuts follow the pattern, not the quads."""
+        if group in s.cache: return s.cache[group]
+        F, UV = [], []
+        for fi, f in enumerate(s.faces):
+            if all(group in s.w[i] for i in f): F.append(f); UV.append([np.array(s.uv[s.loopstart[fi] + k]) for k in range(len(f))])
+        if group == 'body': t = (s.co, s.nor, s.arm, s.leg, s.w, F, UV)
+        else:
+            co, no, ar, le, w = list(s.co), list(s.nor), list(s.arm), list(s.leg), list(s.w); mid = {}; F2, UV2 = [], []
+            def mix(ids):
+                k = tuple(sorted(ids))
+                if k not in mid:
+                    mid[k] = len(co); co.append(np.mean([s.co[i] for i in k], 0)); n = np.mean([s.nor[i] for i in k], 0); no.append(n / (np.linalg.norm(n) + 1e-9)); ar.append(max(s.arm[i] for i in k)); le.append(max(s.leg[i] for i in k)); d = {}
+                    for i in k:
+                        for g, v in s.w[i].items(): d[g] = d.get(g, 0) + v / len(k)
+                    w.append(d)
+                return mid[k]
+            for f, u in zip(F, UV):
+                n = len(f); c = mix(f); uc = np.mean(u, 0)
+                for k in range(n): F2.append((f[k], mix((f[k], f[(k + 1) % n])), c, mix((f[k - 1], f[k])))); UV2.append([u[k], (u[k] + u[(k + 1) % n]) / 2, uc, (u[k - 1] + u[k]) / 2])
+            t = (np.array(co), np.array(no), np.array(ar), np.array(le), w, F2, UV2)
+        s.cache[group] = t; return t
+
+    def cut(s, group, keep, offset, name, mat, wrinkle=0.004, smooth=0, rim=0.004, subdiv=0):
+        """Lift faces of a helper group off the body into a garment."""
+        CO, NO, AR, LE, WT, FA, UV = s.topo(group); s.cw = WT; idx = {}; faces = []; uvs = []
+        for f, u in zip(FA, UV):
+            c = CO[list(f)].mean(0); a = max(AR[i] for i in f); l = max(LE[i] for i in f)
+            if not keep(c, a, l, f): continue
+            faces.append([idx.setdefault(i, len(idx)) for i in f]); uvs += u
+        if not faces: print('@@ empty garment', name); return None
+        co = np.zeros((len(idx), 3)); gr = {}
+        for i, j in idx.items():
+            p = CO[i]; n = NO[i]; w = mnoise.noise(Vector(p * 9)) * wrinkle + mnoise.noise(Vector(p * 23)) * wrinkle * 0.5
+            co[j] = p + n * (offset(p, AR[i], LE[i]) * s.k + w)
+            for g, v in WT[i].items():
+                if g in s.bones: gr.setdefault(g, []).append((j, v))
+        if group != 'body' or name != 'skin': s.hem(co, faces)
+        o = obj_from(co, faces, name, gr); o.data.materials.append(mat)
+        uv = o.data.uv_layers.new(name='src')
+        for i, q in enumerate(uvs): uv.data[i].uv = q
+        s.finish(o, smooth, rim, subdiv); return o
+
+    @staticmethod
+    def hem(co, faces, n=9):
+        """Relax cut edges into clean seams without shrinking them."""
+        cnt = {}
+        for f in faces:
+            for a, b in zip(f, list(f[1:]) + [f[0]]): k = (min(a, b), max(a, b)); cnt[k] = cnt.get(k, 0) + 1
+        nb = {}
+        for (a, b), c in cnt.items():
+            if c == 1: nb.setdefault(a, []).append(b); nb.setdefault(b, []).append(a)
+        v = [i for i in nb if len(nb[i]) == 2]
+        if not v: return
+        A = np.array([nb[i][0] for i in v]); C = np.array([nb[i][1] for i in v]); v = np.array(v)
+        for _ in range(n):
+            for lam in (0.6, -0.5): co[v] += lam * ((co[A] + co[C]) / 2 - co[v])
+
+    def finish(s, o, smooth=0, rim=0.004, subdiv=0):
+        bpy.context.view_layer.objects.active = o
+        def mod(t, **kw):
+            m = o.modifiers.new(t, t)
+            for k, v in kw.items(): setattr(m, k, v)
+            bpy.ops.object.modifier_apply(modifier=m.name)
+        if smooth: mod('SMOOTH', factor=0.5, iterations=smooth)
+        if subdiv: mod('SUBSURF', levels=subdiv)
+        if rim: mod('SOLIDIFY', thickness=rim, offset=-1, use_rim=True, use_rim_only=True)
+        for p in o.data.polygons: p.use_smooth = True
+
+    def rigid(s, verts, faces, name, mat, bone):
+        o = obj_from(verts, faces, name, {bone: [(i, 1.0) for i in range(len(verts))]}); o.data.materials.append(mat); o.data.uv_layers.new(name='src')
+        for p in o.data.polygons: p.use_smooth = True
+        return o
+
+    def head(s):
+        ids = [i for i, w in enumerate(s.w) if 'scalp' in w]; c = s.co[ids]
+        top = c[:, 2].max(); lo = top - 0.083 * s.k; ring = np.array([s.co[i] for i, w in enumerate(s.w) if 'body' in w and abs(s.co[i][2] - lo) < 0.012 and w.get('head', w.get('Head', 0)) > 0.5])
+        cx, cy = ring[:, 0].mean(), (ring[:, 1].max() + ring[:, 1].min()) / 2
+        return np.array([cx, cy, lo]), (ring[:, 0].max() - ring[:, 0].min()) / 2 + 0.012, (ring[:, 1].max() - ring[:, 1].min()) / 2 + 0.014, top
+
+
+def revolve(profile, n, shape):
+    """profile: [(t, ...)] rows; shape(row, theta) -> xyz"""
+    V = [shape(r, 2 * math.pi * i / n) for r in profile for i in range(n)]; F = []
+    for j in range(len(profile) - 1):
+        for i in range(n): F.append((j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i))
+    return V, F
+
+
+def hat(B, style, color, trim=None):
+    c, rx, ry, top = B.head(); hb = 'head' if 'head' in B.bones else 'Head'; k = B.k; kind = 'straw' if style == 'straw' else 'felt'; n = 40; tilt = -0.05
+    crown = {'tricorn': 0.092, 'felt': 0.088, 'straw': 0.086, 'bicorn': 0.095, 'round': 0.090}[style] * k; brim = {'tricorn': 0.115, 'felt': 0.085, 'straw': 0.13, 'bicorn': 0.12, 'round': 0.045}[style] * k
+    def P(r, a):
+        kindr, t = r; ca, sa = math.sin(a), -math.cos(a)  # a = 0 is the face
+        if kindr == 'c': q = math.sqrt(max(0.02, 1 - (min(1, t * 0.88)) ** 5)); z = crown * min(1, t * 1.1) - (0.008 * math.sin(a * 2) if t > 0.8 else 0); return (c[0] + ca * rx * q, c[1] + sa * ry * q, c[2] + z)
+        if kindr == 'top': return (c[0], c[1], c[2] + crown * 0.985)
+        w = brim * t; lift = 0; out = w
+        if style == 'tricorn': f = (0.5 - 0.5 * math.cos(3 * a)) ** 0.7; out = w * (1 - 0.72 * f) * (1.12 if f < 0.2 else 1); lift = w * (0.92 * f + 0.10)
+        elif style == 'bicorn': f = abs(math.cos(a)) ** 0.6; out = w * (1 - 0.8 * f); lift = w * f
+        else: lift = -w * 0.16 + 0.03 * k * t * abs(math.sin(a)) ** 3 * (0 if style == 'straw' else 1) + 0.006 * math.sin(a * 5) * t
+        return (c[0] + ca * (rx + out), c[1] + sa * (ry + out), c[2] + lift)
+    rows = [('b', 1.0), ('b', 0.97), ('b', 0.66), ('b', 0.33), ('b', 0.0), ('c', 0.0), ('c', 0.35), ('c', 0.7), ('c', 0.86), ('c', 1.0), ('c', 1.12)]
+    V, F = revolve(rows, n, P); V.append(P(('top', 0), 0)); F += [(len(V) - 1, (len(rows) - 1) * n + (i + 1) % n, (len(rows) - 1) * n + i) for i in range(n)]
+    V = [(x, y * math.cos(tilt) if False else y, z + (y - c[1]) * tilt) for x, y, z in V]
+    out = [B.rigid(V, [tuple(reversed(f)) for f in F], 'hat', material('hat', color, kind=kind, tint=0.0, dirt=0), hb)]
+    B.finish(out[0], 0, 0.004)
+    if trim:
+        def Q(r, a): p = P(r, a); return p
+        V2, F2 = revolve([('b', 1.015), ('b', 0.9)], n, Q) if style in ('tricorn', 'bicorn') else revolve([('c', 0.0), ('c', 0.28)], n, lambda r, a: tuple(np.array(P(r, a)) + np.array([math.sin(a), -math.cos(a), 0]) * 0.003))
+        V2 = [(x, y, z + (y - c[1]) * tilt + 0.002) for x, y, z in V2]; o = B.rigid(V2, F2, 'hattrim', material('hattrim', trim, kind='silk', dirt=0), hb); B.finish(o, 0, 0.006); out.append(o)
+    return out
+
+
+def tube(path, r, n=6):
+    V, F = [], []; path = [np.array(p) for p in path]
+    for i, p in enumerate(path):
+        d = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]; d = d / np.linalg.norm(d); a = np.cross(d, [0, 0, 1]); a = a / (np.linalg.norm(a) + 1e-6); b = np.cross(d, a); rr = r if np.isscalar(r) else r[i]
+        V += [tuple(p + (a * math.cos(t) + b * math.sin(t)) * rr) for t in np.linspace(0, 2 * math.pi, n, endpoint=False)]
+    for j in range(len(path) - 1): F += [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for i in range(n)]
+    return V, F
+
+
+def dress(B, spec):
+    """All garments for one person. Returns (clothing objects, cover objects)."""
+    g = spec['wear']; out = []; J = B.bones; W, C, KN, NK, k = B.waist, B.crotch, B.knee, B.neck, B.k
+    bell = lambda t, a, b: math.sin(math.pi * min(1, max(0, (t - a) / (b - a))))
+    torso = lambda a, l: a < 0.05 and l < 0.25
+    add = lambda o: out.append(o) if o else None
+    front = lambda c: c[1] < J['spine_02'][1] - 0.01
+    if 'stockings' in g: add(B.cut('helper-tights', lambda c, a, l, f: 0.8 < l < (1.45 if any('boot' in x[1] for x in spec.get('assets', [])) else 9), lambda p, a, l: 0.003, 'stockings', material('stockings', g['stockings'], kind='linen', dirt=0.7), wrinkle=0.001, rim=0))
+    if 'breeches' in g:
+        col, cut_at, wide = g['breeches']
+        add(B.cut('helper-tights', lambda c, a, l, f: a < 0 and c[2] < W + 0.03 and l < cut_at, lambda p, a, l: 0.010 + (wide * bell(l, -0.35, cut_at + 0.12) if l >= 0 else wide * 0.3), 'breeches', material('breeches', col, kind=g.get('legcloth', 'wool'), tint=0.0), wrinkle=0.009, smooth=2))
+    if 'shirt' in g:
+        s = g['shirt']; vz = NK - s.get('v', 0.10) * k; ln = s.get('sleeve', 1.88)
+        def keep(c, a, l, f):
+            if l > 0.3 or c[2] < W - 0.07 * k: return False
+            if a > ln: return False
+            return not (front(c) and c[2] > vz and abs(c[0]) < (c[2] - vz) * 0.62 + 0.012)
+        add(B.cut('helper-tights', keep, lambda p, a, l: 0.010 + (0.030 * s.get('puff', 1) * bell(a, 0.2, ln + 0.02) if a > 0 else 0.004), 'shirt', material('shirt', s['color'], kind=s.get('kind', 'linen'), tint=s.get('tint', 0), stripe=s.get('stripe')), wrinkle=0.008, smooth=1))
+    if 'waistcoat' in g:
+        vz = NK - 0.17 * k; hem = C + 0.02 * k
+        add(B.cut('helper-tights', lambda c, a, l, f: a < 0.09 and c[2] > hem and c[2] < NK + 0.0 and not (front(c) and c[2] > vz and abs(c[0]) < (c[2] - vz) * 0.55 + 0.01), lambda p, a, l: 0.021 + 0.02 * max(0, W - p[2]) * 3, 'waistcoat', material('waistcoat', g['waistcoat'], kind=g.get('waistkind', 'wool'), stripe=g.get('waiststripe')), wrinkle=0.003, smooth=2))
+    if 'coat' in g:
+        s = g['coat']; cm = material('coat', s['color'], kind=s.get('kind', 'wool'), tint=s.get('tint', 1)); hem = s.get('hem', KN + 0.05); ln = s.get('sleeve', 1.74); open_ = s.get('open', 0.055) * k
+        gap = lambda z: open_ * (0.75 + max(0, W + 0.1 - z) * 1.1 + max(0, z - (NK - 0.12 * k)) * 1.6)
+        add(B.cut('helper-tights', lambda c, a, l, f: l < 0.2 and a < ln and c[2] > W - 0.03 and not (front(c) and abs(c[0]) < gap(c[2]) and a < 0.05), lambda p, a, l: 0.031 + (0.014 * bell(a, 0.1, 1.9) if a > 0 else 0), 'coat', cm, wrinkle=0.006, smooth=2, rim=0.007))
+        add(B.cut('helper-skirt', lambda c, a, l, f: c[2] > hem and c[2] < W + 0.02 and not (front(c) and abs(c[0]) < gap(c[2])), lambda p, a, l: 0.030 + 0.10 * max(0, W - p[2]), 'coatskirt', cm, wrinkle=0.012, smooth=1, rim=0.007))
+        if s.get('cuff'):
+            add(B.cut('helper-tights', lambda c, a, l, f: ln - 0.42 < a < ln, lambda p, a, l: 0.058 - 0.012 * (ln - a), 'cuffs', material('cuff', s['cuff'], kind='wool', tint=0.0 if s['cuff'] != s['color'] else 1), wrinkle=0.002, smooth=1, rim=0.01))
+        if s.get('buttons'):
+            V, F = [], []; bm = material('button', s['buttons'], kind='metal', dirt=0); tri = BVHTree.FromPolygons([v.co for v in out[-3 if s.get('cuff') else -2].data.vertices], [p.vertices for p in out[-3 if s.get('cuff') else -2].data.polygons])
+            for sd in (-1, 1):
+                for i in range(9):
+                    z = NK - 0.12 * k - i * 0.042 * k; x = sd * (gap(z) + 0.022); h = tri.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0]
+                    if not h: continue
+                    o = len(V); V += [(x + math.sin(t) * 0.0085, h.y - 0.001, z + math.cos(t) * 0.0085) for t in np.linspace(0, 2 * math.pi, 7, endpoint=False)] + [(x, h.y - 0.007, z)]; F += [(o + j, o + (j + 1) % 7, o + 7) for j in range(7)]
+            if V: out.append(B.rigid(V, F, 'buttons', bm, 'spine_03'))
+    if 'bodice' in g:
+        s = g['bodice']; nz = NK - s.get('neck', 0.085) * k; ln = s.get('sleeve', 0.95)
+        add(B.cut('helper-tights', lambda c, a, l, f: l < 0.2 and a < ln and c[2] > W - 0.05 and not (c[2] > nz and abs(c[0]) < 0.105 * k and a < 0.05 and c[1] < J['neck_01'][1] + 0.03), lambda p, a, l: 0.017 + (0.03 * bell(a, 0.1, ln + 0.05) if a > 0 else 0), 'bodice', material('bodice', s['color'], kind=s.get('kind', 'wool'), tint=s.get('tint', 1), stripe=s.get('stripe')), wrinkle=0.003, smooth=1))
+        if s.get('chemise'): add(B.cut('helper-tights', lambda c, a, l, f: l < 0 and a < ln + 0.38 and c[2] > W and (a > ln - 0.25 or c[2] > nz - 0.02) and not (c[2] > nz + 0.028 and abs(c[0]) < 0.085 * k and c[1] < J['neck_01'][1] + 0.02), lambda p, a, l: 0.005 + (0.030 * bell(a, ln - 0.1, ln + 0.4) if a > ln - 0.1 else 0), 'chemise', material('chemise', s['chemise'], kind='linen'), wrinkle=0.005))
+    if 'skirt' in g:
+        s = g['skirt']; hem = s.get('hem', 0.05)
+        full = s.get('full', 0.13)
+        add(B.cut('helper-skirt', lambda c, a, l, f: c[2] > hem and c[2] < W + 0.04, lambda p, a, l: 0.018 + full * max(0, W - p[2]) + 0.012 * math.sin(math.atan2(p[0], p[1]) * 15) * min(1, max(0, W - p[2]) * 3), 'skirt', material('skirt', s['color'], kind=s.get('kind', 'wool'), tint=s.get('tint', 1), stripe=s.get('stripe'), dirt=0.6), wrinkle=0.006))
+        if s.get('apron'): add(B.cut('helper-skirt', lambda c, a, l, f: c[2] > hem + 0.17 and c[2] < W + 0.03 and front(c) and abs(math.atan2(c[0], -c[1])) < 0.85, lambda p, a, l: 0.034 + full * max(0, W - p[2]) + 0.012 * math.sin(math.atan2(p[0], p[1]) * 15) * min(1, max(0, W - p[2]) * 3), 'apron', material('apron', s['apron'], kind='linen', dirt=0.7), wrinkle=0.005))
+    if g.get('bib'):
+        col, kd = g['bib']; am = material('bib', col, kind=kd, dirt=0.5)
+        add(B.cut('helper-skirt', lambda c, a, l, f: KN - 0.02 < c[2] < W + 0.03 and front(c) and abs(math.atan2(c[0], -c[1])) < 0.95, lambda p, a, l: 0.036, 'bibskirt', am, wrinkle=0.008))
+        add(B.cut('helper-tights', lambda c, a, l, f: a < 0 and W - 0.01 < c[2] < NK - 0.13 * k and front(c) and abs(c[0]) < 0.115 * k, lambda p, a, l: 0.024, 'bibtop', am, wrinkle=0.002))
+    if g.get('shawl'): add(B.cut('helper-tights', lambda c, a, l, f: a < 0.42 and c[2] > NK - (0.20 if not front(c) else 0.17 - abs(c[0]) * 0.5) * k and not (front(c) and abs(c[0]) < 0.02 + max(0, c[2] - (NK - 0.12 * k)) * 0.8), lambda p, a, l: 0.034, 'shawl', material('shawl', g['shawl'], kind='wool', dirt=0), wrinkle=0.008, smooth=2, rim=0.006))
+    if g.get('neck'): add(B.cut('body', lambda c, a, l, f: NK - 0.03 < c[2] < NK + 0.03 * k and a < 0.02 and abs(c[0]) < 0.1, lambda p, a, l: 0.016, 'collar', material('collar', g['neck'], kind='linen', dirt=0), wrinkle=0.006, rim=0.005))
+    if 'belt' in g:
+        off = 0.052 if 'coat' in g and g['coat'].get('belted') else 0.036
+        add(B.cut('helper-tights', lambda c, a, l, f: a < 0 and abs(c[2] - W) < 0.04 * k, lambda p, a, l: off, 'belt', material('belt', g['belt'], kind='leather' if not g.get('sash') else 'silk', dirt=0), wrinkle=0.001, smooth=1, rim=0.006))
+    if g.get('cravat'):
+        y = B.co[[i for i, w in enumerate(B.w) if 'body' in w and abs(B.co[i][2] - (NK + 0.02)) < 0.02 and abs(B.co[i][0]) < 0.02]][:, 1].min()
+        V, F = [], []
+        for j in range(7):
+            for i in range(5): u = (i / 4 - 0.5); t = j / 6; V.append((u * (0.055 + 0.045 * t) * k, y - 0.010 - 0.022 * math.sin(math.pi * min(1, t * 1.1)) - 0.007 * math.cos(u * 14 + j * 0.6), NK + 0.035 * k - t * 0.125 * k))
+        F = [(j * 5 + i, j * 5 + i + 1, (j + 1) * 5 + i + 1, (j + 1) * 5 + i) for j in range(6) for i in range(4)]
+        o = B.rigid(V, F, 'cravat', material('cravat', g['cravat'], kind='linen', dirt=0), 'spine_03'); B.finish(o, 0, 0.005); out.append(o)
+        add(B.cut('body', lambda c, a, l, f: NK - 0.012 < c[2] < NK + 0.052 * k and a < 0.02 and abs(c[0]) < 0.09, lambda p, a, l: 0.011, 'collar', material('collar', g['cravat'], kind='linen', dirt=0), wrinkle=0.003, rim=0.004))
+    if g.get('baldric'):
+        r = J['spine_03']; pts = []; tr = BVHTree.FromPolygons([v.co for o in out for v in o.data.vertices], sum([[tuple(i + sum(len(q.data.vertices) for q in out[:n]) for i in p.vertices) for p in o.data.polygons] for n, o in enumerate(out)], []))
+        for a in np.linspace(0, 2 * math.pi, 30, endpoint=False):
+            d = np.array([math.sin(a), -math.cos(a), 0]); z = (W + 0.0) + (NK - 0.02 - W) * (0.5 + 0.5 * math.sin(a)); o0 = Vector((0, r[1], z)) + Vector(d) * 0.30 * k; h = tr.ray_cast(o0, -Vector(d))[0]
+            if h: pts.append((h, d))
+        V, F = [], []; n = len(pts)
+        for h, d in pts: V += [tuple(np.array(h) + d * 0.008 + [0, 0, 0.022]), tuple(np.array(h) + d * 0.008 - [0, 0, 0.022])]
+        F = [(2 * i, 2 * i + 1, 2 * ((i + 1) % n) + 1, 2 * ((i + 1) % n)) for i in range(n)]
+        o = B.rigid(V, F, 'baldric', material('baldric', g['baldric'], kind='leather', dirt=0), 'spine_02'); B.finish(o, 0, 0.005); out.append(o)
+    if g.get('kerchief'):  # headscarf or cap hugging the skull
+        col, puff = g['kerchief'][:2]; c, rx, ry, top = B.head(); lo = c[2] + 0.012
+        add(B.cut('body', lambda q, a, l, f: q[2] > lo - max(0, q[1] - c[1]) * 0.75 and q[2] > NK + 0.04 and not all(('ears' in B.cw[i]) for i in f), lambda p, a, l: 0.010 + puff * math.sin(math.pi * min(1, max(0, (p[2] - lo) / (top - lo)) * 0.6 + 0.2)), 'scarf', material('scarf', col, kind='linen', stripe=g['kerchief'][2] if len(g['kerchief']) > 2 else None, dirt=0), wrinkle=0.004, smooth=2, rim=0.005))
+    if g.get('hat'): out += hat(B, *g['hat'])
+    return out
+
+
+# ---------------------------------------------------------------- assets
+def data_dir(): return importlib.import_module(MOD + '.services.locationservice').LocationService.get_user_data()
+def find(kind, name):
+    hits = []
+    for r, _, fs in os.walk(os.path.join(data_dir(), kind)):
+        for f in fs:
+            if f.lower().startswith(name.lower()) and f.endswith('.mhclo'): hits.append(os.path.join(r, f))
+    if not hits: raise RuntimeError(f'no asset {kind}/{name}')
+    return min(hits, key=lambda p: len(os.path.basename(p)))  # closest name wins: robe, not robe_hood
+
+
+def mhmat(path):
+    d = {}; base = os.path.dirname(path)
+    for l in open(path, errors='ignore'):
+        p = l.split(None, 1)
+        if len(p) == 2 and p[0].lower().endswith('texture'): d[p[0].lower()] = os.path.join(base, p[1].strip())
+    return d
+
+
+def attach(B, kind, name, cap, gain=(1, 1, 1), sat=1.0, tint=0.0, rough=0.7, mat=None):
+    path = find(kind, name); o = B.H.add_mhclo_asset(path, B.obj, asset_type={'hair': 'Hair', 'eyes': 'Eyes', 'eyebrows': 'Eyebrows'}.get(kind, 'Clothes'), subdiv_levels=0, material_type='MAKESKIN', set_up_rigging=True, interpolate_weights=True)
+    mm = None
+    for l in open(path, errors='ignore'):
+        if l.startswith('material'): mm = os.path.join(os.path.dirname(path), l.split(None, 1)[1].strip())
+    if mat: mm = os.path.join(os.path.dirname(path), mat) if not os.path.isabs(mat) else mat
+    tx = mhmat(mm); o.modifiers.clear() if False else None
+    dg = bpy.context.evaluated_depsgraph_get()
+    for m in list(o.modifiers): o.modifiers.remove(m)
+    o.parent = None
+    o.data.materials.clear(); dif = tx.get('diffusetexture'); nrm = tx.get('normalmaptexture')
+    o.data.materials.append(material(f'{kind}_{name}', '#444444', img=dif if dif and os.path.exists(dif) else None, normal=nrm if nrm and os.path.exists(nrm) else None, gain=gain, sat=sat, tint=tint, rough=rough, alpha=kind in ('hair', 'eyebrows') or 'beard' in name or 'moust' in name))
+    o.data.uv_layers[0].name = 'src'
+    if o.data.shape_keys: o.shape_key_clear()
+    n = sum(len(p.vertices) - 2 for p in o.data.polygons)
+    if n > cap: bpy.context.view_layer.objects.active = o; m = o.modifiers.new('d', 'DECIMATE'); m.ratio = cap / n; bpy.ops.object.modifier_apply(modifier='d')
+    for p in o.data.polygons: p.use_smooth = True
+    keep = [g.name for g in o.vertex_groups if g.name in B.bones]
+    for g in list(o.vertex_groups):
+        if g.name not in keep: o.vertex_groups.remove(g)
+    o['kind'] = kind; return o
+
+
+def skin(B, spec, clothes):
+    s = spec['skin']; tx = {}
+    for r, _, fs in os.walk(os.path.join(data_dir(), 'skins', s['name'])):
+        for f in fs:
+            if f.endswith('.mhmat') and 'diffusetexture' not in tx: tx = mhmat(os.path.join(r, f))
+    mat = material('skin', img=tx['diffusetexture'], normal=tx.get('normalmaptexture') if os.path.exists(tx.get('normalmaptexture', '')) else None, gain=s.get('gain', (1, 1, 1)), sat=s.get('sat', 1), rough=0.52)
+    trees = [BVHTree.FromPolygons([v.co for v in o.data.vertices], [p.vertices for p in o.data.polygons]) for o in clothes]
+    keepz = B.neck + 0.05
+    def keep(c, a, l, f):
+        if c[2] > keepz or a > 1.93: return True
+        n = Vector(B.nor[list(f)].mean(0)).normalized(); p = Vector(c)
+        return not any((h := t.ray_cast(p - n * 0.004, n, 0.5)[0]) is not None for t in trees)
+    FA = B.topo('body')[5]; vis = {}
+    for f in FA:
+        c = B.co[list(f)].mean(0); vis[f] = keep(c, max(B.arm[i] for i in f), 0, f)
+    top = B.neck - 0.17 * B.k if spec['body']['gender'] < 0.5 else B.bones['spine_03'][2]
+    B.bare = sum(1 for f in FA if vis[f] and abs(B.co[list(f)].mean(0)[0]) < 0.24 * B.k and max(B.arm[i] for i in f) < 0 and B.crotch - 0.12 < B.co[list(f)].mean(0)[2] < top)
+    for _ in range(3):
+        seen = {i for f in FA if vis[f] for i in f}
+        for f in FA:
+            if not vis[f] and any(i in seen for i in f): vis[f] = True
+    return B.cut('body', lambda c, a, l, f: vis[f], lambda p, a, l: 0.0, 'skin', mat, wrinkle=0, rim=0)
+
+
+# ---------------------------------------------------------------- bake
+def bake(o, name):
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False
+    sc.render.bake.margin = 6; sc.render.bake.use_clear = True; sc.world = sc.world or bpy.data.worlds.new('w')
+    if hasattr(sc.world, 'light_settings'): sc.world.light_settings.distance = 0.22
+    res = {}
+    def run(kind, samples, tgt):
+        img = bpy.data.images.new(f'bk_{kind}', ATLAS, ATLAS, alpha=False, float_buffer=False); img.colorspace_settings.name = 'Non-Color' if tgt != 'color' else 'sRGB'
+        for m in o.data.materials:
+            nt = m.node_tree; em = nt.nodes.get('em') or nt.nodes.new('ShaderNodeEmission'); em.name = 'em'
+            for l in list(em.inputs[0].links): nt.links.remove(l)
+            col, al = PASS[m.name]; out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'); bs = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+            if tgt == 'color': nt.links.new(col, em.inputs[0])
+            elif tgt == 'alpha':
+                if al: nt.links.new(al, em.inputs[0])
+                else: em.inputs[0].default_value = (1, 1, 1, 1)
+            elif tgt == 'orm': em.inputs[0].default_value = (0, m['rough'], m['tint'], 1)
+            nt.links.new(em.outputs[0] if kind == 'EMIT' else bs.outputs[0], out.inputs[0])
+            t = nt.nodes.get('bt') or nt.nodes.new('ShaderNodeTexImage'); t.name = 'bt'; t.image = img; nt.nodes.active = t
+            for n in nt.nodes: n.select = n == t
+        sc.cycles.samples = samples; bpy.ops.object.bake(type=kind, margin=6)
+        a = np.empty(ATLAS * ATLAS * 4, np.float32); img.pixels.foreach_get(a); bpy.data.images.remove(img); return a.reshape(ATLAS, ATLAS, 4)[::-1, :, :3].copy()
+    res['color'] = run('EMIT', 1, 'color'); res['alpha'] = run('EMIT', 1, 'alpha')[..., 0]; res['orm'] = run('EMIT', 1, 'orm'); res['normal'] = run('NORMAL', 2, 'n'); res['ao'] = run('AO', 24, 'ao')[..., 0]
+    return res
+
+
+def save_img(a, size, quality, tmp):
+    h, w = a.shape[:2]; c = a.shape[2]; img = bpy.data.images.new('sv', w, h, alpha=c == 4); img.colorspace_settings.name = 'Non-Color'; img.alpha_mode = 'CHANNEL_PACKED'
+    b = np.ones((h, w, 4), np.float32); b[..., :c] = np.clip(a, 0, 1); img.pixels.foreach_set(b[::-1].ravel()); img.update()
+    if size != w: img.scale(size, size)
+    sc = bpy.context.scene; img.filepath_raw = tmp; img.file_format = 'WEBP'; img.save(quality=quality); bpy.data.images.remove(img); d = open(tmp, 'rb').read(); os.remove(tmp); return d
+
+
+# ---------------------------------------------------------------- skeleton
+def load_rig():
+    d = open(RIG_SRC, 'rb').read(); n = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + n]); nodes = j['nodes']; par = {}
+    for i, x in enumerate(nodes):
+        for c in x.get('children', []): par[c] = i
+    def L(x):
+        m = np.eye(4); q = x.get('rotation', [0, 0, 0, 1]); X, Y, Z, W = q
+        m[:3, :3] = np.array([[1 - 2 * (Y * Y + Z * Z), 2 * (X * Y - Z * W), 2 * (X * Z + Y * W)], [2 * (X * Y + Z * W), 1 - 2 * (X * X + Z * Z), 2 * (Y * Z - X * W)], [2 * (X * Z - Y * W), 2 * (Y * Z + X * W), 1 - 2 * (X * X + Y * Y)]]) * np.array(x.get('scale', [1, 1, 1])); m[:3, 3] = x.get('translation', [0, 0, 0]); return m
+    G = {}
+    def g(i):
+        if i not in G: G[i] = (g(par[i]) if i in par else np.eye(4)) @ L(nodes[i])
+        return G[i]
+    J = j['skins'][0]['joints']; names = [nodes[i]['name'] for i in J]
+    return names, {nodes[i]['name']: (nodes[par[i]]['name'] if par.get(i) in J else None) for i in J}, {nodes[i]['name']: g(i) for i in J}
+
+
+def quat(m):
+    q = Matrix(m.tolist()).to_quaternion(); return [q.x, q.y, q.z, q.w]
+
+
+def rebind(B, P, N, weights, names, parent, G):
+    """Swing limbs from the MPFB A-pose into the animation library's rest pose."""
+    cv = lambda v: np.stack([v[..., 0], v[..., 2], -v[..., 1]], -1)
+    src = {}
+    low = {k.lower(): v for k, v in B.bones.items()}; tl = {k.lower(): v for k, v in B.tails.items()}
+    for b in names:
+        if b.lower() in low: src[b] = cv(np.array(low[b.lower()]))
+    for b in names:  # leaves sit at the tail of the last real joint
+        if b not in src:
+            p = parent[b]; src[b] = cv(np.array(tl[p.lower()])) if p and p.lower() in tl else src.get(p, np.zeros(3))
+    nxt = {}
+    for b in names:
+        p = parent[b]
+        if p and p not in nxt: nxt[p] = b
+    for s in 'lr': nxt[f'hand_{s}'] = f'middle_01_{s}'
+    unit = lambda v: v / (np.linalg.norm(v) + 1e-9)
+    def between(a, b):
+        v = np.cross(a, b); c = float(np.dot(a, b)); K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3) + K + K @ K / (1 + c + 1e-9)
+    R, D = {}, {}
+    for b in names:
+        p = parent[b]; Rp = R[p] if p else np.eye(3); D[b] = (D[p] + Rp @ (src[b] - src[p])) if p else src[b].copy()
+        core = b.lower() in ('root', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head') or b.startswith(('foot', 'ball'))
+        if core or b not in nxt: R[b] = np.eye(3) if core else Rp; continue
+        c = nxt[b]; dst = unit(G[c][:3, 3] - G[b][:3, 3]); s0 = unit(src[c] - src[b])
+        if b.startswith('hand'):
+            s = b[-1]; f = lambda M: (lambda x, y: np.stack([x, unit(y - x * np.dot(x, y)), np.cross(x, unit(y - x * np.dot(x, y)))], 1))
+            fr = lambda a, y: np.stack([a, unit(y - a * np.dot(a, y)), np.cross(a, unit(y - a * np.dot(a, y)))], 1)
+            R[b] = fr(dst, G[f'pinky_01_{s}'][:3, 3] - G[f'index_01_{s}'][:3, 3]) @ fr(s0, src[f'pinky_01_{s}'] - src[f'index_01_{s}']).T
+        else: R[b] = between(unit(Rp @ s0), dst) @ Rp
+        if b.startswith('clavicle'): R[b] = np.eye(3) if np.dot(s0, dst) > 0.97 else R[b]
+    P, N = cv(P), cv(N); ji = {b.lower(): i for i, b in enumerate(names)}
+    nb = len(names); A = np.zeros((len(P), nb), np.float32)
+    for i, w in enumerate(weights):
+        for g, v in w.items():
+            if g.lower() in ji: A[i, ji[g.lower()]] += v
+    bad = A.sum(1) < 1e-4; A[bad, ji['spine_02']] = 1
+    order = np.argsort(-A, 1)[:, :4]; W4 = np.take_along_axis(A, order, 1); W4 /= W4.sum(1, keepdims=True)
+    outP = np.zeros_like(P); outN = np.zeros_like(N)
+    for j in range(4):
+        for bi in np.unique(order[:, j]):
+            m = order[:, j] == bi; b = names[bi]; outP[m] += W4[m, j:j + 1] * ((P[m] - src[b]) @ R[b].T + D[b]); outN[m] += W4[m, j:j + 1] * (N[m] @ R[b].T)
+    outN /= np.linalg.norm(outN, axis=1, keepdims=True) + 1e-9
+    floor = outP[:, 1].min(); outP[:, 1] -= floor
+    for b in names:
+        if b != names[0]: D[b][1] -= floor
+    D[names[0]] = np.zeros(3); fit = float(G['pelvis'][1, 3] / D['pelvis'][1])
+    for b in names: D[b] = D[b] * fit
+    return outP * fit, outN, order.astype(np.uint8), W4, D, 1 / fit
+
+
+def arrays(o):
+    """Split to unique (vertex, uv) corners."""
+    me = o.data; me.calc_loop_triangles(); uv = me.uv_layers['atlas'].data; gn = [g.name for g in o.vertex_groups]; key = {}; P, N, U, W, I = [], [], [], [], []
+    cn = me.corner_normals
+    for t in me.loop_triangles:
+        for li in t.loops:
+            vi = me.loops[li].vertex_index; q = uv[li].uv; nn = cn[li].vector; k = (vi, round(q.x, 5), round(q.y, 5), round(nn.x, 2), round(nn.y, 2), round(nn.z, 2)); j = key.get(k)
+            if j is None: j = key[k] = len(P); v = me.vertices[vi]; P.append(v.co[:]); N.append(nn[:]); U.append((q.x, 1 - q.y)); W.append({gn[g.group]: g.weight for g in v.groups if g.weight > 1e-4})
+            I.append(j)
+    return np.array(P), np.array(N), np.array(U, np.float32), W, np.array(I, np.uint32)
+
+
+def write_glb(path, lods, imgs, names, parent, G, D):
+    buf = bytearray(); views, acc = [], []
+    def view(b, target=None):
+        while len(buf) % 4: buf.append(0)
+        views.append({'buffer': 0, 'byteOffset': len(buf), 'byteLength': len(b), **({'target': target} if target else {})}); buf.extend(b); return len(views) - 1
+    def accessor(a, comp, typ, target=None, mm=False, norm=False):
+        d = {'bufferView': view(a.tobytes(), target), 'componentType': comp, 'count': len(a), 'type': typ}
+        if mm: d['min'] = a.min(0).tolist(); d['max'] = a.max(0).tolist()
+        if norm: d['normalized'] = True
+        acc.append(d); return len(acc) - 1
+    nodes = [{'name': b, 'children': []} for b in names]; ix = {b: i for i, b in enumerate(names)}; ibm = []
+    for b in names:
+        p = parent[b]; Rg = G[b][:3, :3] / np.linalg.norm(G[b][:3, :3], axis=0); M = np.eye(4); M[:3, :3] = Rg; M[:3, 3] = D[b]; ibm.append(np.linalg.inv(M).T.astype(np.float32))
+        if p: Rp = G[p][:3, :3] / np.linalg.norm(G[p][:3, :3], axis=0); lr = Rp.T @ Rg; lt = Rp.T @ (D[b] - D[p]); nodes[ix[p]]['children'].append(ix[b])
+        else: lr, lt = Rg, D[b]
+        nodes[ix[b]].update(rotation=[round(float(x), 7) for x in quat(lr)], translation=[round(float(x), 6) for x in lt])
+    for n in nodes:
+        if not n['children']: del n['children']
+    skin_ = {'joints': list(range(len(names))), 'skeleton': 0, 'inverseBindMatrices': accessor(np.array(ibm).reshape(-1, 16), 5126, 'MAT4')}
+    meshes = []
+    for nm, (P, N, U, J, W, I) in lods.items():
+        w8 = np.round(W * 255).astype(np.int32); w8[:, 0] += 255 - w8.sum(1)
+        meshes.append({'name': nm, 'primitives': [{'attributes': {'POSITION': accessor(P.astype(np.float32), 5126, 'VEC3', 34962, True), 'NORMAL': accessor(N.astype(np.float32), 5126, 'VEC3', 34962), 'TEXCOORD_0': accessor(U.astype(np.float32), 5126, 'VEC2', 34962), 'JOINTS_0': accessor(J, 5121, 'VEC4', 34962), 'WEIGHTS_0': accessor(w8.astype(np.uint8), 5121, 'VEC4', 34962, norm=True)}, 'indices': accessor(I.astype(np.uint32), 5125, 'SCALAR', 34963), 'material': 0}]})
+        nodes.append({'name': nm, 'mesh': len(meshes) - 1, 'skin': 0})
+    images = [{'mimeType': 'image/webp', 'bufferView': view(d)} for d in imgs]; tex = [{'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': i}}} for i in range(len(imgs))]
+    roots = [0] + list(range(len(names), len(nodes)))
+    js = {'asset': {'version': '2.0', 'generator': 'golden-age people'}, 'extensionsUsed': ['EXT_texture_webp'], 'extensionsRequired': ['EXT_texture_webp'], 'scene': 0, 'scenes': [{'nodes': roots}], 'nodes': nodes, 'meshes': meshes, 'skins': [skin_], 'images': images, 'textures': tex, 'samplers': [{'magFilter': 9729, 'minFilter': 9987}],
+          'materials': [{'name': 'person', 'doubleSided': True, 'alphaMode': 'MASK', 'alphaCutoff': 0.42, 'normalTexture': {'index': 1}, 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicRoughnessTexture': {'index': 2}, 'metallicFactor': 0, 'roughnessFactor': 1}}],
+          'accessors': acc, 'bufferViews': views, 'buffers': [{'byteLength': len(buf)}]}
+    jb = json.dumps(js, separators=(',', ':')).encode(); jb += b' ' * (-len(jb) % 4)
+    while len(buf) % 4: buf.append(0)
+    with open(path, 'wb') as f: f.write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(jb) + 8 + len(buf)) + struct.pack('<II', len(jb), 0x4E4F534A) + jb + struct.pack('<II', len(buf), 0x004E4942) + bytes(buf))
+
+
+SCALE = {'skin': 1.0, 'eyes': 1.4, 'eyebrows': 1.2, 'hair': 0.62, 'buttons': 1.0}
+
+
+def make(name, spec, rig):
+    bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.preferences.addon_enable(module=MOD); PASS.clear()
+    B = Body(spec); clothes = dress(B, spec); extra = []
+    for kind, asset, opt in spec.get('assets', []):
+        o = attach(B, kind, asset, opt.get('cap', 2200), gain=opt.get('gain', (1, 1, 1)), sat=opt.get('sat', 1), tint=opt.get('tint', 0), rough=opt.get('rough', 0.7), mat=opt.get('mat')); extra.append(o)
+        if kind == 'clothes' and not opt.get('open'): clothes.append(o)
+    body = skin(B, spec, clothes); g = spec['wear']
+    if g.get('hat') or g.get('kerchief'):
+        lo = B.head()[0][2] + (0.012 if g.get('hat') else 0.004); cy = B.head()[0][1]
+        for o in [body] + [e for e in extra if e.get('kind') == 'hair']:
+            bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z > lo - (0 if g.get('hat') else max(0, f.calc_center_median().y - cy) * 0.75 - 0.012)], context='FACES'); bm.to_mesh(o.data); bm.free()
+    count = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
+    def thin(objs, cap):
+        n = sum(map(count, objs))
+        if n <= cap: return
+        for o in objs: bpy.context.view_layer.objects.active = o; m = o.modifiers.new('d', 'DECIMATE'); m.ratio = cap / n; bpy.ops.object.modifier_apply(modifier='d')
+    cap = spec.get('tris', 11000); thin([body], int(cap * 0.42)); rest = [body] + [e for e in extra if e not in clothes]; fine = [o for o in clothes if o.name.split('.')[0] in ('hat', 'hattrim', 'buttons', 'cravat', 'baldric', 'belt') or o.get('kind') == 'clothes']
+    thin([o for o in clothes if o not in fine], max(3000, cap - sum(map(count, rest + fine))))
+    B.obj.hide_render = True; B.rig.hide_render = True
+    # Everyone is dressed: refuse to export a figure whose torso or hips are bare.
+    bare = B.bare
+    if bare > 30: raise RuntimeError(f'{name}: {bare} uncovered torso faces')
+    parts = [body] + clothes + [o for o in extra if o not in clothes]
+    bpy.ops.object.select_all(action='DESELECT')
+    tag = {}
+    for o in parts:
+        for m in o.data.materials: tag[m.name] = 'hair' if o.get('kind') == 'hair' else o.get('kind') or o.name.split('.')[0]
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = body; bpy.ops.object.join(); o = body; me = o.data
+    # Atlas: even texel density, then favour the face and economise on hair.
+    uv = me.uv_layers.new(name='atlas')
+    flat = []
+    for p in me.polygons:
+        t = tag[me.materials[p.material_index].name]; flat.append(t not in ('skin', 'hair', 'eyes', 'eyebrows', 'clothes'))
+    src = me.uv_layers['src'].data
+    for i in range(len(src)): uv.data[i].uv = src[i].uv
+    me.uv_layers.active = uv; uv.active_render = True
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_mode(type='FACE'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
+    for p, s in zip(me.polygons, flat): p.select = s
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.0); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
+    me = o.data; uv = me.uv_layers['atlas']  # layer handles go stale across mode switches
+    faceZ = B.neck + 0.06
+    for p in me.polygons:
+        t = tag[me.materials[p.material_index].name]; k = SCALE.get(t, 0.8)
+        if t == 'skin' and p.center.z > faceZ: k = 2.3
+        for li in p.loop_indices: uv.data[li].uv *= k
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin=0.003, margin_method='FRACTION'); bpy.ops.object.mode_set(mode='OBJECT')
+    im = bake(o, name)
+    ao = np.clip(im['ao'], 0, 1)[..., None]; col = im['color'] * (0.42 + 0.58 * ao); alpha = np.where(im['alpha'] > 0.42, 1.0 - 0.45 * np.clip(im['orm'][..., 2], 0, 1), im['alpha'] * 0.9)[..., None]
+    orm = im['orm']; orm[..., 0] = ao[..., 0]
+    tmp = os.path.join(OUT, f'.{name}.webp'); imgs = [save_img(np.concatenate([col, alpha], 2), 2048 if spec.get('hero') else 1024, 84, tmp), save_img(im['normal'], 1024, 80, tmp), save_img(orm, 512, 80, tmp)]
+    names, parent, G = rig; lods = {}; tris = {}
+    for lod, cap in (('lod0', spec.get('tris', 11000)), ('lod1', 2400)):
+        c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c); n = sum(len(p.vertices) - 2 for p in c.data.polygons)
+        if n > cap: bpy.context.view_layer.objects.active = c; m = c.modifiers.new('d', 'DECIMATE'); m.ratio = cap / n; bpy.ops.object.modifier_apply(modifier='d')
+        P, N, U, W, I = arrays(c); P2, N2, J, W4, D, true = rebind(B, P, N, W, names, parent, G); lods[lod] = (P2, N2, U, J, W4, I); tris[lod] = len(I) // 3; bpy.data.objects.remove(c)
+    path = os.path.join(OUT, name + '.glb'); write_glb(path, lods, imgs, names, parent, G, D)
+    ix = os.path.join(OUT, 'index.json'); idx = json.load(open(ix)) if os.path.exists(ix) else {}
+    idx[name] = {'scale': round(true, 4), 'height': round(float(lods['lod0'][0][:, 1].max() * true), 3), 'female': spec['body']['gender'] < 0.5}; json.dump(dict(sorted(idx.items())), open(ix, 'w'), indent=1)
+    print('@@', name, tris, f'{os.path.getsize(path) / 1024:.0f} KiB', f'height {lods["lod0"][0][:, 1].max():.2f}', flush=True)
+
+
+rig = load_rig()
+for nm, sp in CAST.items():
+    if only and nm not in only: continue
+    try: make(nm, sp, rig)
+    except Exception as e:
+        import traceback; print('@@ FAILED', nm, traceback.format_exc().replace('\n', '\n@@ '), flush=True)

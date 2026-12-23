@@ -44,6 +44,11 @@ for name, (src, tris, height) in PROPS.items():
     o.name = o.data.name = 'p_' + name; done.append(o)
     print('@@', name, n, '->', len(o.data.polygons), [round((hi[i] - lo[i]) * k, 2) for i in range(3)], len(o.data.materials))
 for m in bpy.data.materials:
+    for n in m.node_tree.nodes:  # transmission makes the engine redraw the whole scene for refraction
+        if n.type == 'BSDF_PRINCIPLED':
+            t = n.inputs['Transmission Weight']
+            for l in list(t.links): m.node_tree.links.remove(l)
+            t.default_value = 0
     for n in list(m.node_tree.nodes):
         if n.type == 'TEX_IMAGE' and (n.image is None or not n.image.size[0] or not n.image.has_data and not n.image.pixels): m.node_tree.nodes.remove(n)
 for im in bpy.data.images:
