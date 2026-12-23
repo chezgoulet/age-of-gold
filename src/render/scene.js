@@ -4,7 +4,7 @@
 import { createEnvironment } from './materials.js';
 import {
   Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight,
-  ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration,
+  ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves,
 } from '@babylonjs/core';
 
 export function autoQualityFor(backend) {
@@ -60,8 +60,11 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   const ip = scene.imageProcessingConfiguration;
   ip.toneMappingEnabled = true;
   ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-  ip.exposure = 1.14;
-  ip.contrast = 1.12;
+  ip.exposure = 1.22;
+  ip.contrast = 1.14;
+  const curves = new ColorCurves();
+  curves.globalSaturation = 14; curves.shadowsHue = 220; curves.shadowsDensity = 14; curves.highlightsHue = 38; curves.highlightsDensity = 18;
+  ip.colorCurves = curves; ip.colorCurvesEnabled = true;
   // Dithering avoids banding in the golden-hour sky/haze gradient on PBR
   // materials; sky/ocean are custom shaders and grade themselves.
   ip.ditheringEnabled = true;
@@ -137,7 +140,19 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   // The DefaultRenderingPipeline in Babylon 9 can leave scene.autoClear
   // disabled after a rebuild, producing a stale framebuffer in some drivers.
   // We prefer the engine's MSAA and a clean, always-cleared backbuffer.
-  const pipeline = null;
+  let pipeline = null;
+  // HDR scene -> sun shafts -> bloom -> filmic tone map -> FXAA. Low renders
+  // straight to the backbuffer with tone mapping inside each material.
+  const buildPipeline = () => {
+    const p = new DefaultRenderingPipeline('gaPost', true, scene, [camera]);
+    p.samples = 4;
+    p.bloomEnabled = true; p.bloomThreshold = 1.05; p.bloomWeight = 0.28; p.bloomKernel = 56; p.bloomScale = 0.4;
+    p.fxaaEnabled = true;
+    p.imageProcessingEnabled = true;
+    p.imageProcessing.imageProcessingConfiguration = ip;
+    scene.autoClear = scene.autoClearDepthAndStencil = true;
+    return p;
+  };
 
   scene.__gaSun = sun; // foliage translucency reads the live sun
   const renderer = {
@@ -163,7 +178,10 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
       scene.fogDensity = level === 'low' ? 0.00024 : 0.00011;
       // Keep the glow layer available on high (low-res target) for emissive
       // lanterns/glints, but leave it off on low/medium where it costs frames.
-      glow.isEnabled = !!renderer.glowWanted && level === 'high';
+      glow.isEnabled = false; // HDR bloom covers emissive glow
+      renderer.hdr = level !== 'low';
+      if (renderer.hdr && !pipeline) pipeline = renderer.pipeline = buildPipeline();
+      else if (!renderer.hdr && pipeline) { pipeline.dispose(); pipeline = renderer.pipeline = null; ip.applyByPostProcess = false; scene.autoClear = true; }
       if (level === 'low') {
         if (shadows) { shadows.dispose(); shadows = null; renderer.shadows = null; }
       } else if (!shadows) {
@@ -172,7 +190,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
       }
     },
     setQuality: (level) => renderer.applyQuality(level),
-    setGlow: (v) => { renderer.glowWanted = !!v; glow.isEnabled = renderer.glowWanted && renderer.quality === 'high'; },
+    setGlow: (v) => { renderer.glowWanted = !!v; if (pipeline) pipeline.bloomEnabled = !!v; },
     resize() { engine.resize(); },
     render() { scene.render(); },
     dispose() { scene.dispose(); engine.dispose(); },

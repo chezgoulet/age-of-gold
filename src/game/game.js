@@ -93,7 +93,7 @@ export class Game {
     this.camera = this.renderer.camera;
     this.ocean = new FFTOcean(this.scene, { quality: this.renderer.quality });
     this.sky = new SkySystem(this.scene, { renderer: this.renderer });
-    this.godRays = createGodRays(this.scene, this.camera, this.renderer.engine);
+    if (this.renderer.hdr) this.godRays = createGodRays(this.scene, this.camera, this.renderer.engine);
     // Quaternius CC0 library: rigged outfits, Universal Animation clips and the
     // selected flora/fauna/prop models. Boot waits for it so the first frame
     // of the title/game never pops between primitive and rigged characters.
@@ -177,6 +177,7 @@ export class Game {
   }
 
   bindWorld(world) {
+    this.world = world; this.bindBathymetry();
     this.world = world;
     world.events = world.events || new (class { on() {} emit() {} })();
     const bus = world.events;
@@ -410,15 +411,12 @@ export class Game {
       if (simModes.has(this.mode)) this.world.advance(dt, { paused: false });
     }
     // Weather, sky, ocean every frame.
-    this.ocean.update(dt, { wind: this.world.weather });
+    this.ocean.update(dt, { wind: { dir: this.world.weather.windDir, speed: this.world.weather.windSpeed } });
     const skyState = this.sky.update(dt, this.world, this.camera, this.world.playerPos);
     this.updateWorldDressing(dt);
-    this.ocean.applySun({ direction: skyState.sunDir, color: this.renderer.sun.diffuse, intensity: this.renderer.sun.intensity, night: skyState.night, skyColor: skyState.skyColor, fogDensity: this.scene.fogDensity, storm: this.world.weather.storm });
+    this.ocean.applySun({ ...skyState, direction: skyState.sunDir, storm: this.world.weather.storm });
     this.audio.setWeatherAmbient({ wind: this.world.weather.windSpeed, storm: this.world.weather.storm });
-    if (this.godRays) {
-      if (this.renderer.quality === 'low') this.godRays.post.isEnabled = false;
-      else this.godRays.update(skyState.sunDir, { night: skyState.night, storm: this.world.weather.storm, camera: this.camera });
-    }
+    this.godRays?.update(skyState.sunDir, { night: skyState.night, storm: this.world.weather.storm, camera: this.camera, sunColor: skyState.sunColor });
     this.audio.setListener({ x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z }, this.camera.getForwardRay?.().direction);
 
     switch (this.mode) {
@@ -537,7 +535,6 @@ export class Game {
     this.cameraFollowShip(dt);
     this.ocean.follow({ x: this.body.x, z: this.body.z });
     this.ensureIslandVisuals();
-    this.updateOceanIslands();
     this.collideWithIslands();
 
     // Docking / dig / city prompts.
@@ -647,18 +644,22 @@ export class Game {
     }
   }
 
-  updateOceanIslands() {
-    const pos = this.world.playerPos;
-    const list = [];
-    for (const port of Object.values(this.world.ports)) {
-      const pp = portPosition(port);
-      const d = Math.hypot(pp.x - pos.x, pp.z - pos.z);
-      if (d > 3000) continue;
-      const layout = this.layoutFor(port.id);
-      list.push({ x: pp.x, z: pp.z, radius: layout.islandRadius, dist: d });
-    }
-    list.sort((a, b) => a.dist - b.dist);
-    this.ocean.setIslands(list.slice(0, 10));
+  // The sea samples real terrain depth for colour, surf and calm water.
+  bindBathymetry() {
+    const near = [];
+    let cx = 1e9, cz = 1e9;
+    this.ocean.setBathymetry((x, z) => {
+      if (Math.hypot(x - cx, z - cz) > 60) {
+        cx = x; cz = z; near.length = 0;
+        for (const port of Object.values(this.world.ports)) {
+          const p = portPosition(port), t = this.layoutFor(port.id).terra;
+          if (Math.hypot(p.x - x, p.z - z) < t.islandRadius * 1.4 + 70) near.push({ p, t, r: t.islandRadius * 1.4 });
+        }
+      }
+      let d = null;
+      for (const n of near) if (Math.hypot(n.p.x - x, n.p.z - z) < n.r) { const v = -rawHeight(n.t, x - n.p.x, z - n.p.z); if (d == null || v < d) d = v; }
+      return d;
+    });
   }
 
   collideWithIslands() {
@@ -764,7 +765,6 @@ export class Game {
     this.cameraFollowShip(dt);
     this.ocean.follow({ x: this.body.x, z: this.body.z });
     this.ensureIslandVisuals();
-    this.updateOceanIslands();
 
     // Enemy AI: steer for a broadside and fire.
     this.updateEnemyCombat(enemy, dt, dist);
@@ -2726,8 +2726,7 @@ export class Game {
       cam.radius = 105;
       this.ocean.follow({ x: mx, z: mz });
       this.ensureIslandVisuals();
-      this.updateOceanIslands();
-    }
+      }
     const clock = document.getElementById('theatre-clock');
     if (clock) clock.textContent = `${this.theatreTime.toFixed(1)} / ${replay.duration.toFixed(1)}s${this.theatrePaused ? ' · paused' : ` · ${this.theatreSpeed}×`}`;
     const ev = replay.eventsNear(this.theatreTime, 1.2);
@@ -3550,7 +3549,6 @@ export class Game {
     this.world.flags.atPort = null;
     this.ensurePlayerVisual();
     this.ensureIslandVisuals();
-    this.updateOceanIslands();
     // Set dock candidate directly for deterministic QA.
     this.dockCandidate = port;
   }

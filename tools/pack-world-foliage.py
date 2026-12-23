@@ -22,7 +22,7 @@ CELLS = {  # name: x, y, w, h in a 2048 atlas
 
 # Mean leaf colour per cell (sRGB): scans vary wildly in exposure.
 TONE = {'c0': (112, 128, 58), 'c1': (106, 124, 54), 'c2': (116, 130, 60), 'c5': (92, 122, 66), 'c4': (110, 126, 58),
-        'grass0': (112, 128, 56), 'grass1': (158, 150, 92), 'frond0': (116, 136, 62), 'frond1': (150, 122, 80), 'banana': (118, 146, 60)}
+        'grass0': (112, 128, 56), 'grass1': (122, 128, 68), 'frond0': (116, 136, 62), 'frond1': (150, 122, 80), 'banana': (118, 146, 60)}
 
 
 def tone(im, target):

@@ -7,159 +7,156 @@
 // When the renderer is WebGPU the spectrum step can be dispatched to a compute
 // shader (see oceanCompute.js); the CPU path remains the reference and fallback.
 import {
-  MeshBuilder, ShaderMaterial, Effect, RawTexture, Texture, Vector3, Vector4,
+  Mesh, VertexData, ShaderMaterial, Effect, RawTexture, Texture, Vector3, Vector4,
   Color3, Constants, VertexBuffer, Vector2,
 } from '@babylonjs/core';
+import { ToHalfFloat } from '@babylonjs/core/Misc/textureTools.js';
 import { RNG } from '../core/rng.js';
+import { ATMOS_GLSL, ATMOS_UNIFORMS, noiseTexture } from './atmosphere.js';
 
 const N = 64;
 const G = 9.81;
 
+// Smoothly interpolated height field shared by both stages.
+const FIELD_GLSL = `
+uniform sampler2D heightMap;
+uniform sampler2D depthMap;
+uniform vec4 uDepth;
+uniform float uAmp;
+uniform float uTile;
+uniform float uRes;
+uniform float time;
+vec4 field(vec2 p, float tile) {
+  vec2 uv = (p / tile + 0.5) * uRes, i = floor(uv), f = fract(uv);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return texture2DLodEXT(heightMap, (i + f + 0.5) / uRes, 0.0);
+}
+const mat2 R2 = mat2(0.7986, 0.6018, -0.6018, 0.7986);
+// Seabed depth in metres; open sea outside the mapped square.
+float seaDepth(vec2 p) {
+  vec2 q = (p - uDepth.xy) / (2.0 * uDepth.z) + 0.5;
+  float e = max(abs(q.x - 0.5), abs(q.y - 0.5));
+  return mix(texture2DLodEXT(depthMap, q, 0.0).r * 20.0, 20.0, smoothstep(0.44, 0.495, e));
+}
+float shoaling(float d) { return mix(0.10, 1.0, smoothstep(0.0, 11.0, d)); }
+float swell(vec2 p) { return field(p, uTile).r + field(R2 * p, uTile * 0.137).r * 0.105; }
+`;
+
 Effect.ShadersStore['gaOceanVertexShader'] = `
 precision highp float;
 attribute vec3 position;
-attribute vec2 uv;
-uniform mat4 world;
-uniform mat4 worldViewProjection;
-uniform sampler2D heightMap;
+uniform mat4 viewProjection;
 uniform vec2 uOffset;
-uniform float uAmp;
-uniform float uTile;
-uniform float uLod;
 varying vec3 vWorld;
-varying vec3 vNormal;
+varying vec2 vRest;
 varying float vHeight;
-varying float vFoam;
-varying vec2 vUv;
-
-vec3 sampleOcean(vec2 worldXZ) {
-  vec2 tuv = worldXZ / uTile + 0.5;
-  vec4 s = texture2D(heightMap, tuv);
-  float h = (s.r - 0.5) * uAmp;
-  return vec3((s.g - 0.5) * uAmp * 0.6, h, (s.b - 0.5) * uAmp * 0.6);
-}
-
+${FIELD_GLSL.replaceAll('texture2DLodEXT', 'textureLod')}
 void main() {
-  vec4 wp = vec4(position + vec3(uOffset.x, 0.0, uOffset.y), 1.0);
-  vec3 o = sampleOcean(wp.xz);
-  float e = 2.0;
-  float hL = sampleOcean(wp.xz - vec2(e, 0.0)).y;
-  float hR = sampleOcean(wp.xz + vec2(e, 0.0)).y;
-  float hD = sampleOcean(wp.xz - vec2(0.0, e)).y;
-  float hU = sampleOcean(wp.xz + vec2(0.0, e)).y;
-  vec3 n = normalize(vec3(hL - hR, 2.0 * e, hD - hU));
-  vNormal = n;
-  vec3 displaced = wp.xyz + vec3(o.x, o.y, o.z);
-  vWorld = displaced;
-  vHeight = o.y;
-  vec4 s = texture2D(heightMap, wp.xz / uTile + 0.5);
-  vFoam = s.a;
-  vUv = wp.xz;
-  gl_Position = worldViewProjection * vec4(position + vec3(o.x, o.y, o.z), 1.0);
+  vec2 p = position.xz + uOffset;
+  float calm = shoaling(seaDepth(p)), far = 1.0 - smoothstep(2500.0, 7000.0, length(position.xz));
+  vec4 s = field(p, uTile);
+  float h = (s.r + field(R2 * p, uTile * 0.137).r * 0.105) * uAmp * calm * far;
+  vRest = p; vHeight = h;
+  vWorld = vec3(p.x + s.g * 1.35 * uAmp * calm * far, h, p.y + s.b * 1.35 * uAmp * calm * far);
+  gl_Position = viewProjection * vec4(vWorld, 1.0);
 }
 `;
 
 Effect.ShadersStore['gaOceanFragmentShader'] = `
 precision highp float;
 varying vec3 vWorld;
-varying vec3 vNormal;
+varying vec2 vRest;
 varying float vHeight;
-varying float vFoam;
-varying vec2 vUv;
 uniform vec3 cameraPosition;
-uniform vec3 sunDirection;
-uniform vec3 sunColor;
-uniform vec3 deepColor;
-uniform vec3 shallowColor;
-uniform vec3 foamColor;
-uniform vec3 skyColor;
-uniform float time;
-uniform float uStorm;
 uniform float uFogDensity;
-uniform float uNight;
-uniform float uDebug;
+uniform float uWind;
+uniform vec2 uWindDir;
 uniform vec2 uShipPos;
 uniform vec2 uShipDir;
+uniform vec2 uShipSize;
 uniform float uWake;
-uniform vec4 islands[10];
-uniform int islandCount;
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+${ATMOS_GLSL}
+${FIELD_GLSL}
+float gLod = 0.0;
+float nz(vec2 p) { return texture2DLodEXT(noiseTex, p / 256.0, gLod).r; }
+// Lacy cellular foam: ridged, domain-warped noise.
+float lace(vec2 p) {
+  vec2 w = vec2(nz(p * 0.9 + time * 0.25), nz(p * 0.9 + 40.0 - time * 0.2)) * 2.2;
+  float a = 1.0 - abs(nz(p * 1.3 + w) * 2.0 - 1.0), b = 1.0 - abs(nz(p * 3.1 - w * 1.6 + 9.0) * 2.0 - 1.0);
+  return clamp(a * 0.62 + b * 0.52 - 0.18, 0.0, 1.0);
 }
-
 void main() {
-  vec3 N = normalize(vNormal);
-  vec3 V = normalize(cameraPosition - vWorld);
-  float NdotV = clamp(dot(N, V), 0.0, 1.0);
-  float fres = pow(1.0 - NdotV, 3.2);
-  float NdotL = clamp(dot(N, sunDirection), 0.0, 1.0);
-  vec3 H = normalize(sunDirection + V);
-  float NdotH = clamp(dot(N, H), 0.0, 1.0);
-  float sparkle = noise(vWorld.xz * 1.25 + vec2(time * 0.55, -time * 0.35));
-  float spec = pow(NdotH, 320.0) * (1.05 + sparkle * 1.45);
-  float glint = pow(NdotH, 80.0) * 0.22;
-  float broad = pow(NdotH, 14.0) * 0.09;
+  vec2 p = vRest;
+  vec3 toCam = cameraPosition - vWorld; float dist = length(toCam); vec3 V = toCam / dist;
+  gLod = clamp(log2(dist * 0.006), 0.0, 6.0);
+  float depth = max(0.0, seaDepth(p) + vHeight), calm = shoaling(seaDepth(p));
+  // Wave normal: swell gradient plus two octaves of wind ripple.
+  float e = 1.6 + dist * 0.004;
+  float hx = swell(p + vec2(e, 0.0)) - swell(p - vec2(e, 0.0)), hz = swell(p + vec2(0.0, e)) - swell(p - vec2(0.0, e));
+  vec2 g = vec2(hx, hz) * uAmp * calm / (2.0 * e);
+  float near = exp(-dist * 0.0045), mid = exp(-dist * 0.0011), e2 = 0.35;
+  vec2 q1 = p * 1.9 + uWindDir * time * 2.3, q2 = R2 * p * 5.3 - uWindDir.yx * time * 3.1, q3 = p * 0.52 + uWindDir * time * 1.2;
+  vec2 rip = vec2(nz(q1 + vec2(e2, 0.0)) - nz(q1 - vec2(e2, 0.0)), nz(q1 + vec2(0.0, e2)) - nz(q1 - vec2(0.0, e2))) * 0.55 * near;
+  rip += vec2(nz(q2 + vec2(e2, 0.0)) - nz(q2 - vec2(e2, 0.0)), nz(q2 + vec2(0.0, e2)) - nz(q2 - vec2(0.0, e2))) * 0.42 * near * near;
+  rip += vec2(nz(q3 + vec2(e2, 0.0)) - nz(q3 - vec2(e2, 0.0)), nz(q3 + vec2(0.0, e2)) - nz(q3 - vec2(0.0, e2))) * 0.50 * mid;
+  g += rip * (0.30 + uWind * 0.030);
+  vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+  // At distance the unresolved slopes act as roughness, never as shimmer.
+  N = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.72 * (1.0 - exp(-dist * 0.0009))));
+  float NoV = max(dot(N, V), 0.02), fres = 0.02 + 0.98 * pow(1.0 - NoV, 5.0);
+  fres = min(fres, mix(0.92, 0.58, smoothstep(100.0, 2600.0, dist)));
+  vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.02; R = normalize(R);
+  vec3 refl = atmosphere(R);
 
-  float crest = smoothstep(0.42, 1.0, vHeight / 3.1 + vFoam * 0.5);
-  float sss = pow(clamp(dot(V, sunDirection) * 0.5 + 0.5, 0.0, 1.0), 2.5) * crest;
-  vec3 water = mix(deepColor, shallowColor, clamp(0.20 + vHeight * 0.08 + fres * 0.38, 0.0, 1.0));
-  water += vec3(0.045, 0.34, 0.30) * sss * (0.28 + 0.72 * (1.0 - uNight));
-  vec3 reflTint = mix(vec3(0.10, 0.24, 0.33), skyColor, 0.52);
-  water = mix(water, reflTint, clamp(fres * 0.56, 0.0, 0.60));
-  water += sunColor * (spec + glint + broad);
-
-  // Shoreline foam and caustic shimmer around islands.
-  float shore = 0.0;
-  float caustic = 0.0;
-  for (int i = 0; i < 10; i++) {
-    if (i >= islandCount) break;
-    vec4 isl = islands[i];
-    float d = distance(vWorld.xz, isl.xy);
-    float edge = isl.z;
-    shore += smoothstep(edge + 26.0, edge - 6.0, d);
-    caustic += smoothstep(edge + 60.0, edge, d);
+  float day = (1.0 - night * 0.97) * (1.0 - storm * 0.55), sunUp = clamp(sunDir.y * 1.8 + 0.12, 0.0, 1.0);
+  // Caribbean water: red dies within metres, white sand glows turquoise.
+  vec3 absorb = exp(-depth * vec3(0.42, 0.085, 0.060));
+  vec3 deep = mix(vec3(0.0035, 0.034, 0.072), vec3(0.012, 0.038, 0.048), storm);
+  vec3 body = mix(deep, vec3(0.30, 0.52, 0.46) * absorb, exp(-depth * 0.17)) * (0.30 + 0.95 * sunUp) * day + deep * 0.05;
+  // Sun through the thin backs of waves.
+  float back = pow(max(dot(V, -normalize(sunDir + N * 0.35)), 0.0), 3.0);
+  float crestT = clamp(vHeight / max(uAmp * 3.0, 0.4) * 0.6 + 0.35, 0.0, 1.0);
+  body += vec3(0.02, 0.26, 0.21) * (back * 0.95 + 0.10 * max(0.0, 1.0 - NoV)) * crestT * sunColor * day * sunUp;
+  if (depth < 7.0) { // caustic net on the sand
+    vec2 c = p * 1.15 + g * 3.0; float ca = lace(c + time * 0.35) * lace(R2 * c * 1.2 - time * 0.3);
+    body += vec3(0.55, 0.85, 0.72) * ca * ca * exp(-depth * 0.42) * sunUp * day * 1.1 * near;
   }
-  float foamPattern = noise(vWorld.xz * 0.22 + time * 0.35) * 0.6 + noise(vWorld.xz * 0.5 - time * 0.2) * 0.4;
+  vec3 col = mix(body, refl, fres);
+  // Sun glitter: tight close by, spreading into a path towards the horizon.
+  vec3 H = normalize(sunDir + V); float nh = max(dot(N, H), 0.0), rough = mix(620.0, 90.0, smoothstep(20.0, 900.0, dist));
+  float spark = pow(nh, rough) * (0.35 + 1.5 * nz(p * 3.7 + time * 3.0) * near) + pow(nh, 30.0) * 0.012;
+  col += sunColor * spark * (rough * 0.016) * smoothstep(-0.02, 0.06, sunDir.y) * (1.0 - storm * 0.92);
+  if (night > 0.3) { vec3 mh = normalize(normalize(vec3(0.45, 0.62, 0.55)) + V); col += vec3(0.5, 0.6, 0.8) * pow(max(dot(N, mh), 0.0), 160.0) * 0.8 * night * (1.0 - storm); }
 
-  // Wake: churned trail + twin kelvin arms behind the moving ship.
-  float wakeFoam = 0.0;
+  // Foam: whitecaps, surf and the ship's own wash.
+  float lc = lace(p * 0.75), lf = lace(p * 0.23 + 11.0);
+  float slope = length(vec2(hx, hz)) * uAmp / (2.0 * e);
+  float cap = smoothstep(0.62, 1.05, crestT * 0.72 + slope * 0.9 + nz(p * 0.05 - uWindDir * time * 0.12) * 0.34) * smoothstep(7.0, 20.0, uWind) * mix(0.35, 1.0, storm + uWind * 0.03) * calm;
+  float d0 = seaDepth(p) + vHeight * 0.4;
+  float set = sin(d0 * 2.6 + time * 0.85 + nz(p * 0.06) * 7.0) * 0.5 + 0.5;
+  float surf = smoothstep(1.9, 0.15, d0) * (0.22 + 0.95 * set * set * set) + smoothstep(0.30, 0.0, d0) * 0.85;
+  float wash = 0.0;
   if (uWake > 0.01) {
-    vec2 rel = vWorld.xz - uShipPos;
-    vec2 fwd = normalize(uShipDir + vec2(1e-4, 0.0));
-    vec2 right = vec2(-fwd.y, fwd.x);
-    float along = dot(rel, fwd);
-    float side = dot(rel, right);
-    float behind = -along;
-    float b = max(behind, 0.0);
-    float spread = 1.6 + b * 0.15;
-    float trail = smoothstep(spread, spread * 0.12, abs(side)) * smoothstep(-2.0, 3.5, behind) * exp(-b * 0.026);
-    float arm = exp(-abs(abs(side) - (1.2 + b * 0.32)) * 0.55) * smoothstep(0.0, 5.0, behind) * exp(-b * 0.020);
-    float streak = noise(vec2(side * 0.75, behind * 0.16 - time * 1.1) * 1.4);
-    float wash = 0.55 + 0.45 * sin(side * 1.2 + b * 0.38 + time * 1.7);
-    wakeFoam = clamp((trail * 0.95 + arm * 0.72) * mix(0.45, 1.0, streak) * uWake, 0.0, 1.0);
-    water = mix(water, vec3(0.055, 0.36, 0.37), trail * uWake * 0.38 * wash);
+    vec2 rel = p - uShipPos, f = uShipDir; float al = -dot(rel, f), sd = abs(rel.x * f.y - rel.y * f.x);
+    float L = uShipSize.x * 0.5, B = uShipSize.y * 0.5, b = max(al - L, 0.0);
+    float churn = smoothstep(B * 1.25 + b * 0.05, B * 0.3, sd) * smoothstep(L * 0.7, L * 1.1, al) * exp(-b * 0.011);
+    float bowA = max(al + L, 0.0), arm = exp(-pow((sd - B * 0.55 - bowA * 0.30) / (0.8 + bowA * 0.035), 2.0)) * exp(-bowA * 0.020) * step(0.0, al + L + 1.0);
+    float side = exp(-pow((sd - B * 1.02) / 0.8, 2.0)) * smoothstep(L * 1.15, L * 0.8, abs(al)) * 0.75;
+    wash = (churn * 1.05 + arm * 0.85 + side) * uWake;
+    col = mix(col, vec3(0.05, 0.30, 0.31) * (0.2 + sunUp) * day, clamp(churn * uWake * 0.5, 0.0, 0.6));
   }
+  float foam = clamp(smoothstep(0.42, 0.95, cap * (0.55 + lc * 0.75)) * (0.35 + 0.65 * lf) * mid
+    + surf * smoothstep(0.25, 0.75, lc * 0.75 + surf * 0.45) + clamp(wash, 0.0, 1.2) * smoothstep(0.22, 0.72, lc * 0.72 + wash * 0.36), 0.0, 1.0);
+  vec3 foamLit = (sunColor * (0.30 + 0.62 * max(dot(N, sunDir), 0.0)) + mix(zenith, horizon, 0.5) * 0.45) * mix(1.0, 0.5, storm);
+  col = mix(col, foamLit, foam * 0.9);
 
-  float foam = clamp(crest * (0.38 + foamPattern * 0.65) + shore * (0.5 + foamPattern * 0.7) + wakeFoam * 1.1, 0.0, 1.0);
-  vec3 foamTint = mix(foamColor, vec3(0.96, 0.94, 0.86), 0.22);
-  water = mix(water, foamTint, foam * 0.86);
-
-  if (caustic > 0.01) {
-    float c = noise(vWorld.xz * 0.5 + time * 0.5) * noise(vWorld.xz * 0.31 - time * 0.3);
-    water += vec3(0.25, 0.45, 0.4) * c * caustic * 0.35;
-  }
-  water = mix(water, vec3(0.035, 0.08, 0.12), uStorm * 0.45);
-  water *= (1.0 - uNight * 0.58);
-
-  float dist = distance(cameraPosition, vWorld);
   float fog = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
-  vec3 col = mix(water, skyColor, clamp(fog, 0.0, 1.0));
-  if (uDebug > 0.5) col = vec3(1.0, 0.0, 1.0);
-  gl_FragColor = vec4(col, 1.0);
+  fog = max(fog, smoothstep(3500.0, 8200.0, dist));
+  col = mix(col, atmosphere(normalize(vec3(-V.x, 0.004, -V.z))), clamp(fog, 0.0, 1.0));
+  // Shallows are genuinely see-through, dissolving onto the beach.
+  float path = depth / max(V.y, 0.22), a = 1.0 - exp(-path * 0.42);
+  a = max(a, fres * 0.9); a = max(a, foam); a *= smoothstep(0.0, 0.16, depth + 0.02);
+  gl_FragColor = vec4(finishColor(col), clamp(a, 0.0, 1.0));
 }
 `;
 
@@ -175,16 +172,16 @@ export class FFTOcean {
     this.height = new Float32Array(this.res * this.res);
     this.worldHeight = new Float32Array(this.res * this.res);
     this.foam = new Float32Array(this.res * this.res);
-    this.data = new Uint8Array(this.res * this.res * 4);
+    this.data = new Uint16Array(this.res * this.res * 4);
     this.wind = { dir: 0.8, speed: 12 };
     this._allocSpectrum();
     this._initSpectrum();
-    this.texture = RawTexture.CreateRGBATexture(this.data, this.res, this.res, scene, true, false, Texture.BILINEAR_SAMPLINGMODE);
+    this.texture = new RawTexture(this.data, this.res, this.res, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT);
+    // Significant wave height multiplier relative to the normalised field.
+    this.amp = 0.3;
+    this._initDepth(scene);
     this.texture.wrapU = Texture.WRAP_ADDRESSMODE;
     this.texture.wrapV = Texture.WRAP_ADDRESSMODE;
-    this.islands = Array.from({ length: 10 }, () => new Vector4(1e9, 1e9, 1, 0));
-    this._flatIslands = new Array(40).fill(0);
-    this.islandCount = 0;
     this.materials = [];
     this.meshes = [];
     this._buildMeshes();
@@ -239,10 +236,7 @@ export class FFTOcean {
       const gz = c.latest.gz[i];
       const foam = c.latest.foam[i];
       this.foam[i] = foam;
-      this.data[i * 4] = Math.max(0, Math.min(255, (h / 9 + 0.5) * 255));
-      this.data[i * 4 + 1] = Math.max(0, Math.min(255, (gx * 0.25 + 0.5) * 255));
-      this.data[i * 4 + 2] = Math.max(0, Math.min(255, (gz * 0.25 + 0.5) * 255));
-      this.data[i * 4 + 3] = Math.max(0, Math.min(255, foam * 255));
+      this._encode(i, h, gx, gz, foam);
     }
     this.texture.update(this.data);
     this.maxHeight = maxH;
@@ -268,6 +262,44 @@ export class FFTOcean {
     return true;
   }
 
+  _encode(i, h, gx, gz, foam) {
+    const d = this.data, k = i * 4;
+    d[k] = ToHalfFloat(h); d[k + 1] = ToHalfFloat(gx); d[k + 2] = ToHalfFloat(gz); d[k + 3] = ToHalfFloat(foam);
+  }
+
+  // ---- Bathymetry: a square of seabed depth that follows the player ----
+  _initDepth(scene) {
+    this.depthN = 192; this.depthHalf = 720;
+    this.depthData = new Uint8Array(this.depthN ** 2 * 4).fill(255);
+    this.depthNext = new Uint8Array(this.depthN ** 2 * 4).fill(255);
+    this.depthTex = new RawTexture(this.depthData, this.depthN, this.depthN, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
+    this.depthTex.wrapU = this.depthTex.wrapV = Texture.CLAMP_ADDRESSMODE;
+    this.depthAt = null; this.depthCentre = { x: 1e9, z: 1e9 }; this._depthJob = null;
+  }
+  // fn(x, z) returns seabed depth in metres (<= 0 on land), or null offshore.
+  setBathymetry(fn) { this.depthAt = fn; this.depthCentre = { x: 1e9, z: 1e9 }; this._depthJob = null; }
+  _updateDepth(x, z) {
+    if (!this.depthAt) return;
+    const n = this.depthN, jumped = Math.hypot(x - this.depthCentre.x, z - this.depthCentre.z);
+    if (!this._depthJob && jumped > 150) this._depthJob = { x: Math.round(x), z: Math.round(z), row: 0 };
+    const job = this._depthJob; if (!job) return;
+    // Sliced over ~24 frames under way; immediate after a teleport.
+    const rows = jumped > 700 ? n : 8, cell = (this.depthHalf * 2) / n;
+    for (let k = 0; k < rows && job.row < n; k++, job.row++) for (let i = 0; i < n; i++) {
+      const d = this.depthAt(job.x - this.depthHalf + (i + 0.5) * cell, job.z - this.depthHalf + (job.row + 0.5) * cell);
+      this.depthNext[(job.row * n + i) * 4] = d == null ? 255 : Math.max(0, Math.min(255, (d / 20) * 255));
+    }
+    if (job.row < n) return;
+    [this.depthData, this.depthNext] = [this.depthNext, this.depthData];
+    this.depthTex.update(this.depthData);
+    this.depthCentre = { x: job.x, z: job.z }; this._depthJob = null;
+    for (const m of this.materials) m.setVector4('uDepth', new Vector4(job.x, job.z, this.depthHalf, 0));
+  }
+  _depthSample(x, z) {
+    const n = this.depthN, u = Math.floor(((x - this.depthCentre.x) / (2 * this.depthHalf) + 0.5) * n), v = Math.floor(((z - this.depthCentre.z) / (2 * this.depthHalf) + 0.5) * n);
+    return u < 0 || v < 0 || u >= n || v >= n ? 20 : (this.depthData[(v * n + u) * 4] / 255) * 20;
+  }
+
   _allocSpectrum() {
     const n = this.res;
     this.h0re = new Float32Array(n * n);
@@ -283,7 +315,8 @@ export class FFTOcean {
     const n = this.res, L = this.tile;
     const windSpeed = Math.max(3, this.wind.speed);
     const wdir = this.wind.dir;
-    const r = this.rng;
+    // Fixed phases: a wind shift reshapes the sea without teleporting waves.
+    if (!this.phases) this.phases = Float32Array.from({ length: n * n }, () => this.rng.float(0, Math.PI * 2));
     const Lw = (windSpeed * windSpeed) / G;
     for (let iy = 0; iy < n; iy++) {
       for (let ix = 0; ix < n; ix++) {
@@ -295,12 +328,12 @@ export class FFTOcean {
         const k = Math.sqrt(k2);
         this.omega[i] = Math.sqrt(G * k);
         if (k < 1e-6) { this.h0re[i] = 0; this.h0im[i] = 0; continue; }
-        const dirDot = (kx * Math.cos(wdir) + ky * Math.sin(wdir)) / k;
+        const dirDot = (kx * Math.sin(wdir) + ky * Math.cos(wdir)) / k;
         let P = Math.exp(-1 / (k2 * Lw * Lw)) / (k2 * k2) * dirDot * dirDot;
         P *= Math.exp(-k2 * 0.0000004) * 0.02;
         P = Math.max(P, 0);
         const mag = Math.sqrt(P) * 0.5;
-        const a = r.float(0, Math.PI * 2);
+        const a = this.phases[i];
         this.h0re[i] = Math.cos(a) * mag;
         this.h0im[i] = Math.sin(a) * mag;
       }
@@ -376,10 +409,17 @@ export class FFTOcean {
     this._lastDt = Math.min(0.25, Math.max(0.001, dt || 1 / 60));
     this.time += dt;
     this.acc += dt;
-    for (const m of this.materials) m.setFloat('time', this.time);
-    if (wind && (Math.abs(wind.dir - this.wind.dir) > 0.05 || Math.abs(wind.speed - this.wind.speed) > 2)) {
+    // Wind builds the sea gradually: a breeze ripples, a gale stands up walls.
+    const speed = wind?.speed ?? this.wind.speed, storm = this._storm || 0;
+    const target = Math.min(1.7, 0.10 + Math.pow(speed / 24, 1.7) * 0.62 + storm * 0.85);
+    this.amp += (target - this.amp) * Math.min(1, dt * 0.25);
+    for (const m of this.materials) {
+      m.setFloat('time', this.time); m.setFloat('uAmp', this.amp); m.setFloat('uWind', speed);
+      m.setVector2('uWindDir', new Vector2(Math.sin(this.wind.dir), Math.cos(this.wind.dir)));
+    }
+    if (wind && (Math.abs(wind.dir - this.wind.dir) > 0.12 || Math.abs(wind.speed - this.wind.speed) > 2.5)) {
       this.setWind(wind.dir, wind.speed);
-      if (this.compute) this.compute.setWind({ dir: wind.dir, speed: wind.speed });
+      this.compute?.setSpectrum(this.h0re, this.h0im);
     }
     if (this.compute && this.computeEnabled) {
       // The compute backend runs the same spectrum + FFT in WGSL; readback is
@@ -415,10 +455,7 @@ export class FFTOcean {
         const slope = Math.hypot(gx, gz);
         const foam = Math.min(1, Math.max(0, slope * 1.9 - 0.35));
         this.foam[i] = foam;
-        this.data[i * 4 + 0] = Math.max(0, Math.min(255, (h / 9 + 0.5) * 255));
-        this.data[i * 4 + 1] = Math.max(0, Math.min(255, (gx * 0.25 + 0.5) * 255));
-        this.data[i * 4 + 2] = Math.max(0, Math.min(255, (gz * 0.25 + 0.5) * 255));
-        this.data[i * 4 + 3] = Math.max(0, Math.min(255, foam * 255));
+        this._encode(i, h, gx, gz, foam);
       }
     }
     this.texture.update(this.data);
@@ -427,99 +464,72 @@ export class FFTOcean {
     if (sun) this.applySun(sun);
   }
 
-  applySun({ direction, color, intensity, night, skyColor, fogDensity, storm }) {
-    const sunColor = color.scale(intensity);
+  applySun({ direction, night, fogDensity, storm, sunColor, zenith, horizon, ldr = 0 }) {
+    this._storm = storm ?? this._storm;
     for (const m of this.materials) {
-      m.setVector3('sunDirection', direction);
-      m.setColor3('sunColor', sunColor);
-      m.setFloat('uNight', night);
-      if (skyColor) m.setColor3('skyColor', skyColor);
+      m.setVector3('sunDir', direction); m.setFloat('night', night); m.setFloat('uLdr', ldr);
+      if (sunColor) m.setColor3('sunColor', sunColor);
+      if (zenith) m.setColor3('zenith', zenith);
+      if (horizon) m.setColor3('horizon', horizon);
       if (fogDensity != null) m.setFloat('uFogDensity', fogDensity);
-      if (storm != null) m.setFloat('uStorm', storm);
+      if (storm != null) m.setFloat('storm', storm);
     }
   }
 
-  setIslands(list) {
-    this.islandCount = Math.min(10, list.length);
-    for (let i = 0; i < 10; i++) {
-      const isl = list[i];
-      this.islands[i] = isl ? new Vector4(isl.x, isl.z, isl.radius, 0) : new Vector4(1e9, 1e9, 1, 0);
-    }
-    this._flatIslands = this.islands.flatMap((v) => [v.x, v.y, v.z, v.w]);
-    for (const m of this.materials) {
-      m.setArray4('islands', this._flatIslands);
-      m.setInt('islandCount', this.islandCount);
-    }
-  }
-
+  // One radial sheet: metre-scale triangles around the ship, kilometre-scale
+  // at the horizon, so there is no seam and no wasted detail.
   _buildMeshes() {
-    const specs = [
-      { name: 'oceanNear', size: 2400, sub: this.res === 32 ? 160 : 260, lod: 1, y: 0 },
-      { name: 'oceanFar', size: 16000, sub: 120, lod: 0.35, y: -0.8 },
-    ];
-    for (const spec of specs) {
-      const mesh = MeshBuilder.CreateGround(spec.name, { width: spec.size, height: spec.size, subdivisions: spec.sub, updatable: false }, this.scene);
-      mesh.position.y = spec.y;
-      mesh.isPickable = false;
-      mesh.receiveShadows = false;
-      mesh.infiniteDistance = false;
-      mesh.alwaysSelectAsActiveMesh = true;
-      const mat = new ShaderMaterial(`${spec.name}Mat`, this.scene, {
-        vertex: 'gaOcean', fragment: 'gaOcean',
-        uniforms: ['uOffset', 'worldViewProjection', 'cameraPosition', 'sunDirection', 'sunColor',
-          'deepColor', 'shallowColor', 'foamColor', 'skyColor', 'time', 'uAmp', 'uTile', 'uLod',
-          'uStorm', 'uFogDensity', 'uNight', 'uDebug', 'uShipPos', 'uShipDir', 'uWake', 'islands', 'islandCount'],
-        samplers: ['heightMap'],
-        attributes: ['position', 'uv'],
-        needAlphaBlending: false,
-      }, this.scene);
-      mat.setTexture('heightMap', this.texture);
-      mat.setFloat('uAmp', 9.0);
-      mat.setFloat('uTile', this.tile);
-      mat.setFloat('uLod', spec.lod);
-      mat.setFloat('uStorm', 0);
-      mat.setFloat('uFogDensity', 0.00016);
-      mat.setFloat('uNight', 0);
-      mat.setFloat('uDebug', 0);
-      mat.setFloat('time', 0);
-      mat.setVector2('uOffset', new Vector3(0, 0, 0));
-      mat.setVector2('uShipPos', new Vector2(0, 0));
-      mat.setVector2('uShipDir', new Vector2(0, 1));
-      mat.setFloat('uWake', 0);
-      mat.setColor3('deepColor', new Color3(0.010, 0.065, 0.135));
-      mat.setColor3('shallowColor', new Color3(0.028, 0.25, 0.31));
-      mat.setColor3('foamColor', new Color3(0.90, 0.95, 0.97));
-      mat.setColor3('skyColor', new Color3(0.74, 0.74, 0.68));
-      mat.setVector3('sunDirection', new Vector3(-0.4, 1, -0.3).normalize());
-      mat.setColor3('sunColor', new Color3(1, 0.92, 0.78));
-      mat.setArray4('islands', new Array(40).fill(0));
-      mat.setInt('islandCount', 0);
-      mesh.material = mat;
-      this.materials.push(mat);
-      this.meshes.push(mesh);
+    const low = this.res === 32, seg = low ? 128 : 224, growth = 1 + (Math.PI * 2 / seg) * 0.95;
+    const pos = [0, 0, 0], idx = []; let r = 1.4, ring = 0;
+    while (r < 9000) {
+      for (let j = 0; j < seg; j++) { const a = ((j + (ring % 2) * 0.5) / seg) * Math.PI * 2; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
+      const b = 1 + ring * seg, p = b - seg;
+      for (let j = 0; j < seg; j++) {
+        const n = (j + 1) % seg;
+        if (!ring) idx.push(0, b + n, b + j); else idx.push(p + j, b + n, b + j, p + j, p + n, b + n);
+      }
+      ring++; r = Math.max(r + 0.6, r * growth);
     }
+    const mesh = new Mesh('oceanSheet', this.scene), vd = new VertexData();
+    vd.positions = new Float32Array(pos); vd.indices = new Uint32Array(idx); vd.applyToMesh(mesh);
+    mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh.alphaIndex = 1; mesh.applyFog = false;
+    const mat = new ShaderMaterial('oceanSheetMat', this.scene, { vertex: 'gaOcean', fragment: 'gaOcean' }, {
+      attributes: ['position'], samplers: ['heightMap', 'depthMap', 'noiseTex'], needAlphaBlending: true,
+      uniforms: ['viewProjection', 'uOffset', 'cameraPosition', 'time', 'uAmp', 'uTile', 'uRes', 'uDepth', 'uFogDensity', 'uWind', 'uWindDir', 'uShipPos', 'uShipDir', 'uShipSize', 'uWake', ...ATMOS_UNIFORMS],
+    });
+    mat.backFaceCulling = false; mat.needDepthPrePass = false; mat.forceDepthWrite = true;
+    mat.setTexture('heightMap', this.texture); mat.setTexture('depthMap', this.depthTex); mat.setTexture('noiseTex', noiseTexture(this.scene));
+    mat.setFloat('uAmp', this.amp); mat.setFloat('uTile', this.tile); mat.setFloat('uRes', this.res); mat.setFloat('uFogDensity', 0.00016); mat.setFloat('uWind', 12); mat.setFloat('time', 0);
+    for (const k of ['uWake', 'night', 'storm', 'uLdr']) mat.setFloat(k, 0);
+    mat.setVector4('uDepth', new Vector4(1e8, 1e8, 1, 0));
+    mat.setVector2('uOffset', new Vector2(0, 0)); mat.setVector2('uShipPos', new Vector2(0, 0)); mat.setVector2('uShipDir', new Vector2(0, 1)); mat.setVector2('uShipSize', new Vector2(28, 8)); mat.setVector2('uWindDir', new Vector2(0, 1));
+    mat.setVector3('sunDir', new Vector3(0.4, 0.8, 0.3).normalize()); mat.setColor3('sunColor', new Color3(1, 0.95, 0.86)); mat.setColor3('zenith', new Color3(0.075, 0.215, 0.56)); mat.setColor3('horizon', new Color3(0.5, 0.68, 0.86));
+    mesh.material = mat;
+    this.materials.push(mat); this.meshes.push(mesh);
   }
 
   // World-space bilinear height sample (used by buoyancy).
+  // Mirrors swell() in the shader, so hulls ride the waves you can see.
   sampleHeight(x, z) {
+    const rx = 0.7986 * x - 0.6018 * z, rz = 0.6018 * x + 0.7986 * z;
+    const d = this._depthSample(x, z), t = Math.min(1, d / 11), calm = 0.1 + 0.9 * t * t * (3 - 2 * t);
+    return (this._field(x, z, this.tile) + this._field(rx, rz, this.tile * 0.137) * 0.105) * this.amp * calm;
+  }
+  _field(x, z, tile) {
     const n = this.res;
-    let u = (x / this.tile + 0.5) * n;
-    let v = (z / this.tile + 0.5) * n;
-    u = ((u % n) + n) % n;
-    v = ((v % n) + n) % n;
-    const x0 = Math.floor(u), y0 = Math.floor(v);
-    const x1 = (x0 + 1) % n, y1 = (y0 + 1) % n;
-    const fx = u - x0, fy = v - y0;
-    const h00 = this.worldHeight[y0 * n + x0] || 0;
-    const h10 = this.worldHeight[y0 * n + x1] || 0;
-    const h01 = this.worldHeight[y1 * n + x0] || 0;
-    const h11 = this.worldHeight[y1 * n + x1] || 0;
-    return ((h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy);
+    let u = (x / tile + 0.5) * n, v = (z / tile + 0.5) * n;
+    u = ((u % n) + n) % n; v = ((v % n) + n) % n;
+    const x0 = Math.floor(u) % n, y0 = Math.floor(v) % n, x1 = (x0 + 1) % n, y1 = (y0 + 1) % n;
+    const q = (f) => f * f * f * (f * (f * 6 - 15) + 10), fx = q(u - Math.floor(u)), fy = q(v - Math.floor(v)), H = this.worldHeight;
+    return (H[y0 * n + x0] * (1 - fx) + H[y0 * n + x1] * fx) * (1 - fy) + (H[y1 * n + x0] * (1 - fx) + H[y1 * n + x1] * fx) * fy;
   }
 
   sampleGround(x, z) { return this.sampleHeight(x, z); }
 
+  setShipSize(length, beam) { for (const m of this.materials) m.setVector2('uShipSize', new Vector2(length, beam)); }
+
   follow(player) {
+    this._updateDepth(player.x, player.z);
     if (this._lastFollowPos) {
       const dx = player.x - this._lastFollowPos.x, dz = player.z - this._lastFollowPos.z;
       const dist = Math.hypot(dx, dz);
@@ -538,8 +548,6 @@ export class FFTOcean {
     }
     this._lastFollowPos = { x: player.x, z: player.z };
     for (const m of this.meshes) {
-      m.position.x = player.x;
-      m.position.z = player.z;
       if (m.material) {
         m.material.setVector2('uOffset', new Vector2(player.x, player.z));
         m.material.setVector2('uShipPos', new Vector2(player.x, player.z));
@@ -605,5 +613,5 @@ export class FFTOcean {
   }
 
   setVisible(v) { for (const m of this.meshes) m.setEnabled(v); }
-  dispose() { this.compute?.dispose?.(); this.texture.dispose(); for (const m of this.meshes) m.dispose(); for (const m of this.materials) m.dispose(); }
+  dispose() { this.compute?.dispose?.(); this.texture.dispose(); this.depthTex.dispose(); for (const m of this.meshes) m.dispose(); for (const m of this.materials) m.dispose(); }
 }

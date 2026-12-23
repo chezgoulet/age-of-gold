@@ -6,6 +6,7 @@ import {
   MeshBuilder, ShaderMaterial, Effect, Vector3, Color3, Color4,
   ParticleSystem, DynamicTexture, Texture, TransformNode,
 } from '@babylonjs/core';
+import { ATMOS_GLSL, ATMOS_UNIFORMS, noiseTexture } from './atmosphere.js';
 
 Effect.ShadersStore['gaSkyVertexShader'] = `
 precision highp float;
@@ -21,100 +22,81 @@ void main() {
 Effect.ShadersStore['gaSkyFragmentShader'] = `
 precision highp float;
 varying vec3 vDir;
-uniform vec3 sunDir;
-uniform vec3 sunColor;
-uniform vec3 zenith;
-uniform vec3 horizon;
 uniform vec3 cloudColor;
 uniform float cloudCover;
 uniform float time;
-uniform float night;
 uniform float flash;
-uniform float storm;
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+uniform float uSteps;
+${ATMOS_GLSL}
+float n3(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  vec2 uv = (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0;
+  vec2 r = texture2DLodEXT(noiseTex, uv, 0.0).rg;
+  return mix(r.x, r.y, f.z);
 }
-float fbm(vec2 p) {
-  float v = 0.0, a = 0.5;
-  for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 1.7; a *= 0.5; }
-  return v;
+const float LO = 850.0, HI = 2300.0;
+float cloudDensity(vec3 p, float detail) {
+  float h = (p.y - LO) / (HI - LO);
+  if (h < 0.0 || h > 1.0) return 0.0;
+  vec3 q = p * 0.00062 + vec3(time * 0.006, 0.0, time * 0.0035);
+  float region = texture2DLodEXT(noiseTex, q.xz * 0.0021 + 0.31, 0.0).b;
+  float n = n3(q * vec3(1.0, 1.35, 1.0)) * 0.55 + n3(q * 2.6 + 5.1) * 0.28;
+  if (detail > 0.5) n += n3(q * 6.8) * 0.115 + n3(q * 17.0) * 0.055; else n += 0.085;
+  // Flat condensation base, billowing tops.
+  float shape = smoothstep(0.0, 0.07, h) * (1.0 - smoothstep(0.25 + region * 0.35, 1.0, h));
+  float cover = mix(0.66, 0.30, cloudCover) - region * 0.12;
+  return clamp((n * shape - cover) * 4.6, 0.0, 1.0);
 }
-
 void main() {
   vec3 dir = normalize(vDir);
-  float h = clamp(dir.y, -1.0, 1.0);
-  float up = clamp(h, 0.0, 1.0);
-
-  // Three-stop sky gradient: warm/teal horizon -> mid sky -> deep zenith.
-  vec3 mid = mix(horizon, zenith, 0.48);
-  vec3 col = mix(horizon, mid, smoothstep(0.0, 0.14, up));
-  col = mix(col, zenith, smoothstep(0.10, 0.68, up));
-
-  // Sun azimuth and layered horizon haze that blends into the ocean.
-  vec2 sunXZ = normalize(sunDir.xz + vec2(1e-4, 0.0));
-  vec2 dirXZ = normalize(dir.xz + vec2(1e-4, 0.0));
-  float azimuth = max(dot(dirXZ, sunXZ), 0.0);
-  float horizonHaze = exp(-up * 8.0);
-  vec3 warmHaze = mix(horizon, sunColor, 0.42);
-  col = mix(col, warmHaze, horizonHaze * (0.40 + 0.30 * azimuth) * (1.0 - night * 0.7));
-
-  // Sun disc, tight halo and broad golden glow.
+  vec3 col = atmosphere(dir);
   float sd = max(dot(dir, sunDir), 0.0);
-  float sunVisible = smoothstep(-0.04, 0.06, sunDir.y) * (1.0 - night * 0.95);
-  col += sunColor * pow(sd, 1400.0) * 14.0 * sunVisible;
-  col += sunColor * pow(sd, 130.0) * 1.35 * sunVisible * (1.0 - storm * 0.75);
-  col += sunColor * pow(sd, 11.0) * 0.38 * sunVisible * (1.0 - storm * 0.65);
-  // Warm sun-path reflection along the horizon.
-  col += sunColor * pow(azimuth, 9.0) * horizonHaze * 0.22 * (1.0 - night * 0.75) * (1.0 - storm * 0.6);
-
-  // Stars with subtle twinkle.
-  if (night > 0.05 && h > -0.05) {
-    vec2 sp = vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0))) * 38.0;
-    float twinkle = 0.78 + 0.22 * sin(time * 2.1 + sp.x * 7.3 + sp.y * 3.1);
-    float star = pow(noise(sp * 4.0), 18.0) * 3.0;
-    star += pow(noise(sp * 7.0 + 3.1), 24.0) * 2.2;
-    col += vec3(0.78, 0.88, 1.0) * star * night * twinkle;
-    // Faint Milky Way band.
-    float band = exp(-abs(dir.y - 0.35 + dir.x * 0.35) * 7.0) * 0.055;
-    col += vec3(0.34, 0.4, 0.58) * band * night;
+  float sunVis = smoothstep(-0.05, 0.02, sunDir.y) * (1.0 - storm);
+  vec3 disc = sunColor * (smoothstep(0.99986, 0.99994, sd) * 26.0 + pow(sd, 900.0) * 1.6) * sunVis;
+  if (night > 0.02 && dir.y > 0.0) {
+    vec2 sp = vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0))) * 90.0;
+    vec2 c = floor(sp); vec2 r = texture2DLodEXT(noiseTex, (c + 0.5) / 256.0, 0.0).rb;
+    float star = step(0.86, r.x) * smoothstep(0.28, 0.0, length(fract(sp) - 0.25 - 0.5 * r.yx)) * (0.6 + 0.4 * sin(time * 2.0 + r.y * 40.0));
+    float band = exp(-abs(dir.y - 0.45 + dir.x * 0.5) * 6.0) * (0.4 + 0.6 * texture2DLodEXT(noiseTex, sp * 0.0012, 0.0).r);
+    col += (vec3(0.75, 0.85, 1.0) * star * 0.7 + vec3(0.30, 0.34, 0.5) * band * 0.035) * night * smoothstep(0.0, 0.2, dir.y);
+    // The moon rides opposite the sun.
+    vec3 md = normalize(vec3(0.45, 0.62, 0.55)); float m = dot(dir, md);
+    col += vec3(0.9, 0.93, 1.0) * (smoothstep(0.99955, 0.99970, m) * 1.6 * (0.7 + 0.3 * texture2DLodEXT(noiseTex, dir.xy * 0.9, 0.0).r) + pow(max(m, 0.0), 220.0) * 0.12) * night;
   }
-
-  // Layered clouds on a virtual plane: low cumulus deck + high stretched wisps.
-  if (h > -0.03) {
-    float horizonFade = smoothstep(-0.02, 0.16, h);
-    vec2 cuv = dir.xz / max(0.11, h + 0.16) * 1.7 + vec2(time * 0.004, time * 0.002);
-    float c = fbm(cuv);
-    float c2 = fbm(cuv * 1.7 + 4.2);
-    float density = c * 0.64 + c2 * 0.36;
-    float thresh = 0.54 - cloudCover * 0.34;
-    float cover = smoothstep(thresh, thresh + 0.12, density);
-
-    // High wispy layer (stretched, translucent, cool).
-    vec2 huv = cuv * vec2(1.8, 0.65) + vec2(17.3, 3.1) + vec2(-time * 0.006, time * 0.002);
-    float hc = fbm(huv);
-    float high = smoothstep(0.60 - cloudCover * 0.16, 0.86, hc) * 0.28 * (1.0 - storm * 0.5);
-
-    // Cloud shading: cool shaded base, warm sunlit top and silver lining.
-    float lit = smoothstep(thresh - 0.14, thresh + 0.28, density);
-    vec3 cloudBase = mix(cloudColor * 0.30, cloudColor * 1.16, lit);
-    vec3 viewDir = normalize(vec3(dir.x, max(h, 0.04), dir.z));
-    float sunEdge = pow(max(dot(viewDir, normalize(sunDir)), 0.0), 8.0);
-    cloudBase = mix(cloudBase, sunColor, sunEdge * 0.42 * (1.0 - night * 0.8));
-    cloudBase = mix(cloudBase, vec3(0.22, 0.25, 0.3), storm * 0.72);
-    cloudBase *= 1.0 - night * 0.5;
-
-    vec3 wispColor = mix(cloudColor * 0.74, sunColor, 0.22) * (1.0 - night * 0.55);
-    col = mix(col, wispColor, high * horizonFade * (1.0 - storm * 0.45));
-    col = mix(col, cloudBase, cover * horizonFade * (0.78 + storm * 0.2));
-  }
-
-  col += vec3(0.8, 0.85, 1.0) * flash * 0.5;
-  col = mix(col, vec3(0.05, 0.06, 0.08), storm * 0.45 * (1.0 - night * 0.4));
-  gl_FragColor = vec4(col, 1.0);
+  float trans = 1.0;
+  if (dir.y > 0.012 && uSteps > 0.5) {
+    float t0 = LO / dir.y, t1 = min(HI / dir.y, t0 + 5200.0), n = uSteps;
+    float dt = (t1 - t0) / n;
+    float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec3 sum = vec3(0.0), L = normalize(vec3(sunDir.x, max(sunDir.y, 0.08), sunDir.z));
+    vec3 amb = mix(zenith, horizon, 0.45) * 0.62 + cloudColor * 0.12;
+    float phase = 0.55 + 0.9 * pow(sd, 5.0) + 1.8 * pow(sd, 28.0);
+    vec3 lightC = sunColor * phase * (1.0 - storm * 0.82);
+    float seen = 0.0;
+    for (int i = 0; i < 20; i++) {
+      if (float(i) >= n || trans < 0.03) break;
+      float t = t0 + dt * (float(i) + jit); vec3 p = dir * t;
+      float d = cloudDensity(p, 1.0);
+      if (d > 0.01) {
+        float s = cloudDensity(p + L * 130.0, 0.0) * 0.9 + cloudDensity(p + L * 380.0, 0.0) * 1.3;
+        float lit = exp(-s * 1.7) * 0.88 + 0.12, powder = 0.45 + 0.55 * (1.0 - exp(-d * 4.0));
+        float hh = (p.y - LO) / (HI - LO);
+        vec3 c = lightC * lit * powder * 1.25 + amb * (0.42 + 0.75 * hh);
+        float a = 1.0 - exp(-d * dt * 0.0075);
+        sum += c * a * trans; trans *= 1.0 - a; seen += t * a * trans;
+      }
+    }
+    float far = smoothstep(0.012, 0.15, dir.y);
+    sum += flash * vec3(1.6, 1.8, 2.4) * (1.0 - trans);
+    // High cirrus.
+    vec2 cu = dir.xz / (dir.y + 0.12) * 0.012 + time * 0.00002;
+    float ci = texture2DLodEXT(noiseTex, cu * vec2(0.4, 1.4), 0.0).r * 0.5 + texture2DLodEXT(noiseTex, cu * vec2(1.1, 3.4) + 0.3, 0.0).r * 0.32 + texture2DLodEXT(noiseTex, cu * 7.0, 0.0).g * 0.18;
+    col = mix(col, sunColor * 0.62 + horizon * 0.4, smoothstep(0.50, 0.86, ci) * 0.42 * far * (1.0 - storm) * (1.0 - night * 0.9));
+    trans = mix(1.0, trans, far); sum *= far;
+    col = (col + disc) * trans + sum;
+  } else col += disc;
+  col += vec3(0.8, 0.85, 1.0) * flash * 0.25;
+  gl_FragColor = vec4(finishColor(col), 1.0);
 }
 `;
 
@@ -131,13 +113,17 @@ export class SkySystem {
     this.dome = MeshBuilder.CreateSphere('skyDome', { diameter: 9000, segments: 24, sideOrientation: 1 }, scene);
     this.dome.isPickable = false;
     this.dome.infiniteDistance = true;
+    this.dome.applyFog = false;
     this.mat = new ShaderMaterial('skyMat', scene, {
       vertex: 'gaSky', fragment: 'gaSky',
-      uniforms: ['worldViewProjection', 'sunDir', 'sunColor', 'zenith', 'horizon', 'cloudColor', 'cloudCover', 'time', 'night', 'flash', 'storm'],
+      uniforms: ['worldViewProjection', 'cloudColor', 'cloudCover', 'time', 'flash', 'uSteps', ...ATMOS_UNIFORMS],
+      samplers: ['noiseTex'],
       attributes: ['position'],
       backFaceCulling: false,
       needAlphaBlending: false,
     }, scene);
+    this.mat.setTexture('noiseTex', noiseTexture(scene));
+    this.mat.setFloat('uSteps', 14); this.mat.setFloat('uLdr', 0);
     this.mat.setVector3('sunDir', new Vector3(0.4, 0.8, 0.3).normalize());
     this.mat.setColor3('zenith', new Color3(0.15, 0.36, 0.6));
     this.mat.setColor3('horizon', new Color3(0.68, 0.78, 0.82));
@@ -225,94 +211,75 @@ export class SkySystem {
     const solar = (hour - 6) / 24 * Math.PI * 2;
     const sinElev = Math.sin(solar);
     // Slightly lower solar arc plus stronger warm bias = golden-hour feel.
-    const elevation = Math.max(-0.2, sinElev * 0.88);
-    const night = Math.max(0, Math.min(1, -sinElev * 2.4 + 0.14));
-    const lowSun = Math.max(0, Math.min(1, 1 - Math.max(0, sinElev) * 1.85));
-    const dir = new Vector3(Math.cos(solar) * 0.65, elevation, Math.sin(solar) * 0.38).normalize();
+    const elevation = Math.max(-0.25, sinElev * 0.9);
+    const night = Math.max(0, Math.min(1, -sinElev * 4 + 0.05));
+    // 1 at the horizon, 0 once the sun is a third of the way up.
+    const low = Math.pow(Math.max(0, 1 - Math.max(0, sinElev) * 2.3), 1.5);
+    const dir = new Vector3(Math.cos(solar) * 0.62, elevation, 0.24 + Math.max(0, sinElev) * 0.2).normalize();
     this.state.sunDir = dir;
     this.state.night = night;
+    const quality = this.renderer?.quality, ldr = this.renderer?.hdr === false ? 1 : 0;
 
-    const sunHigh = new Color3(1.0, 0.93, 0.81);
-    const sunGold = new Color3(1.0, 0.67, 0.36);
-    const sunColor = mixC3(sunHigh, sunGold, lowSun * 0.85 + night * 0.1);
-    const stormDim = 1 - w.storm * 0.6;
-
+    const sunColor = mixC3(new Color3(1.0, 0.95, 0.86), new Color3(1.0, 0.50, 0.20), low).scale(1 - night * 0.97);
+    const stormDim = 1 - w.storm * 0.72;
+    let zenith = mixC3(new Color3(0.075, 0.215, 0.56), new Color3(0.085, 0.13, 0.33), low);
+    let horizon = mixC3(new Color3(0.50, 0.68, 0.86), new Color3(0.95, 0.46, 0.22), low * 0.92);
+    zenith = mixC3(zenith, new Color3(0.0035, 0.006, 0.017), night);
+    horizon = mixC3(horizon, new Color3(0.014, 0.024, 0.048), night);
     this.mat.setVector3('sunDir', dir);
     this.mat.setColor3('sunColor', sunColor);
-    this.mat.setFloat('night', night);
-    this.mat.setFloat('storm', w.storm);
-    this.mat.setFloat('cloudCover', Math.min(0.95, 0.25 + w.cloud * 0.6 + w.storm * 0.3));
-    this.mat.setFloat('time', this.time);
-
-    const dayZenith = new Color3(0.045, 0.22, 0.49);
-    const duskZenith = new Color3(0.12, 0.23, 0.45);
-    const dayHorizon = new Color3(0.68, 0.80, 0.84);
-    const duskHorizon = new Color3(0.98, 0.66, 0.41);
-    const zenith = mixC3(dayZenith, duskZenith, lowSun).scale((1 - night * 0.82));
-    const horizon = mixC3(dayHorizon, duskHorizon, lowSun * 0.68).scale(1 - night * 0.76);
-    // Night keeps a faint cool horizon rather than going pure black.
-    horizon.addInPlace(new Color3(0.012, 0.02, 0.035).scale(night));
-    zenith.addInPlace(new Color3(0.004, 0.008, 0.02).scale(night));
     this.mat.setColor3('zenith', zenith);
     this.mat.setColor3('horizon', horizon);
-    const cloudDay = new Color3(0.94, 0.93, 0.90);
-    const cloudWarm = new Color3(1.0, 0.82, 0.64);
-    const cloudColor = mixC3(cloudDay, cloudWarm, lowSun * 0.6)
-      .scale((1 - night * 0.6) * (1 - w.storm * 0.42));
-    this.mat.setColor3('cloudColor', cloudColor);
-    const fogColor = mixC3(horizon, sunColor.scale(0.55), lowSun * 0.12 * (1 - night));
-    this.state.fogColor = fogColor;
-    this.state.skyColor = fogColor.clone();
+    this.mat.setFloat('night', night);
+    this.mat.setFloat('storm', w.storm);
+    this.mat.setFloat('uLdr', ldr);
+    this.mat.setFloat('uSteps', { low: 0, medium: 9, high: 16 }[quality] ?? 14);
+    this.mat.setFloat('cloudCover', Math.min(1, 0.22 + w.cloud * 0.62 + w.storm * 0.4));
+    this.mat.setFloat('time', this.time);
+    this.mat.setColor3('cloudColor', mixC3(new Color3(0.9, 0.92, 0.95), new Color3(1.0, 0.7, 0.5), low).scale(1 - night * 0.96));
+    Object.assign(this.state, { sunColor, zenith, horizon, ldr });
+    // Haze matches the band of sky it fades into. Babylon expects gamma space.
+    const grey = (horizon.r + horizon.g + horizon.b) / 3 * 0.55;
+    const haze = mixC3(horizon.scale(0.92), new Color3(grey * 0.85, grey * 0.95, grey * 1.05), w.storm * 0.85);
+    this.state.fogColor = haze.toGammaSpace();
+    this.state.skyColor = haze;
 
     // Light property setters mark every PBR sub-mesh dirty in Babylon; the sun
     // moves slowly, so refresh light colour/direction on a 0.2 s cadence (or
-    // immediately during lightning) while still tracking the camera each frame
-    // so the shadow frustum stays centred.
+    // immediately during lightning).
     this._lightClock += dt;
     const refreshLights = this._lightClock >= 0.2 || w.lightning > 0.05;
     if (refreshLights) this._lightClock = 0;
-    if (this.sunLight) {
-      if (refreshLights) {
-        this.sunLight.direction = dir.scale(-1);
-        const sunPower = 0.16 + Math.pow(Math.max(0, elevation), 0.62) * 1.72;
-        this.sunLight.intensity = sunPower * stormDim;
-        this.sunLight.diffuse = mixC3(sunColor.scale(0.95), new Color3(0.62, 0.72, 1.0), night * 0.55);
-      }
-      this.sunLight.position.copyFrom(camera.position);
-      this.sunLight.position.x += dir.x * 300;
-      this.sunLight.position.y += dir.y * 300;
-      this.sunLight.position.z += dir.z * 300;
+    const moon = new Vector3(0.45, 0.62, 0.55).normalize(), day = Math.max(0, elevation);
+    const lit = night > 0.6 ? moon : dir;
+    if (this.sunLight && refreshLights) {
+      this.sunLight.direction = new Vector3(lit.x, Math.max(lit.y, 0.09), lit.z).normalize().scale(-1);
+      this.sunLight.intensity = night > 0.6 ? 0.34 * (night - 0.6) / 0.4 * stormDim : (0.25 + Math.pow(day, 0.55) * 4.1) * stormDim * (1 - night / 0.6);
+      this.sunLight.diffuse = night > 0.6 ? new Color3(0.55, 0.68, 1.0) : mixC3(new Color3(1, 0.94, 0.84), new Color3(1.0, 0.55, 0.26), low);
     }
+    if (this.sunLight) this.sunLight.position.copyFrom(camera.position).addInPlace(lit.scale(300));
     if (this.hemi && refreshLights) {
-      // Cool sky fill + warm sand/sea bounce so shadow sides aren't flat grey.
-      const fill = 0.34 + Math.pow(Math.max(0, elevation), 0.7) * 0.72;
-      this.hemi.intensity = (fill * stormDim + 0.10) * (1 - night * 0.35);
-      const skyFill = mixC3(new Color3(0.62, 0.77, 1.0), new Color3(0.76, 0.84, 1.0), lowSun * 0.35);
-      this.hemi.diffuse = mixC3(skyFill, new Color3(0.36, 0.45, 0.7), night * 0.7).scale(0.7 + Math.max(0, elevation) * 0.45);
-      this.hemi.groundColor = mixC3(new Color3(0.30, 0.25, 0.18), new Color3(0.06, 0.09, 0.13), night * 0.85);
+      this.hemi.intensity = (0.30 + Math.pow(day, 0.6) * 0.86) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * 0.06;
+      this.hemi.diffuse = mixC3(mixC3(new Color3(0.60, 0.77, 1.0), new Color3(0.78, 0.66, 0.72), low), new Color3(0.34, 0.46, 0.8), night);
+      this.hemi.groundColor = mixC3(new Color3(0.40, 0.34, 0.25), new Color3(0.05, 0.08, 0.13), night);
     }
-    // Image-processing exposure/contrast stay at the scene's golden-hour grade
-    // (1.14 / 1.12). Mutating them at runtime marks every PBR sub-mesh dirty in
-    // Babylon and caused a 150 ms hitch at each dusk/night bucket boundary;
-    // the sky, ocean, fog and light intensities already convey dusk and night.
     // Lightning.
     if (w.lightning > 0.05) {
       this.flash = Math.max(this.flash, w.lightning);
       this.mat.setFloat('flash', this.flash);
-      if (this.sunLight) this.sunLight.intensity += this.flash * 1.6;
+      if (this.sunLight) this.sunLight.intensity += this.flash * 3;
     }
     this.flash = Math.max(0, this.flash - dt * 3.5);
     this.mat.setFloat('flash', this.flash);
 
     if (this.scene.fogColor) this.scene.fogColor.copyFrom(this.state.fogColor);
-    const quality = this.renderer?.quality;
-    const baseFog = quality === 'low' ? 0.00024 : 0.00011;
-    const fogDensity = baseFog + w.storm * 0.00030;
+    const fogDensity = (quality === 'low' ? 0.00026 : 0.00016) + w.storm * 0.0006 + (w.fog || 0) * 0.002;
+    this.state.fogDensity = fogDensity;
     if (Math.abs(fogDensity - this._lastFogDensity) > 1e-6) {
       this._lastFogDensity = fogDensity;
       this.scene.fogDensity = fogDensity;
     }
-    this.dome.position.copyFrom(camera.position);
+    // infiniteDistance already keeps the dome centred on the camera.
 
     // Rain.
     if (w.rain > 0.15) {
