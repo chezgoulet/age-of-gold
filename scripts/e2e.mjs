@@ -36,7 +36,9 @@ try {
     await window.__GAME__.step(1 / 30, 20);
   });
 
-  console.log('• content & layout for every port');
+  // Scene changes finish behind a title card; act only once it has lifted, as a player would.
+  const calm = () => page.waitForFunction(() => !window.__GAME__?.game?.crossing, null, { timeout: 15000 });
+  await calm(); console.log('• content & layout for every port');
   const content = await page.evaluate(() => {
     const g = window.__GAME__.game;
     const out = [];
@@ -50,7 +52,7 @@ try {
   check('53 ports available', content.count >= 53, String(content.count));
   check('towns have multiple buildings', content.minBuildings >= 5, String(content.minBuildings));
 
-  console.log('• economy loop');
+  await calm(); console.log('• economy loop');
   const econ = await page.evaluate(async () => {
     await window.__GAME__.sailTo('tortuga'); await window.__GAME__.step(1 / 30, 6); await window.__GAME__.dock();
     await window.__GAME__.step(1 / 30, 4);
@@ -70,7 +72,7 @@ try {
   check('sell returns gold', econ.s.ok && econ.afterSell > econ.afterBuy, JSON.stringify(econ));
   check('warehouse investment works', econ.whInvested === true);
 
-  console.log('• crew, specialists, shipyard');
+  await calm(); console.log('• crew, specialists, shipyard');
   const crew = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     w.player.gold = 6000;
@@ -91,7 +93,7 @@ try {
   check('specialist hired', crew.cooper);
   check('repair works', crew.repaired > 0);
 
-  console.log('• governor mission + quest accept');
+  await calm(); console.log('• governor mission + quest accept');
   const gov = await page.evaluate(() => {
     window.__GAME__.click('open-governor');
     const missions = window.__GAME__.game.currentGovernorMissions || [];
@@ -103,7 +105,7 @@ try {
   check('governor offers dynamic missions', gov.missions >= 3, JSON.stringify(gov));
   check('mission accepted', gov.activeAfter > gov.activeBefore, JSON.stringify(gov));
 
-  console.log('• skills');
+  await calm(); console.log('• skills');
   const skills = await page.evaluate(() => {
     const w = window.__GAME__.game.world;
     w.player.skillPoints = 20;
@@ -115,7 +117,7 @@ try {
   await page.evaluate(() => window.__GAME__.click('close-panel'));
   check('skill learned', skills.after === skills.before + 1 && skills.known.includes('nav1'), JSON.stringify(skills));
 
-  console.log('• treasure dig to completion');
+  await calm(); console.log('• treasure dig to completion');
   const tres = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     w.quests.maps.push({ treasureId: 'treasure_1', clue: 'test', nearPort: 'tortuga' });
@@ -132,7 +134,7 @@ try {
   check('treasure found and claimed', tres.found === true && tres.claim >= 1, JSON.stringify(tres));
   await page.waitForTimeout(600);
 
-  console.log('• lost city to completion');
+  await calm(); console.log('• lost city to completion');
   const city = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     const city = w.cityState.xibalba; city.discovered = true;
@@ -149,7 +151,7 @@ try {
   });
   check('city puzzle + guardian + reward', city.status === 'guardian' && city.cleared === true, JSON.stringify(city));
 
-  console.log('• lost-city traversal on foot');
+  await calm(); console.log('• lost-city traversal on foot');
   const traverse = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     w.cityState.xibalba.discovered = true;
@@ -182,7 +184,7 @@ try {
   check('glyph door needs proximity', traverse.puzzleOpen === true, JSON.stringify(traverse));
   check('guardian duel and altar claim', traverse.status2 === 'guardian' && traverse.duelMode === 'duel' && traverse.cleared === true, JSON.stringify(traverse));
 
-  console.log('• stealth to completion');
+  await calm(); console.log('• stealth to completion');
   const stealth = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     g.startStealth('havana');
@@ -198,7 +200,7 @@ try {
   });
   check('prisoner freed', stealth.res.ok && stealth.mode === 'sail', JSON.stringify(stealth));
 
-  console.log('• land battle to victory');
+  await calm(); console.log('• land battle to victory');
   const land = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     g.startLandBattle('havana');
@@ -213,7 +215,7 @@ try {
   });
   check('land battle victory captures port', land.status === 'victory' && land.taken >= 1, JSON.stringify(land));
 
-  console.log('• boarding capture');
+  await calm(); console.log('• boarding capture');
   const board = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     const id = await window.__GAME__.spawnEnemy('pirate');
@@ -230,7 +232,7 @@ try {
   });
   check('boarding duel then prize', board.mode === 'duel' && board.fleet >= 1, JSON.stringify(board));
 
-  console.log('• naval gunnery');
+  await calm(); console.log('• naval gunnery');
   const naval = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     const id = await window.__GAME__.spawnEnemy('pirate');
@@ -247,7 +249,7 @@ try {
   });
   check('broadside damages enemy', naval.after < naval.hullBefore && naval.reload > 0, JSON.stringify(naval));
   await page.evaluate(() => { const g = window.__GAME__.game; if (g.mode === 'battle') g.exitBattle(true); });
-  console.log('• battle theatre replay');
+  await calm(); console.log('• battle theatre replay');
   const theatre = await page.evaluate(async () => {
     const g = window.__GAME__.game;
     const info = await window.__GAME__.theatre();
@@ -270,7 +272,7 @@ try {
   });
   check('replay persists across save/load', replaySave.restored === replaySave.frames && replaySave.frames >= 2, JSON.stringify(replaySave));
 
-  console.log('• duel rules');
+  await calm(); console.log('• duel rules');
   const duel = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     await window.__GAME__.startDuel({ enemySkill: 1, enemyHp: 1000 });
@@ -286,7 +288,7 @@ try {
   await page.waitForTimeout(1500);
   check('duel attacks and parries resolve', duel.hits > 20 && duel.parried, JSON.stringify(duel));
 
-  console.log('• mid-duel and mid-boarding save/load');
+  await calm(); console.log('• mid-duel and mid-boarding save/load');
   const midsave = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     await window.__GAME__.startDuel({ enemySkill: 2, enemyHp: 300 });
@@ -318,7 +320,7 @@ try {
   await page.evaluate(() => { const g = window.__GAME__.game; if (g.duel) { g.debugFinishDuel(); } });
   await page.waitForTimeout(1400);
 
-  console.log('• dance scoring');
+  await calm(); console.log('• dance scoring');
   const dance = await page.evaluate(async () => {
     const g = window.__GAME__.game;
     await window.__GAME__.sailTo('tortuga'); await window.__GAME__.step(1 / 30, 5); await window.__GAME__.dock();
@@ -337,7 +339,7 @@ try {
   check('dance notes and romance progress', dance.hit.result === 'perfect' && dance.rel > 0 && dance.phase === 'done', JSON.stringify(dance));
   await page.evaluate(() => window.__GAME__.click('dance-end'));
 
-  console.log('• all six eras + representative ports');
+  await calm(); console.log('• all six eras + representative ports');
   const eras = await page.evaluate(async () => {
     const out = [];
     for (const era of ['1600', '1615', '1630', '1645', '1660', '1680']) {
@@ -373,7 +375,7 @@ try {
   check('runtime port GI probe binds town materials', gi.probe === true && gi.materials >= 10, JSON.stringify(gi));
   await page.evaluate(async () => { await window.__GAME__.dock(); await window.__GAME__.step(1 / 30, 3); });
 
-  console.log('• nemesis hunt and family rescue');
+  await calm(); console.log('• nemesis hunt and family rescue');
   const nem = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     w.player.fame = 90;
@@ -384,7 +386,7 @@ try {
   });
   check('nemesis defeat rescues family', nem.defeated && nem.father && nem.rescued === 1, JSON.stringify(nem));
 
-  console.log('• governorship after conquest');
+  await calm(); console.log('• governorship after conquest');
   const gov2 = await page.evaluate(() => {
     const g = window.__GAME__.game, w = g.world;
     w.player.fame = 80; w.player.gold = 0;
@@ -394,7 +396,7 @@ try {
     return { before };
   });
 
-  console.log('• save/load mid-state');
+  await calm(); console.log('• save/load mid-state');
   const save = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     w.player.gold = 7777; w.player.fame = 45;
@@ -415,7 +417,7 @@ try {
   });
   check('mid-storm save/load restores weather', Math.abs(storm.storm - 0.82) < 1e-6 && Math.abs(storm.wind - 27) < 1e-6, JSON.stringify(storm));
 
-  console.log('• gauntlet: on-foot captain, weapons, living towns, fauna, ships');
+  await calm(); console.log('• gauntlet: on-foot captain, weapons, living towns, fauna, ships');
   const gauntletStart = await page.evaluate(async () => {
     const G = window.__GAME__; const g = G.game;
     g.renderer.setQuality('high'); g.qualityController.update = () => 'high';
@@ -545,7 +547,7 @@ try {
   });
   check('ship classes render distinct detailed models', gqShips.every((s) => s.ok && s.children >= 5 && s.sails >= 1) && gqShips.filter((s) => ['galleon', 'frigate', 'ship_of_the_line', 'first_rate'].includes(s.id)).every((s) => s.children >= 10 && s.sails >= 4), JSON.stringify(gqShips.map((s) => ({ id: s.id, n: s.children, sails: s.sails }))));
 
-  console.log('• retirement + heir');
+  await calm(); console.log('• retirement + heir');
   const ret = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     w.player.fame = 100;
@@ -556,7 +558,7 @@ try {
   });
   check('hall of fame and dynasty', ret.hall && ret.gen === 2 && ret.fame > 0, JSON.stringify(ret));
 
-  console.log('• all modes reached without page errors');
+  await calm(); console.log('• all modes reached without page errors');
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.screenshot({ path: `${OUT}/final.png` });
 } catch (err) {

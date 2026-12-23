@@ -2279,7 +2279,7 @@ export class Game {
         </div>`, { id: 'dance-interlude', className: 'dialogue-screen' });
     } else if (dance.phase === 'done' && !this._danceDone) {
       this._danceDone = true;
-      this.finishDance();
+      this.cross('The last dance', this.world.ports[this.world.flags.atPort]?.name, () => this.finishDance());
     }
   }
 
@@ -2470,7 +2470,7 @@ export class Game {
     this.startDuelMode({ duel, context: 'watch', title: 'The Watch', stage: { player: at, enemy: new Vector3(at.x + Math.sin(yaw) * 2.3, at.y, at.z + Math.cos(yaw) * 2.3) }, onEnd: (res) => {
       if (res.outcome !== 'win') { this.gaol(); return; }
       this.ui.banner('Over the wall and away'); this.ui.toast(this.stealth?.prisonerFreed ? 'You both make the boat with the whole town awake behind you.' : 'You make the boat with the whole town awake behind you.', 'good', 6000);
-      const port = w.ports[this.stealthPortId]; if (port) port.suspicion = Math.min(1.5, (port.suspicion || 0) + 0.3); this.finishStealth(!!this.stealth?.prisonerFreed);
+      const port = w.ports[this.stealthPortId]; if (port) port.suspicion = Math.min(1.5, (port.suspicion || 0) + 0.3); this.cross(this.world.ship.name, 'The bells ring behind you.', () => this.finishStealth(!!this.stealth?.prisonerFreed));
     } });
   }
 
@@ -2481,7 +2481,7 @@ export class Game {
     for (const k of Object.keys(w.ship.cargo)) delete w.ship.cargo[k];
     w.time.hour = 8;
     w.advanceClock(TIME.secondsPerDay * 2);
-    this.finishStealth(false);
+    this.cross(this.world.ship.name, 'Two nights later.', () => this.finishStealth(false));
   }
 
   // ---------- Land battle ----------
@@ -2658,7 +2658,7 @@ export class Game {
 
   updateTreasure(dt, paused) {
     if (paused) return;
-    if (this.input.consume('pause')) { this.finishTreasure(false); return; }
+    if (this.input.consume('pause')) { this.cross(this.world.ship.name, 'You leave the spade in the sand.', () => this.finishTreasure(false)); return; }
     this.digScene.update(dt, this.dig.status === 'found' ? 1 : this.dig.progress / this.dig.required);
     this.playerChar.update(dt, 0);
     const cam = this.camera, shot = this.digScene.camera;
@@ -2676,7 +2676,7 @@ export class Game {
         this.ui.toast(`Buried with the hoard: ${relic.name} (${relic.rarity}).`, 'gold', 7000);
       }
       this.audio.sfx('treasure');
-      { const w = this.world; setTimeout(() => { if (this.mode === 'treasure' && this.world === w) this.finishTreasure(true); }, 1200); }
+      { const w = this.world; setTimeout(() => { if (this.mode === 'treasure' && this.world === w) this.cross(this.world.ship.name, 'It takes four of you to lift the chest.', () => this.finishTreasure(true)); }, 1200); }
       return;
     }
     if (this.input.consume('interact') || this.input.consume('fire')) {
@@ -2780,7 +2780,7 @@ export class Game {
     const run = this.cityRun;
     if (!run) { this.mode = 'sail'; return; }
     if (paused) return;
-    if (this.input.consume('pause')) { this.finishCity(false); return; }
+    if (this.input.consume('pause')) { this.cross(this.world.ship.name, 'The jungle closes behind you.', () => this.finishCity(false)); return; }
     const origin = this.cityScene.origin;
     this.cityScene.update(dt, performance.now() / 1000, run.status);
     if (run.status === 'cleared') {
@@ -2794,7 +2794,7 @@ export class Game {
         this.ui.banner(`The treasury of ${run.city.name}!`);
         this.ui.toast(`${fmt(res.gold)} gold and ${res.item ? ITEM_BY_ID.get(res.item)?.name : 'a relic'}.`, 'gold', 9000);
         this.audio.sfx('treasure');
-        setTimeout(() => { if (this.cityRun === run) this.finishCity(true); }, 1600);
+        setTimeout(() => { if (this.cityRun === run) this.cross(this.world.ship.name, 'The jungle closes behind you.', () => this.finishCity(true)); }, 1600);
       }
       return;
     }

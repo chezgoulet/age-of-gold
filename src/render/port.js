@@ -713,7 +713,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   // visible rigged roster is capped per preset while the profile still carries
   // the full simulation target (ambientTarget). Proportional caps preserve the
   // wealth/war signal (rich > poor) on every preset.
-  const crowdCap = throng ? { low: 14, medium: 28 }[quality] ?? 48 : quality === 'high' ? 10 : quality === 'medium' ? 8 : 6;
+  const crowdCap = throng ? { low: 14, medium: 32 }[quality] ?? 72 : quality === 'high' ? 10 : quality === 'medium' ? 8 : 6;
   const guardCap = throng ? 8 : quality === 'high' ? 4 : quality === 'medium' ? 3 : 2;
   const richScale = clamp(prof.ambientCount / 28, 0.3, 1);
   const visibleCrowdCap = Math.max(3, Math.round(crowdCap * richScale));
@@ -786,8 +786,10 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     const gpost = layout.guards[i % layout.guards.length];
     const isCheckpoint = prof.atWar && i < prof.warVisual.checkpoints && !layout.isVillage;
     let sx = gpost.patrol[0].x, sz = gpost.patrol[0].z;
-    if (isCheckpoint) { sx = i === 0 ? 0 : -2.2; sz = i === 0 ? 37.5 : 20.5; }
-    guardRoster.push({ kind, x: sx, z: sz, patrolIndex: i % layout.guards.length, stationary: isCheckpoint });
+    if (isCheckpoint) { sx = i === 0 ? 0 : i % 2 ? -2.2 : 2.2; sz = i === 0 ? 37.5 : 20.5 - Math.floor((i - 1) / 2) * 7; }
+    // More men than beats: the spare ones walk at a comrade's shoulder, not inside him.
+    const lap = isCheckpoint ? 0 : Math.floor(i / layout.guards.length), abreast = lap * 0.85;
+    guardRoster.push({ kind, x: sx + abreast, z: sz + abreast, patrolIndex: i % layout.guards.length, stationary: isCheckpoint, abreast });
   }
   // Guard creation tasks (2 per task), before the general crowd.
   for (let b = 0; b < guardRoster.length; b += 2) {
@@ -798,10 +800,10 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         c.setPosition(gr.x, yAt(gr.x, gr.z), gr.z);
         c.setRotation(popRng.float(0, 6.28));
         c.root.parent = root;
-        if (gr.stationary) c.setBaseState?.(gr.kind === 'soldier' ? 'railLean' : 'armsFolded');
+        if (gr.stationary) c.setBaseState?.('armsFolded');
         guards.push(collectGear({
           character: c, kind: gr.kind, role: gr.kind, x: gr.x, z: gr.z, homeX: gr.x, homeZ: gr.z,
-          patrolIndex: gr.patrolIndex, pointIndex: 0, stationary: gr.stationary, pause: popRng.float(0, 2), speed: gr.kind === 'soldier' ? 1.45 : 1.25,
+          patrolIndex: gr.patrolIndex, pointIndex: 0, stationary: gr.stationary, abreast: gr.abreast, pause: gr.patrolIndex * 0.7, speed: 1.3,
           guard: true, state: gr.stationary ? 'stand' : 'patrol',
         }));
       }
@@ -811,7 +813,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const crowdRoster = [];
   const civil = prof.ambient.filter((r) => r !== 'guard' && r !== 'soldier');
   // The simulated roster names the mix of trades; a full-size street repeats it.
-  const crowdRoles = (throng ? [...civil, ...civil, ...civil] : civil).slice(0, visibleCrowdCap);
+  const crowdRoles = (throng ? Array.from({ length: 6 }, () => civil).flat() : civil).slice(0, visibleCrowdCap);
   const crowdRng = new RNG(port.id, `crowd-${prof.wealth}-${prof.defense}-${prof.owner}-${prof.atWar ? 'w' : 'p'}-${prof.ambientCount}-${prof.blockade ? 'b' : 'o'}`);
   for (let i = 0; i < crowdRoles.length; i++) {
     const role = crowdRoles[i];
@@ -1014,11 +1016,14 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         g.pause -= dt;
         if (g.pause <= 0) {
           const target = post[g.pointIndex % post.length];
-          const dx = target.x - g.x, dz = target.z - g.z, d = Math.hypot(dx, dz);
-          if (d < 0.4) { g.pointIndex = (g.pointIndex + 1) % post.length; g.pause = 1.1 + (g.pointIndex % 3) * 0.4; }
+          const dx = target.x + g.abreast - g.x, dz = target.z + g.abreast - g.z, d = Math.hypot(dx, dz);
+          if (d < (guards.some((o) => o !== g && Math.hypot(o.x - target.x - g.abreast, o.z - target.z - g.abreast) < 1) ? 1.5 : 0.4)) { g.pointIndex = (g.pointIndex + 1) % post.length; g.pause = 1.1 + (g.pointIndex % 3) * 0.4; }
           else {
             const step = Math.min(d, g.speed * dt);
-            const nx = g.x + (dx / d) * step, nz = g.z + (dz / d) * step;
+            // Step round a sentry or a comrade on the way.
+            let sx = 0, sz = 0;
+            for (const o of guards) { if (o === g) continue; const ex = g.x - o.x, ez = g.z - o.z, e = Math.hypot(ex, ez); if (e < 1.1 && e > 0.01) { const k = (1.1 - e) * Math.min(1, dt * 4); sx += (ex / e - dz / d * 0.8) * k; sz += (ez / e + dx / d * 0.8) * k; } }
+            const nx = g.x + (dx / d) * step + sx, nz = g.z + (dz / d) * step + sz;
             if (!hitsBuilding(nx, nz, 0.7)) { g.x = nx; g.z = nz; }
             else { g.pointIndex = (g.pointIndex + 1) % post.length; }
             c.setRotation(Math.atan2(dx, dz));

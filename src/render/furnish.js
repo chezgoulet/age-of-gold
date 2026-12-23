@@ -158,7 +158,7 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
     let d = 30; while (d < 260 && heightAt(sx * d, sz * d) > 1.15) d += 1.2; const x = sx * d, z = sz * d, y = heightAt(x, z); if (y < 0.35 || y > 1.7 || (Math.abs(x) < 24 && z > 40)) continue;
     if (n % 3 === 2) { put(x - sx * 3, z - sz * 3, a, () => netRack(k, 4.2), 1.8) && n++; continue; }
     const lie = r.next() < 0.3, yaw = a + r.float(-0.5, 0.5), fx = Math.sin(yaw), fz = Math.cos(yaw), g = (dx, dz) => (heightAt(x + dx, z + dz) - heightAt(x - dx, z - dz)) / 2;
-    const tilt = [g(fz * 0.8, -fx * 0.8) / 0.8, g(fx * 2, fz * 2) / 2]; if (layout.isVillage) { put(x, z, yaw, () => dugout(k, r.float(5, 7.5), tilt), 1.6, y) && n++; continue; }
+    const tilt = [g(fz * 0.8, -fx * 0.8) / 0.8, g(fx * 2, fz * 2) / 2]; if (layout.isVillage) { put(x, z, yaw, () => dugout(k, r.float(5, 7.5), tilt), 1.6, Math.min(y, (heightAt(x + fx * 2.6, z + fz * 2.6) + heightAt(x - fx * 2.6, z - fz * 2.6)) / 2) - 0.13) && n++; continue; }
     put(x, z, yaw, () => boat(k, r.float(4, 5.2), r.float(1.45, 1.75), PAINT[r.int(0, 3)], { lie, slope: [g(fz * 0.8, -fx * 0.8) / 0.8, g(fx * 2, fz * 2) / 2] }), 1.9, y) && n++;
   }
   // Driftwood: silvered limbs with a kink and a few snapped branches.

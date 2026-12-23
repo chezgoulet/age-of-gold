@@ -72,6 +72,8 @@ export function townSpots(layout, prof, seats, nav, rng) {
   for (const [x, z] of [[-2.5, 79], [2.6, 73], [-2.4, 64], [2.5, 60]]) add('cargo', x, z, x < 0 ? -1.57 : 1.57, 'workFix', { load: true });
   for (const [t, lx] of [['market', 6], ['tavern', -6], ['shipwright', 5], ['warehouse', 0], ['merchant', 0]]) { const b = by(t); if (b) { const [x, z, q] = front(b, lx, 2.2); add('store', x, z, q + Math.PI, 'interact', { unload: true }); } }
   const w = layout.plan.well; if (w) { const R = ((layout.clutter || []).find((c) => c.x === w.x && c.z === w.z)?.r || 1.2) + 0.85; add('well', w.x + R, w.z, -Math.PI / 2, 'interact'); add('well', w.x, w.z + R, Math.PI, 'talk'); }
+  // Somewhere to be going: a street is mostly people on their way past.
+  for (const b of layout.plan.beats) for (const [k, p] of b.patrol.entries()) for (const e of [-1.5, 1.5]) add('stroll', p.x + e, p.z + e * 0.6, rng.float(0, 6.28), 'idle', { brief: true });
   // Knots of people talking, all facing inwards.
   layout.plan.chats.forEach(([x, z], k) => {
     const n = 2 + (k % 2), a0 = rng.float(0, 6.28), group = { id: k, slots: [], turn: 0, t: 0, lines: null };
@@ -92,8 +94,8 @@ export function appetite(role, type, hour, storm = 0) {
   const night = hour >= 21.5 || hour < 5.5, evening = hour >= 17.5 && !night, reveller = ['sailor', 'drunk', 'scoundrel', 'smuggler', 'musician', 'crew'].includes(role);
   if (night) return type === 'home' ? (reveller ? 3 : 60) : type === 'tavern' ? (reveller ? 9 : 0.5) : type === 'sea' && role === 'smuggler' ? 3 : 0;
   const work = WORK[role]?.includes(type) ? (evening ? 2 : 8) : 0;
-  const base = { stall: 0, yard: 0, cargo: 0, store: 0, plant: 0, court: evening ? 4 : 1.6, tavern: evening ? 4 : 1, shop: evening ? 0.8 : 2.4, chat: 2.2, bench: 1.6, sea: 0.7, church: hour > 6 && hour < 9 ? 2.5 : 0.6, well: 1.1, home: evening ? 1.2 : 0.25 }[type] ?? 0;
-  return role === 'child' ? (['shop', 'chat', 'well', 'sea', 'church'].includes(type) ? 1 : 0) + (type === 'home' && evening ? 3 : 0) : work + base;
+  const base = { stall: 0, yard: 0, cargo: 0, store: 0, plant: 0, court: evening ? 4 : 1.6, tavern: evening ? 4 : 1, shop: evening ? 0.8 : 2.4, chat: 2.2, stroll: evening ? 2.4 : 1.7, bench: 1.6, sea: 0.7, church: hour > 6 && hour < 9 ? 2.5 : 0.6, well: 1.1, home: evening ? 1.2 : 0.25 }[type] ?? 0;
+  return role === 'child' ? (['shop', 'chat', 'well', 'sea', 'church', 'stroll'].includes(type) ? 1 : 0) + (type === 'home' && evening ? 3 : 0) : work + base;
 }
 
 // Things in hands: one thin-instanced mesh per prop.
@@ -102,8 +104,8 @@ class Held {
   begin() { for (const k of this.kinds.values()) k.n = 0; }
   put(id, m) {
     let k = this.kinds.get(id);
-    if (!k) { k = { n: 0, buf: new Float32Array(16 * 40), meshes: propParts(id).map((p, i) => { const h = new Mesh(`held_${id}_${i}`, this.scene); p.data.applyToMesh(h); h.material = p.mat; h.isPickable = false; h.alwaysSelectAsActiveMesh = true; h.metadata = { noMerge: true }; return h; }) }; for (const h of k.meshes) h.thinInstanceSetBuffer('matrix', k.buf, 16, false); this.kinds.set(id, k); }
-    if (k.n < 40) m.copyToArray(k.buf, k.n++ * 16);
+    if (!k) { k = { n: 0, buf: new Float32Array(16 * 64), meshes: propParts(id).map((p, i) => { const h = new Mesh(`held_${id}_${i}`, this.scene); p.data.applyToMesh(h); h.material = p.mat; h.isPickable = false; h.alwaysSelectAsActiveMesh = true; h.metadata = { noMerge: true }; return h; }) }; for (const h of k.meshes) h.thinInstanceSetBuffer('matrix', k.buf, 16, false); this.kinds.set(id, k); }
+    if (k.n < 64) m.copyToArray(k.buf, k.n++ * 16);
   }
   end() { for (const k of this.kinds.values()) for (const h of k.meshes) { h.setEnabled(k.n > 0); h.thinInstanceCount = k.n; if (k.n) h.thinInstanceBufferUpdated('matrix'); } }
   dispose() { for (const k of this.kinds.values()) for (const h of k.meshes) h.dispose(false, false); }
@@ -144,7 +146,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
   }
   function arrive(a) {
     const s = a.spot; a.mode = 'do'; a.x = s.x; a.z = s.z; a.yawTo = s.yaw; a.character.setState(s.state);
-    a.left = s.long ? 60 + rng.next() * 90 : s.type === 'chat' ? 25 + rng.next() * 35 : s.seat ? 40 + rng.next() * 60 : s.load || s.unload ? 3.5 : 8 + rng.next() * 16;
+    a.left = s.long ? 60 + rng.next() * 90 : s.type === 'chat' ? 25 + rng.next() * 35 : s.seat ? 40 + rng.next() * 60 : s.load || s.unload ? 3.5 : s.brief ? 1 + rng.next() * 3 : 8 + rng.next() * 16;
     if (s.load) a.loaded = false;
     if (s.type === 'home') a.left = 1.4;
   }

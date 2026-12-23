@@ -7,7 +7,7 @@ import {
   Mesh, VertexData, VertexBuffer, PBRMaterial, MaterialPluginBase, RawTexture2DArray,
   DynamicTexture, Texture, Constants, Color3, Vector4,
 } from '@babylonjs/core';
-import { hashString, clamp } from '../core/rng.js';
+import { hashString, clamp, RNG } from '../core/rng.js';
 import { islandRadiusFor } from '../sim/geography.js';
 
 export const SEA_FLOOR = -16;
@@ -289,6 +289,15 @@ export function paintTownMask(scene, layout) {
   for (const s of plan.streets) stroke(ends(s), s.w + 2.6, 'rgb(0,235,0)', 1.4);
   for (const pts of layout.paths || []) stroke(pts, 2.8, 'rgb(0,240,0)', 0.9);
   if (!plan.dirt) { for (const q of plan.squares) box(q, 0.4, 'rgb(255,0,0)', 0.35); for (const s of plan.streets) if (s.w > 4.6) stroke(ends(s), s.w, 'rgb(255,0,0)', 0.3); }
+  // Bare earth is only bare where feet fall: grass takes back the rest of a commons in ragged patches.
+  if (!plan.squares.length) {
+    const r = new RNG(layout.portId, 'grass'), lane = (x) => Math.abs(x) < 4; c.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 46; i++) {
+      const a = r.float(0, 6.28), d = 27 * Math.sqrt(r.float(0.05, 1)), x = Math.cos(a) * d, z = 4 + Math.sin(a) * d * 0.85, s = r.float(0.8, 2.6);
+      if (lane(x) || layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + 2 && Math.abs(z - b.z) < b.d / 2 + 2)) continue;
+      for (let j = 0; j < 5; j++) { const [u, v] = P(x + r.float(-s, s), z + r.float(-s, s)); c.filter = `blur(${0.5 * k}px)`; c.fillStyle = `rgba(0,0,0,${r.float(0.45, 0.95)})`; c.beginPath(); c.ellipse(u, v, s * r.float(0.4, 0.9) * k, s * r.float(0.3, 0.7) * k, r.float(0, 3), 0, 7); c.fill(); }
+    }
+  }
   c.filter = 'none'; c.globalCompositeOperation = 'source-over';
   tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE;
   // Keep a CPU copy so foliage stays off the streets.

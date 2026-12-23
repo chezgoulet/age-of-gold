@@ -55,6 +55,12 @@ class FoliagePlugin extends MaterialPluginBase {
       }`,
     };
     return {
+      // Leaves between the lens and the captain thin out rather than fill the screen.
+      CUSTOM_FRAGMENT_MAIN_BEGIN: `{
+        float gaNear = distance(vPositionW, vEyePosition.xyz);
+        float gaDots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+        if (gaNear < 5.5 && gaDots > smoothstep(1.2, 5.5, gaNear)) discard;
+      }`,
       // Sunlight through leaves: strongest looking towards the sun.
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `{
         float back = pow(clamp(dot(-viewDirectionW, normalize(gaSun.xyz)), 0.0, 1.0), 2.0);
