@@ -567,7 +567,7 @@ function createRiggedCharacter(scene, opts, cfg) {
       stopCurrent();
       for (const g of groups.values()) { try { g.dispose(); } catch { /* ignore */ } }
       groups.clear();
-      try { root.dispose(false, false); } catch { /* ignore */ }
+      try { gearRoot.dispose(false, false); root.dispose(false, false); } catch { /* ignore */ }
       try { skeleton.dispose(); } catch { /* ignore */ }
     },
   };
@@ -757,7 +757,9 @@ export function createCrowd(scene, { count = 8, center = new Vector3(0, 0, 0), r
 // ---------------------------------------------------------------------------
 // Warm one character of each archetype at startup so first landing avoids
 // shader/rig compilation spikes. Also validates the skeleton/animation path.
+const WARMED = new WeakSet();
 export function prewarmCharacters(scene) {
+  if (WARMED.has(scene)) return []; WARMED.add(scene); // shaders stay compiled between careers
   const kinds = ['merchant', 'tavern', 'pirate', 'governor', 'guard', 'priest', 'shipwright', 'native', 'daughter'];
   const roots = [];
   const results = [];

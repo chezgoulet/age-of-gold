@@ -106,7 +106,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     for (const c of casters) if (!c.isDisposed()) generator.addShadowCaster(c, false);
     return generator;
   };
-  let shadows = createShadows();
+  const shadows = createShadows();
 
   // Glow is the single largest per-frame cost on mid-range GPUs when run at
   // full resolution. Render its intermediate target at 0.4x and a small blur
@@ -186,14 +186,14 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     /** Something large was just shown or hidden: look again this frame. */
     wake() { look = 0; },
     addCasters(list) {
-      for (const m of list) if (m && !casters.has(m)) { casters.add(m); shadows?.addShadowCaster(m, false); }
+      for (const m of list) if (m && !casters.has(m)) { casters.add(m); shadows.addShadowCaster(m, false); }
     },
     // Replaces the group of casters registered under a key.
     casterGroups: new Map(),
     setCasters(key, list) {
       const next = new Set(list.filter((m) => m && !m.isDisposed?.())), prev = renderer.casterGroups.get(key) || new Set();
-      for (const m of prev) if (!next.has(m)) { casters.delete(m); shadows?.removeShadowCaster(m, false); }
-      for (const m of next) if (!prev.has(m)) { casters.add(m); shadows?.addShadowCaster(m, false); }
+      for (const m of prev) if (!next.has(m)) { casters.delete(m); shadows.removeShadowCaster(m, false); }
+      for (const m of next) if (!prev.has(m)) { casters.add(m); shadows.addShadowCaster(m, false); }
       renderer.casterGroups.set(key, next);
     },
     engine, scene, camera, sun, hemi, shadows, glow, pipeline, backend, env,
@@ -201,7 +201,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     glowWanted: true,
     autoQuality() { return autoQualityFor(backend); },
     applyQuality(level) {
-      renderer.quality = level; hold = 6; // shadow buffers come and go with quality
+      renderer.quality = level; hold = 6; look = 0;
 
       const scale = { low: 0.6, medium: 0.8, high: 1 }[level] ?? 1;
       engine.setHardwareScalingLevel(1 / scale);
@@ -212,12 +212,8 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
       renderer.hdr = level !== 'low';
       if (renderer.hdr && !pipeline) pipeline = renderer.pipeline = buildPipeline();
       else if (!renderer.hdr && pipeline) { pipeline.dispose(); pipeline = renderer.pipeline = null; ip.applyByPostProcess = false; scene.autoClear = true; }
-      if (level === 'low') {
-        if (shadows) { shadows.dispose(); shadows = null; renderer.shadows = null; }
-      } else if (!shadows) {
-        shadows = createShadows();
-        renderer.shadows = shadows;
-      }
+      // The shadow map is never disposed: frozen scenery and its shaders hold on to it. On low it goes blank instead.
+      const map = shadows.getShadowMap(); map.getCustomRenderList = level === 'low' ? () => [] : null; map.refreshRate = level === 'low' ? 60 : 1;
     },
     setQuality: (level) => renderer.applyQuality(level),
     setGlow: (v) => { renderer.glowWanted = !!v; if (pipeline) pipeline.bloomEnabled = !!v; },

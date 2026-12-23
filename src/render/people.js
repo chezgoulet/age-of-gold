@@ -207,7 +207,9 @@ export function instantiatePerson(scene, name, { id = name, dye = null } = {}) {
   mesh.isPickable = false; mesh.receiveShadows = true;
   // Each live figure owns its material: the face is a uniform.
   let material = p.material.clone(`${id}_mat`); material.dyePlugin = null;
+  for (const k of ['albedoTexture', 'bumpTexture', 'metallicTexture', 'emissiveTexture', 'ambientTexture', 'opacityTexture']) if (material[k] && material[k] !== p.material[k]) { material[k].dispose(); material[k] = p.material[k]; } // one set of maps for all
   material = dress(material); material.dyePlugin.face = p.material.dyePlugin.face; if (dye) material.dyePlugin.dye = dyeColor(dye);
+  root.onDisposeObservable.addOnce(() => { material.dispose(false, false); for (const s of inst.skeletons) s.dispose(); for (const g of inst.animationGroups || []) g.dispose(); });
   mesh.material = material; const face = new Face(hashSeed(id)); material.dyePlugin.weights = face.w; const drape = new Drape(); material.dyePlugin.sway = drape.v;
   return { face, drape, root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
 }
