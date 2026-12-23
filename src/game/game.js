@@ -38,6 +38,7 @@ import { seasonHand, ringleader } from '../sim/hands.js';
 import { customsStop, customsChoice } from '../sim/customs.js';
 import { buildSimpleShip } from './scenes.js';
 import { buildBallroom, buildRuinScene, buildDigSite } from '../render/setpieces.js';
+import { buildRoom, roomFor } from '../render/rooms.js';
 import { Input, DEFAULT_BINDINGS } from '../core/input.js';
 import { AudioEngine } from '../core/audio.js';
 import { Settings } from '../core/settings.js';
@@ -479,6 +480,7 @@ export class Game {
     if (!paused) this.updateAI(dt, paused);
     this.updateProjectiles(dt);
     this.updateEnvironmentVisuals(dt);
+    this.updateRoom(dt);
     if (this.wildlife) {
       const atSea = ['sail', 'battle'].includes(this.mode) && !!this.body;
       this.wildlife.update(dt, atSea ? { x: this.body.x, z: this.body.z, heading: this.body.heading, speed: this.body.speed || 0, visible: true } : { visible: false });
@@ -526,6 +528,28 @@ export class Game {
       p50Ms: +pct(50).toFixed(2), p95Ms: +pct(95).toFixed(2), p99Ms: +pct(99).toFixed(2),
       maxMs: +a[a.length - 1].toFixed(2), fps: +(1000 / (a.reduce((x, y) => x + y, 0) / a.length)).toFixed(1),
     };
+  }
+
+  /** Step through the door: while a town panel is open, its room is on the screen behind it. */
+  updateRoom(dt) {
+    const port = this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null, kind = port ? roomFor(this.ui.currentPanel, port) : null;
+    if (kind !== (this.room?.kind || null)) {
+      this.leaveRoom();
+      if (kind) {
+        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day });
+        this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(this.room.line); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
+      }
+    }
+    if (!this.room) return;
+    this.room.update(dt); this.ui.roomPanel();
+    if (this.freeCamera) return;
+    const t = (this._roomT = (this._roomT || 0) + dt), { eye, look } = this.room, cam = this.camera, e = eye.add(new Vector3(Math.sin(t * 0.21) * 0.05, Math.sin(t * 0.33) * 0.015, Math.sin(t * 0.17) * 0.04)), d = e.subtract(look);
+    cam.target = look.clone(); cam.radius = d.length(); cam.alpha = Math.atan2(d.z, d.x); cam.beta = Math.acos(d.y / d.length());
+  }
+
+  leaveRoom() {
+    if (!this.room) return;
+    this.room.dispose(); this.room = null; this.camera.lowerRadiusLimit = this._roomLimit; this.ui.leaveRoom(); this.renderer.wake?.();
   }
 
   setUIPaused(v) {

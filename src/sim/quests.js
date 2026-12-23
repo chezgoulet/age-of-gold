@@ -82,10 +82,14 @@ export function governorMissions(world, portId) {
     out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'bounty_nemesis'), { origin: port })));
   }
   out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'smuggle_contraband'), { origin: port })));
+  // A cacique and a friar have their own errands, and nobody offers the same one twice.
+  const own = { village: ['rescue_prisoner', 'treasure_voyage', 'chart_fragment'], mission: ['deliver_immigrants', 'rescue_prisoner', 'escort_merchant'] }[port.type];
+  if (own) out.length = 0;
+  for (const id of own || ['bounty_pirate', 'escort_merchant']) if (own || out.length < 3) out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === id), { origin: port })));
   // Trim to three, deterministic per port/day.
   const seed = (world.time.totalDays * 7 + portId.length * 13) % Math.max(1, out.length);
   const picked = [];
-  for (let i = 0; i < 3 && out.length; i++) picked.push(out[(seed + i * 2) % out.length]);
+  for (let i = 0; i < Math.min(3, out.length); i++) picked.push(out[(seed + i) % out.length]);
   return picked;
 }
 

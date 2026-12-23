@@ -318,6 +318,14 @@ export class UI {
     this._escapeAction = null;
     this.game.setUIPaused(false);
   }
+  // A room stands behind the panel: dock it to one side and let the host speak.
+  enterRoom(line) {
+    this.overlay.classList.add('inroom'); document.body.classList.add('inroom');
+    this.roomLine ||= Object.assign(document.createElement('div'), { className: 'room-line' }); this.roomLine.textContent = `“${line}”`; this.roomPanel();
+  }
+  roomPanel() { if (this.roomLine && !this.roomLine.isConnected) this.overlay.appendChild(this.roomLine); }
+  leaveRoom() { this.overlay.classList.remove('inroom'); document.body.classList.remove('inroom'); this.roomLine?.remove(); }
+
   panelHeader(title, subtitle = '') {
     return `<div class="panel-head"><h2>${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div>`;
   }
@@ -533,7 +541,7 @@ export class UI {
       </div>`;
     };
     return this.showScreen(`
-      ${this.panelHeader(`${port.name} Shipwright & Armoury`, `${cls.name} · hull ${dmg.hullPct}% · sails ${dmg.sailsPct}% · ${esc(loadout.sword.name)} / ${esc(loadout.firearm.name)}`)}
+      ${this.panelHeader(`${port.name} Shipwright & Armoury`, `${cls.name} · hull ${dmg.hullPct}% · sails ${dmg.sailsPct}% · ${loadout.sword.name} / ${loadout.firearm.name}`)}
       <div class="yard-grid">
         <div class="yard-col">
           <h3>Repairs</h3>
@@ -558,17 +566,21 @@ export class UI {
   governorPanel(game, world, port) {
     const missions = game.currentGovernorMissions;
     const daughter = DAUGHTER_BY_ID.get(port.daughterId);
-    const rel = daughter ? world.relations[daughter.id] : null;
+    const rel = daughter ? world.relations[daughter.id] : null, cold = world.isHostile(port.owner, world.player.nation);
+    const [house, who, setting] = port.type === 'village' ? ['The Great House', 'the cacique', `The cacique sits on a carved duho with the ancestors in stone behind. ${cold ? 'Nobody offers you a place by the fire.' : 'You are given a place by the fire, and cassava bread.'}`]
+      : port.type === 'mission' ? ['The Mission', 'the friar', `The friar receives you before the altar, sleeves still wet from the garden. ${cold ? 'He does not ask you to sit.' : 'He asks after your crew before your business.'}`]
+        : port.owner === 'Pirate' ? ['The Captains\' Table', 'the council', `Somebody stole this desk from a viceroy, and somebody else has been carving it since. The black flag hangs above the mantel. ${cold ? 'Every pistol in the room is on the table.' : 'A bottle comes your way without being asked for.'}`]
+          : ["The Governor's House", 'the governor', `The governor receives you in a room of dark wood and darker politics. ${port.owner === 'Netherlands' ? 'The colours of the Netherlands hang' : `The colours of ${port.owner} hang`} above the mantel. ${cold ? 'Your welcome is colder than the wine.' : 'You are offered wine and a chair.'}`];
     return this.showScreen(`
-      ${this.panelHeader(`The Governor's House`, `${port.governor} of ${port.name}`)}
+      ${this.panelHeader(house, `${port.governor} of ${port.name}`)}
       <div class="gov-wrap">
-        <p class="flavor">The governor receives you in a room of dark wood and darker politics. ${port.owner} colours hang above the mantel. ${world.isHostile(port.owner, world.player.nation) ? 'Your welcome is colder than the wine.' : 'You are offered wine and a chair.'}</p>
-        ${POLICIES[port.policy] ? `<p class="flavor">This week the governor ${POLICIES[port.policy].say}. Harbour dues stand at ${Math.round((port.taxRate ?? 0.05) * 100)}%.</p>` : ''}
+        <p class="flavor">${setting}</p>
+        ${POLICIES[port.policy] ? `<p class="flavor">This week ${who} ${POLICIES[port.policy].say}. Harbour dues stand at ${Math.round((port.taxRate ?? 0.05) * 100)}%.</p>` : ''}
         <div class="gov-grid">
           <div>
             <h3>Missions</h3>
             ${missions.map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g · ${q.deadlineDays} days</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Accept</button></div>`).join('')}
-            ${this.actions([{ action: 'request-letter', label: 'Request a letter of marque' }, { action: 'buy-pardon', label: `Buy a pardon (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
+            ${this.actions([...(['Native', 'Pirate'].includes(port.owner) ? [] : [{ action: 'request-letter', label: 'Request a letter of marque' }]), { action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
           </div>
           <div>
             <h3>The Household</h3>
@@ -576,7 +588,7 @@ export class UI {
               ${this.actions([{ action: 'call-daughter', value: daughter.id, label: rel?.met ? 'Call on her again' : 'Ask to be introduced' }])}
             </div>` : '<p class="muted">There is no daughter in this house.</p>'}
             <h3>Disposition</h3>
-            <p class="muted">${port.owner}: ${Math.round(world.reputation(port.owner))} reputation · town unrest ${Math.round((port.unrest || 0) * 100)}%</p>
+            <p class="muted">${port.owner === 'Native' ? 'The islanders' : port.owner === 'Pirate' ? 'The Brethren' : port.owner}: ${Math.round(world.reputation(port.owner))} reputation · town unrest ${Math.round((port.unrest || 0) * 100)}%</p>
             ${this.actions([{ action: 'council-raid', value: port.id, label: 'Propose an attack on a rival port', kind: 'ghost' }])}
           </div>
         </div>
