@@ -9,7 +9,7 @@ const args = ['--no-sandbox', '--enable-unsafe-webgpu', '--enable-features=Vulka
 const b = await chromium.launch({ executablePath: CHROME, headless: true, args }), p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
 if (process.env.BACKEND === 'webgl2') await p.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true }));
 const seen = new Set(); const say = (t) => { t = t.slice(0, 500); if (!seen.has(t)) { seen.add(t); console.log(t); } };
-p.on('pageerror', (e) => say(`[pageerror] ${e.message} ${e.stack?.split('\n')[1] || ''}`)); p.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /WebGPU|shader|ERROR/.test(m.text()))) say(`[${m.type()}] ${m.text()}`); });
+p.on('pageerror', (e) => say(`[pageerror] ${e.message} ${e.stack?.split('\n')[1] || ''}`)); p.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /WebGPU|shader|ERROR|unavailable|failed/.test(m.text()))) say(`[${m.type()}] ${m.text()}`); });
 await p.goto(process.env.GAME_URL || 'http://localhost:5173/', { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => window.__GAME_BOOTED__ || window.__GAME_BOOT_ERROR__, null, { timeout: 180000 });
 await p.evaluate(async (q) => {

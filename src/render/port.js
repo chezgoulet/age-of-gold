@@ -19,7 +19,8 @@ import { createTownFauna } from './fauna.js';
 import { terrainParams, rawHeight, gridHeight, coastDistance, buildTerrain, paintTownMask, TOWN_Y } from './terrain.js';
 import { plantIsland, buildFoliage } from './foliage.js';
 import { buildArchitecture, buildHarbour, surfaceMaterial } from './architecture.js';
-import { createFlag } from './flags.js';
+import { createFlag, flagMaterial } from './flags.js';
+import { propsReady, dressTown } from './dressing.js';
 import { rocksReady, scatterRocks } from './rocks.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
@@ -539,36 +540,20 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   // ---- Dock: weathered planks, piles, ropes, lanterns, cargo and moored boats ----
   const dock = new TransformNode(`dock_${port.id}`, scene);
   buildHarbour(scene, layout, root, { detail: quality === 'low' ? 0 : 2 });
-  // Cargo piles scale with wealth; poor ports have a couple of battered crates.
-  const cargoN = Math.max(2, Math.min(9, wealth * 2 + (prof.isHaven ? 1 : 0)));
-  const cargoSpots = [[-2.7, 53], [2.5, 57], [2.2, 61], [-2.9, 66], [2.8, 71], [-2.5, 75], [1.8, 78], [-3.0, 49], [3.0, 49]];
-  for (let i = 0; i < cargoN; i++) {
-    const [dx, dz] = cargoSpots[i];
-    const kind = i % 3 === 0 ? 'barrel' : i % 3 === 1 ? 'crate' : (wealth >= 3 ? 'crate' : 'barrel');
-    const inst = assetsLoaded() ? instantiateModel(scene, kind, { name: `${port.id}_cargo${i}`, scale: 0.9 + (i % 3) * 0.1, yaw: i * 0.7 }) : null;
-    if (inst) { inst.root.parent = dock; inst.root.position.set(dx, 1.6, dz); }
-    else {
-      const m = kind === 'crate' ? MeshBuilder.CreateBox('dockCrate', { size: 0.95 }, scene) : MeshBuilder.CreateCylinder('dockBarrel', { height: 1.05, diameterTop: 0.72, diameterBottom: 0.86, tessellation: 9 }, scene);
-      m.material = mats.wood2; m.position.set(dx, 2.2, dz); m.rotation.y = i * 0.6; m.parent = dock;
-    }
-    if (i % 2 === 0) nightLights.push(new Vector3(dx, 3, dz));
-  }
   // Dock lantern posts at the head and foot of the pier.
   for (const dz of [46, 81]) for (const s of [-1, 1]) {
     const post = MeshBuilder.CreateCylinder('dockLampPost', { height: 3.4, diameter: 0.16, tessellation: 6 }, scene);
     post.material = mats.wood; post.position.set(s * 4.4, 3.2, dz); post.parent = dock;
     const arm = MeshBuilder.CreateBox('dockLampArm', { width: 0.9, height: 0.1, depth: 0.1 }, scene);
     arm.material = mats.wood; arm.position.set(s * 4.0, 4.78, dz); arm.parent = dock;
-    const lamp = MeshBuilder.CreateSphere('dockLamp', { diameter: 0.42, segments: 6 }, scene);
+    const lamp = MeshBuilder.CreateCylinder('dockLamp', { height: 0.3, diameterTop: 0.24, diameterBottom: 0.17, tessellation: 4 }, scene);
     lamp.material = mats.lantern; lamp.position.set(s * 3.65, 4.55, dz); lamp.parent = dock;
     const cap = MeshBuilder.CreateCylinder('dockLampCap', { height: 0.16, diameterTop: 0.06, diameterBottom: 0.42, tessellation: 6 }, scene);
-    cap.material = mats.iron; cap.position.set(s * 3.65, 4.8, dz); cap.parent = dock;
+    cap.material = mats.iron; cap.position.set(s * 3.65, 4.7, dz); cap.parent = dock;
     nightLights.push(new Vector3(s * 3.65, 4.4, dz));
   }
   // Mooring anchor and a pair of moored boats (more for a rich port/haven).
   if (assetsLoaded()) {
-    const anchor = instantiateModel(scene, 'anchor', { name: `${port.id}_anchor`, scale: 1.1, yaw: 0.5 });
-    if (anchor) { anchor.root.parent = dock; anchor.root.position.set(-3.3, 1.61, 59); }
     const boats = prof.isHaven || wealth >= 3 ? 2 : 1;
     for (let i = 0; i < boats; i++) {
       const boat = instantiateModel(scene, 'boat', { name: `${port.id}_moored${i}`, scale: 1.25, yaw: 0.08 + i * 0.22 });
@@ -601,10 +586,10 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     post.material = mats.wood; post.position.set(l.x, 2.2 + 1.65, l.z); post.parent = root;
     const arm = MeshBuilder.CreateBox('lampArm', { width: 0.56, height: 0.08, depth: 0.08 }, scene);
     arm.material = mats.iron; arm.position.set(l.x, 2.2 + 3.26, l.z); arm.parent = root;
-    const lamp = MeshBuilder.CreateSphere('lamp', { diameter: 0.42, segments: 6 }, scene);
+    const lamp = MeshBuilder.CreateCylinder('lamp', { height: 0.3, diameterTop: 0.24, diameterBottom: 0.17, tessellation: 4 }, scene);
     lamp.material = mats.lantern; lamp.position.set(l.x, 2.2 + 3.12, l.z); lamp.parent = root;
     const cap = MeshBuilder.CreateCylinder('lampCap', { height: 0.18, diameterTop: 0.06, diameterBottom: 0.46, tessellation: 6 }, scene);
-    cap.material = mats.iron; cap.position.set(l.x, 2.2 + 3.38, l.z); cap.parent = root;
+    cap.material = mats.iron; cap.position.set(l.x, 2.2 + 3.27, l.z); cap.parent = root;
     nightLights.push(new Vector3(l.x, 4.4, l.z));
   }
   // Coastal battery / palisade details outward from the fort for defended ports.
@@ -640,24 +625,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   timings.palms = performance.now() - _t; _t = performance.now();
 
   // ---- Props, well, flotsam, war barricades, bunting and banners ----
-  const buildProp = (p) => {
-    let inst = null;
-    if (assetsLoaded() && quality !== 'low') {
-      const kind = p.type === 'barrel' ? 'barrel' : p.type === 'cannon' ? 'cannon' : 'crate';
-      inst = instantiateModel(scene, kind, { name: `${port.id}_prop_${p.type}_${Math.round(p.x)}_${Math.round(p.z)}`, scale: 0.92 + ((Math.abs(p.x * 7 + p.z * 3) % 5) * 0.04), yaw: (p.x + p.z) % 6.28 });
-      if (inst) { inst.root.parent = root; inst.root.position.set(p.x, 2.24, p.z); return inst; }
-    }
-    let m;
-    if (p.type === 'barrel') m = MeshBuilder.CreateCylinder('barrel', { height: 1.2, diameterTop: 0.82, diameterBottom: 0.98, tessellation: 10 }, scene);
-    else if (p.type === 'cannon') { m = MeshBuilder.CreateCylinder('cannon', { height: 1.8, diameter: 0.4, tessellation: 8 }, scene); m.rotation.x = Math.PI / 2; }
-    else m = MeshBuilder.CreateBox('crate', { size: 1 }, scene);
-    m.material = p.type === 'cannon' ? mats.iron : mats.wood2;
-    m.position.set(p.x, 2.7, p.z); m.parent = root;
-    return m;
-  };
-  const deferredProps = [];
-  if (deferPeople) deferredProps.push(...layout.props);
-  else for (const p of layout.props) buildProp(p);
+  const dressing = propsReady() ? dressTown(scene, layout, root, prof, { walkable: (x, z) => !(Math.abs(x) < 2.4 && z > 0) && walkHeightAt(layout, x, z) > 1 }) : { meshes: [], seats: [] };
   timings.props = performance.now() - _t; _t = performance.now();
   if (!layout.isVillage) {
     if (assetsLoaded() && quality !== 'low') {
@@ -684,22 +652,6 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       }
     }
   }
-  // War footing: barricades across the approach as well as checkpoints. Leave
-  // a walkable centre gap so the player is never trapped.
-  if (prof.warVisual.barricades > 0) {
-    const barZ = [40, 20, 2].slice(0, Math.min(3, prof.warVisual.barricades));
-    for (let bi = 0; bi < barZ.length; bi++) {
-      for (const s of [-1, 1]) {
-        const bx = s * (3.2 + (bi % 2) * 0.8), bz = barZ[bi];
-        const beam = MeshBuilder.CreateBox('barricade', { width: 2.9, height: 0.24, depth: 0.24 }, scene);
-        beam.material = mats.wood; beam.position.set(bx, 2.95, bz); beam.rotation.z = s * 0.42; beam.rotation.y = s * 0.12; beam.parent = root;
-        const beam2 = MeshBuilder.CreateBox('barricade2', { width: 2.9, height: 0.24, depth: 0.24 }, scene);
-        beam2.material = mats.wood; beam2.position.set(bx, 2.95, bz + 0.25); beam2.rotation.z = -s * 0.42; beam2.rotation.y = -s * 0.12; beam2.parent = root;
-        const crate = MeshBuilder.CreateBox('barricadeCrate', { width: 1.15, height: 0.95, depth: 1.05 }, scene);
-        crate.material = mats.wood2; crate.position.set(bx + s * 0.6, 2.72, bz - 0.2); crate.rotation.y = s * 0.3; crate.parent = root;
-      }
-    }
-  }
   // Poor ports: rubble, puddles and a broken cart. Rich ports: benches & planters.
   if (prof.poor && !layout.isVillage) {
     for (let i = 0; i < 4; i++) {
@@ -713,19 +665,6 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     if (assetsLoaded()) {
       const cart = instantiateModel(scene, 'cart', { name: `${port.id}_brokenCart`, fit: 2.2, yaw: 0.7 });
       if (cart) { cart.root.parent = root; cart.root.position.set(-16, 2.28, 28); cart.root.rotation.z = 0.2; }
-    }
-  } else if (prof.wealth >= 3 && !layout.isVillage) {
-    for (const [bx, bz, ry] of [[-12, 5, 0.2], [12, 5, -0.2], [-7, 18, 1.4], [7, 18, -1.4]]) {
-      const bench = MeshBuilder.CreateBox('bench', { width: 2.2, height: 0.16, depth: 0.55 }, scene);
-      bench.material = mats.wood; bench.position.set(bx, 2.72, bz); bench.rotation.y = ry; bench.parent = root;
-      const back = MeshBuilder.CreateBox('benchBack', { width: 2.2, height: 0.6, depth: 0.12 }, scene);
-      back.material = mats.wood; back.position.set(bx, 3.05, bz - 0.24); back.rotation.y = ry; back.parent = root;
-    }
-    for (const [px, pz] of [[-15, -10], [15, -10], [-18, 24], [18, 24]]) {
-      const planter = MeshBuilder.CreateCylinder('planter', { height: 0.7, diameter: 1.15, tessellation: 10 }, scene);
-      planter.material = mats.stone; planter.position.set(px, 2.55, pz); planter.parent = root;
-      const shrub = MeshBuilder.CreateSphere('planterShrub', { diameter: 1.05, segments: 7 }, scene);
-      shrub.material = mats.leaf; shrub.position.set(px, 3.2, pz); shrub.parent = root;
     }
   }
   // Bunting strings across the plaza / market for rich or wartime towns.
@@ -753,8 +692,9 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
         const y = ay + (by - ay) * t - Math.sin(t * Math.PI) * 1.15;
         const fm = mat(scene, `pennant_${flagCols[pi % flagCols.length]}`, flagCols[pi % flagCols.length], 0.05);
-        const p = MeshBuilder.CreateCylinder(`pennant${pi}`, { height: 0.04, diameterTop: 0.44, diameterBottom: 0.03, tessellation: 3 }, scene);
-        p.material = fm; p.position.set(x, y - 0.28, z); p.rotation.y = pi * 0.7; p.scaling.z = 1.3; p.parent = root;
+        const p = new Mesh(`pennant${pi}`, scene), vd = new VertexData(), ux = dir.x * 0.17, uz = dir.z * 0.17;
+        vd.positions = [-ux, 0, -uz, ux, 0, uz, 0, -0.46, 0, -ux, 0, -uz, ux, 0, uz, 0, -0.46, 0]; vd.indices = [0, 1, 2, 3, 5, 4]; vd.normals = [-uz, 0, ux, -uz, 0, ux, -uz, 0, ux, uz, 0, -ux, uz, 0, -ux, uz, 0, -ux].map((v) => v * 5.88); vd.uvs = new Array(12).fill(0); vd.applyToMesh(p);
+        p.material = fm; p.position.set(x, y + 0.1, z); p.parent = root;
         pennantMeshes.push(p);
         pi++;
       }
@@ -766,26 +706,9 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   bannerSpots.forEach(([bx, bz, _rz, idx], bi) => {
     const pole = MeshBuilder.CreateCylinder('bannerPole', { height: 5.6, diameter: 0.13, tessellation: 6 }, scene);
     pole.material = mats.wood; pole.position.set(bx, 2.2 + 2.8, bz); pole.parent = root;
-    const dt = new DynamicTexture(`bannerTex_${port.id}_${bi}`, { width: 256, height: 384 }, scene, true);
-    const ctx = dt.getContext();
-    const baseCol = prof.ownerColors.coat, trim = prof.ownerColors.trim;
-    ctx.fillStyle = baseCol; ctx.fillRect(0, 0, 256, 384);
-    ctx.strokeStyle = trim; ctx.lineWidth = 14; ctx.strokeRect(12, 12, 232, 360);
-    ctx.fillStyle = trim; ctx.beginPath();
-    if (idx % 2 === 0) { ctx.arc(128, 130, 54, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = baseCol; ctx.beginPath(); ctx.arc(128, 130, 30, 0, Math.PI * 2); ctx.fill(); }
-    else { ctx.moveTo(128, 66); ctx.lineTo(196, 182); ctx.lineTo(60, 182); ctx.closePath(); ctx.fill(); ctx.fillStyle = baseCol; ctx.beginPath(); ctx.arc(128, 140, 22, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = trim; ctx.font = 'bold 34px Georgia'; ctx.textAlign = 'center';
-    ctx.fillText(String(port.name).toUpperCase().slice(0, 12), 128, 268);
-    ctx.font = 'bold 24px Georgia';
-    ctx.fillText(prof.atWar ? 'WAR FOOTING' : prof.isHaven ? 'FREE HAVEN' : prof.owner.toUpperCase(), 128, 318);
-    // Pennant cut at the bottom.
-    ctx.fillStyle = 'rgba(0,0,0,0)'; ctx.clearRect(0, 360, 130, 24); ctx.clearRect(130, 360, 130, 24);
-    dt.update();
-    const bm = new Mat(`bannerMat_${port.id}_${bi}`, scene);
-    bm.diffuseTexture = dt; bm.emissiveColor = new Color3(0.18, 0.18, 0.18); bm.backFaceCulling = false;
-    bm.roughness = 0.9; bm.metadata = { noMerge: true };
-    const cloth = MeshBuilder.CreatePlane(`bannerCloth_${bi}`, { width: 1.55, height: 2.35, sideOrientation: Mesh.DOUBLESIDE }, scene);
-    cloth.material = bm; cloth.position.set(bx + 0.85, 2.2 + 4.25, bz); cloth.rotation.y = Math.PI + 0.12 + bi * 0.08; cloth.parent = root;
+    const cloth = MeshBuilder.CreatePlane(`bannerCloth_${bi}`, { width: 2.1, height: 1.35, sideOrientation: Mesh.DOUBLESIDE }, scene);
+    cloth.bakeTransformIntoVertices(Matrix.RotationZ(Math.PI / 2)); cloth.material = flagMaterial(scene, layout.nation);
+    cloth.position.set(bx + 0.8, 2.2 + 4.3, bz); cloth.rotation.y = Math.PI + 0.12 + bi * 0.08; cloth.parent = root;
     cloth.metadata = { noMerge: true };
     bannerMeshes.push({ mesh: cloth, phase: bi * 1.3 });
   });
@@ -801,6 +724,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const lodRecords = [];
   const animRecords = [];
   let lodClock = 0;
+  let lampClock = 0;
   let animClock = 0.25; // apply animation LOD on the first update
   const lodDist = quality === 'high' ? 7 : quality === 'medium' ? 5 : 0;
   const collectGear = (rec) => {
@@ -988,12 +912,11 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   peopleTotal = peopleTasks.length;
   // Lights + finalization task.
   peopleTasks.push(() => {
-    const nl = Math.max(1, Math.min(4, Math.round(1 + prof.wealth * 0.7 + (prof.atWar ? 1 : 0))));
+    const nl = quality === 'low' ? 2 : 4;
     for (let i = 0; i < Math.min(nl, nightLights.length); i++) {
       const l = new PointLight(`townLight_${port.id}_${i}`, nightLights[i].clone(), scene);
       l.diffuse = Color3.FromHexString(lightsCfg.color);
-      l.intensity = 0;
-      l.range = 58 + prof.wealth * 6;
+      l.intensity = 0; l.range = 30;
       lights.push(l);
     }
     applyNight(portVisualNight);
@@ -1001,11 +924,6 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const makePeople = () => {
     if (peopleMade) return;
     peopleMade = true;
-    for (const p of deferredProps) { /* props were deferred; add in a task */ }
-    if (deferredProps.length) {
-      const propsCopy = deferredProps.splice(0);
-      peopleTasks.unshift(() => { for (const pr of propsCopy) buildProp(pr); });
-    }
     peopleTotal = peopleTasks.length;
     const run = () => {
       if (disposedFlag) return;
@@ -1023,9 +941,9 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     const cols = Color3.FromHexString(lightsCfg.color);
     const lit = night ? (0.75 + lightsCfg.windowsLit * 1.4) : (0.14 + lightsCfg.windowsLit * 0.08);
     mats.window.emissiveColor = cols.scale(lit);
-    surfaceMaterial(scene, 'glass').emissiveColor = night ? cols.scale(0.35 + lightsCfg.windowsLit * 0.6) : new Color3(0, 0, 0);
-    mats.lantern.emissiveColor = cols.scale(night ? (0.75 + lightsCfg.intensity * 0.55) : 0.32);
-    for (const l of lights) l.intensity = night ? 1.15 + lightsCfg.intensity * 0.9 : 0;
+    surfaceMaterial(scene, 'glass').emissiveColor = night ? cols.scale(0.5 + lightsCfg.windowsLit * 1.1) : new Color3(0, 0, 0);
+    mats.lantern.emissiveColor = cols.scale(night ? 3.2 : 0.25);
+    for (const l of lights) l.intensity = night ? 34 + lightsCfg.intensity * 16 : 0;
   }
 
   const PROFILE_SIG = `${prof.owner}|${prof.wealth}|${prof.defense}|${prof.atWar ? 'w' : 'p'}|${prof.blockade ? 'b' : 'o'}|${Math.round(prof.unrest * 5)}|${prof.isHaven ? 'h' : ''}`;
@@ -1033,7 +951,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   let lastNight = null;
   const api = {
     buildTimings: timings,
-    root, layout, island, flora, flags, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
+    root, layout, island, flora, flags, seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
     profile: prof, profileSignature: PROFILE_SIG, reachable: true,
     get peopleReady() { return peopleMade && peopleProgress >= peopleTotal; },
     get peopleCounts() { return { fixed: npcDefs.length, crowd: crowd.length, guards: guards.length, total: npcDefs.length + crowd.length + guards.length }; },
@@ -1054,6 +972,14 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     update(dt, time, night) {
       t += dt;
       if (night != null && night !== lastNight) { lastNight = night; applyNight(night); }
+      // The few real lights hop to the lamps nearest the player.
+      lampClock -= dt;
+      if (portVisualNight && lampClock <= 0 && camera && lights.length) {
+        lampClock = 0.35;
+        const cx = camera.position.x - root.position.x, cz = camera.position.z - root.position.z, fw = camera.getForwardRay(1).direction;
+        const near = nightLights.map((v) => ({ v, d: Math.hypot(v.x - cx - fw.x * 9, v.z - cz - fw.z * 9) })).sort((a, b) => a.d - b.d);
+        lights.forEach((l, i) => { const n = near[i]; if (n) l.position.set(root.position.x + n.v.x, n.v.y, root.position.z + n.v.z); });
+      }
       // Gear LOD: distant townsfolk keep their rigged body (and dress colour)
       // but drop small hat/coat/trim sub-meshes, keeping 1080p towns near 60 fps.
       if (lodDist > 0 && camera && lodRecords.length) {

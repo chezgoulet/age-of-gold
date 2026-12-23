@@ -16,6 +16,7 @@ import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, createFirstPersonRig, prewarmCharacters } from '../render/character.js';
 import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
 import { loadRocks } from '../render/rocks.js';
+import { loadProps } from '../render/dressing.js';
 import { moorShips } from './harbour.js';
 import { loadShips } from '../render/shipsPhoto.js';
 import { setFoliageWind } from '../render/foliage.js';
@@ -113,11 +114,13 @@ export class Game {
       this.assets = null;
     }
     // Photoscanned ground and rocks; the world still works without them.
-    await Promise.all([
+    const scans = await Promise.allSettled([
       loadTerrainTextures(this.scene, { size: this.renderer.quality === 'low' ? 512 : 1024 }),
       loadRocks(this.scene),
       loadShips(this.scene),
-    ]).catch((err) => console.warn('[world] scanned materials unavailable:', err?.message || err));
+      loadProps(this.scene),
+    ]);
+    for (const r of scans) if (r.status === 'rejected') console.warn('[world] scanned asset unavailable:', r.reason?.message || r.reason);
     try {
       this.fpRig = createFirstPersonRig(this.scene, this.camera, { name: 'captain', weaponId: 'cutlass', coatColor: '#23406a', trimColor: '#e6bd55' });
       this.fpRig.setEnabled(false);

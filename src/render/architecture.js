@@ -438,11 +438,6 @@ function marketStalls(k, rng, count, wealth, lamps) {
       k.poly('cloth', [[a, H + 0.4 + sag(a), z - d / 2 - 0.2], [e, H + 0.4 + sag(e), z - d / 2 - 0.2], [e, H - 0.12 + sag(e), z + d / 2 + 0.5], [a, H - 0.12 + sag(a), z + d / 2 + 0.5]], [0, 1, 0.2], t);
       k.poly('cloth', [[a, H - 0.12 + sag(a), z + d / 2 + 0.5], [e, H - 0.12 + sag(e), z + d / 2 + 0.5], [(a + e) / 2, H - 0.42 + sag(a), z + d / 2 + 0.52]], [0, 0, 1], t);
     }
-    for (let b = 0; b < 4; b++) { // baskets heaped with produce
-      const bx = x - w / 2 + 0.55 + b * 0.92, bz = z + 0.35, g = goods[(i * 2 + b) % 6];
-      k.cyl('thatch', bx, 0.93, bz, 0.26, 0.36, 0.2, 9, [0.9, 0.7, 0.45], false);
-      for (let p = 0; p < 12 + wealth * 2; p++) { const a = p * 2.4, r = 0.28 * Math.sqrt((p % 9) / 9), y = 1.1 + 0.16 * (1 - r / 0.3) + (p > 9 ? 0.05 : 0), s = 0.085; k.cyl('cloth', bx + Math.cos(a) * r, y - s * 0.6, bz + Math.sin(a) * r, s * 0.55, s, s * 0.7, 6, g.map((v) => v * rng.float(0.8, 1.2)), false); k.cyl('cloth', bx + Math.cos(a) * r, y + s * 0.1, bz + Math.sin(a) * r, s, s * 0.3, s * 0.7, 6, g, true); }
-    }
     for (let b = 0; b < 2; b++) { const bx = x + (b ? 1.3 : -1.4), bz = z - 0.8; k.cyl('cloth', bx, 0, bz, 0.34, 0.24, 0.62, 8, lin('#b39a6c')); k.cyl('cloth', bx, 0.62, bz, 0.12, 0.2, 0.14, 7, lin('#a08a5e')); }
     if (i % 2 === 0) lamps.push({ x: k.x + x + w / 2, y: TOWN_Y + H - 0.35, z: k.z + z + d / 2, ry: 0 });
   }
@@ -452,7 +447,7 @@ function marketStalls(k, rng, count, wealth, lamps) {
 export function buildHarbour(scene, layout, parent, { detail = 2 } = {}) {
   const k = new Kit().place(0, 0, 0), rng = new RNG(layout.portId, 'pier'), top = 1.6;
   if (detail) {
-    for (let z = 43.6; z < 83.8; z += 0.31) { const w = 9.4 + rng.float(-0.25, 0.35), g = rng.float(0.75, 1.15); k.box('pier', rng.float(-0.06, 0.06), top - 0.04 + rng.float(-0.012, 0.012), z, w, 0.09, 0.285, [g, g * 0.97, g * 0.92], 'u'); }
+    for (let z = 43.6; z < 83.8; z += 0.31) { const w = 9.4 + rng.float(-0.25, 0.35), g = rng.float(0.75, 1.15); k.box('pier', rng.float(-0.06, 0.06), top - 0.04 + rng.float(-0.012, 0.012), z, w, 0.09, 0.285, [g * 1.9, g * 1.75, g * 1.55], 'u'); }
   } else k.box('pier', 0, top - 0.1, 64, 9.4, 0.2, 40);
   for (const x of [-4, 0, 4]) k.box('timber', x, top - 0.24, 63.7, 0.28, 0.3, 40.4);
   for (let z = 45, i = 0; z <= 84; z += 4.8, i++) for (const s of [-1, 1]) {
