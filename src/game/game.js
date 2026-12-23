@@ -23,6 +23,7 @@ import { tradeLabel } from '../sim/gossip.js';
 import { moorShips } from './harbour.js';
 import { loadShips, shipsReady, prewarmHulls } from '../render/shipsPhoto.js';
 import { setFoliageWind } from '../render/foliage.js';
+import { forestDensity } from '../render/terrain.js';
 import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.js';
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
 import { townProfile, townMoodLine } from '../sim/towns.js';
@@ -78,6 +79,13 @@ const TAUNTS = ['You fence like a clerk!', 'Is that a sword or a soup spoon?', '
 
 // How each story rival is cast.
 const NEMESIS_LOOK = { montalban: 'governor', raymondo: 'merchant', mendoza: 'guard', black_bart: 'pirate' };
+
+/** The least elevation (radians) at which a line back from the captain clears the ground behind. */
+export function hillRise(heightAt, target, yaw, reach, clear = 0.7) {
+  let up = -Math.PI / 2;
+  for (let i = 2; i <= 9; i++) { const d = reach * i / 9; up = Math.max(up, Math.atan2(heightAt(target.x - Math.sin(yaw) * d, target.z - Math.cos(yaw) * d) + clear - target.y, d)); }
+  return up;
+}
 
 export class Game {
   constructor(canvas, { autoStart = true } = {}) {
@@ -396,6 +404,9 @@ export class Game {
     const pv = this.cityScene || this.digScene || this.danceScene || (this.portVisual?.root?.isEnabled() ? this.portVisual : null);
     for (const f of pv?.flags || []) f.updateFlag(performance.now() / 1000, w.windDir + Math.PI, Math.min(1, w.windSpeed / 18));
     const changed = pv?.flora?.update(cam.x, cam.z, range);
+    // Eyes open up under the trees: a few seconds in the shade and the woods are no longer black.
+    const terra = pv?.layout?.terra, o = pv?.root?.position, shade = terra && !this.room ? forestDensity(terra, cam.x - o.x, cam.z - o.z) : 0;
+    this._shade = (this._shade || 0) + (shade - (this._shade || 0)) * (1 - Math.exp(-dt * 1.3)); this.scene.imageProcessingConfiguration._exposure = 1.22 * (1 + 0.7 * this._shade); // the setter would re-check every material, every frame
     if ((this._farClock = (this._farClock ?? 0) - dt) <= 0) {
       this._farClock = 0.5;
       for (const v of this.islandVisuals.values()) v.setDistance?.(Math.hypot(v.root.position.x - cam.x, v.root.position.z - cam.z));
@@ -1795,10 +1806,12 @@ export class Game {
     } else {
       const target = new Vector3(wx, groundY + 1.45, wz);
       const alpha = -this.cameraYaw - Math.PI / 2;
-      const beta = clamp((command ? 1.06 : 1.34) + this.cameraPitch, 0.32, 1.47);
       const desired = command ? 19 : this.portCombat?.drawn === 'firearm' ? 8.0 : 9.2;
       // Building footprints are in town-local space; test against the local target.
-      const localTarget = new Vector3(this.charPos.x, groundY + 1.45, this.charPos.z);
+      const localTarget = new Vector3(this.charPos.x, groundY + 1.45, this.charPos.z), wish = clamp((command ? 1.06 : 1.34) + this.cameraPitch, 0.32, 1.47);
+      // With a hillside at your back the lens climbs over it; it never looks out from inside the hill.
+      const rise = layout ? hillRise((x, z) => walkHeightAt(layout, x, z), localTarget, this.cameraYaw, desired) : -1, need = Math.max(0, wish - (Math.PI / 2 - rise));
+      this._camLift = need > (this._camLift || 0) ? need : (this._camLift || 0) + (need - (this._camLift || 0)) * (1 - Math.exp(-dt * 4)); const beta = clamp(wish - this._camLift, 0.32, 1.47);
       const cc = this.cameraCollisionRadius(layout || { buildings: [] }, localTarget, alpha, beta, desired);
       cam.target.copyFrom(target);
       cam.alpha = alpha;

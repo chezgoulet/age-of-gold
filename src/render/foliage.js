@@ -188,6 +188,10 @@ function broadleaf(kind, lod) {
     const m = V(e.x * 0.4, fork + (e.y - fork) * 0.55, e.z * 0.4);
     tube(g, [V(0.08, fork * 0.92, 0), m, e], [K.trunk * 0.5, K.trunk * 0.3, 0.05], 5, ATLAS.bark, sw);
   }
+  if (!lod && kind === 1) { // buttress roots, and lianas let down from the boughs
+    for (let i = 0; i < 6; i++) { const a = i * 1.047 + r.float(-0.25, 0.25), L = r.float(1.0, 1.7), c = Math.cos(a), z = Math.sin(a), from = g.c.length; tube(g, [V(c * 0.3, 1.25, z * 0.3), V(c * 0.62, 0.55, z * 0.62), V(c * L, 0.1, z * L), V(c * (L + 0.8), -0.3, z * (L + 0.8))], [0.12, 0.2, 0.13, 0.05], 6, ATLAS.bark, () => 0, 0.8); for (let k = from; k < g.c.length; k += 4) { g.c[k] *= 0.8; g.c[k + 2] *= 0.7; } }
+    for (let i = 0; i < 2; i++) { const a = i * 2.7 + 0.6, d = K.crown[0] * r.float(0.28, 0.45), from = g.c.length, pts = []; for (let k = 0; k <= 8; k++) { const t = k / 8, q = a + 0.5 * Math.sin(t * 5 + i), e = d * (1 - 0.72 * Math.pow(t, 2.2)) + 0.14 * Math.sin(t * 9 + i * 2); pts.push(V(Math.cos(q) * e, K.h * 0.72 * (1 - t) - 0.15, Math.sin(q) * e)); } tube(g, pts, [0.01, 0.013, 0.015, 0.016, 0.017, 0.018, 0.018, 0.02, 0.02], 4, ATLAS.bark, (p) => 0.02 * p.y, 0.65); for (let k = from; k < g.c.length; k += 4) { g.c[k] *= 0.75; g.c[k + 2] *= 0.6; } }
+  }
   // Crowns are clumps of leaf cards around the branch ends, not one smooth ball.
   const lobes = lod ? 5 : 8, per = lod ? 3 : Math.round(K.n / 8);
   for (let l = 0; l < lobes; l++) {
@@ -302,7 +306,64 @@ function flower(hue, l) {
   return g.data();
 }
 
+const paint = (g, from, c) => { for (let k = from; k < g.c.length; k += 4) { g.c[k] *= c[0]; g.c[k + 1] *= c[1]; g.c[k + 2] *= c[2]; } };
+
+// Fallen leaves: curled scraps lying at all angles on the forest floor.
+function litter(l) {
+  const g = new Geo(), r = new RNG('litter'), D = ATLAS.dead, B = ATLAS.banana, um = (B.u0 + B.u1) / 2, du = (B.u1 - B.u0) * 0.4, vm = (B.v0 + B.v1) / 2;
+  for (let i = 0; i < (l ? 10 : 40); i++) {
+    const a = r.float(0, 6.28), d = 1.05 * Math.sqrt(r.next()), x = Math.cos(a) * d, z = Math.sin(a) * d, yaw = r.float(0, 6.28), L = r.float(0.035, 0.085) * (l ? 2 : 1), W = L * r.float(0.5, 0.75), curl = r.float(0.01, 0.045), tx = r.float(-0.25, 0.25), from = g.c.length;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), at = (t, w, y) => V(x + fx * L * t + fz * W * w, 0.035 + y + tx * W * w, z + fz * L * t - fx * W * w), n = V(tx, 1, r.float(-0.3, 0.3)).normalize(), v = vm + r.float(-0.12, 0.12);
+    const q = [at(-1, 0, curl), at(-0.1, -1, curl * 0.4), at(-0.1, 1, curl * 0.4), at(1, 0, curl * 1.4), at(0, 0, 0)].map((p, k) => g.v(p, n, um + du * [0, -0.5, 0.5, 0, 0.04][k], v + 0.02 * [-1, 0, 0, 1, 0][k], k === 4 ? 0.75 : 1, 0, 0));
+    g.i.push(q[0], q[1], q[4], q[1], q[3], q[4], q[3], q[2], q[4], q[2], q[0], q[4]);
+    paint(g, from, [[1.5, 0.5, 0.5], [1.05, 0.36, 0.4], [2.1, 0.86, 0.6], [0.7, 0.3, 0.34], [1.35, 0.55, 0.7]][i % 5]);
+  }
+  if (!l) for (let i = 0; i < 3; i++) { const a = r.float(0, 6.28), x = r.float(-0.7, 0.7), z = r.float(-0.7, 0.7), q = r.float(0.25, 0.6); tube(g, [V(x, 0.03, z), V(x + Math.cos(a) * q, 0.05, z + Math.sin(a) * q), V(x + Math.cos(a + 0.4) * q * 1.8, 0.03, z + Math.sin(a + 0.4) * q * 1.8)], [0.014, 0.011, 0.004], 3, ATLAS.bark, () => 0, 0.7); }
+  return g.data();
+}
+
+// Elephant's ear: long stalks from one crown, each holding a great drooping heart of a leaf.
+function aroid(l) {
+  const g = new Geo(), r = new RNG('aroid'), B = ATLAS.banana, um = (B.u0 + B.u1) / 2, uw = (B.u1 - B.u0) * 0.44, n = l ? 5 : 10;
+  for (let i = 0; i < n; i++) {
+    const yaw = i * 2.39996 + r.float(-0.25, 0.25), o = i / n, H = r.float(0.75, 1.15) * (1 - o * 0.55), out = 0.22 + o * 0.62, f = V(Math.sin(yaw), 0, Math.cos(yaw)), sd = V(f.z, 0, -f.x), top = f.scale(out).add(V(0, H, 0)), from = g.c.length;
+    tube(g, [V(0, 0, 0), f.scale(out * 0.35).add(V(0, H * 0.62, 0)), top], [0.024, 0.017, 0.01], l ? 3 : 4, ATLAS.palmbark, (p) => p.y * 0.05, 0.9); paint(g, from, [0.45, 0.72, 0.3]);
+    const L = r.float(0.5, 0.78) * (1 - o * 0.2), W = L * 0.42, droop = r.float(0.5, 0.95), rows = l ? 3 : 6, from2 = g.c.length; let prev = null;
+    for (let k = 0; k <= rows; k++) { // from the lobes behind the stalk to the drip tip
+      const t = k / rows, w = W * Math.pow(Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.84)), 0.8), along = (t - 0.22) * L, y = -Math.max(0, along) * droop * (0.5 + t * 0.6) + (t < 0.22 ? -0.03 : 0), c = top.add(f.scale(along * (1 - droop * 0.35))).add(V(0, y, 0)), nr = V(f.x * droop * 0.6, 1, f.z * droop * 0.6).normalize(), v = B.v1 + (B.v0 - B.v1) * (0.08 + 0.84 * t), sw = 0.05 + 0.16 * t;
+      const ring = [g.v(c.add(sd.scale(-w)).add(V(0, -w * 0.22 + (l ? 0 : Math.sin(t * 19) * 0.012), 0)), nr.add(sd.scale(-0.25)), um - uw * (w / W), v, 0.98, 0.03, sw), g.v(c, nr, um, v, 0.82, 0.03, sw * 0.8), g.v(c.add(sd.scale(w)).add(V(0, -w * 0.22 - (l ? 0 : Math.sin(t * 19) * 0.012), 0)), nr.add(sd.scale(0.25)), um + uw * (w / W), v, 0.98, 0.03, sw)];
+      if (prev) { g.quad(prev[0], prev[1], ring[1], ring[0]); g.quad(prev[1], prev[2], ring[2], ring[1]); } prev = ring;
+    }
+    paint(g, from2, [0.42 + 0.2 * o, 0.56, 0.5]);
+  }
+  return g.data();
+}
+
+// A young tree reaching for the light: one whip of a stem and a few sprays of leaf.
+function sapling(l) {
+  const g = new Geo(), r = new RNG('sapling'), H = 3.1, bend = (p) => 0.12 * p.y / H; tube(g, [V(0, -0.1, 0), V(0.08, H * 0.4, 0.05), V(0.02, H * 0.75, 0.16), V(0.12, H, 0.1)], [0.045, 0.034, 0.022, 0.008], l ? 3 : 5, ATLAS.bark, bend, 0.9);
+  for (let i = 0; i < (l ? 4 : 9); i++) {
+    const t = 0.38 + 0.62 * (i / (l ? 4 : 9)), a = i * 2.39996, d = (1.15 - t) * 0.75, c = V(Math.cos(a) * d, H * t + 0.1, Math.sin(a) * d), q = card(g, c, (l ? 1.35 : 0.95) * r.float(0.85, 1.15), V(Math.cos(a) * 0.6, 0.8, Math.sin(a) * 0.6), V(0, 1, 0), ATLAS[['c0', 'c2', 'c1'][i % 3]], 1, bend(c), 0.07, i % 2), id = q.map((k) => g.v(k.p, V(k.p.x, 0.9, k.p.z).normalize(), k.u, k.v, 0.7 + 0.3 * t, k.s0, k.s1));
+    g.quad(id[0], id[1], id[2], id[3]);
+  }
+  return g.data();
+}
+
+// A trunk that came down years ago, furred with moss, with a broken limb still on it.
+function log(l) {
+  const g = new Geo(), n = l ? 2 : 6, pts = [], rad = [], from = g.c.length;
+  for (let k = 0; k <= n; k++) { const t = k / n; pts.push(V(Math.sin(t * 5) * 0.09, 0.2 - 0.05 * t, (t - 0.5) * 5.4)); rad.push(0.34 - 0.13 * t + (k % 2) * 0.02); }
+  tube(g, [pts[0].add(V(0, 0, -0.02)), ...pts, pts[n].add(V(0, 0, 0.02))], [0.01, ...rad, 0.01], l ? 5 : 10, ATLAS.bark, () => 0, 0.85);
+  if (!l) tube(g, [V(0.05, 0.3, 0.5), V(0.35, 0.72, 0.85), V(0.48, 1.02, 0.8)], [0.1, 0.07, 0.02], 6, ATLAS.bark, () => 0, 0.8);
+  for (let v = 0, k = from; k < g.c.length; k += 4, v++) { const up = clamp(g.n[v * 3 + 1], 0, 1) * (0.55 + 0.45 * Math.sin(g.p[v * 3 + 2] * 2.3)); g.c[k] *= 0.8 - 0.35 * up; g.c[k + 1] *= 0.8 + 0.25 * up; g.c[k + 2] *= 0.75 - 0.45 * up; }
+  return g.data();
+}
+
 const SPECIES = {
+  litter: { lod: [() => litter(0), () => litter(1)], swap: 13, far: 40 },
+  aroid: { lod: [() => aroid(0), () => aroid(1)], swap: 22, far: 95 },
+  sapling: { lod: [() => sapling(0), () => sapling(1)], swap: 24, far: 130 },
+  log: { lod: [() => log(0), () => log(1)], swap: 30, far: 130 },
   flower0: { lod: [() => flower(0, 0), () => flower(0, 1)], swap: 14, far: 58 },
   flower1: { lod: [() => flower(1, 0), () => flower(1, 1)], swap: 14, far: 58 },
   flower2: { lod: [() => flower(2, 0), () => flower(2, 1)], swap: 14, far: 58 },
@@ -392,6 +453,17 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     const sp = k < 0.12 ? (k < 0.06 ? 'palm0' : 'palm1') : k < 0.2 ? (k < 0.16 ? 'tree0' : 'tree2') : k < 0.4 ? 'banana' : k < 0.62 ? 'shrub0' : k < 0.84 ? 'shrub1' : 'fern';
     out.push({ sp, x, y: y - 0.1, z, s: big ? r.float(0.7, 1) : r.float(0.6, 1.1), yaw: r.float(0, 6.28), c: tint(r) }); n++;
   }
+  // The forest floor: litter everywhere, and between the trunks whatever can live on scraps of light.
+  const F = 1.75 / Math.sqrt(density);
+  for (let gz = -R; gz < R; gz += F) for (let gx = -R; gx < R; gx += F) {
+    const x = gx + r.float(0, F), z = gz + r.float(0, F), k = r.next(), f = forestDensity(t, x, z); if (f < 0.12 || road(x, z) > 0.12 || blocked(x, z, 0.6)) continue;
+    const gx2 = (height(x + 0.8, z) - height(x - 0.8, z)) / 1.6, gz2 = (height(x, z + 0.8) - height(x, z - 0.8)) / 1.6, slope = Math.hypot(gx2, gz2), y = height(x, z); if (slope > 1.25 || y < 1.4) continue;
+    const lie = { yaw: Math.atan2(-gx2, -gz2), tilt: Math.atan(slope) }, b = r.float(0.75, 1.15);
+    if (k < 0.62 * Math.min(1, f * 1.6)) out.push({ sp: 'litter', x, y: y + 0.005, z, s: r.float(0.85, 1.4), ...lie, c: [b, b * r.float(0.85, 1.1), b, 1] });
+    // Undergrowth gathers in thickets with open floor between them.
+    const thick = Math.sin(x * 0.19 + 2 * Math.sin(z * 0.07)) * Math.sin(z * 0.17 + 1.1 * Math.sin(x * 0.09)) + 0.35, q = r.next(), yaw = r.float(0, 6.28);
+    if (q < 0.035 + 0.2 * Math.max(0, thick)) { const m = r.next(); out.push({ sp: m < 0.4 ? 'fern' : m < 0.72 ? 'aroid' : m < 0.88 ? 'sapling' : 'shrub0', x: x + 0.4, y: height(x + 0.4, z + 0.4) - 0.07, z: z + 0.4, s: r.float(0.6, 1.25) * (m >= 0.88 ? 0.7 : 1), yaw, c: tint(r, 1.02) }); } else if (q > 0.9965 && slope < 0.5) out.push({ sp: 'log', x, y: y - 0.04, z, s: r.float(0.7, 1.15), yaw: Math.atan2(-gz2, gx2), c: [1, 1, 1, 1] });
+  }
   const G = 0.82;
   for (let gz = -R; gz < R; gz += G) for (let gx = -R; gx < R; gx += G) {
     if (r.next() > 0.86 * density) continue;
@@ -400,7 +472,7 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     const f = forestDensity(t, x, z);
     if (f > 0.7 && k < 0.72) continue;
     if (road(x, z) > 0.12 || blocked(x, z, 0.5)) continue;
-    const y = height(x, z); if (y < 1.35 || slopeAt(x, z) > 0.8) continue;
+    const y = height(x, z); if (y < 1.35 || slopeAt(x, z) > (f > 0.1 ? 1.1 : 0.8)) continue;
     out.push({ sp: s < 34 || k > 0.8 ? 'grass1' : 'grass0', x, y, z, s: r.float(0.65, 1.35), yaw: r.float(0, 6.28), c: turf(r, x, z) });
     // Flowers keep company: drifts of one kind, then none for a while.
     const drift = Math.sin(x * 0.083 + 1.3) * Math.sin(z * 0.071 - 0.6) + 0.45 * Math.sin(x * 0.031 - z * 0.043);
@@ -413,7 +485,7 @@ export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
   const root = new TransformNode('flora', scene); root.parent = parent;
   const size = distant ? 4000 : 44, turf = 26, chunks = new Map();
   for (const p of plan) {
-    const small = p.sp === 'fern', k = distant ? size : p.sp.startsWith('grass') || p.sp.startsWith('flower') ? turf : small ? size : size * 1.7;
+    const small = p.sp === 'fern', k = distant ? size : p.sp.startsWith('grass') || p.sp.startsWith('flower') || p.sp === 'litter' ? turf : small ? size : size * 1.7;
     const key = distant ? p.sp : `${p.sp}:${Math.floor(p.x / k)}:${Math.floor(p.z / k)}`;
     if (!chunks.has(key)) chunks.set(key, { sp: p.sp, list: [], x: 0, z: 0, k });
     const c = chunks.get(key); c.list.push(p); c.x += p.x; c.z += p.z;

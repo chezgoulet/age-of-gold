@@ -151,7 +151,8 @@ playtested the game. Frame rates retaken on a quiet machine on 23
 December 2026 (RX 590, WebGPU, 1080p, high): sea by day and
 night, town, landing, night raid and lost city all 60 fps with no frame over 23 ms.
 Every town lamp now exists from boot, so shaders are not retranslated ashore; two
-45-second walks through Port Royale had no frame over 50 ms. In play, scene
+45-second walks through Port Royale had no frame over 50 ms. Six places in the woods around Port Royale also
+hold 60 fps on WebGPU and WebGL2 with the December undergrowth. In play, scene
 changes now build behind a title card (`game.cross`): over twelve measured
 crossings ten showed no frame over 50 ms afterwards and the worst was 73 ms, where
 it had been up to 1.8 s. The card stays up about 5 s on a first visit to a town and 1 s on a return. A rich port now puts up to 72 townsfolk

@@ -1,0 +1,23 @@
+import { describe, it, expect } from 'vitest';
+import { generateTownLayout } from '../src/render/port.js';
+import { plantIsland } from '../src/render/foliage.js';
+import { forestDensity } from '../src/render/terrain.js';
+import { hillRise } from '../src/game/game.js';
+
+describe('the woods', () => {
+  const layout = generateTownLayout({ id: 'port_royale', size: 5, wealth: 0.8, owner: 'England' }), plan = plantIsland(layout), of = (sp) => plan.filter((p) => p.sp === sp);
+  it('have litter, undergrowth, young trees and fallen ones under the canopy', () => {
+    for (const [sp, n] of [['litter', 5000], ['aroid', 500], ['sapling', 200], ['fern', 1000], ['log', 20]]) expect(of(sp).length, sp).toBeGreaterThan(n);
+    for (const p of [...of('litter'), ...of('log')]) expect(forestDensity(layout.terra, p.x, p.z)).toBeGreaterThan(0.1);
+  });
+  it('are planted the same way every visit', () => { expect(plantIsland(layout).length).toBe(plan.length); });
+});
+
+describe('camera on a hillside', () => {
+  const at = { x: 0, y: 1.45, z: 0 };
+  it('stays put on the flat and climbs when the ground rises behind', () => {
+    expect(hillRise(() => 0, at, 0, 9)).toBeLessThan(0.0); // level ground never lifts it
+    const up = hillRise((x, z) => Math.max(0, -z * 0.8), at, 0, 9); expect(at.y + Math.tan(up) * 9).toBeGreaterThan(7.2);
+    expect(hillRise((x, z) => Math.max(0, -z * 0.8), at, Math.PI, 9)).toBeLessThan(0); // facing the other way it is downhill
+  });
+});
