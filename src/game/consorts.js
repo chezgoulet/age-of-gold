@@ -1,5 +1,5 @@
 // The rest of the fleet, in the water. Up to three prizes keep station on the
-// captain's quarters, and in a fight they sail, shoot, get hurt and go down.
+// captain's bows, and in a fight they sail, shoot, get hurt and go down.
 import { buildSimpleShip } from './scenes.js';
 import { SHIP_BY_ID } from '../sim/content.js';
 import { sailFoe, bears, reloadTime } from '../sim/seafight.js';
@@ -8,7 +8,7 @@ import { SHIP } from '../sim/config.js';
 import { clamp } from '../core/rng.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const POSTS = [[-1.9, 1.5], [-1.9, -1.5], [-3.6, 0]]; // astern, abeam, in hull lengths
+const POSTS = [[1.6, 2.2], [1.2, -2.3], [3.3, 3.5]]; // ahead, abeam, in hull lengths: broad on the bows, where the captain can see them
 
 /** Where the i-th ship in company belongs. */
 export function stationOf(lead, i, length = 24) {
@@ -47,7 +47,7 @@ export class Consorts {
       }
       let v = this.vis.get(e); if (!v) { v = buildSimpleShip(g.scene, e.classId, { nation: w.player.nation, key: `consort${i}_${Math.round(performance.now())}`, quality: g.renderer.quality }); this.vis.set(e, v); }
       if (battle && this.line.includes(e)) this.fight(e, v, battle, dt, shoal(e)); else keepStation(e, lead, i, dt, shoal(e));
-      this.fend(e, i, ships);
+      this.clearView(e, dt); this.fend(e, i, ships);
       const cls = SHIP_BY_ID.get(e.classId) || { draft: 1 }, t = performance.now() / 1000 + i * 3.1;
       v.root.position.set(e.x, g.ocean.sampleHeight(e.x, e.z) - (cls.draft || 1) * 0.1, e.z); v.root.rotation.set(Math.sin(t * 0.8) * 0.03, e.heading, Math.sin(t * 0.6) * 0.04, 'YXZ');
       v.update?.(dt, { time: t, sailState: body.sailState === 0 && !battle ? 0 : 2, windDir: w.weather.windDir, windSpeed: w.weather.windSpeed });
@@ -60,6 +60,14 @@ export class Consorts {
     for (const o of [{ ...this.g.body, x: this.g.body.x, z: this.g.body.z, L: this.g.body.cls.length }, ...ships.slice(0, i)]) {
       if (!Number.isFinite(o.x)) continue; const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz) || 0.1, room = (L + (o.L || SHIP_BY_ID.get(o.classId)?.length || 24)) * 0.36; if (d < room) { e.x += dx / d * (room - d) * 0.2; e.z += dz / d * (room - d) * 0.2; }
     }
+  }
+  /** No hull between the captain and the lens: she gives way sideways, faster the deeper she is in the view. */
+  clearView(e, dt) {
+    const cam = this.g.scene?.activeCamera?.globalPosition, b = this.g.body; if (!cam) return;
+    const ax = b.x - cam.x, az = b.z - cam.z, len = Math.hypot(ax, az); if (len < 5 || len > 160) return;
+    const ux = ax / len, uz = az / len, dx = e.x - cam.x, dz = e.z - cam.z, along = dx * ux + dz * uz, side = dx * uz - dz * ux, L = SHIP_BY_ID.get(e.classId)?.length || 24, room = L * 0.6 + 14;
+    if (along < -room || along > len || Math.abs(side) > room) return;
+    const push = (side < 0 ? -1 : 1) * (room - Math.abs(side)) * (1 - Math.exp(-1.4 * dt)); e.x += uz * push; e.z -= ux * push;
   }
   fight(e, v, foe, dt, shoal) {
     const g = this.g, w = g.world, c = SHIP_BY_ID.get(foe.shipClass) || {}, d = Math.hypot(foe.x - e.x, foe.z - e.z);
