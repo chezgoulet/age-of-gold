@@ -7,6 +7,7 @@ import { Kit } from './architecture.js';
 
 const lib = new Map();
 export function propsReady() { return lib.size > 0; }
+export const propParts = (id) => lib.get(id) || [];
 export async function loadProps(scene) {
   if (lib.size) return;
   const c = await LoadAssetContainerAsync(`${import.meta.env?.BASE_URL || './'}assets/world/props.glb`, scene);
@@ -48,9 +49,10 @@ export function stallSpots(b, count) {
 const Y = 2.2, PRODUCE = ['apple', 'lime', 'pomegranate', 'potato', 'onion'];
 
 export function dressTown(scene, layout, parent, prof, { walkable = () => true } = {}) {
-  const f = new PropField(), r = new RNG(layout.portId, 'dressing'), T = Math.PI * 2, wealth = prof.wealth ?? 2, seats = [];
+  const f = new PropField(), r = new RNG(layout.portId, 'dressing'), T = Math.PI * 2, wealth = prof.wealth ?? 2, seats = [], clutter = [];
   const stack = (x, y, z, n, yaw = r.float(0, T)) => {
     // A believable pile: casks on end, crates stepped on top of each other.
+    clutter.push({ x, z, r: n > 2 ? 1.35 : 0.85 });
     for (let i = 0; i < n; i++) {
       const a = yaw + i * 2.1, d = i ? 0.95 : 0, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
       if (r.next() < 0.55) f.add('barrel', px, y, pz, r.float(0, T));
@@ -65,7 +67,7 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
   for (const b of layout.buildings) {
     const q = (b.face || 0) * Math.PI / 2, c = Math.cos(q), s = Math.sin(q);
     const at = (lx, lz) => [b.x + lx * c + lz * s, b.z - lx * s + lz * c];
-    const put = (id, lx, lz, yaw = 0, k = 1, y = 0) => { const [x, z] = at(lx, lz); if (walkable(x, z)) f.add(id, x, Y + y, z, q + yaw, k); };
+    const put = (id, lx, lz, yaw = 0, k = 1, y = 0) => { const [x, z] = at(lx, lz), ok = walkable(x, z); if (ok) f.add(id, x, Y + y, z, q + yaw, k); return ok; };
     const front = b.d / 2, W = b.w / 2;
     if (b.open) {
       for (const st of stallSpots(b, prof.stalls)) {
@@ -83,7 +85,7 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
     if (b.fort) { for (let i = 0; i < 3; i++) put('cannon', -W + 3 + i * 3, front + 2.4, 0, 1.2); continue; }
     if (b.type === 'tavern') {
       for (let i = 0; i < 3; i++) {
-        const lx = -W + 1.6 + i * 3.6, lz = front + 3.2 + (i % 2) * 0.7; put('table', lx, lz, 0.1 * i, 0.82); put('bottles', lx, lz + 0.2, r.float(0, T), 0.7, 0.61); put('jug', lx + 0.35, lz - 0.3, r.float(0, T), 1, 0.61); put('lantern', lx - 0.3, lz - 0.4, 0, 1, 0.61);
+        const lx = -W + 1.6 + i * 3.6, lz = front + 3.2 + (i % 2) * 0.7; if (!put('table', lx, lz, 0.1 * i, 0.82)) continue; { const [x, z] = at(lx, lz); clutter.push({ x, z, r: 0.85 }); } put('bottles', lx, lz + 0.2, r.float(0, T), 0.7, 0.61); put('jug', lx + 0.35, lz - 0.3, r.float(0, T), 1, 0.61); put('lantern', lx - 0.3, lz - 0.4, 0, 1, 0.61);
         const [sx, sz] = at(lx, lz); seats.push({ x: sx + 1.05 * c, z: sz - 1.05 * s, yaw: q - Math.PI / 2 }, { x: sx - 1.05 * c, z: sz + 1.05 * s, yaw: q + Math.PI / 2 });
       }
       for (let i = 0; i < 3; i++) put('barrel', W - 0.7, front + 0.7 + i * 0.92, r.float(0, T)); put('barrel', W - 0.7, front + 1.15, 1, 1, 0.98);
@@ -93,7 +95,7 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
     else if (b.type === 'church') { put('bench', -W + 1.4, front + 1.6, 0, 1.2); put('pot', 1.6, front + 0.7, 0, 1.9); put('pot', -1.6, front + 0.7, 0, 1.9); }
     else if (b.house && !layout.isVillage) {
       const side = r.next() < 0.5 ? -1 : 1, k = r.next(), lx = side * (W - 0.8);
-      if (k < 0.24) { put('bench', lx * 0.8, front + 0.5, 0, 1.15); const [x, z] = at(lx * 0.8, front + 0.62); seats.push({ x, z, yaw: q, bench: true }); }
+      if (k < 0.24) { if (put('bench', lx * 0.8, front + 0.5, 0, 1.15)) { const [x, z] = at(lx * 0.8, front + 0.62); seats.push({ x, z, yaw: q, bench: true }); } }
       else if (k < 0.42) { put('barrel', lx, front + 0.6, r.float(0, T)); put('bucket', lx - side * 0.8, front + 0.5, r.float(0, T)); }
       else if (k < 0.58) { put('pot', lx, front + 0.4, 0, 2); put('pot', lx - side * 0.6, front + 0.45, 1, 1.5); }
       else if (k < 0.7) { put('spinwheel', lx, front + 1, r.float(0, T)); put('stool', lx - side * 0.9, front + 1.1, 0); put('basket', lx - side * 0.3, front + 1.6, 0, 1.3); }
@@ -109,5 +111,5 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
     for (let i = 0; i < 9; i++) { const x = s * (2.8 + i * 0.4), t = i % 2 ? 1 : -1; k.beam('timber', [x, Y - 0.05, z - t * 0.62], [x, Y + 1.5, z + t * 0.62], 0.075, [0.8, 0.68, 0.55]); }
   }
   if (lines.length) k.build(scene, parent, `war_${layout.portId}`);
-  return { meshes: f.build(scene, parent, layout.portId), seats };
+  return { meshes: f.build(scene, parent, layout.portId), seats, clutter };
 }

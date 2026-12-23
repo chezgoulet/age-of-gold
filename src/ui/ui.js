@@ -1,6 +1,7 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { Vector3, Matrix } from '@babylonjs/core';
 import { t } from '../core/i18n.js';
 import { fmt } from '../core/rng.js';
 import { WORLD, FAME, dateParts, fameTitle } from '../sim/config.js';
@@ -105,6 +106,22 @@ export class UI {
     this.bannerEl.classList.add('show');
     clearTimeout(this._bannerTimer);
     this._bannerTimer = setTimeout(() => this.bannerEl.classList.remove('show'), ms);
+  }
+
+  /** Words over people's heads, pinned to the speaker in the world. */
+  speech(list, origin, scene, camera) {
+    if (!this._speech) { this._speech = document.createElement('div'); this._speech.id = 'speech'; this._speech.setAttribute('aria-live', 'polite'); (document.getElementById('hud') || document.body).appendChild(this._speech); this._speechNodes = new Map(); }
+    const live = new Set(), eng = scene.getEngine(), W = eng.getRenderWidth(), H = eng.getRenderHeight(), vp = camera.viewport.toGlobal(W, H);
+    for (const s of list) {
+      const p = s.agent.character.root.position, d = Math.hypot(p.x + origin.x - camera.globalPosition.x, p.z + origin.z - camera.globalPosition.z);
+      const q = Vector3.Project(new Vector3(p.x + origin.x, p.y + origin.y + 2.12, p.z + origin.z), Matrix.IdentityReadOnly, scene.getTransformMatrix(), vp);
+      if (d > 16 || q.z < 0 || q.z > 1 || q.x < 0 || q.x > W || q.y < 0 || q.y > H) continue;
+      let n = this._speechNodes.get(s); live.add(s);
+      if (!n) { n = document.createElement('p'); n.innerHTML = `<b>${esc(s.agent.name || '')}</b>${esc(s.text)}`; this._speech.appendChild(n); this._speechNodes.set(s, n); }
+      n.style.transform = `translate(-50%,-100%) translate(${(q.x / W * 100).toFixed(2)}vw,${(q.y / H * 100).toFixed(2)}vh) scale(${Math.max(0.72, Math.min(1, 5 / d)).toFixed(3)})`;
+      n.style.opacity = Math.min(1, s.left * 2, (16 - d) / 4).toFixed(2);
+    }
+    for (const [s, n] of this._speechNodes) if (!live.has(s)) { n.remove(); this._speechNodes.delete(s); }
   }
 
   prompt(text) {

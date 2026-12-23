@@ -18,6 +18,7 @@ import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
 import { loadPeople } from '../render/people.js';
+import { tradeLabel } from '../sim/gossip.js';
 import { moorShips } from './harbour.js';
 import { loadShips } from '../render/shipsPhoto.js';
 import { setFoliageWind } from '../render/foliage.js';
@@ -1106,6 +1107,7 @@ export class Game {
     // Port visuals update when ashore.
     if (this.portVisual) {
       const night = this.world.isNight();
+      this.feedTownLife();
       if (!this.portVisual.isDisposed) this.portVisual.update(dt, performance.now() / 1000, night);
       if (this.portGI && !this.portGI.disposed && this._giNight !== night) {
         this._giNight = night;
@@ -1635,6 +1637,7 @@ export class Game {
         else z = o.z + Math.sign(dz || 1) * hd;
       }
     }
+    for (const c of layout.clutter || []) { const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), r = c.r + 0.35; if (d < r && d > 1e-4) { x = c.x + (dx / d) * r; z = c.z + (dz / d) * r; } }
     // Rich towns get a fountain at the plaza centre.
     if (this.portVisual?.profile?.wealth >= 3 && layout.buildings?.some((b) => b.open)) {
       const fx = 0, fz = 6, fr = 2.6;
@@ -1642,6 +1645,15 @@ export class Game {
       if (d < fr) { x = fx + (dx / (d || 1)) * fr; z = fz + (dz / (d || 1)) * fr; }
     }
     return { x, z };
+  }
+
+  /** Tell the townsfolk what time it is, what the sky is doing and where the captain stands. */
+  feedTownLife() {
+    const life = this.portVisual?.life; if (!life) return;
+    const w = this.world, ashore = this.mode === 'port' && this.charPos, c = life.ctx;
+    c.world = w; c.hour = w.time.hour; c.storm = Math.max(w.weather.storm || 0, (w.weather.rain || 0) > 0.7 ? 0.6 : 0); c.night = w.isNight();
+    c.player = ashore ? this.charPos : null; c.armed = !!(ashore && this.portCombat.drawn !== 'none');
+    this.ui.speech(ashore ? life.speech : [], this.portVisual.root.position, this.scene, this.camera);
   }
 
   updateInteractions(port) {
@@ -1660,6 +1672,14 @@ export class Game {
     for (const c of candidates) {
       const d = Math.hypot(c.x - this.charPos.x, c.z - this.charPos.z);
       if (d < c.r && d < bd) { bd = d; best = c; }
+    }
+    // Somebody within arm's reach outranks a doorway.
+    const soul = this.portVisual.life?.addressable(this.charPos);
+    if (soul && bd > 3.2) {
+      this.interactCandidate = { id: 'townsperson', label: soul.name };
+      this.ui.prompt(`<b>${soul.name}</b>, ${tradeLabel(soul.role)} \u2014 pass the time of day <kbd>E</kbd>`);
+      if (this.input.consume('interact')) this.portVisual.life.address(soul);
+      return;
     }
     this.interactCandidate = best;
     if (best) {

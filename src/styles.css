@@ -480,3 +480,8 @@ html[data-reduce-motion=true] *{transition-duration:.01ms!important}
 .loadout-row span{display:block;font-size:9.5px;color:#94a3aa}
 .loadout-row.equipped strong{color:#f0c66a}
 @media (max-width:980px){.armoury-grid{grid-template-columns:1fr 1fr}}
+
+/* Street talk, pinned over the speaker */
+#speech { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+#speech p { position: absolute; left: 0; top: 0; margin: 0; max-width: 300px; width: max-content; padding: 7px 12px 8px; transform-origin: 50% 100%; font: 15px/1.35 Georgia, 'Times New Roman', serif; color: #f5ecd6; background: rgba(18, 14, 10, 0.72); border-radius: 8px; text-align: center; text-wrap: balance; }
+#speech b { display: block; font-size: 12px; font-weight: 600; letter-spacing: 0.03em; color: #dcb45f; }

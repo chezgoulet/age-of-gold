@@ -22,6 +22,8 @@ import { buildArchitecture, buildHarbour, surfaceMaterial } from './architecture
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
 import { Crowd, peopleReady } from './people.js';
+import { createTownLife } from './townlife.js';
+import { townName } from '../sim/gossip.js';
 import { rocksReady, scatterRocks } from './rocks.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
@@ -626,7 +628,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   timings.palms = performance.now() - _t; _t = performance.now();
 
   // ---- Props, well, flotsam, war barricades, bunting and banners ----
-  const dressing = propsReady() ? dressTown(scene, layout, root, prof, { walkable: (x, z) => !(Math.abs(x) < 2.4 && z > 0) && walkHeightAt(layout, x, z) > 1 }) : { meshes: [], seats: [] };
+  const dressing = propsReady() ? dressTown(scene, layout, root, prof, { walkable: (x, z) => !(Math.abs(x) < 2.4 && z > 0) && walkHeightAt(layout, x, z) > 1 }) : { meshes: [], seats: [], clutter: [] };
+  layout.clutter = dressing.clutter;
   timings.props = performance.now() - _t; _t = performance.now();
   if (!layout.isVillage) {
     if (assetsLoaded() && quality !== 'low') {
@@ -805,6 +808,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   for (const def of fixedList) pushFixedTask(def);
   if (fixedBatch.length) { const batch = fixedBatch; fixedBatch = []; peopleTasks.push(() => { for (const [kind, label, point, dx, dz, female, state] of batch) { if (!point) continue; const x = point.x + dx, z = point.z + dz; const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' }); c.setPosition(x, yAt(x, z), z); c.setRotation(Math.atan2(-x, 16 - z)); c.root.parent = root; c.setBaseState?.(state || 'idle'); npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind })); npcs[kind] = c; } }); }
 
+  const life = throng ? createTownLife({ scene, root, layout, prof, port, seats: dressing.seats, heightAt: (x, z) => walkHeightAt(layout, x, z), hits: hitsBuilding }) : null;
   // Zones where ambient townsfolk gather.
   const mkB = layout.buildings.find((b) => b.type === 'market');
   const zones = {
@@ -871,7 +875,9 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   }
   // Ambient crowd roster from the simulation-driven profile.
   const crowdRoster = [];
-  const crowdRoles = prof.ambient.filter((r) => r !== 'guard' && r !== 'soldier').slice(0, visibleCrowdCap);
+  const civil = prof.ambient.filter((r) => r !== 'guard' && r !== 'soldier');
+  // The simulated roster names the mix of trades; a full-size street repeats it.
+  const crowdRoles = (throng ? [...civil, ...civil, ...civil] : civil).slice(0, visibleCrowdCap);
   const crowdRng = new RNG(port.id, `crowd-${prof.wealth}-${prof.defense}-${prof.owner}-${prof.atWar ? 'w' : 'p'}-${prof.ambientCount}-${prof.blockade ? 'b' : 'o'}`);
   for (let i = 0; i < crowdRoles.length; i++) {
     const role = crowdRoles[i];
@@ -904,12 +910,13 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         c.setRotation(cr.rng2.float(0, 6.28));
         c.root.parent = root;
         if (cr.stationary) c.setBaseState?.(cr.state);
-        crowd.push(collectGear({
+        const person = collectGear({
           character: c, role: cr.role, kind: cr.role, x: cr.x, z: cr.z, homeX: cr.homeX, homeZ: cr.homeZ,
           zone: cr.zone, stationary: cr.stationary, range: cr.range, speed: cr.speed, moving: 0,
           tx: cr.x, tz: cr.z, pause: cr.rng2.float(0.2, 4), idle: cr.rng2.float(0, 10), state: cr.state,
-          rng: cr.rng2, dressColor: cr.color,
-        }));
+          rng: cr.rng2, dressColor: cr.color, name: townName(prof.owner, cr.female, cr.idx * 5 + 3),
+        });
+        crowd.push(person); life?.add(person);
       }
     });
   }
@@ -955,7 +962,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   let lastNight = null;
   const api = {
     buildTimings: timings,
-    root, layout, island, flora, flags, throng, seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
+    root, layout, island, flora, flags, throng, life, seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
     profile: prof, profileSignature: PROFILE_SIG, reachable: true,
     get peopleReady() { return peopleMade && peopleProgress >= peopleTotal; },
     get peopleCounts() { return { fixed: npcDefs.length, crowd: crowd.length, guards: guards.length, total: npcDefs.length + crowd.length + guards.length }; },
@@ -1029,7 +1036,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         }
       }
       // Ambient crowd.
-      for (const person of crowd) {
+      life?.update(dt);
+      if (!life) for (const person of crowd) {
         if (person._animActive === false) continue; // frozen until near the camera
         const c = person.character;
         if (person.stationary) {
@@ -1093,6 +1101,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     get isDisposed() { return disposedFlag; },
     dispose() {
       disposedFlag = true;
+      try { life?.dispose(); } catch { /* ignore */ }
       try { throng?.dispose(); } catch { /* ignore */ }
       try { fauna?.dispose(); } catch { /* ignore */ }
       root.dispose(false, false);

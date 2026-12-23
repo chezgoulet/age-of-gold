@@ -1,0 +1,238 @@
+// Town life: townsfolk with trades, a daily round, errands and opinions. Every
+// person picks the most useful thing to do for the hour, walks there around
+// the buildings, does it, and moves on. Speech comes from sim/gossip.js.
+import { Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
+import { RNG } from '../core/rng.js';
+import { propParts, stallSpots } from './dressing.js';
+import { townLine, townTalk, warning } from '../sim/gossip.js';
+
+const CELL = 1.25;
+
+/** Walkability grid with A* and string pulling. */
+export class NavGrid {
+  constructor(walkable, { x0 = -74, x1 = 74, z0 = -66, z1 = 84 } = {}) {
+    this.x0 = x0; this.z0 = z0; this.w = Math.ceil((x1 - x0) / CELL); this.h = Math.ceil((z1 - z0) / CELL); this.open = new Uint8Array(this.w * this.h);
+    for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) this.open[j * this.w + i] = walkable(x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL) ? 1 : 0;
+    this.g = new Float32Array(this.open.length); this.from = new Int32Array(this.open.length); this.mark = new Int32Array(this.open.length); this.run = 0;
+  }
+  cell(x, z) { const i = Math.floor((x - this.x0) / CELL), j = Math.floor((z - this.z0) / CELL); return i < 0 || j < 0 || i >= this.w || j >= this.h ? -1 : j * this.w + i; }
+  pos(c) { return { x: this.x0 + ((c % this.w) + 0.5) * CELL, z: this.z0 + (Math.floor(c / this.w) + 0.5) * CELL }; }
+  free(x, z) { const c = this.cell(x, z); return c >= 0 && this.open[c] === 1; }
+  nearest(x, z) {
+    let best = -1, bd = Infinity;
+    for (let r = 0; r < 6 && best < 0; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      const c = this.cell(x + di * CELL, z + dj * CELL); if (c < 0 || !this.open[c]) continue;
+      const p = this.pos(c), d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+  clear(a, b) { const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / (CELL * 0.4)); for (let i = 0; i <= n; i++) if (!this.free(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; }
+  path(a, b) {
+    const s = this.nearest(a.x, a.z), t = this.nearest(b.x, b.z); if (s < 0 || t < 0) return null;
+    if (this.free(a.x, a.z) && this.free(b.x, b.z) && this.clear(a, b)) return [{ x: b.x, z: b.z }];
+    const run = ++this.run, { g, from, mark, w } = this, goal = this.pos(t), heap = [[0, s]]; g[s] = 0; from[s] = -1; mark[s] = run;
+    const push = (e) => { let i = heap.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[i], heap[c]] = [heap[c], heap[i]]; i = c; } } return top; };
+    while (heap.length) {
+      const [, c] = pop(); if (c === t) break;
+      const ci = c % w;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue; const n = c + dj * w + di;
+        if (n < 0 || n >= this.open.length || Math.abs((n % w) - ci) > 1 || !this.open[n]) continue;
+        if (di && dj && (!this.open[c + di] || !this.open[c + dj * w])) continue;
+        const k = g[c] + (di && dj ? 1.414 : 1);
+        if (mark[n] !== run || k < g[n]) { mark[n] = run; g[n] = k; from[n] = c; const p = this.pos(n); push([k + Math.hypot(p.x - goal.x, p.z - goal.z) / CELL, n]); }
+      }
+    }
+    if (mark[t] !== run) return null;
+    const cells = []; for (let c = t; c >= 0; c = from[c]) cells.push(this.pos(c)); cells.reverse();
+    const out = []; let at = a;
+    for (let i = 0; i < cells.length;) { let j = cells.length - 1; while (j > i && !this.clear(at, cells[j])) j--; at = cells[j]; out.push(at); i = j + 1; }
+    if (this.free(b.x, b.z)) out.push({ x: b.x, z: b.z });
+    return out;
+  }
+}
+
+/** Places where something can be done. `use` lists who, `when` gives utility by hour. */
+export function townSpots(layout, prof, seats, nav, rng) {
+  const spots = [], add = (type, x, z, yaw, state, o = {}) => spots.push({ type, x, z, yaw, state, user: null, ...o });
+  const by = (t) => layout.buildings.find((b) => b.type === t), front = (b, lx, out) => { const q = (b.face || 0) * Math.PI / 2, c = Math.cos(q), s = Math.sin(q), lz = b.d / 2 + out; return [b.x + lx * c + lz * s, b.z - lx * s + lz * c, q]; };
+  const market = by('market');
+  if (market?.open) for (const st of stallSpots(market, prof.stalls)) {
+    add('stall', st.x - 0.1, st.z - 0.45, 0, 'talk', { long: true });
+    for (const dx of [-1.1, 0.9]) add('shop', st.x + dx, st.z + 1.95, Math.PI + dx * 0.15, dx < 0 ? 'talk' : 'interact');
+  } else if (market) { const [x, z, q] = front(market, 0, 1.4); add('stall', x, z, q, 'talk', { long: true }); for (const d of [-1, 1]) { const [a, b] = front(market, d, 3.4); add('shop', a, b, q + Math.PI, 'talk'); } }
+  for (const s of seats) add(s.bench ? 'bench' : 'tavern', s.x, s.z, s.yaw, rng.next() < 0.6 ? 'sitTalk' : 'sit', { seat: true });
+  const inn = by('tavern'); if (inn) for (const lx of [-3.6, 4.4, 5.6]) { const [x, z, q] = front(inn, lx, 1.1); add('tavern', x, z, q + rng.float(-0.4, 0.4), lx > 5 ? 'dance' : 'armsFolded', { stand: true }); }
+  const yard = by('shipwright'); if (yard) { [[-3, 2.6, 'workChop'], [0.5, 3.2, 'workFix'], [3.4, 2.8, 'workChop']].forEach(([lx, o, st]) => { const [x, z, q] = front(yard, lx, o); add('yard', x, z, q + rng.float(-0.8, 0.8), st, { long: true }); }); }
+  const church = by('church'); if (church) for (const [lx, o] of [[-2.2, 2.6], [2.4, 3], [0, 4.6]]) { const [x, z, q] = front(church, lx, o); add('church', x, z, q + Math.PI, lx ? 'idle' : 'armsFolded'); }
+  if (layout.isVillage) { for (let i = 0; i < 7; i++) add('plant', -18 + i * 6 + rng.float(-1, 1), 22 + rng.float(-3, 3), rng.float(0, 6.28), i % 2 ? 'workHarvest' : 'workPlant', { long: true }); }
+  for (const x of [-17, -11.5, -7.5, 8, 12, 16]) add('sea', x, 60.1, rng.float(-0.3, 0.3), 'armsFolded');
+  for (const [x, z] of [[-2.5, 79], [2.6, 73], [-2.4, 64], [2.5, 60]]) add('cargo', x, z, x < 0 ? -1.57 : 1.57, 'workFix', { load: true });
+  for (const [t, lx] of [['market', 6], ['tavern', -6], ['shipwright', 5], ['warehouse', 0], ['merchant', 0]]) { const b = by(t); if (b) { const [x, z, q] = front(b, lx, 2.2); add('store', x, z, q + Math.PI, 'interact', { unload: true }); } }
+  add('well', -8.0, 18, -Math.PI / 2, 'interact'); add('well', -10, 20.1, Math.PI, 'talk');
+  // Knots of people talking, all facing inwards.
+  [[-6, 28], [7, 24], [11, 10], [-14, -6], [12, -12], [-3, -20], [6, 37], [22, 14]].forEach(([x, z], k) => {
+    const n = 2 + (k % 2), a0 = rng.float(0, 6.28), group = { id: k, slots: [], turn: 0, t: 0, lines: null };
+    for (let i = 0; i < n; i++) { const a = a0 + (i / n) * Math.PI * 2; add('chat', x + Math.sin(a) * 0.72, z + Math.cos(a) * 0.72, a + Math.PI, 'idle', { group }); group.slots.push(spots[spots.length - 1]); }
+  });
+  const homes = layout.buildings.filter((b) => b.house || ['tavern', 'church', 'chief', 'shaman', 'mission'].includes(b.type));
+  for (const b of homes) { const [x, z, q] = front(b, 0, 1.15); add('home', x, z, q + Math.PI, 'interact', { many: true }); }
+  return spots.filter((s) => s.seat || nav.nearest(s.x, s.z) >= 0);
+}
+
+const WORK = {
+  vendor: ['stall'], merchant: ['stall', 'chat', 'store'], dockworker: ['cargo', 'store'], sailor: ['cargo', 'tavern', 'sea'], crew: ['cargo'], blacksmith: ['yard'], carpenter: ['yard'], shipwright: ['yard'],
+  priest: ['church', 'chat'], native: ['plant', 'stall', 'chat', 'cargo'], beggar: ['church', 'bench'], refugee: ['church', 'bench', 'well'], drunk: ['tavern'], musician: ['tavern'], smuggler: ['sea', 'tavern', 'chat'], scoundrel: ['tavern', 'sea', 'chat'],
+};
+/** Utility of a kind of place for a trade at an hour. Exported for tests. */
+export function appetite(role, type, hour, storm = 0) {
+  if (storm > 0.55) return type === 'home' ? 100 : 0;
+  const night = hour >= 21.5 || hour < 5.5, evening = hour >= 17.5 && !night, reveller = ['sailor', 'drunk', 'scoundrel', 'smuggler', 'musician', 'crew'].includes(role);
+  if (night) return type === 'home' ? (reveller ? 3 : 60) : type === 'tavern' ? (reveller ? 9 : 0.5) : type === 'sea' && role === 'smuggler' ? 3 : 0;
+  const work = WORK[role]?.includes(type) ? (evening ? 2 : 8) : 0;
+  const base = { stall: 0, yard: 0, cargo: 0, store: 0, plant: 0, tavern: evening ? 4 : 1, shop: evening ? 0.8 : 2.4, chat: 2.2, bench: 1.6, sea: 0.7, church: hour > 6 && hour < 9 ? 2.5 : 0.6, well: 1.1, home: evening ? 1.2 : 0.25 }[type] ?? 0;
+  return role === 'child' ? (['shop', 'chat', 'well', 'sea', 'church'].includes(type) ? 1 : 0) + (type === 'home' && evening ? 3 : 0) : work + base;
+}
+
+// Things in hands: one thin-instanced mesh per prop.
+class Held {
+  constructor(scene, parent) { this.scene = scene; this.parent = parent; this.kinds = new Map(); }
+  begin() { for (const k of this.kinds.values()) k.n = 0; }
+  put(id, m) {
+    let k = this.kinds.get(id);
+    if (!k) { k = { n: 0, buf: new Float32Array(16 * 40), meshes: propParts(id).map((p, i) => { const h = new Mesh(`held_${id}_${i}`, this.scene); p.data.applyToMesh(h); h.material = p.mat; h.isPickable = false; h.alwaysSelectAsActiveMesh = true; h.metadata = { noMerge: true }; return h; }) }; for (const h of k.meshes) h.thinInstanceSetBuffer('matrix', k.buf, 16, false); this.kinds.set(id, k); }
+    if (k.n < 40) m.copyToArray(k.buf, k.n++ * 16);
+  }
+  end() { for (const k of this.kinds.values()) for (const h of k.meshes) { h.setEnabled(k.n > 0); h.thinInstanceCount = k.n; if (k.n) h.thinInstanceBufferUpdated('matrix'); } }
+  dispose() { for (const k of this.kinds.values()) for (const h of k.meshes) h.dispose(false, false); }
+}
+
+const turn = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
+const mL = new Matrix(), mR = new Matrix(), mO = new Matrix(), vS = new Vector3(), vP = new Vector3(), qR = new Quaternion();
+const SEAT_Y = 0.0;
+
+export function createTownLife({ scene, root, layout, prof, port, seats, heightAt, hits }) {
+  const rng = new RNG(layout.portId, 'life'), market = layout.buildings.find((b) => b.open), stalls = market ? stallSpots(market, prof.stalls) : [];
+  const nav = new NavGrid((x, z) => heightAt(x, z) > 1.2 && !hits(x, z, 0.35)
+    && !(layout.clutter || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.2)
+    && !(z > 61.2 && Math.abs(x) > 4.4) && !stalls.some((s) => Math.abs(x - s.x) < 2.2 && z > s.z - 0.1 && z < s.z + 1.25) && Math.hypot(x + 10, z - 18) > 1.6 && !(prof.wealth >= 3 && Math.hypot(x, z - 6) < 2.7));
+  const spots = townSpots(layout, prof, seats, nav, rng), agents = [], held = new Held(scene, root), speech = [];
+  const ctx = { hour: 10, storm: 0, night: false, player: null, armed: false, world: null };
+  let paths = 0, clock = 0;
+
+  const say = (a, text, dur = 2.6 + text.length * 0.045) => { const o = speech.findIndex((s) => s.agent === a); if (o >= 0) speech.splice(o, 1); speech.push({ agent: a, text, left: dur }); a.quiet = 14 + rng.next() * 18; };
+  const leave = (a) => { if (a.spot && a.spot.user === a) a.spot.user = null; a.spot = null; a.character.setState('idle'); };
+
+  function choose(a) {
+    if (a.loaded) { const t = spots.filter((s) => s.unload && !s.user); if (t.length) return t[Math.floor(rng.next() * t.length)]; }
+    let best = null, bs = 0;
+    for (const s of spots) {
+      if ((s.user && !s.many) || s === a.last) continue;
+      let u = appetite(a.role, s.type, ctx.hour, ctx.storm); if (!u) continue;
+      if (s.group?.slots.some((o) => o.user)) u *= 3; // company draws company
+      const d = Math.hypot(s.x - a.x, s.z - a.z);
+      u *= (0.35 + rng.next()) / (1 + d / 45); if (s.many) u /= Math.max(1, d / 12);
+      if (u > bs) { bs = u; best = s; }
+    }
+    return best;
+  }
+  function go(a, s, run = false) {
+    leave(a); a.spot = s; a.last = s; if (!s.many) s.user = a;
+    a.path = nav.path(a, s) || [{ x: s.x, z: s.z }]; paths++; a.mode = 'walk'; a.run = run || a.role === 'child' && rng.next() < 0.7;
+  }
+  function arrive(a) {
+    const s = a.spot; a.mode = 'do'; a.x = s.x; a.z = s.z; a.yawTo = s.yaw; a.character.setState(s.state);
+    a.left = s.long ? 60 + rng.next() * 90 : s.type === 'chat' ? 25 + rng.next() * 35 : s.seat ? 40 + rng.next() * 60 : s.load || s.unload ? 3.5 : 8 + rng.next() * 16;
+    if (s.load) a.loaded = false;
+    if (s.type === 'home') a.left = 1.4;
+  }
+  function finish(a) {
+    const s = a.spot;
+    if (s?.type === 'home') { a.inside = true; a.character.setEnabled(false); a.left = ctx.night || ctx.storm > 0.55 ? 40 + rng.next() * 60 : 12 + rng.next() * 40; leave(a); a.mode = 'inside'; return; }
+    if (s?.load) a.loaded = true; if (s?.unload) a.loaded = false;
+    a.mode = 'think';
+  }
+
+  function add(entry) {
+    const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5, walkSpeed: entry.role === 'child' ? 1.5 : 1.15 + rng.next() * 0.35 });
+    // Open on a town already in motion: start most people at their business.
+    const s = choose(a); if (s && !s.many) { a.spot = s; a.last = s; s.user = a; arrive(a); a.left *= rng.next(); a.yaw = s.yaw; } else if (s && appetite(a.role, 'home', ctx.hour, ctx.storm) > 20) { a.mode = 'inside'; a.left = 20 + rng.next() * 60; a.character.setEnabled(false); a.x = s.x; a.z = s.z; }
+    agents.push(a); a.character.setPosition(a.x, heightAt(a.x, a.z) + 0.02, a.z); a.character.setRotation(a.yaw);
+    return a;
+  }
+
+  function talkGroups(dt) {
+    const p = ctx.player, seen = new Set();
+    for (const s of spots) {
+      const g = s.group; if (!g || seen.has(g)) continue; seen.add(g);
+      const who = g.slots.map((o) => o.user).filter((u) => u?.mode === 'do'); if (who.length < 2) { g.lines = null; continue; }
+      g.t -= dt; if (g.t > 0) continue;
+      const near = p && Math.hypot(p.x - s.x, p.z - s.z) < 9;
+      if (g.lines?.length) { const a = who[g.turn % who.length], l = g.lines.shift(); if (near) say(a, l); g.t = 2.8 + l.length * 0.045; }
+      else { g.lines = ctx.world ? townTalk(ctx.world, port, rng) : []; g.t = near ? 0.4 : 3 + rng.next() * 4; if (g.spoken) { g.t = 3 + rng.next() * 5; } g.spoken = true; }
+      g.turn++; const speaker = who[g.turn % who.length]; for (const u of who) u.character.setState(u === speaker ? 'talk' : 'idle');
+    }
+  }
+
+  function step(a, dt) {
+    const c = a.character, p = ctx.player, pd = p ? Math.hypot(p.x - a.x, p.z - a.z) : 99; a.quiet -= dt; a.playerDistance = pd;
+    if (a.mode === 'inside') { a.left -= dt; if (a.left <= 0) { if (appetite(a.role, 'home', ctx.hour, ctx.storm) > 20) a.left = 30; else { a.inside = false; c.setEnabled(true); a.mode = 'think'; } } return; }
+    // Steel in the street clears it.
+    if (ctx.armed && pd < 7 && a.mode !== 'flee') { if (a.quiet < 10) say(a, warning(rng, a.role)); const dx = (a.x - p.x) / (pd || 1), dz = (a.z - p.z) / (pd || 1); leave(a); a.path = nav.path(a, { x: a.x + dx * 13, z: a.z + dz * 13 }) || []; a.mode = 'flee'; a.run = true; }
+    if (a.mode === 'think') { if (paths < 2) { const s = choose(a); if (s) go(a, s); else { a.mode = 'do'; a.left = 4; } } c.update(dt, 0, 0); return; }
+    if (a.mode === 'walk' || a.mode === 'flee') {
+      const n = a.path[0];
+      if (!n) { if (a.mode === 'flee' || !a.spot) { a.mode = 'do'; a.left = 5; a.yawTo = p ? Math.atan2(p.x - a.x, p.z - a.z) : a.yaw; c.setState('idle'); } else arrive(a); }
+      else {
+        const dx = n.x - a.x, dz = n.z - a.z, d = Math.hypot(dx, dz), v = a.run ? 3.1 : a.walkSpeed; let hx = dx / (d || 1), hz = dz / (d || 1), slow = 1;
+        // Step round whoever is in the way; wait politely for the captain.
+        const dodge = (ox, oz, r) => { const ex = ox - a.x, ez = oz - a.z, e = Math.hypot(ex, ez); if (e < r && e > 0.01 && (ex * hx + ez * hz) > 0) { const k = (r - e) / r; hx += (hz * 0.9 - ex / e * 0.5) * k; hz += (-hx * 0.9 - ez / e * 0.5) * k; slow = Math.min(slow, 1 - k * 0.5); } };
+        for (const o of agents) if (o !== a && !o.inside && Math.abs(o.x - a.x) < 1.2 && Math.abs(o.z - a.z) < 1.2) dodge(o.x, o.z, 1.1);
+        if (pd < 1.5) dodge(p.x, p.z, 1.5);
+        const h = Math.hypot(hx, hz) || 1, st = Math.min(d, v * slow * dt), nx = a.x + (hx / h) * st, nz = a.z + (hz / h) * st;
+        if (nav.free(nx, nz) || d < 1.6) { a.x = nx; a.z = nz; } else { a.x += (dx / (d || 1)) * st; a.z += (dz / (d || 1)) * st; }
+        a.yawTo = Math.atan2(hx, hz); if (d < 0.35) a.path.shift();
+        c.setState(a.run ? 'run' : a.loaded ? 'workCarry' : 'walk');
+      }
+    } else {
+      a.left -= dt;
+      // Nobody lingers once the hour for it has passed.
+      if (a.spot && a.left > 14 && !appetite(a.role, a.spot.type, ctx.hour, ctx.storm)) a.left = ctx.storm > 0.55 ? rng.next() * 3 : rng.next() * 14;
+      if (a.left <= 0) { if (a.spot) finish(a); else a.mode = 'think'; }
+      const s = a.spot;
+      if (s?.type === 'tavern' && s.seat && c.state !== 'drink' && rng.next() < dt * 0.09) c.playAction('drink');
+      // Notice the captain standing in front of them.
+      const face = p && pd < 2.6 && !s?.seat && !s?.group && s?.state !== 'workChop' && s?.state !== 'workFix'; a.greeting = face;
+      if (face) { a.yawTo = Math.atan2(p.x - a.x, p.z - a.z); if (a.quiet <= 0 && ctx.world) { say(a, townLine(ctx.world, port, a.role, rng)); c.setState('talk'); } } else if (s) a.yawTo = s.yaw;
+    }
+    a.yaw = turn(a.yaw, a.yawTo, Math.min(1, dt * 7));
+    c.setPosition(a.x, heightAt(a.x, a.z) + 0.02 + (a.mode === 'do' && a.spot?.seat ? SEAT_Y : 0), a.z); c.setRotation(a.yaw);
+    c.update(dt, c.state === 'walk' ? 0.36 + (a.walkSpeed - 1.15) : c.state === 'run' ? 0.9 : 0, 0);
+  }
+
+  function hands(a) {
+    const c = a.character; if (a.inside || c.distance > 60) return;
+    const carry = c.state === 'workCarry' ? 'chestcrate' : a.mode === 'do' && a.spot?.type === 'tavern' && a.spot.seat ? 'jug' : ctx.night && a.mode === 'walk' ? 'lantern' : a.basket && a.mode === 'walk' ? 'basket' : null; if (!carry) return;
+    c.handMatrix('r', mR); mR.getTranslationToRef(vP); let y = a.yaw, k = 0.62;
+    if (carry === 'chestcrate') { c.handMatrix('l', mL); const t = mL.getTranslation(); vP.addInPlace(t).scaleInPlace(0.5); vP.y -= 0.16; vP.x += Math.sin(y) * 0.12; vP.z += Math.cos(y) * 0.12; k = 0.72; }
+    else if (carry === 'jug') { vP.y -= 0.05; k = 0.55; } else if (carry === 'lantern') { vP.y -= 0.32; k = 0.9; } else { vP.y -= 0.16; k = 1; }
+    vS.setAll(k); Quaternion.RotationYawPitchRollToRef(y, 0, 0, qR); Matrix.ComposeToRef(vS, qR, vP, mO); held.put(carry, mO);
+  }
+
+  return {
+    agents, spots, nav, speech, ctx, add,
+    update(dt) {
+      paths = 0; clock += dt;
+      for (const a of agents) step(a, dt);
+      talkGroups(dt);
+      for (let i = speech.length - 1; i >= 0; i--) { speech[i].left -= dt; if (speech[i].left <= 0 || speech[i].agent.inside) speech.splice(i, 1); }
+      held.begin(); for (const a of agents) hands(a); held.end();
+    },
+    /** The person the captain could address, if any. */
+    addressable(p, r = 2.4) { let b = null, bd = r; for (const a of agents) { if (a.inside || a.mode === 'flee') continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; b = a; } } return b; },
+    address(a) { if (!ctx.world) return ''; const t = townLine(ctx.world, port, a.role, rng); say(a, t, 4 + t.length * 0.05); if (ctx.player && !a.spot?.seat) { a.yawTo = Math.atan2(ctx.player.x - a.x, ctx.player.z - a.z); if (a.mode === 'walk') { a.mode = 'do'; a.left = 5; a.path = null; leave(a); } a.character.setState('talk'); } return t; },
+    say,
+    dispose() { held.dispose(); },
+  };
+}
