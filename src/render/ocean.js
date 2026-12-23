@@ -150,7 +150,7 @@ void main() {
   vec3 H = normalize(sunDir + V); float nh = max(dot(N, H), 0.0), rough = mix(620.0, 90.0, smoothstep(20.0, 900.0, dist));
   float spark = pow(nh, rough) * (0.35 + 1.5 * nz(p * 3.7 + time * 3.0) * near) + pow(nh, 30.0) * 0.012;
   col += sunColor * spark * (rough * 0.016) * smoothstep(-0.02, 0.06, sunDir.y) * (1.0 - storm * 0.92);
-  if (night > 0.3) { vec3 mh = normalize(normalize(vec3(0.45, 0.62, 0.55)) + V); col += vec3(0.5, 0.6, 0.8) * pow(max(dot(N, mh), 0.0), 160.0) * 0.8 * night * (1.0 - storm); }
+  if (night > 0.3) { vec3 md = normalize(vec3(0.45, 0.62, 0.55)); float mn = max(dot(N, normalize(md + V)), 0.0); col += vec3(0.62, 0.72, 0.92) * (pow(mn, rough * 0.55) * (0.4 + 1.3 * nz(p * 3.7 + time * 3.0) * near) * 1.5 + pow(mn, 26.0) * 0.045) * night * (1.0 - storm * 0.9); }
 
   // Foam: whitecaps, surf and the ship's own wash.
   float lc = lace(p * 0.75), lf = lace(p * 0.23 + 11.0);

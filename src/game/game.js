@@ -62,6 +62,7 @@ import { trade, priceFor, investWarehouse, warehouseDeposit, warehouseWithdraw, 
 import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder } from '../sim/crew.js';
 import { strikeAngle } from '../sim/combat.js';
 import { Consorts } from './consorts.js';
+import { lightWindows } from '../render/architecture.js';
 import { sailFoe, captainSkill, bears, reloadTime, ESCAPE_RANGE } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
 import { resolveBroadside, resolveBoarding, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
@@ -531,10 +532,12 @@ export class Game {
     }
     // Weather, sky, ocean every frame.
     this.ocean.update(dt, { wind: { dir: this.world.weather.windDir + Math.PI, speed: this.world.weather.windSpeed } });
+    this.sky.indoors = !!(this.room || this.danceScene);
     const skyState = this.sky.update(dt, this.world, this.camera, this.world.playerPos);
     // Indoors, daylight stays outside and the candles do the work.
-    if (this.danceScene && this.mode === 'dance') { this.sky.sunLight.intensity = 0; this.sky.hemi.intensity = 0.34; }
+    if (this.danceScene && this.mode === 'dance') { this.sky.sunLight.intensity = 0; this.sky.hemi.intensity = 0.34; this.scene.environmentIntensity = (this.sky.dayEnv ?? 0.42) * 0.45; this.sky._eyes = null; }
     setBreeze(this.world.weather.windDir, this.danceScene ? 0 : this.world.weather.windSpeed, performance.now() / 1000);
+    if (this.mode === 'sail' || this.mode === 'battle') { const lit = this.lampLit(); if (lit !== this._farLit) { this._farLit = lit; lightWindows(this.scene, lit); } } else this._farLit = null;
     this.updateWorldDressing(dt);
     this.ocean.applySun({ ...skyState, direction: skyState.sunDir, storm: this.world.weather.storm });
     this.audio.setWeatherAmbient({ wind: this.world.weather.windSpeed, storm: this.world.weather.storm });

@@ -37,6 +37,9 @@ export function surfaceMaterial(scene, slot) {
   return m;
 }
 
+/** Candles in the windows of a town seen from the water. */
+export function lightWindows(scene, on) { surfaceMaterial(scene, 'glass').emissiveColor = on ? new Color3(2.6, 1.35, 0.42) : new Color3(0, 0, 0); }
+
 const lin = (hex) => { const c = Color3.FromHexString(hex).toLinearSpace(); return [c.r, c.g, c.b]; };
 const mixc = (a, b, t) => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t);
 const WHITE = [1, 1, 1];

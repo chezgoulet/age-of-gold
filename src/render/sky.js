@@ -114,6 +114,12 @@ function mixC3(a, b, t) {
   return new Color3(a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k);
 }
 
+/** How the world is lit and seen between day (0) and full night (1). */
+export function nightGrade(night, storm = 0) {
+  const n = Math.max(0, Math.min(1, night)), q = n * n * (3 - 2 * n);
+  return { env: 1 - 0.72 * q, saturation: 14 - 6 * q, shadows: -20 * q, midtones: -16 * q, density: 14 + 40 * q, blue: 34 * q * (1 - storm * 0.4) };
+}
+
 export class SkySystem {
   constructor(scene, { renderer } = {}) {
     this.scene = scene;
@@ -215,6 +221,14 @@ export class SkySystem {
     return { ps, dt };
   }
 
+  /** After dark the sky stops lighting the land as if it were noon, and the eye loses colour before it loses shape. Lamplight keeps its warmth. */
+  nightEyes(night, storm = 0) {
+    const s = this.scene, k = nightGrade(night, storm); if (this._eyes != null && Math.abs(this._eyes - night) < 0.004) return; this._eyes = night;
+    if (this.dayEnv == null) this.dayEnv = s.environmentIntensity;
+    s.environmentIntensity = this.dayEnv * k.env; const c = s.imageProcessingConfiguration?.colorCurves; if (!c) return;
+    c.globalSaturation = k.saturation; c.shadowsSaturation = k.shadows; c.midtonesSaturation = k.midtones; c.shadowsDensity = k.density; c.midtonesHue = 222; c.midtonesDensity = k.blue;
+  }
+
   update(dt, world, camera, playerPos) {
     this.time += dt;
     const w = world.weather;
@@ -228,15 +242,15 @@ export class SkySystem {
     const low = Math.pow(Math.max(0, 1 - Math.max(0, sinElev) * 2.3), 1.5);
     const dir = new Vector3(Math.cos(solar) * 0.62, elevation, 0.24 + Math.max(0, sinElev) * 0.2).normalize();
     this.state.sunDir = dir;
-    this.state.night = night;
+    this.state.night = night; this.scene.__gaNight = night;
     const quality = this.renderer?.quality, ldr = this.renderer?.hdr === false ? 1 : 0;
 
     const sunColor = mixC3(new Color3(1.0, 0.95, 0.86), new Color3(1.0, 0.50, 0.20), low).scale(1 - night * 0.97);
     const stormDim = (1 - w.storm * 0.72) * (1 - (w.force || 0) * 0.6);
     let zenith = mixC3(new Color3(0.075, 0.215, 0.56), new Color3(0.085, 0.13, 0.33), low);
     let horizon = mixC3(new Color3(0.50, 0.68, 0.86), new Color3(0.95, 0.46, 0.22), low * 0.92);
-    zenith = mixC3(zenith, new Color3(0.0055, 0.011, 0.030), night);
-    horizon = mixC3(horizon, new Color3(0.022, 0.040, 0.078), night);
+    zenith = mixC3(zenith, new Color3(0.009, 0.019, 0.048), night);
+    horizon = mixC3(horizon, new Color3(0.034, 0.062, 0.114), night);
     // Afterglow: the sun is gone but the sky has not heard yet.
     const dusk = Math.exp(-(((sinElev + 0.07) / 0.13) ** 2)) * (1 - w.storm * 0.8);
     zenith = zenith.add(new Color3(0.030, 0.040, 0.115).scale(dusk)); horizon = horizon.add(new Color3(0.42, 0.17, 0.10).scale(dusk * Math.min(1, night * 2.2)));
@@ -275,16 +289,17 @@ export class SkySystem {
     const lit = night > 0.45 ? moon : dir;
     if (this.sunLight && refreshLights) {
       this.sunLight.direction = new Vector3(lit.x, Math.max(lit.y, 0.09), lit.z).normalize().scale(-1);
-      this.sunLight.intensity = night > 0.45 ? 1.5 * (night - 0.45) / 0.55 * stormDim : (0.25 + Math.pow(day, 0.55) * 4.9) * stormDim * (1 - night / 0.45);
-      this.sunLight.diffuse = night > 0.45 ? new Color3(0.55, 0.68, 1.0) : mixC3(new Color3(1, 0.94, 0.84), new Color3(1.0, 0.55, 0.26), low);
+      this.sunLight.intensity = night > 0.45 ? 2.1 * (night - 0.45) / 0.55 * stormDim : (0.25 + Math.pow(day, 0.55) * 4.9) * stormDim * (1 - night / 0.45);
+      this.sunLight.diffuse = night > 0.45 ? new Color3(0.42, 0.60, 1.0) : mixC3(new Color3(1, 0.94, 0.84), new Color3(1.0, 0.55, 0.26), low);
     }
     if (this.sunLight) this.sunLight.position.copyFrom(camera.position).addInPlace(lit.scale(300));
     if (this.hemi && refreshLights) {
       // The afterglow: a low sun leaves the streets to the light of the whole sky.
-      this.hemi.intensity = (0.16 + low * 0.42 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * (0.30 + w.storm * 0.22) + dusk * 0.26;
-      this.hemi.diffuse = mixC3(mixC3(new Color3(0.60, 0.77, 1.0), new Color3(0.78, 0.66, 0.72), low), new Color3(0.34, 0.46, 0.8), night);
+      this.hemi.intensity = (0.16 + low * 0.42 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * (0.42 + w.storm * 0.22) + dusk * 0.26;
+      this.hemi.diffuse = mixC3(mixC3(new Color3(0.60, 0.77, 1.0), new Color3(0.78, 0.66, 0.72), low), new Color3(0.25, 0.42, 0.95), night);
       this.hemi.groundColor = mixC3(new Color3(0.40, 0.34, 0.25), new Color3(0.05, 0.08, 0.13), night);
     }
+    this.nightEyes(this.indoors ? 0 : night, w.storm);
     // Lightning.
     if (w.lightning > 0.05) {
       this.flash = Math.max(this.flash, w.lightning);

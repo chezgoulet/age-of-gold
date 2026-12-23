@@ -34,8 +34,8 @@ class FoliagePlugin extends MaterialPluginBase {
   getAttributes(a) { a.push('sway'); }
   getUniforms() {
     return {
-      ubo: [{ name: 'gaWind', size: 4, type: 'vec4' }, { name: 'gaSun', size: 4, type: 'vec4' }, { name: 'gaWho', size: 4, type: 'vec4' }],
-      vertex: 'uniform vec4 gaWind;', fragment: 'uniform vec4 gaSun; uniform vec4 gaWho;',
+      ubo: [{ name: 'gaWind', size: 4, type: 'vec4' }, { name: 'gaSun', size: 4, type: 'vec4' }, { name: 'gaWho', size: 4, type: 'vec4' }, { name: 'gaLit', size: 4, type: 'vec4' }],
+      vertex: 'uniform vec4 gaWind;', fragment: 'uniform vec4 gaSun; uniform vec4 gaWho; uniform vec4 gaLit;',
     };
   }
   bindForSubMesh(ubo, scene) {
@@ -43,6 +43,7 @@ class FoliagePlugin extends MaterialPluginBase {
     ubo.updateFloat4('gaWho', subject.x, subject.y, subject.z, subject.on);
     const sun = scene.__gaSun; const d = sun?.direction;
     ubo.updateFloat4('gaSun', d ? -d.x : 0, d ? -d.y : 1, d ? -d.z : 0, sun ? sun.intensity : 1);
+    const c = sun?.diffuse; ubo.updateFloat4('gaLit', c ? c.r : 1, c ? c.g : 1, c ? c.b : 1, scene.__gaNight || 0);
   }
   getCustomCode(type) {
     if (type === 'vertex') return {
@@ -75,10 +76,12 @@ class FoliagePlugin extends MaterialPluginBase {
           }
         }
       }`,
-      // Sunlight through leaves: strongest looking towards the sun.
+      // Real leaves are duller than their photographs, and moonlight takes most of what is left.
+      CUSTOM_FRAGMENT_UPDATE_ALBEDO: `surfaceAlbedo = mix(vec3(dot(surfaceAlbedo, vec3(0.2126, 0.7152, 0.0722))) * mix(vec3(1.0), vec3(0.86, 0.98, 1.08), gaLit.w), surfaceAlbedo, mix(0.80, 0.42, gaLit.w)) * mix(1.0, 0.66, gaLit.w);`,
+      // Sunlight through leaves: strongest looking towards the sun, and only a breath of it from the moon.
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `{
         float back = pow(clamp(dot(-viewDirectionW, normalize(gaSun.xyz)), 0.0, 1.0), 2.0);
-        finalEmissive += surfaceAlbedo * vec3(0.95, 1.12, 0.42) * gaSun.w * (0.05 + 0.34 * back) * max(gaSun.y, 0.0);
+        finalEmissive += surfaceAlbedo * mix(vec3(0.95, 1.06, 0.46), vec3(1.0), gaLit.w) * gaLit.rgb * gaSun.w * (0.05 + 0.30 * back) * (1.0 - 0.85 * gaLit.w) * max(gaSun.y, 0.0);
       }`,
     };
   }

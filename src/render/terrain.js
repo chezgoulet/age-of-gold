@@ -137,11 +137,12 @@ class TerrainPlugin extends MaterialPluginBase {
   getSamplers(s) { s.push('terrAlb', 'terrNrm', 'terrMask'); }
   getAttributes(a) { a.push('terrInfo'); }
   getUniforms() {
-    return { ubo: [{ name: 'terrOrigin', size: 4, type: 'vec4' }], fragment: 'uniform vec4 terrOrigin;' };
+    return { ubo: [{ name: 'terrOrigin', size: 4, type: 'vec4' }, { name: 'terrNight', size: 4, type: 'vec4' }], fragment: 'uniform vec4 terrOrigin; uniform vec4 terrNight;' };
   }
   bindForSubMesh(ubo, scene, engine, subMesh) {
     const m = subMesh.getMesh().getWorldMatrix().m;
     ubo.updateFloat4('terrOrigin', m[12], m[14], this.maskHalf, seaClock);
+    ubo.updateFloat4('terrNight', scene.__gaNight || 0, 0, 0, 0);
     ubo.setTexture('terrAlb', this.arrays.albedo);
     ubo.setTexture('terrNrm', this.arrays.normal);
     ubo.setTexture('terrMask', this.mask);
@@ -228,7 +229,7 @@ class TerrainPlugin extends MaterialPluginBase {
         normalW = normalize(normalW + vec3(tn.x, 0.0, tn.y));
       }
       albedoOpacityOutParams albedoOpacityOut;`,
-      CUSTOM_FRAGMENT_UPDATE_ALBEDO: 'surfaceAlbedo = gTAlb;',
+      CUSTOM_FRAGMENT_UPDATE_ALBEDO: 'surfaceAlbedo = mix(gTAlb, mix(vec3(dot(gTAlb, vec3(0.2126, 0.7152, 0.0722))), gTAlb, 0.45) * 0.85, terrNight.x);',
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: 'metallicRoughness.g = gTRough;',
     };
   }
