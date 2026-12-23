@@ -176,23 +176,30 @@ function createRiggedCharacter(scene, opts, cfg) {
     if (node.getTotalVertices && !node.metadata?.weapon) node.metadata = { ...(node.metadata || {}), gear: true };
     return true;
   }
-  // Re-orient a held weapon relative to the hand's *current* animated pose so
-  // its rest orientation in view is exactly the desired root-space pose (blade
-  // or barrel rising forward), while it keeps following the hand in swings.
-  function reattachHeld(node, slot) {
-    const tn = boneNode('hand_r');
-    if (!tn || !node) return;
-    root.computeWorldMatrix(true);
-    tn.computeWorldMatrix(true);
-    const handWorld = tn.getWorldMatrix().clone();
-    const handPos = Vector3.TransformCoordinates(Vector3.Zero(), handWorld);
-    const q = slot === 'sword'
-      ? Quaternion.RotationYawPitchRoll(0.18, -1.22, 0.08)
-      : Quaternion.RotationYawPitchRoll(0.06, -1.08, -0.05);
-    const desiredWorld = Matrix.Compose(new Vector3(1, 1, 1), q, handPos);
-    const local = desiredWorld.multiply(Matrix.Invert(handWorld));
-    node.parent = tn;
-    if (!node.rotationQuaternion) node.rotationQuaternion = Quaternion.Identity();
+  /**
+   * World frame of a closed hand, read from the knuckles so it fits any rig.
+   * 'sword': +Z out past the thumb, +X (the edge) along the knuckles.
+   * 'gun': +Z along the knuckles, +Y toward the thumb.
+   * 'cradle' (off hand under a barrel): +Z toward the thumb, +Y out of the palm.
+   */
+  function gripFrame(kind = 'sword', side = 'r') {
+    const at = (n) => { const b = boneNode(`${n}_${side}`); b.computeWorldMatrix(true); return b.getAbsolutePosition().clone(); };
+    const wrist = at('hand'), mid = at('middle_01'), knuckles = mid.subtract(wrist).normalize();
+    const thumb = at('index_01').subtract(at('pinky_01')); thumb.subtractInPlace(knuckles.scale(Vector3.Dot(thumb, knuckles))).normalize();
+    // Out of the palm: to the left of a right hand held thumb up, and mirrored.
+    const palm = Vector3.Cross(knuckles, thumb).scaleInPlace(side === 'r' ? 1 : -1), o = Vector3.Lerp(wrist, mid, 0.86).addInPlace(palm.scale(0.026));
+    let X, Y, Z;
+    if (kind === 'gun') { Z = knuckles.add(thumb.scale(0.14)).normalize(); X = palm.scale(-1); Y = Vector3.Cross(Z, X); }
+    else if (kind === 'cradle') { Z = thumb; Y = palm; X = Vector3.Cross(Y, Z); }
+    else { Z = thumb.add(knuckles.scale(0.32)).normalize(); Y = palm.scale(-1); X = Vector3.Cross(Y, Z); }
+    return Matrix.FromValues(X.x, X.y, X.z, 0, Y.x, Y.y, Y.z, 0, Z.x, Z.y, Z.z, 0, o.x, o.y, o.z, 1);
+  }
+  /** Lay a weapon in the right palm; it then follows the hand through every clip. */
+  function holdInHand(node, slot) {
+    const hand = boneNode('hand_r'); if (!hand || !node) return;
+    root.computeWorldMatrix(true); hand.computeWorldMatrix(true);
+    const local = gripFrame(slot === 'sword' ? 'sword' : 'gun').multiply(Matrix.Invert(hand.getWorldMatrix()));
+    node.parent = hand; if (!node.rotationQuaternion) node.rotationQuaternion = Quaternion.Identity();
     local.decompose(node.scaling, node.rotationQuaternion, node.position);
   }
 
@@ -296,21 +303,15 @@ function createRiggedCharacter(scene, opts, cfg) {
   }
 
   // ---- Held weapon nodes on the right hand ----
-  const handRest = restPos('hand_r');
-  // Rest-pose orientation: blade/barrel pointing up, canted forward. Tuned so
-  // that the arm-down idle pose carries a sword low at the side / pistol muzzle up.
-  const heldQuat = Quaternion.RotationYawPitchRoll(0.0, 1.15, 0.35);
   const weaponNodes = { sword: null, firearm: null };
   const weaponIds = { sword: 'cutlass', firearm: 'flintlock_pistol' };
   const activeWeapons = { type: null, node: null };
-  let pendingReattach = null;
   function makeHeldNode(slot, itemId) {
     if (weaponNodes[slot]) { try { weaponNodes[slot].dispose(false, false); } catch { /* ignore */ } }
     const id = itemId || (slot === 'sword' ? 'cutlass' : 'flintlock_pistol');
     const w = buildWeaponMesh(scene, id, { namePrefix: `${uid}_${slot}` });
     w.setEnabled(false);
-    attachToBone(w, 'hand_r', handRest.clone().add(new Vector3(0, 0.02, 0.02)), heldQuat, 1);
-    reattachHeld(w, slot);
+    holdInHand(w, slot);
     weaponNodes[slot] = w;
     weaponIds[slot] = id;
     return w;
@@ -458,7 +459,7 @@ function createRiggedCharacter(scene, opts, cfg) {
     makeHeldNode(slot, itemId || (slot === 'sword' ? 'cutlass' : 'flintlock_pistol'));
     if (activeWeapons.type === slot) {
       activeWeapons.node = weaponNodes[slot];
-      if (activeWeapons.node) { activeWeapons.node.setEnabled(true); pendingReattach = slot; }
+      if (activeWeapons.node) { activeWeapons.node.setEnabled(true); }
       setCombatStance(slot);
     }
   }
@@ -467,7 +468,6 @@ function createRiggedCharacter(scene, opts, cfg) {
     activeWeapons.type = slot;
     activeWeapons.node = weaponNodes[slot] || makeHeldNode(slot, weaponIds[slot]);
     activeWeapons.node?.setEnabled(true);
-    pendingReattach = slot;
     if (scabbard) scabbard.setEnabled(slot !== 'sword');
     setCombatStance(slot);
     return activeWeapons.node;
@@ -518,6 +518,7 @@ function createRiggedCharacter(scene, opts, cfg) {
     setIdleMode,
     setCombatStance,
     playAction,
+    gripFrame,
     equipWeapon,
     drawWeapon,
     holsterWeapon,
@@ -526,13 +527,6 @@ function createRiggedCharacter(scene, opts, cfg) {
       if (animPaused) return;
       t += dt;
       talkingAmt = talking;
-      if (pendingReattach && activeWeapons.node && currentGroup) {
-        const frame = currentGroup.animatables?.[0]?.masterFrame ?? 0;
-        if (frame > 0.5 || !currentGroup.isPlaying) {
-          reattachHeld(activeWeapons.node, pendingReattach);
-          pendingReattach = null;
-        }
-      }
       if (oneShotTimer > 0) {
         oneShotTimer -= dt;
         if (oneShotTimer <= 0) {
@@ -775,122 +769,6 @@ export function createCrowd(scene, { count = 8, center = new Vector3(0, 0, 0), r
 // ---------------------------------------------------------------------------
 // First-person view rig: forearms, hands and the active weapon, parented to the camera.
 // ---------------------------------------------------------------------------
-export function createFirstPersonRig(scene, camera, { name = 'fp', weaponId = 'cutlass', coatColor = '#23406a', trimColor = '#e6bd55' } = {}) {
-  const root = new TransformNode(`fpRig_${name}`, scene);
-  root.parent = camera;
-  let weaponNode = null, leftArm = null, rightArm = null, itemId = null;
-  let sway = 0, bob = 0, recoil = 0, swing = 0, reloadT = 0, reloadMax = 1.4, kickT = 0;
-
-  const FP_HAND_Z = 0.12;
-  function placeArm(arm, target, rot, scale) {
-    if (!arm) return;
-    arm.scaling.setAll(scale);
-    arm.rotation.set(rot[0], rot[1], rot[2]);
-    const m = Matrix.RotationYawPitchRoll(rot[1], rot[0], rot[2]);
-    const off = Vector3.TransformNormal(new Vector3(0, 0, FP_HAND_Z * scale), m);
-    arm.position.set(target[0] - off.x, target[1] - off.y, target[2] - off.z);
-    arm.metadata = { ...(arm.metadata || {}), baseY: arm.position.y };
-  }
-  function buildArm(side) {
-    // Native Quaternius Ranger sleeve/bracer/glove forearm (rigid view-model).
-    const arm = new TransformNode(`fpArm_${side}`, scene);
-    arm.parent = root;
-    const native = instantiateFpArm(scene, { name: `${name}_${side}` });
-    if (native) {
-      native.root.parent = arm;
-      native.root.position.set(0, 0, 0);
-      native.root.rotation.set(0, 0, 0);
-      native.root.scaling.setAll(1);
-    }
-    return arm;
-  }
-
-  function setWeapon(id) {
-    itemId = id || 'cutlass';
-    if (weaponNode) { try { weaponNode.dispose(false, false); } catch { /* ignore */ } weaponNode = null; }
-    if (rightArm) { try { rightArm.dispose(false, false); } catch { /* ignore */ } rightArm = null; }
-    if (leftArm) { try { leftArm.dispose(false, false); } catch { /* ignore */ } leftArm = null; }
-    const def = ITEM_BY_ID.get(itemId);
-    const isGun = def?.weaponType === 'firearm';
-    const isLong = ['musket', 'carbine', 'blunderbuss'].includes(itemId);
-    const w = buildWeaponMesh(scene, itemId, { namePrefix: `${name}_fp`, firstPerson: true });
-    w.parent = root;
-    weaponNode = w;
-    let basePos, baseRot;
-    if (isGun) {
-      const scale = isLong ? 0.58 : 0.68;
-      w.scaling.setAll(scale);
-      basePos = isLong ? [0.17, -0.21, 0.38] : [0.21, -0.20, 0.50];
-      baseRot = [0.02, -0.04, 0.0];
-      w.position.set(...basePos); w.rotation.set(...baseRot);
-      rightArm = buildArm('r');
-      placeArm(rightArm, [basePos[0] - 0.015, basePos[1] - 0.015, basePos[2] - 0.02], [-0.28, 0.16, -0.34], 0.58);
-      leftArm = buildArm('l');
-      placeArm(leftArm, [basePos[0] - (isLong ? 0.035 : 0.04), basePos[1] - 0.035, basePos[2] + (isLong ? 0.17 : 0.07)], [-0.15, isLong ? 0.35 : 0.5, isLong ? 0.25 : 0.42], 0.55);
-    } else {
-      // Sword held low in the right hand, blade rising diagonally across the view.
-      const scale = itemId === 'boarding_axe' ? 0.62 : itemId === 'rapier' || itemId === 'smallsword' || itemId === 'balanced_sword' ? 0.53 : 0.58;
-      w.scaling.setAll(scale);
-      basePos = itemId === 'boarding_axe' ? [0.27, -0.27, 0.56] : [0.27, -0.28, 0.58];
-      baseRot = itemId === 'boarding_axe' ? [-0.48, -0.22, 0.3] : [-0.62, -0.26, 0.34];
-      w.position.set(...basePos); w.rotation.set(...baseRot);
-      rightArm = buildArm('r');
-      placeArm(rightArm, [basePos[0] - 0.02, basePos[1] + 0.01, basePos[2] - 0.01], [-0.35, 0.20, -0.55], 0.62);
-    }
-    root.metadata = { itemId, long: isLong, sword: !isGun, basePos, baseRot };
-    return w;
-  }
-  setWeapon(weaponId);
-
-  return {
-    root,
-    get itemId() { return itemId; },
-    setWeapon,
-    setEnabled(v) { root.setEnabled(!!v); if (!v) { recoil = 0; swing = 0; reloadT = 0; } },
-    triggerFire() { recoil = 1; kickT = 0.22; },
-    triggerSwing() { swing = 1; },
-    triggerReload(duration = 1.4) { reloadT = duration; reloadMax = duration; },
-    triggerKick() { kickT = 0.25; },
-    update(dt, { moving = 0, sprint = false, aiming = false, grounded = true } = {}) {
-      if (!root.isEnabled()) return;
-      bob += dt * (moving > 0.1 ? (sprint ? 13 : 9) : 1.8);
-      sway += dt;
-      const bobAmt = moving > 0.1 ? (sprint ? 0.018 : 0.01) : 0.003;
-      const breathe = Math.sin(bob) * bobAmt;
-      recoil = Math.max(0, recoil - dt * 4.2);
-      swing = Math.max(0, swing - dt * 3.6);
-      if (reloadT > 0) reloadT = Math.max(0, reloadT - dt);
-      if (kickT > 0) kickT = Math.max(0, kickT - dt);
-      root.position.y = breathe - kickT * 0.035;
-      root.position.x = Math.cos(bob * 0.5) * bobAmt * 0.8;
-      const w = weaponNode;
-      if (w && root.metadata) {
-        const isSword = root.metadata.sword;
-        const bp = root.metadata.basePos, br = root.metadata.baseRot;
-        const reloadPhase = reloadT > 0 ? Math.sin((1 - reloadT / (reloadMax || 1.4)) * Math.PI) : 0;
-        if (isSword) {
-          const sx = aiming ? -0.05 : 0;
-          w.position.set(bp[0] + sx, bp[1] + Math.sin(sway * 1.3) * 0.004 - swing * 0.03, bp[2] - swing * 0.08);
-          w.rotation.x = br[0] + swing * 1.25 - recoil * 0.3 + Math.sin(sway * 1.3) * 0.012;
-          w.rotation.y = br[1] - swing * 0.55;
-          w.rotation.z = br[2] - swing * 0.6;
-        } else {
-          const aimShift = aiming ? 1 : 0;
-          w.position.set(bp[0] * (1 - aimShift * 0.9), bp[1] + aimShift * 0.035 - reloadPhase * 0.16 - kickT * 0.09 + Math.sin(sway * 1.2) * 0.003, bp[2] - recoil * 0.07 - aimShift * 0.12);
-          w.rotation.x = br[0] + recoil * 0.3 - reloadPhase * 0.48 + Math.sin(sway * 1.2) * 0.008;
-          w.rotation.y = br[1] + aimShift * 0.04;
-          w.rotation.z = reloadPhase * 0.6 + kickT * 0.2;
-          if (rightArm) rightArm.position.y = (rightArm.metadata?.baseY ?? (bp[1] - 0.035)) - reloadPhase * 0.1 + breathe * 0.6;
-        }
-      }
-    },
-    debugInfo() {
-      return { visible: root.isEnabled(), itemId, weapon: !!weaponNode, hasLeftArm: !!leftArm, hasRightArm: !!rightArm, parent: root.parent?.name };
-    },
-    dispose() { try { root.dispose(false, false); } catch { /* ignore */ } },
-  };
-}
-
 // Warm one character of each archetype at startup so first landing avoids
 // shader/rig compilation spikes. Also validates the skeleton/animation path.
 export function prewarmCharacters(scene) {

@@ -195,7 +195,8 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     glowWanted: true,
     autoQuality() { return autoQualityFor(backend); },
     applyQuality(level) {
-      renderer.quality = level;
+      renderer.quality = level; hold = 6; // shadow buffers come and go with quality
+
       const scale = { low: 0.6, medium: 0.8, high: 1 }[level] ?? 1;
       engine.setHardwareScalingLevel(1 / scale);
       scene.fogDensity = level === 'low' ? 0.00024 : 0.00011;

@@ -124,10 +124,11 @@ try {
     const G = window.__GAME__; const g = G.game;
     // Walk a step in first person so the FP rig updates.
     g.input.down.add('KeyW'); const p = await G.stepPort(1 / 30, 6); g.input.down.delete('KeyW');
-    return { info: p, fp: g.fpRig?.debugInfo?.(), bodyEnabled: g.playerChar.root.isEnabled(), camera: { radius: g.camera.radius, fov: g.camera.fov, target: g.camera.target.asArray() }, eye: g.portEyePosition().asArray() };
+    const sheathed = g.fpRig?.debugInfo?.(); g.drawPortWeapon('sword'); await G.stepPort(1 / 30, 4); const armed = g.fpRig?.debugInfo?.(); g.holsterPortWeapon(); await G.stepPort(1 / 30, 2);
+    return { info: p, fp: sheathed, armed, bodyEnabled: g.playerChar.root.isEnabled(), camera: { radius: g.camera.radius, fov: g.camera.fov, target: g.camera.target.asArray() }, eye: g.portEyePosition().asArray() };
   });
   evidence.firstPerson = { view: fp.info.view, bodyEnabled: fp.bodyEnabled, fpRig: fp.fp, camera: fp.camera, eye: fp.eye };
-  check('V switches to first person with body hidden and arms/weapon rig visible', fp.info.view === 'first' && fp.bodyEnabled === false && fp.fp?.visible === true && fp.fp.weapon === true, JSON.stringify({ view: fp.info.view, bodyEnabled: fp.bodyEnabled, fp: fp.fp }));
+  check('V switches to first person with body hidden, hands empty when sheathed and armed when drawn', fp.info.view === 'first' && fp.bodyEnabled === false && fp.fp?.visible === true && fp.fp.weapon === false && fp.armed?.weapon === true, JSON.stringify({ view: fp.info.view, bodyEnabled: fp.bodyEnabled, fp: fp.fp, armed: fp.armed }));
   check('first-person camera sits at captain eye height', Math.abs(fp.camera.target[1] - (fp.eye[1] + 0)) < 2.6 && fp.camera.radius === 10 && Math.abs(fp.camera.fov - 1.05) < 0.02, JSON.stringify(fp.camera));
   await page.keyboard.press('v');
   await page.evaluate(() => window.__GAME__.stepPort(1 / 30, 3));

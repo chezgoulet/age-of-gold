@@ -13,7 +13,7 @@ import { SkySystem } from '../render/sky.js';
 import { buildShipMesh, ShipBody, pointOfSail } from '../render/ship.js';
 import { buildPortVisuals, buildDistantIsland, generateTownLayout, islandHeightAt, walkHeightAt } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
-import { createCharacter, createFirstPersonRig, prewarmCharacters } from '../render/character.js';
+import { createCharacter, prewarmCharacters } from '../render/character.js';
 import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
@@ -27,6 +27,7 @@ import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
 import { townProfile, townMoodLine } from '../sim/towns.js';
 import { createTownGI, createGodRays } from '../render/gi.js';
+import { createFirstPersonArms } from '../render/fpArms.js';
 import { hurricaneStrain } from '../sim/hurricane.js';
 import { customsStop, customsChoice } from '../sim/customs.js';
 import { buildSimpleShip } from './scenes.js';
@@ -130,7 +131,7 @@ export class Game {
     ]);
     for (const r of scans) if (r.status === 'rejected') console.warn('[world] scanned asset unavailable:', r.reason?.message || r.reason);
     try {
-      this.fpRig = createFirstPersonRig(this.scene, this.camera, { name: 'captain', weaponId: 'cutlass', coatColor: '#23406a', trimColor: '#e6bd55' });
+      this.fpRig = createFirstPersonArms(this.scene, this.camera);
       this.fpRig.setEnabled(false);
     } catch (err) { console.warn('[fp] first-person rig unavailable', err?.message || err); this.fpRig = null; }
     // Open-sea escort fauna (dolphins, mantas, shark, gulls, whale).
@@ -1230,7 +1231,7 @@ export class Game {
     this.fpRig?.setEnabled(false);
     this._clearMuzzleFx();
     this.cameraCollision = null;
-    this.camera.fov = 0.92;
+    this.camera.fov = 0.92; this.camera.minZ = 0.4;
     this.camera.lowerBetaLimit = 0.15; this.camera.upperBetaLimit = 1.52;
     this.mode = 'sail';
     const layout = this.layoutFor(port.id);
@@ -1277,7 +1278,7 @@ export class Game {
   ensureFirstPersonRig() {
     if (!this.fpRig) {
       const lo = this.world?.player ? effectiveLoadout(this.world.player, this.world.modifiers) : null;
-      this.fpRig = createFirstPersonRig(this.scene, this.camera, { name: 'captain', weaponId: lo?.sword?.id || 'cutlass', coatColor: '#23406a', trimColor: '#e6bd55' });
+      this.fpRig = createFirstPersonArms(this.scene, this.camera);
       this.fpRig.setEnabled(false);
     }
     return this.fpRig;
@@ -1298,7 +1299,7 @@ export class Game {
     if (!rig || !this.world?.player) return rig;
     const lo = effectiveLoadout(this.world.player, this.world.modifiers);
     const id = this.portCombat?.drawn === 'firearm' ? lo.firearm.id : lo.sword.id;
-    if (rig.itemId !== id) rig.setWeapon(id);
+    if (!this.portCombat || this.portCombat.drawn === 'none') { if (rig.drawn) rig.holster(); } else if (rig.itemId !== id || !rig.drawn) rig.setWeapon(id);
     rig.setEnabled(this.portView === 'first' && this.mode === 'port');
     return rig;
   }
@@ -1310,10 +1311,10 @@ export class Game {
     const cam = this.camera;
     if (first) {
       cam.lowerBetaLimit = 0.05; cam.upperBetaLimit = Math.PI - 0.05;
-      cam.fov = 1.05; cam.radius = 10;
+      cam.fov = 1.05; cam.radius = 10; cam.minZ = 0.06;
     } else {
       cam.lowerBetaLimit = 0.15; cam.upperBetaLimit = 1.52;
-      cam.fov = 0.92;
+      cam.fov = 0.92; cam.minZ = 0.4;
     }
   }
 

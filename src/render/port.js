@@ -6,7 +6,7 @@
 // used by stealth (obstacles, guard posts) and by interactions.
 import {
   MeshBuilder, Mesh, VertexData, VertexBuffer, Color3, Vector3, TransformNode, Matrix, Quaternion,
-  DynamicTexture, Texture, PointLight, Color4,
+  DynamicTexture, Texture, PointLight, Light, Color4,
 } from '@babylonjs/core';
 import {
   Mat, plasterTexture, stoneTexture, roofTileTexture, thatchTexture, woodPlankTexture,
@@ -855,7 +855,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     for (let i = 0; i < Math.min(nl, nightLights.length); i++) {
       const l = new PointLight(`townLight_${port.id}_${i}`, nightLights[i].clone(), scene);
       l.diffuse = Color3.FromHexString(lightsCfg.color);
-      l.intensity = 0; l.range = 30;
+      // A soft pool of light: inverse-square falloff burns the lamp's own post white.
+      l.intensity = 0; l.range = 17; l.falloffType = Light.FALLOFF_STANDARD;
       lights.push(l);
     }
     applyNight(portVisualNight);
@@ -884,7 +885,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     mats.window.emissiveColor = cols.scale(lit);
     surfaceMaterial(scene, 'glass').emissiveColor = night ? cols.scale(0.5 + lightsCfg.windowsLit * 1.1) : new Color3(0, 0, 0);
     mats.lantern.emissiveColor = cols.scale(night ? 3.2 : 0.25);
-    for (const l of lights) l.intensity = night ? 34 + lightsCfg.intensity * 16 : 0;
+    for (const l of lights) l.intensity = night ? 2.6 + lightsCfg.intensity * 1.2 : 0;
   }
 
   const PROFILE_SIG = `${prof.owner}|${prof.wealth}|${prof.defense}|${prof.atWar ? 'w' : 'p'}|${prof.blockade ? 'b' : 'o'}|${Math.round(prof.unrest * 5)}|${prof.isHaven ? 'h' : ''}`;
