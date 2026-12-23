@@ -45,7 +45,8 @@ export class AudioEngine {
     await this.ctx.resume?.();
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 1;
-    this.master.connect(this.ctx.destination);
+    this.water = this.ctx.createBiquadFilter(); this.water.type = 'lowpass'; this.water.frequency.value = 20000;
+    this.master.connect(this.water); this.water.connect(this.ctx.destination);
     this.musicBus = this.ctx.createGain();
     this.musicBus.gain.value = this.volumes.music;
     this.musicBus.connect(this.master);
@@ -74,6 +75,9 @@ export class AudioEngine {
     this.sfxBus.gain.value = this.volumes.sfx;
     this.ambientBus.gain.value = this.volumes.ambient;
   }
+  /** Water in the ears: everything goes dull and close. */
+  setSubmerged(on) { if (!this.water || this._sub === on) return; this._sub = on; this.water.frequency.setTargetAtTime(on ? 420 : 20000, this.ctx.currentTime, 0.12); }
+
   setMuted(m) {
     this.muted = m;
     if (this.master) this.master.gain.value = m ? 0 : 1;

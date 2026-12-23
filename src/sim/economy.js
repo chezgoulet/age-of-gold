@@ -107,7 +107,7 @@ export function portTick(port, dtGame, world) {
     const produced = port.specialty === g.id;
     const target = (ECONOMY.stockPerWealth * port.wealth + 90) * (produced ? SPECIALTY_BONUS : 1);
     m.target = target;
-    const production = produced ? target * 0.02 * days : 0.4 * days;
+    const production = (port.blockade ? 0.25 : 1) * (produced ? target * 0.02 * days : 0.4 * days);
     const consumption = (produced ? 0.3 : 1.4) * (g.id === 'food' ? 5 : 1) * days * (0.7 + m.demand * 0.4);
     m.stock = clamp(m.stock + production - consumption, 0, target * 3.5);
     m.price = 0;

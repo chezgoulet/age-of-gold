@@ -38,6 +38,8 @@ import { seasonHand, ringleader } from '../sim/hands.js';
 import { customsStop, customsChoice } from '../sim/customs.js';
 import { buildSimpleShip } from './scenes.js';
 import { buildBallroom, buildRuinScene, buildDigSite } from '../render/setpieces.js';
+import { shipTaken, requestLetter, pardon } from '../sim/standing.js';
+import { Underwater } from '../render/underwater.js';
 import { buildRoom, roomFor } from '../render/rooms.js';
 import { captureNemesis, decideFate, captives, petition, intercepted } from '../sim/fates.js';
 import { Input, DEFAULT_BINDINGS } from '../core/input.js';
@@ -118,6 +120,7 @@ export class Game {
     this.sky = new SkySystem(this.scene, { renderer: this.renderer });
     this.naval = new NavalEffects(this.scene);
     if (this.renderer.hdr) this.godRays = createGodRays(this.scene, this.camera, this.renderer.engine);
+    this.depths = new Underwater(this.scene, { ocean: this.ocean, sky: this.sky, rays: this.godRays });
     // Quaternius CC0 library: rigged outfits, Universal Animation clips and the
     // selected flora/fauna/prop models. Boot waits for it so the first frame
     // of the title/game never pops between primitive and rigged characters.
@@ -466,6 +469,7 @@ export class Game {
     this.ocean.applySun({ ...skyState, direction: skyState.sunDir, storm: this.world.weather.storm });
     this.audio.setWeatherAmbient({ wind: this.world.weather.windSpeed, storm: this.world.weather.storm });
     this.godRays?.update(skyState.sunDir, { night: skyState.night, storm: this.world.weather.storm, camera: this.camera, sunColor: skyState.sunColor });
+    this.depths.update(dt, this.camera, skyState, this.world.weather.storm); this.audio.setSubmerged?.(this.depths.on);
     this.audio.setListener({ x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z }, this.camera.getForwardRay?.().direction);
 
     switch (this.mode) {
@@ -647,10 +651,13 @@ export class Game {
     }
     if (this.dockCandidate) {
       const p = this.dockCandidate;
-      const hostile = w.isHostile(p.owner, w.player.nation);
-      this.ui.prompt(hostile ? `<b>${p.name}</b> — hostile. <kbd>E</kbd> to sneak in at night · <kbd>X</kbd> attack the town` : `<b>${p.name}</b> · ${p.owner} · wealth ${p.wealth} · <kbd>E</kbd> go ashore`);
+      const hostile = w.shunned(p.owner);
+      this.ui.prompt(hostile ? `<b>${p.name}</b> — hostile. <kbd>E</kbd> to sneak in at night · <kbd>X</kbd> attack the town` : `<b>${p.name}</b> · ${p.owner} · wealth ${p.wealth} · <kbd>E</kbd> go ashore · <kbd>X</kbd> attack`);
       if (this.input.consume('interact')) hostile ? this.startStealth(p.id) : this.enterPort(p.id);
-      if (this.input.consume('attackTown') && hostile) this.startLandBattle(p.id);
+      if (this.input.consume('attackTown')) { // turning on a friendly town takes a second thought
+        if (hostile || performance.now() - (this._sureOf?.[p.id] || -1e9) < 6000) { if (!hostile && w.flags.letterOfMarque === p.owner) w.flags.letterOfMarque = null; this.startLandBattle(p.id); }
+        else { this._sureOf = { [p.id]: performance.now() }; this.ui.toast(`${p.name} is not your enemy. Press again to make her one.`, 'bad', 5000); }
+      }
     } else if (this.digCandidate) {
       this.ui.prompt(`<b>Buried treasure</b> — ${this.digCandidate.name}. <kbd>E</kbd> go ashore and dig`);
       if (this.input.consume('interact')) this.startTreasure(this.digCandidate.id);
@@ -701,13 +708,16 @@ export class Game {
     if (!cam.target) cam.target = target.clone();
     cam.target.copyFrom(target);
     // Free look around the ship; it drifts back astern once the hand is off it.
+    // Photo mode holds the angle, and lets the lens go under the keel but not into the sand.
+    const deep = this.photoMode ? Math.acos(clamp((this.depths.lowest(cam.position.x, cam.position.z) - ty) / Math.max(18, cam.radius), -0.9, 0.05)) : 1.52;
+    cam.upperBetaLimit = Math.max(1.52, deep);
     const orbit = (this.sailOrbit ||= { yaw: 0, pitch: 0, idle: 9 }), look = this.input.lookDelta?.(dt) || {};
     const lx = look.dx || 0, ly = look.dy || 0;
-    if (Math.abs(lx) + Math.abs(ly) > 1e-4) { orbit.yaw += lx; orbit.pitch = clamp(orbit.pitch - ly, -0.95, 0.32); orbit.idle = 0; } else orbit.idle += dt;
-    if (orbit.idle > 5) { const k = Math.exp(-dt * 0.9); orbit.yaw = Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * k; orbit.pitch *= k; }
+    if (Math.abs(lx) + Math.abs(ly) > 1e-4) { orbit.yaw += lx; orbit.pitch = clamp(orbit.pitch - ly, -0.95, Math.max(0.32, deep - 1.33)); orbit.idle = 0; } else orbit.idle += dt;
+    if (orbit.idle > 5 && !this.photoMode) { const k = Math.exp(-dt * 0.9); orbit.yaw = Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * k; orbit.pitch *= k; }
     cam.alpha = -(this.body.heading + orbit.yaw) - Math.PI / 2;
-    cam.beta = clamp(1.33 + orbit.pitch, 0.35, 1.52);
-    const desired = cls.length * 1.55 + 13;
+    cam.beta = clamp(1.33 + orbit.pitch, 0.35, Math.max(1.52, deep));
+    const desired = (cls.length * 1.55 + 13) * (this.depths.on ? 0.72 : 1);
     cam.radius = cam.radius + (desired - cam.radius) * Math.min(1, dt * 2);
     cam.radius = clamp(cam.radius, 18, 220);
     const q = this.naval.shake ** 2 * 0.7; if (q > 0.001) cam.target.addInPlaceFromFloats((Math.random() - 0.5) * q, (Math.random() - 0.5) * q, (Math.random() - 0.5) * q);
@@ -1024,7 +1034,7 @@ export class Game {
   }
 
   /** A ship of state that never arrives changes what happens next. */
-  stopped(enemy) { const t = intercepted(this.world, enemy); if (t) this.ui.toast(t, 'info', 7000); }
+  stopped(enemy) { shipTaken(this.world, enemy).forEach((t, i) => setTimeout(() => this.ui.toast(t, /pays|broken/.test(t) ? 'gold' : 'bad', 7000), 1600 * (i + 1))); const t = intercepted(this.world, enemy); if (t) this.ui.toast(t, 'info', 7000); }
 
   onNemesisDefeated(enemy) {
     const n = NEMESIS_BY_ID.get(enemy.nemesisId);
@@ -1180,9 +1190,7 @@ export class Game {
     if (!e.alive) return false;
     if (e.kind === 'nemesis' || e.kind === 'pirate') return true;
     if (e.nation === 'Pirate') return true;
-    if (w.isHostile(e.nation, w.player.nation)) return true;
-    if (w.reputation(e.nation) < -35) return true;
-    return false;
+    return w.shunned(e.nation);
   }
 
   updateAI(dt, paused) {
@@ -1292,7 +1300,7 @@ export class Game {
     this.ui.toast(`Ashore at ${port.name}. ${port.tagline}`, 'info', 5000);
     this.ui.toast(townMoodLine(townProf, port), 'info', 6500);
     if (!this.portSeen) { this.portSeen = true; }
-    this.ui.toast(`${port.governor}: ${w.isHostile(port.owner, w.player.nation) ? 'You are not welcome here, captain. Say your business and be gone.' : `Welcome to ${port.name}. Mind the law, the prices and the governor's daughter.`}`, 'info', 6000);
+    this.ui.toast(`${port.governor}: ${w.shunned(port.owner) ? 'You are not welcome here, captain. Say your business and be gone.' : `Welcome to ${port.name}. Mind the law, the prices and the governor's daughter.`}`, 'info', 6000);
     this.ui.hideDialogue();
     const stop = customsStop(w, port); if (stop) this.openCustoms(port, stop);
     this.enterTimings = { ...(this.enterTimings || {}), syncMs: +(performance.now() - _t0).toFixed(1) };
@@ -1854,7 +1862,7 @@ export class Game {
   openPrison(portId) {
     const w = this.world;
     const port = w.ports[portId];
-    const hostile = w.isHostile(port.owner, w.player.nation);
+    const hostile = w.shunned(port.owner);
     this.ui.showScreen(`
       ${this.ui.panelHeader('The Prison', `${port.name} · ${hostile ? 'hostile soil' : 'lawful'}`)}
       <p class="flavor">${hostile ? 'The jailer counts his keys and does not look up. Somewhere below, a prisoner is singing an old Spanish song.' : 'The jailer is bored, the cells are half empty, and the prisoners are mostly debtors.'}</p>
@@ -1914,7 +1922,7 @@ export class Game {
       if (deckVis?.floorAt) { pPos.y = deckVis.floorAt(pPos.x, pPos.z); ePos.y = deckVis.floorAt(ePos.x, ePos.z); }
     }
     if (!this.duelPlayerChar) this.duelPlayerChar = createCharacter(this.scene, { kind: 'captain', name: 'duelPlayer' });
-    const foeKind = deckOf?.nemesisId ? NEMESIS_LOOK[deckOf.nemesisId] || 'pirate' : deckOf?.classId === 'war_canoe' ? 'native' : deckOf?.kind === 'navy' || context === 'watch' ? 'guard' : this._guardianDuel ? 'native' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
+    const foeKind = deckOf?.nemesisId ? NEMESIS_LOOK[deckOf.nemesisId] || 'pirate' : (deckOf?.classId || deckOf?.shipClass) === 'war_canoe' ? 'native' : deckOf?.kind === 'navy' || context === 'watch' ? 'guard' : this._guardianDuel ? 'native' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
     this.duelEnemyChar?.root.setEnabled(false);
     this.duelEnemyChar = (foes[foeKind] ||= createCharacter(this.scene, { kind: foeKind, name: `duelEnemy_${foeKind}` }));
     this.duelPlayerChar.root.setEnabled(true);
@@ -3304,9 +3312,8 @@ export class Game {
       }
       case 'request-letter': {
         const port = w.ports[w.flags.atPort];
-        this.ui.toast(`A letter of marque from ${port.owner} makes her enemies your lawful prey.`, 'info', 5000);
-        w.addReputation(port.owner, 5);
-        w.flags.letterOfMarque = port.owner;
+        const res = requestLetter(w, port.owner); this.ui.toast(res.ok ? res.text : res.reason, res.ok ? 'gold' : 'bad', 7000);
+        if (res.ok) { this.audio.sfx('ding'); this.openGovernor(w.flags.atPort); }
         break;
       }
       case 'buy-pardon': {
@@ -3314,7 +3321,7 @@ export class Game {
         const cost = Math.max(300, Math.round(-w.reputation(port.owner) * 40));
         if (w.player.gold < cost) { this.ui.toast('Not enough gold.', 'bad'); break; }
         w.player.gold -= cost;
-        w.addReputation(port.owner, 45);
+        w.addReputation(port.owner, 45); pardon(w, port.owner);
         this.ui.toast(`${port.owner} forgives you. For a price.`, 'good');
         this.openGovernor(w.flags.atPort);
         break;
@@ -3580,8 +3587,8 @@ export class Game {
 
   togglePhotoMode() {
     this.photoMode = !this.photoMode;
-    document.body.classList.toggle('photo', this.photoMode);
-    this.ui.toast(this.photoMode ? 'Photo mode — HUD hidden. Press F2 to return.' : 'Photo mode off.', 'info', 2500);
+    document.body.classList.toggle('photo', this.photoMode); if (!this.photoMode && this.mode === 'sail') this.camera.upperBetaLimit = 1.52;
+    this.ui.toast(this.photoMode ? 'Photo mode — HUD hidden. The camera will go under water. Press F2 to return.' : 'Photo mode off.', 'info', 2500);
   }
 
   skipHours(n) {

@@ -582,7 +582,7 @@ export class UI {
             ${captiveOffers(world, port).map((o) => `<div class="list-row"><div><strong>${esc(o.name)}, in your hold</strong><span>${o.fate === 'ransomed' ? `His friends will pay ${fmt(o.gold)} gold for him.` : 'This court would dearly like to try him.'}</span></div><button class="btn small" data-action="fate" data-value="${o.id}:${o.fate}">${o.fate === 'ransomed' ? 'Ransom' : 'Hand over'}</button></div>`).join('')}
             <h3>Missions</h3>
             ${missions.map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g · ${q.deadlineDays} days</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Accept</button></div>`).join('')}
-            ${this.actions([...(['Native', 'Pirate'].includes(port.owner) || port.type === 'mission' ? [] : [{ action: 'request-letter', label: 'Request a letter of marque' }]), { action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
+            ${this.actions([...(['Native', 'Pirate'].includes(port.owner) || port.type === 'mission' ? [] : [{ action: 'request-letter', label: world.flags.letterOfMarque === port.owner ? 'You hold her letter of marque' : 'Request a letter of marque' }]), { action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
           </div>
           <div>
             <h3>The Household</h3>

@@ -13,6 +13,7 @@ import {
 import { createPlayer, pushLog, ageTick, derivedStats, addFame } from './player.js';
 import { initPortState, portTick } from './economy.js';
 import { fateTick } from './fates.js';
+import { shunned, blockadeTick } from './standing.js';
 import { initPolitics, politicsTick, factionsAtWar, nemesisTick, spawnSpecial, declareWar } from './politics.js';
 import { AIDirector } from './ai.js';
 import { createQuestLog, questTick, refreshBoard } from './quests.js';
@@ -104,7 +105,7 @@ export class World {
     if (this._simClock - (this._lastPoliticsDay || 0) > 4) {
       this._lastPoliticsDay = this._simClock;
       politicsTick(this, TIME.politicsDays);
-      nemesisTick(this);
+      nemesisTick(this); blockadeTick(this, TIME.politicsDays);
     }
     if (Math.floor(this.time.totalDays) !== this._governedDay) { this._governedDay = Math.floor(this.time.totalDays); governorTick(this); }
     const dayFraction = this.time.totalDays - prevDay;
@@ -303,6 +304,9 @@ export class World {
     if (!nation || nation === 'Pirate' || nation === 'Native') return nation === 'Pirate';
     return factionsAtWar(this, nation, target);
   }
+
+  /** True when this flag treats the captain as an enemy, at sea or in harbour. */
+  shunned(nation) { return shunned(this, nation); }
 
   addReputation(nation, delta) {
     if (!nation) return;

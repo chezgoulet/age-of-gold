@@ -8,6 +8,7 @@ import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js
 import { portPosition, islandReach, avoidIslands, toOpenWater } from './geography.js';
 import { factionsAtWar } from './politics.js';
 import { rigFactor } from './combat.js';
+import { shunned, stationSquadrons } from './standing.js';
 
 const KIND_CLASS = {
   merchant: ['fluyt', 'merchantman', 'barque', 'pinnace', 'hoy'],
@@ -44,6 +45,7 @@ export class AIDirector {
       this.spawnAmbient(player);
     }
 
+    if (player && this.thinkClock > AI.thinkInterval) stationSquadrons(w, this, player);
     // Periodic decisions (staggered to spread cost).
     if (this.thinkClock > AI.thinkInterval) {
       this.thinkClock = 0;
@@ -98,7 +100,7 @@ export class AIDirector {
     const crewCap = cls.maxCrew;
     const goal = goalPort || this.pickPort(nation, x, z)?.id;
     const e = w.spawnEntity({
-      kind, nation, shipClass: cls.id, name: name || `${NAMES[Math.floor(r.next() * NAMES.length)]}`,
+      kind, nation, shipClass: cls.id, name: name || (cls.id === 'war_canoe' ? 'War Canoe' : NAMES[Math.floor(r.next() * NAMES.length)]),
       x, z, heading: r.float(0, Math.PI * 2),
       hull: cls.hull, hullMax: cls.hull,
       sails: 1, crew: Math.max(8, Math.round(crewCap * r.float(0.45, 0.85))), crewMax: crewCap,
@@ -176,9 +178,7 @@ export class AIDirector {
     const w = this.world;
     if (e.kind === 'pirate') return true;
     if (!e.nation || e.nation === 'Pirate') return false;
-    if (w.isHostile(e.nation, w.player.nation)) return true;
-    if (w.reputation(e.nation) < -35) return true;
-    return false;
+    return shunned(w, e.nation);
   }
 
   enemyNation(nation) {
@@ -199,6 +199,9 @@ export class AIDirector {
       const d = Math.hypot(dx, dz) || 1;
       if (e.ai.mode === 'hunt') { tx = pos.x; tz = pos.z; }
       else { tx = e.x + (dx / d) * 600; tz = e.z + (dz / d) * 600; }
+    } else if (e.station && w.ports[e.station]) { // beating up and down before a blockaded harbour
+      const p = w.ports[e.station], q = portPosition(p), a = Math.atan2(e.z - q.z, e.x - q.x) + 0.45, r = islandReach(p) + 170;
+      tx = q.x + Math.cos(a) * r; tz = q.z + Math.sin(a) * r; speedMult = 0.45;
     } else {
       const goal = e.goalPort && w.ports[e.goalPort];
       if (!goal) {
@@ -240,6 +243,7 @@ export class AIDirector {
 
   arriveAtPort(e, port) {
     const w = this.world;
+    if (e.ai.mode === 'trade' && port.blockade) { e.ai.timer = 10; return; } // turned back at the harbour mouth
     if (e.ai.mode === 'trade' && e.cargo) {
       for (const [id, qty] of Object.entries(e.cargo)) {
         if (port.market[id]) port.market[id].stock += qty;

@@ -151,7 +151,7 @@ export function capturePort(world, portId, newOwner, { player = false, note = ''
   if (!port) return null;
   const old = port.owner;
   port.owner = newOwner;
-  port.nation = newOwner;
+  port.nation = newOwner; port.blockade = false;
   port.wealth = Math.max(1, port.wealth - 1);
   port.wealthF = Math.max(1, port.wealthF - 1);
   port.defense = Math.max(1, port.defense - (player ? 1 : 2));
@@ -167,6 +167,7 @@ export function capturePort(world, portId, newOwner, { player = false, note = ''
   if (player) {
     world.player.stats.portsTaken++;
     world.awardFame(world.difficulty === 'hard' ? 12 : 8, `Captured ${port.name}`);
+    if (EMPIRES.includes(old)) { world.addReputation(old, -25); for (const n of EMPIRES) if (n !== old && n !== newOwner && factionsAtWar(world, n, old)) world.addReputation(n, 6); }
     if (world.player.nation === newOwner) {
       world.addReputation(newOwner, 10);
       if ((world.player.fame || 0) >= 50 && !port.playerGovernor) {

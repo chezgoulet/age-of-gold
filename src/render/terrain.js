@@ -121,6 +121,10 @@ function emptyMask(scene) {
   return WHITE_BLACK.get(scene);
 }
 
+// Set while the camera is under water, so the sand can carry the sun's net.
+let seaClock = 0;
+export function setSeaClock(t, light) { seaClock = t ? Math.floor(t % 600 * 100) + Math.min(0.99, light) : 0; }
+
 class TerrainPlugin extends MaterialPluginBase {
   constructor(material, arrays, mask, maskHalf) {
     super(material, 'GaTerrain', 150, { GATERRAIN: false }, true, true);
@@ -137,7 +141,7 @@ class TerrainPlugin extends MaterialPluginBase {
   }
   bindForSubMesh(ubo, scene, engine, subMesh) {
     const m = subMesh.getMesh().getWorldMatrix().m;
-    ubo.updateFloat4('terrOrigin', m[12], m[14], this.maskHalf, 0);
+    ubo.updateFloat4('terrOrigin', m[12], m[14], this.maskHalf, seaClock);
     ubo.setTexture('terrAlb', this.arrays.albedo);
     ubo.setTexture('terrNrm', this.arrays.normal);
     ubo.setTexture('terrMask', this.mask);
@@ -206,6 +210,13 @@ class TerrainPlugin extends MaterialPluginBase {
         alb = mix(alb, alb * vec3(1.16, 1.02, 0.62), (1.0 - sand) * (1.0 - rock) * soft * smoothstep(0.52, 0.85, n1) * 0.7);
         float wet = 1.0 - smoothstep(0.10, 0.62, y + (n2 - 0.5) * 0.22);
         alb *= mix(1.0, 0.56, wet);
+        if (terrOrigin.w > 0.0 && y < 0.2) { // caustics, seen from below the surface
+          float ct = floor(terrOrigin.w) * 0.01, cl = fract(terrOrigin.w); vec2 q = vPositionW.xz * 0.8;
+          vec2 cw = vec2(tNoise(q + ct * 0.5), tNoise(q + 40.0 - ct * 0.45)) * 1.7;
+          float c1 = 1.0 - abs(tNoise(q * 1.3 + cw + ct * 0.3) * 2.0 - 1.0), c2 = 1.0 - abs(tNoise(q * 1.9 - cw - ct * 0.35 + 9.0) * 2.0 - 1.0);
+          alb *= 1.0 + pow(c1 * c2, 3.0) * 4.5 * cl * exp(y * 0.10);
+          alb *= vec3(0.55, 0.95, 1.0);
+        }
         gTAlb = alb;
         gTRough = mix(clamp(nr.b * 1.05, 0.45, 1.0), 0.30, wet * step(-0.2, y));
         vec2 tn = (nr.rg * 2.0 - 1.0) * mix(1.15, 0.25, far);

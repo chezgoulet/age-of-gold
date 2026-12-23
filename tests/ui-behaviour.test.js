@@ -117,7 +117,7 @@ function sailPrompt({ hostile = true } = {}) {
       weather: { windDir: 0, windSpeed: 1 },
       modifiers: {},
       ports: { havana: { id: 'havana', name: 'Havana', owner: 'Spain', wealth: 500 } },
-      isHostile: () => hostile,
+      isHostile: () => hostile, shunned: () => hostile,
     },
     body: { x: at.x + 10, y: 0, z: at.z, sailState: 2, rudder: 0, heading: 0, pitch: 0, heel: 0, update: () => ({}) },
     ui: { prompt: (html) => prompts.push(html) },

@@ -77,6 +77,7 @@ uniform float uWind;
 uniform vec2 uWindDir;
 uniform vec4 uShips[8];
 uniform vec4 uHulls[8];
+uniform vec4 uMurk;
 ${ATMOS_GLSL}
 ${FIELD_GLSL}
 float gLod = 0.0;
@@ -158,7 +159,7 @@ void main() {
     if (K.x < 1.0 || al < -L * 1.6 || al > L + 190.0 || sd > 75.0) continue;
     vec2 q = vec2(al / (L * 0.94), sg / (B * max(0.15, 1.0 - pow(min(abs(al) / L * 0.92, 1.0), 3.0))));
     float ring = length(q), one = exp(-pow((ring - 1.03) / 0.16, 2.0)) * (0.85 + 0.25 * K.z) * smoothstep(-L * 1.08, -L * 0.9, al);
-    aboard = max(aboard, step(ring, 0.66)); // dry inside the planking
+    aboard = max(aboard, step(length(q * vec2(1.0, 1.45)), 0.66)); // dry inside the planking
     shade = max(shade, smoothstep(2.3, 0.95, ring) * smoothstep(L * 1.12, L * 0.9, abs(al)));
     float b = max(al - L, 0.0), bowA = max(al + L, 0.0);
     float churn = smoothstep(B * 1.25 + b * 0.05, B * 0.3, sd) * smoothstep(L * 0.7, L * 1.1, al) * exp(-b * 0.011);
@@ -167,6 +168,15 @@ void main() {
     col = mix(col, vec3(0.05, 0.30, 0.31) * (0.2 + sunUp) * day, clamp(churn * K.z * 0.5, 0.0, 0.6));
   }
   if (aboard > 0.5) discard;
+  if (uMurk.w > 0.0) { // seen from beneath: the sky in a bright round window, then a mirror
+    vec3 I = -V, nd = -normalize(vec3(N.x * 1.5, N.y, N.z * 1.5)), T = refract(I, nd, 1.33);
+    float ci = max(dot(-I, nd), 0.0), k2 = 1.0 - 1.769 * (1.0 - ci * ci), win = smoothstep(0.0, 0.16, k2);
+    vec3 mirror = uMurk.rgb * (1.15 + 1.1 * lc * lc * near), up = vec3(0.0);
+    if (k2 > 0.0) { vec3 tn = normalize(vec3(T.x, abs(T.y) + 0.02, T.z)); up = atmosphere(tn) * vec3(0.62, 0.95, 1.0) * (0.85 + 0.5 * lc); up += sunColor * (pow(max(dot(tn, sunDir), 0.0), 90.0) * 5.0 + pow(max(dot(tn, sunDir), 0.0), 9.0) * 0.5) * (1.0 - night) * (1.0 - storm * 0.9); }
+    vec3 cu = mix(mirror, up, win); cu = mix(cu, uMurk.rgb * 2.2 + vec3(0.10, 0.16, 0.17) * day * sunUp, clamp(wash * 0.8 + cap * lc, 0.0, 0.85));
+    cu *= 1.0 - shade * 0.35; cu = mix(uMurk.rgb, cu, exp(-pow(dist * uMurk.w, 2.0)));
+    gl_FragColor = vec4(finishColor(cu), 1.0); return;
+  }
   col *= 1.0 - shade * 0.5;
   // Spindrift: thin torn streaks laid down the wind in a gale.
   float drift = smoothstep(0.54, 0.80, nz((along + 1.2 * nz(p * 0.11)) * vec2(0.16, 2.6) + 17.0) * 0.55 + nz(along * vec2(0.05, 0.7)) * 0.45) * smoothstep(17.0, 34.0, uWind) * calm * mid * smoothstep(0.35, 0.75, lf * 0.6 + lc * 0.4);
@@ -532,13 +542,13 @@ export class FFTOcean {
     mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh.alphaIndex = 1; mesh.applyFog = false;
     const mat = new ShaderMaterial('oceanSheetMat', this.scene, { vertex: 'gaOcean', fragment: 'gaOcean' }, {
       attributes: ['position'], samplers: ['heightMap', 'depthMap', 'noiseTex'], needAlphaBlending: true,
-      uniforms: ['viewProjection', 'uOffset', 'cameraPosition', 'time', 'uAmp', 'uTile', 'uRes', 'uDepth', 'uFogDensity', 'uWind', 'uWindDir', 'uShips', 'uHulls', ...ATMOS_UNIFORMS],
+      uniforms: ['viewProjection', 'uOffset', 'cameraPosition', 'time', 'uAmp', 'uTile', 'uRes', 'uDepth', 'uFogDensity', 'uWind', 'uWindDir', 'uShips', 'uHulls', 'uMurk', ...ATMOS_UNIFORMS],
     });
     mat.backFaceCulling = false; mat.needDepthPrePass = false; mat.forceDepthWrite = true;
     mat.setTexture('heightMap', this.texture); mat.setTexture('depthMap', this.depthTex); mat.setTexture('noiseTex', noiseTexture(this.scene));
     mat.setFloat('uAmp', this.amp); mat.setFloat('uTile', this.tile); mat.setFloat('uRes', this.res); mat.setFloat('uFogDensity', 0.00016); mat.setFloat('uWind', 12); mat.setFloat('time', 0);
     for (const k of ['night', 'storm', 'uLdr']) mat.setFloat(k, 0);
-    mat.setVector4('uDepth', new Vector4(1e8, 1e8, 1, 0));
+    mat.setVector4('uDepth', new Vector4(1e8, 1e8, 1, 0)); mat.setVector4('uMurk', new Vector4(0, 0, 0, 0));
     mat.setVector2('uOffset', new Vector2(0, 0)); mat.setArray4('uShips', new Array(32).fill(0)); mat.setArray4('uHulls', new Array(32).fill(0)); mat.setVector2('uWindDir', new Vector2(0, 1));
     mat.setVector3('sunDir', new Vector3(0.4, 0.8, 0.3).normalize()); mat.setColor3('sunColor', new Color3(1, 0.95, 0.86)); mat.setColor3('zenith', new Color3(0.075, 0.215, 0.56)); mat.setColor3('horizon', new Color3(0.5, 0.68, 0.86));
     mesh.material = mat;
@@ -562,6 +572,11 @@ export class FFTOcean {
   }
 
   sampleGround(x, z) { return this.sampleHeight(x, z); }
+
+  /** Still-water depth of the seabed here (20 m is as deep as it is charted). */
+  seabed(x, z) { return this._depthSample(x, z); }
+  /** Colour and thickness of the water when the camera is under it; density 0 above. */
+  setMurk(c, density) { for (const m of this.materials) m.setVector4('uMurk', new Vector4(c.r, c.g, c.b, density)); }
 
   setShipSize(length, beam) { this._size = [length, beam]; }
   // Other hulls near the camera: [{ x, z, heading, length, beam, speed }], nearest first.

@@ -6,6 +6,7 @@ import {
   ReflectionProbe, RenderTargetTexture, Vector3, Vector4, Color4, Color3, Texture,
   PostProcess, Effect, Constants,
 } from '@babylonjs/core';
+import { noiseTexture } from './atmosphere.js';
 
 export function createTownGI(scene, portVisual, { night = false } = {}) {
   if (!portVisual?.root) return null;
@@ -94,7 +95,32 @@ varying vec2 vUV;
 uniform sampler2D textureSampler;
 uniform vec4 uSun;
 uniform vec3 uTint;
+uniform vec4 uDive;   // depth, daylight, time, aspect * tan(fov/2)
+uniform vec4 uDiveF;  // forward, tan(fov/2)
+uniform vec4 uDiveR;  // right, camera x
+uniform vec4 uDiveU;  // up, camera z
+uniform vec4 uDiveS;  // direction to the sun under water
+uniform sampler2D noiseTex;
+float dn(vec2 p) { return texture2DLodEXT(noiseTex, p / 256.0, 0.0).r; }
 void main() {
+  if (uDive.x > 0.0) {
+    float t = uDive.z; vec2 w = vec2(sin(vUV.y * 21.0 + t * 1.3) + sin(vUV.x * 13.0 - t), cos(vUV.x * 19.0 + t * 1.1)) * 0.0011;
+    vec3 s = texture2DLodEXT(textureSampler, clamp(vUV + w, 0.001, 0.999), 0.0).rgb;
+    vec2 n = vUV * 2.0 - 1.0; vec3 ray = normalize(uDiveF.xyz + uDiveR.xyz * n.x * uDive.w + uDiveU.xyz * n.y * uDiveF.w);
+    // Shafts: walk the view ray, asking at each step what light the waves let down.
+    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), sum = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float d = 0.8 + (float(i) + j) * 1.7, below = uDive.x - ray.y * d; if (below < 0.0) break;
+      vec2 at = vec2(uDiveR.w, uDiveU.w) + ray.xz * d + uDiveS.xz / uDiveS.y * below;
+      float a = dn(at * 0.55 + t * 0.35), b = dn(at * 0.9 - t * 0.28 + 40.0); sum += smoothstep(0.50, 0.86, a * 0.6 + b * 0.5) * exp(-d * 0.055 - below * 0.07);
+    }
+    float toSun = max(dot(ray, uDiveS.xyz), 0.0);
+    s += vec3(0.16, 0.50, 0.52) * sum * uDive.y * (0.045 + 0.13 * toSun * toSun);
+    // Drifting motes.
+    for (int i = 1; i < 4; i++) { float d = float(i) * 0.9; vec3 q = ray * d; vec2 g = vec2(dot(q, uDiveR.xyz) + uDiveR.w * 0.6 + uDiveU.w * 0.6, q.y - uDive.x) * 5.0 + vec2(t * 0.10, t * 0.06) + float(i) * 17.3, f = fract(g) - 0.5; float h = fract(sin(dot(floor(g), vec2(12.9898, 78.233))) * 43758.5453); s += vec3(0.22, 0.34, 0.34) * smoothstep(0.045, 0.0, length(f + (h - 0.5) * 0.6)) * step(0.72, h) * (0.15 + uDive.y) * 0.55; }
+    s *= 1.0 - dot(n, n) * 0.20;
+    gl_FragColor = vec4(s, 1.0); return;
+  }
   vec4 c = texture2D(textureSampler, vUV);
   float glow = 0.0;
   if (uSun.z > 0.001) {
@@ -110,18 +136,26 @@ void main() {
   gl_FragColor = vec4(c.rgb + uTint * glow, c.a);
 }`;
 export function createGodRays(scene, camera, engine) {
-  const pp = new PostProcess('gaShafts', 'gaShafts', ['uSun', 'uTint'], null, 1, camera, Texture.BILINEAR_SAMPLINGMODE, engine, false, null, Constants.TEXTURETYPE_HALF_FLOAT);
+  const pp = new PostProcess('gaShafts', 'gaShafts', ['uSun', 'uTint', 'uDive', 'uDiveF', 'uDiveR', 'uDiveU', 'uDiveS'], ['noiseTex'], 1, camera, Texture.BILINEAR_SAMPLINGMODE, engine, false, null, Constants.TEXTURETYPE_HALF_FLOAT);
   pp.samples = 4;
   const sun = new Vector4(0.5, 0.5, 0, 1.7), tint = new Color3(1, 0.85, 0.6), at = new Vector3();
-  pp.onApply = (fx) => { fx.setVector4('uSun', sun); fx.setColor3('uTint', tint); };
+  const water = Object.fromEntries(['uDive', 'uDiveF', 'uDiveR', 'uDiveU', 'uDiveS'].map((k) => [k, new Vector4(0, 0, 0, 0)])), low = new Vector3(0, 1, 0), noise = noiseTexture(scene);
+  pp.onApply = (fx) => { fx.setVector4('uSun', sun); fx.setColor3('uTint', tint); for (const k in water) fx.setVector4(k, water[k]); fx.setTexture('noiseTex', noise); };
   return {
     post: pp,
+    /** Under the surface: { depth, light, camera, time }, or null once the camera is dry. */
+    dive(o) {
+      if (!o) { water.uDive.x = 0; return; }
+      const cam = o.camera, f = cam.getDirection(Vector3.Forward()), r = cam.getDirection(Vector3.Right()), u = cam.getDirection(Vector3.Up()), tan = Math.tan(cam.fov / 2), at = cam.globalPosition;
+      water.uDive.set(o.depth, o.light, o.time, tan * engine.getAspectRatio(cam)); water.uDiveF.set(f.x, f.y, f.z, tan); water.uDiveR.set(r.x, r.y, r.z, at.x); water.uDiveU.set(u.x, u.y, u.z, at.z); water.uDiveS.set(low.x, low.y, low.z, 0);
+    },
     update(sunDir, { night = 0, storm = 0, camera: cam = camera, sunColor } = {}) {
       at.copyFrom(cam.globalPosition).addInPlace(sunDir.scale(2000));
       const p = Vector3.TransformCoordinates(at, scene.getTransformMatrix()), fwd = Vector3.Dot(cam.getForwardRay(1).direction, sunDir);
       const edge = Math.max(Math.abs(p.x), Math.abs(p.y));
       sun.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, fwd > 0 ? Math.max(0, 1.5 - edge) * Math.min(1, fwd * 2) * (1 - night) * (1 - storm * 0.8) : 0, engine.getAspectRatio(cam));
       if (sunColor) tint.copyFrom(sunColor);
+      low.set(sunDir.x / 1.33, 1, sunDir.z / 1.33); low.y = Math.sqrt(Math.max(0.3, 1 - low.x * low.x - low.z * low.z));
     },
     dispose() { pp.dispose(); },
   };
