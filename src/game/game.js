@@ -1721,12 +1721,16 @@ export class Game {
     const spd = speed * (sprint ? 1.65 : 1) * weaponSlow;
     const len = Math.hypot(mx, mz);
     let moving = 0;
-    if (len > 0.01 && !this.uiPaused) {
-      mx /= len; mz /= len;
-      const fwd = { x: Math.sin(this.cameraYaw), z: Math.cos(this.cameraYaw) };
-      const right = { x: Math.cos(this.cameraYaw), z: -Math.sin(this.cameraYaw) };
-      const dx = (fwd.x * mz + right.x * mx) * spd * dt;
-      const dz = (fwd.z * mz + right.z * mx) * spd * dt;
+    // Weight: he gathers way and he pulls up, and half a stick is a stroll.
+    const held = len > 0.01 && !this.uiPaused, want = held ? spd * Math.min(1, Math.max(0.28, len)) : 0;
+    this._pace = (this._pace || 0) + (want - (this._pace || 0)) * (1 - Math.exp(-dt * (held ? 11 : 16)));
+    if (held) this._stick = { x: mx / len, z: mz / len, yaw: this.cameraYaw };
+    if (held || (this._pace > 0.4 && this._stick && !this.uiPaused)) {
+      mx = this._stick.x; mz = this._stick.z;
+      const go = this._stick.yaw, fwd = { x: Math.sin(go), z: Math.cos(go) };
+      const right = { x: Math.cos(go), z: -Math.sin(go) };
+      const dx = (fwd.x * mz + right.x * mx) * this._pace * dt;
+      const dz = (fwd.z * mz + right.z * mx) * this._pace * dt;
       const next = this.resolveWalkCollision({ x: this.charPos.x + dx, z: this.charPos.z + dz });
       const layout = this.portVisual?.layout;
       let ok = true;
@@ -1747,7 +1751,7 @@ export class Game {
       while (dH > Math.PI) dH -= Math.PI * 2;
       while (dH < -Math.PI) dH += Math.PI * 2;
       this.charHeading += dH * Math.min(1, dt * 14);
-      moving = sprint ? 0.92 : 0.45;
+      moving = held ? (sprint && want > 6.2 ? 0.92 : want > 2.4 ? 0.7 : 0.45) : this._pace > 2.4 ? 0.7 : 0.45;
     } else {
       moving = 0;
     }
@@ -2417,7 +2421,7 @@ export class Game {
     if (paused) return;
     if (this.input.consume('pause')) { this.openPause(); return; }
     const low = this.input.isDown('crouch');
-    this.updateCharacterWalk(dt, { speed: low ? 2.6 : 5, bounds: true, crouch: low });
+    this.updateCharacterWalk(dt, { speed: low ? 1.7 : 5, bounds: true, crouch: low });
     const player = { x: this.charPos.x, z: this.charPos.z, heading: this.playerChar.root.rotation.y, crouch: this.input.isDown('crouch'), moving: !!this.portPlayerMoving, lockpick: !!this.world.modifiers.lockpick };
     if (this.input.consume('interact')) {
       const nearGuard = stealth.guards.find((g) => !g.knockedOut && Math.hypot(g.x - this.charPos.x, g.z - this.charPos.z) < 4);
@@ -2770,7 +2774,7 @@ export class Game {
     if (Math.abs(input.axis.x) > 0.1) mx += input.axis.x;
     const len = Math.hypot(mx, mz);
     let moving = 0;
-    const speed = input.isDown('sprint') ? 7.5 : 5;
+    this._pace = (this._pace || 0) + ((len > 0.01 ? (input.isDown('sprint') ? 7.5 : 5) : 0) - (this._pace || 0)) * (1 - Math.exp(-dt * 11)); const speed = this._pace;
     if (len > 0.01) {
       mx /= len; mz /= len;
       const fwd = { x: Math.sin(this.cameraYaw), z: Math.cos(this.cameraYaw) };
@@ -2779,7 +2783,7 @@ export class Game {
       this.cityCharPos.z += (fwd.z * mz + right.z * mx) * speed * dt;
       this.cityCharPos = this.cityScene.resolve(this.cityCharPos, this.cityRun?.status);
       this.playerChar.setRotation(Math.atan2(fwd.x * mz + right.x * mx, fwd.z * mz + right.z * mx));
-      moving = 1;
+      moving = input.isDown('sprint') ? 0.92 : 0.7;
     }
     const origin = this.cityScene.origin;
     const ground = this.cityScene.heightAt(this.cityCharPos.x, this.cityCharPos.z);

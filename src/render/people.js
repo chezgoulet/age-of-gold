@@ -244,6 +244,9 @@ export function instantiatePerson(scene, name, { id = name, dye = null } = {}) {
   return { face, drape, root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
 }
 
+// Metres a second each clip covers with the foot planted, on a body of scale 1.
+export const STRIDE = { walk: 0.97, stroll: 0.97, workCarry: 0.66, crouchWalk: 0.72, run: 5.6, sprint: 9.0 };
+
 // ------------------------------------------------------------------ baking
 const FPS = 30;
 export const CROWD_CLIPS = {
@@ -365,7 +368,7 @@ export class Crowd {
     const dye = color ? dyeColor(color) : new Color3(1, 1, 1);
     const a = {
       root, kind, person: who, female: g.p.info.female, isRigged: true, animatedBy: 'baked-clips', group: g, size, dye,
-      clip: T.idle || Object.values(T)[0], state: 'idle', baseState: 'idle', auto: true, t: (seed % 1000) / 97, speed: 0.92 + (seed % 17) / 100, from: 0, fade: 0, hold: null, distance: 0, frame: 0,
+      clip: T.idle || Object.values(T)[0], state: 'idle', baseState: 'idle', auto: true, t: (seed % 1000) / 97, speed: 0.92 + (seed % 17) / 100, from: 0, fade: 0, hold: null, distance: 0, frame: 0, pace: 0, px: 0, pz: 0,
       weaponNodes: {}, activeWeapons: { type: null, node: null }, face: new Face(seed),
       setPosition(x, y, z) { root.position.set(x, y, z); }, setRotation(y) { root.rotation.y = y; }, setEnabled(v) { root.setEnabled(!!v); },
       _go(state, force) {
@@ -376,7 +379,10 @@ export class Crowd {
       playAction(s) { a._go(s, true); return s; }, setAnimationActive() {}, get animationPaused() { return false; },
       update(dt, moving = 0, talking = 0) {
         if (a.distance < NEAR) a.face.update(dt, a.state === 'talk' || a.state === 'sitTalk', a.state);
-        a.t += dt * a.speed * (a.state === 'walk' ? 0.75 + moving * 0.5 : 1);
+        // Feet keep time with the ground: the clip runs at whatever rate the body is really travelling.
+        const px = root.position.x, pz = root.position.z, stride = STRIDE[a.state];
+        if (dt > 1e-4) { const v = Math.hypot(px - a.px, pz - a.pz) / dt; if (v < 12) a.pace += (v - a.pace) * Math.min(1, dt * 10); a.px = px; a.pz = pz; }
+        a.t += dt * (stride ? (a.pace > 0.15 ? Math.max(0.5, Math.min(2, a.pace / (stride * size))) : 0.75 + moving * 0.5) : a.speed);
         if (!a.clip.loop && a.state !== 'death' && a.t * FPS >= a.clip.n - 1) a._go(a.baseState); // the dead stay down
         if (a.fade > 0) a.fade = Math.max(0, a.fade - dt / FADE);
         if (a.auto && a.clip.loop) a._go(talking > 0.5 ? 'talk' : moving > 0.7 ? 'run' : moving > 0.08 ? 'walk' : a.baseState);

@@ -161,6 +161,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5, walkSpeed: entry.role === 'child' ? 1.5 : 1.15 + rng.next() * 0.35 });
     // Open on a town already in motion: start most people at their business.
     const s = choose(a); if (s && !s.many) { a.spot = s; a.last = s; s.user = a; arrive(a); a.left *= rng.next(); a.yaw = s.yaw; } else if (s && appetite(a.role, 'home', ctx.hour, ctx.storm) > 20) { a.mode = 'inside'; a.left = 20 + rng.next() * 60; a.character.setEnabled(false); a.x = s.x; a.z = s.z; }
+    a.character.auto = false; // this file says what they are doing; left to itself a slow walker reads as standing still
     agents.push(a); a.character.setPosition(a.x, heightAt(a.x, a.z) + 0.02, a.z); a.character.setRotation(a.yaw);
     return a;
   }
@@ -188,7 +189,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       const n = a.path[0];
       if (!n) { if (a.mode === 'flee' || !a.spot) { a.mode = 'do'; a.left = 5; a.yawTo = p ? Math.atan2(p.x - a.x, p.z - a.z) : a.yaw; c.setState('idle'); } else arrive(a); }
       else {
-        const dx = n.x - a.x, dz = n.z - a.z, d = Math.hypot(dx, dz), v = a.run ? 3.1 : a.walkSpeed; let hx = dx / (d || 1), hz = dz / (d || 1), slow = 1;
+        const dx = n.x - a.x, dz = n.z - a.z, d = Math.hypot(dx, dz), v = a.run ? 4 : a.walkSpeed; let hx = dx / (d || 1), hz = dz / (d || 1), slow = 1;
         // Step round whoever is in the way; wait politely for the captain.
         const dodge = (ox, oz, r) => { const ex = ox - a.x, ez = oz - a.z, e = Math.hypot(ex, ez); if (e < r && e > 0.01 && (ex * hx + ez * hz) > 0) { const k = (r - e) / r; hx += (hz * 0.9 - ex / e * 0.5) * k; hz += (-hx * 0.9 - ez / e * 0.5) * k; slow = Math.min(slow, 1 - k * 0.5); } };
         for (const o of agents) if (o !== a && !o.inside && Math.abs(o.x - a.x) < 1.2 && Math.abs(o.z - a.z) < 1.2) dodge(o.x, o.z, 1.1);

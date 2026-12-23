@@ -97,7 +97,7 @@ try {
     g.input.down.add('KeyW');
     const p1 = await G.stepPort(1 / 30, 10);
     g.input.down.delete('KeyW');
-    const p2 = await G.stepPort(1 / 30, 3);
+    const p2 = await G.stepPort(1 / 30, 10);
     const moved = Math.hypot(p1.charPos.x - start.x, p1.charPos.z - start.z);
     // Walk into the governor's house from the plaza side: collision must stop us.
     const b = g.portVisual.layout.buildings.find((x) => x.type === 'governor');

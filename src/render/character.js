@@ -11,7 +11,7 @@ import { Mat } from './materials.js';
 import {
   assetsLoaded, getOutfitContainer, instantiateOutfit, instantiateHair, instantiateFpArm, retargetClip, getLibraryClip, libraryClipNames,
 } from './assets.js';
-import { peopleReady, personFor, hashSeed, instantiatePerson } from './people.js';
+import { peopleReady, personFor, hashSeed, instantiatePerson, STRIDE } from './people.js';
 import charStyles from '../data/character_styles.json';
 import garmentRecipes from '../data/garment_recipes.json';
 import { buildWeaponMesh, gripFrameFrom } from './weapons.js';
@@ -358,6 +358,8 @@ function createRiggedCharacter(scene, opts, cfg) {
   let activeSpeed = 1;
   let useLodPose = false;
   let animPaused = false;
+  let pace = 0, lastX = root.position.x, lastZ = root.position.z;
+  const LOCO = new Set(['walk', 'run', 'sprint']);
   const clipNames = new Set(libraryClipNames());
 
   function clipFor(stateName) {
@@ -372,7 +374,7 @@ function createRiggedCharacter(scene, opts, cfg) {
     if (groups.has(clip)) return groups.get(clip);
     const g = retargetClip(scene, clip, boneMap, uid);
     if (g) {
-      g.enableBlending = false;
+      g.enableBlending = true; // a body moves from one pose to the next, it does not jump
       groups.set(clip, g);
     }
     return g;
@@ -391,6 +393,7 @@ function createRiggedCharacter(scene, opts, cfg) {
     currentGroup = g;
     currentClip = clipFor(name);
     activeSpeed = (speed ?? 1) * (def.speed || 1);
+    g.blendingSpeed = def.loop ? 0.085 : 0.2; // blows land quickly, everything else eases
     if (!animPaused) {
       try { g.start(!!def.loop, activeSpeed, g.from, g.to, false); } catch { /* ignore */ }
     } else {
@@ -513,6 +516,8 @@ function createRiggedCharacter(scene, opts, cfg) {
       if (animPaused) return;
       t += dt;
       talkingAmt = talking;
+      // How fast the body is really going, whatever anyone says about it.
+      if (dt > 1e-4) { const d = Math.hypot(root.position.x - lastX, root.position.z - lastZ), v = d / dt; if (v < 14) pace += (v - pace) * Math.min(1, dt * 14); lastX = root.position.x; lastZ = root.position.z; }
       if (oneShotTimer > 0) {
         oneShotTimer -= dt;
         if (oneShotTimer <= 0) {
@@ -520,6 +525,12 @@ function createRiggedCharacter(scene, opts, cfg) {
           else oneShotTimer = 0;
         }
         return;
+      }
+      // A drawn blade is carried at the run, not slid along in a fencer's stance.
+      const armed = !autoLocomotion && ['swordIdle', 'pistolIdle', 'idle'].includes(baseState);
+      if (armed) {
+        const want = moving > 0.86 && pace > 1 ? 'sprint' : moving > 0.6 && pace > 0.6 ? 'run' : moving > 0.08 && pace > 0.3 ? 'walk' : baseState;
+        if (want !== state && (LOCO.has(want) || LOCO.has(state))) startState(want, { force: true });
       }
       if (autoLocomotion) {
         const movingNow = Math.max(moving, curBaseMoving);
@@ -530,12 +541,11 @@ function createRiggedCharacter(scene, opts, cfg) {
         else if (movingNow > 0.08) desired = 'walk';
         else desired = 'idle';
         if (desired !== state) startState(desired, { force: true });
-        else if (currentGroup) {
-          const rate = desired === 'walk' ? 0.75 + movingNow * 0.45 : desired === 'run' ? 1.0 + movingNow * 0.12 : 1;
-          if (Math.abs(currentGroup.speedRatio - rate * (ANIM_STATES[desired]?.speed || 1)) > 0.03) {
-            currentGroup.speedRatio = rate * (ANIM_STATES[desired]?.speed || 1);
-          }
-        }
+      }
+      // Feet keep time with the ground.
+      if (currentGroup && STRIDE[state] && pace > 0.15) {
+        const rate = Math.max(0.45, Math.min(2.6, pace / (STRIDE[state] * (root.scaling.x || 1))));
+        if (Math.abs(currentGroup.speedRatio - rate) > 0.03) currentGroup.speedRatio = rate;
       }
     },
     debugInfo() {
