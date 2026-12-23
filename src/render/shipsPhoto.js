@@ -308,6 +308,16 @@ function deckFloor(H) {
   return (H.floor = { at: (x, z) => { const gx = Math.floor((x - x0) / CELL), gz = Math.floor((z - z0) / CELL); return gx < 0 || gz < 0 || gx >= nx || gz >= nz ? -99 : top[gz * nx + gx]; } });
 }
 
+/** Every hull and rig merged ahead of time, so a sail coming over the horizon costs nothing. */
+export function prewarmHulls(scene, classIds) {
+  for (const id of classIds) {
+    const cls = SHIP_BY_ID.get(id), H = cls && lib.get(hullOf(cls)); if (!H) continue;
+    const rigs = ['bow', ...rigPlan(cls, H).masts].map((m) => `rig_${m}`), rk = rigs.join('-');
+    for (const h of Object.keys(H.parts).filter((n) => n.startsWith('hull'))) template(scene, H, h, [h]);
+    template(scene, H, rk, rigs); template(scene, H, `${rk}_lod`, rigs.map((r) => `${r}_lod`));
+  }
+}
+
 export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = 'a', quality = 'high', hero = false } = {}) {
   const cls = SHIP_BY_ID.get(classId) || SHIP_BY_ID.get('sloop'), H = lib.get(hullOf(cls));
   const root = new TransformNode(`ship_${classId}_${nameKey}`, scene), body = new TransformNode(`shipBody_${nameKey}`, scene);

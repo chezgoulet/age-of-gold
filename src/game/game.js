@@ -11,7 +11,7 @@ import { createRenderer, QualityController } from '../render/scene.js';
 import { FFTOcean } from '../render/ocean.js';
 import { SkySystem } from '../render/sky.js';
 import { buildShipMesh, ShipBody, pointOfSail } from '../render/ship.js';
-import { buildPortVisuals, buildDistantIsland, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps } from '../render/port.js';
+import { buildPortVisuals, buildDistantIsland, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, prewarmCharacters } from '../render/character.js';
 import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
@@ -21,7 +21,7 @@ import { loadPeople } from '../render/people.js';
 import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
 import { moorShips } from './harbour.js';
-import { loadShips } from '../render/shipsPhoto.js';
+import { loadShips, shipsReady, prewarmHulls } from '../render/shipsPhoto.js';
 import { setFoliageWind } from '../render/foliage.js';
 import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.js';
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
@@ -117,6 +117,7 @@ export class Game {
     this.renderer = await createRenderer(this.canvas, { quality: this.settings.data.quality });
     this.scene = this.renderer.scene;
     this.camera = this.renderer.camera;
+    hangLamps(this.scene, this.renderer.quality);
     this.ocean = new FFTOcean(this.scene, { quality: this.renderer.quality });
     this.sky = new SkySystem(this.scene, { renderer: this.renderer });
     this.naval = new NavalEffects(this.scene);
@@ -275,7 +276,7 @@ export class Game {
     this.bindWorld(world);
     this._panelReturn = null;
     this._prepareScene();
-    this.prewarmDuel();
+    this.prewarmDuel(); this.prewarmShips();
     prewarmCharacters(this.scene);
     this.placeShipAt(home.id);
     this.mode = 'sail';
@@ -432,6 +433,15 @@ export class Game {
     this.playerVisual = buildShipMesh(this.scene, this.world.ship.classId, { nation: this.world.player.nation, nameKey: 'player', quality: this.renderer.quality });
     this.ocean.setShipSize(this.playerVisual.cls.length, this.playerVisual.cls.beam);
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
+  }
+
+  /** Merge every hull, and dress one ship in each nation's canvas and colours, so a stranger on the horizon costs no frame. */
+  prewarmShips() {
+    if (!shipsReady() || this._shipsWarm) return;
+    this._shipsWarm = true; prewarmHulls(this.scene, SHIP_BY_ID.keys());
+    const show = ['England', 'France', 'Spain', 'Netherlands', 'Pirate', 'Native'].map((nation, i) => buildSimpleShip(this.scene, nation === 'Native' ? 'war_canoe' : 'sloop', { nation, key: `warm${i}`, quality: this.renderer.quality }));
+    for (const v of show) { v.root.position.y = -400; for (const m of v.root.getChildMeshes()) m.material?.forceCompilationAsync?.(m, { useInstances: !!m.hasThinInstances })?.catch(() => {}); }
+    setTimeout(() => { for (const v of show) v.dispose?.(); }, 4000);
   }
 
   /** After dark the flagship carries real fire: one lamp over the stern, one amidships. */
@@ -3153,7 +3163,7 @@ export class Game {
     }
     this.sky.setVisible(true);
     this._tutorialStep = 99;
-    this.prewarmDuel();
+    this.prewarmDuel(); this.prewarmShips();
     this.lastReplay = data.replay ? BattleReplay.deserialize(data.replay) : null;
     if (data.mode === 'duel' && data.duel?.snapshot) this.restoreDuel(data.duel);
   }
@@ -3633,7 +3643,7 @@ export class Game {
     createHeir(w, { name: `${w.player.name.split(' ')[0]} II`, specialty, nation: w.player.nation });
     w.giveStartingShip('sloop');
     this._prepareScene();
-    this.prewarmDuel();
+    this.prewarmDuel(); this.prewarmShips();
     this.ui.hideScreen();
     this.mode = 'sail';
     this.placeShipAt(w.homePort || Object.values(w.ports).find((p) => p.isPort).id);

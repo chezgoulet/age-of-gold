@@ -44,6 +44,8 @@ function lampPool(scene, count) {
 }
 /** The same lamps, lent to a ship's own lanterns while she is at sea after dark. Pass null to put them out. */
 const SHIP_LAMPS = {};
+/** Hang every lamp before the first material is drawn: one more light in the scene later on retranslates every shader in it. */
+export function hangLamps(scene, quality) { lampPool(scene, quality === 'low' ? 2 : 4); }
 export function shipLamps(scene, spots) {
   const pool = LAMP_POOL.get(scene) || (spots ? lampPool(scene, 2) : null); if (!pool) return;
   if (!spots) { if (pool.owner === SHIP_LAMPS) { pool.owner = null; for (const l of pool.lights) l.intensity = 0; } return; }
