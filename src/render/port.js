@@ -549,7 +549,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   dock.parent = root;
 
   timings.roads = performance.now() - _t; _t = performance.now();
-  const arch = buildArchitecture(scene, layout, root, { wealth, defense: prof.defense, stalls: prof.stalls, detail: quality === 'low' ? 1 : 2 });
+  const arch = buildArchitecture(scene, layout, root, { wealth, defense: prof.defense, stalls: prof.stalls, detail: quality === 'low' ? 1 : 2, breach: port.breach || 0 });
   for (const l of arch.lamps) {
     const lamp = MeshBuilder.CreateCylinder('wallLamp', { height: 0.26, diameterTop: 0.2, diameterBottom: 0.13, tessellation: 4 }, scene);
     lamp.material = mats.lantern; lamp.position.set(l.x, l.y, l.z); lamp.parent = root;
@@ -580,19 +580,6 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     cap.material = mats.iron; cap.position.set(l.x, 2.2 + 3.27, l.z); cap.parent = root;
     nightLights.push(new Vector3(l.x, 4.4, l.z));
   }
-  // Coastal battery / palisade details outward from the fort for defended ports.
-  if (!layout.isVillage && !layout.isMission && prof.defense >= 3) {
-    const fort = layout.buildings.find((b) => b.type === 'fort');
-    if (fort) {
-      for (let i = 0; i < Math.min(4, prof.defense - 1); i++) {
-        const c = MeshBuilder.CreateCylinder('coastalGun', { height: 2.7, diameterTop: 0.4, diameterBottom: 0.58, tessellation: 8 }, scene);
-        c.rotation.x = Math.PI / 2; c.material = mats.iron; c.position.set(fort.x + 4 + i * 1.8, 7.8, fort.z + fort.d / 2 + 1.5); c.parent = root;
-        const carriage = MeshBuilder.CreateBox('gunCarriage', { width: 0.9, height: 0.5, depth: 1.2 }, scene);
-        carriage.material = mats.wood; carriage.position.set(c.position.x, 7.4, c.position.z - 0.4); carriage.parent = root;
-      }
-    }
-  }
-
   // ---- Island dressing: palms, broadleaf trees, ferns, flowers, grass, rocks, flotsam ----
   const dressRoot = new TransformNode(`dress_${port.id}`, scene);
   dressRoot.parent = root;
@@ -909,6 +896,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     root, layout, island, flora, flags, throng, life, seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
     profile: prof, profileSignature: PROFILE_SIG, reachable: true,
     get peopleReady() { return peopleMade && peopleProgress >= peopleTotal; },
+    /** Knock the fort about: 0 whole, 1 cracked, 2 breached. */
+    breachFort(level) { return arch.forts.flatMap((f) => (f.breach === level ? [] : f.set(level))); },
     get peopleCounts() { return { fixed: npcDefs.length, crowd: crowd.length, guards: guards.length, total: npcDefs.length + crowd.length + guards.length }; },
     townInfo() {
       return {

@@ -368,23 +368,39 @@ function church(k, W, D, S, mission) {
   [k.x, k.z] = sav;
 }
 
-function fort(k, W, D, S, guns) {
+function fort(k, W, D, S, guns, breach = 0, side = -1) {
   const H = 6.4, bat = 0.9, slot = S.st === 'spanish' ? 'coral' : 'ashlar', t = [0.95, 0.9, 0.82], a = W / 2, b = D / 2;
+  // Breached between the gate and one turret, on the side where it will be seen.
+  const x0 = side < 0 ? 1.6 - a : 3.4, x1 = side < 0 ? -3.4 : a - 1.6, foot = breach > 1 ? 1.6 : 3.6, holed = (x, e = 0) => breach && x > x0 - e && x < x1 + e, mul3 = (c, m) => c.map((v) => v * m);
   const ring = [[-a, b], [a, b], [a, -b], [-a, -b]], nn = [[0, 0.1, 1], [1, 0.1, 0], [0, 0.1, -1], [-1, 0.1, 0]];
   for (let i = 0; i < 4; i++) {
     const p = ring[i], q = ring[(i + 1) % 4], B = (v) => [v[0] + Math.sign(v[0]) * bat, 0, v[1] + Math.sign(v[1]) * bat], T = (v) => [v[0], H, v[1]];
-    k.poly(slot, [B(p), B(q), T(q), T(p)], nn[i], t, { ao: [0.7, 0.7, 1, 1] });
+    if (i || !breach) k.poly(slot, [B(p), B(q), T(q), T(p)], nn[i], t, { ao: [0.7, 0.7, 1, 1] });
     const len = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / len, uz = (q[1] - p[1]) / len, n = Math.floor(len / 2.6);
-    for (let m = 0; m < n; m++) { const u = (len * (m + 0.5)) / n, x = p[0] + ux * u - nn[i][0] * 0.45, z = p[1] + uz * u - nn[i][2] * 0.45; k.box(slot, x, H + 0.65, z, ux ? 1.6 : 0.9, 1.3, uz ? 1.6 : 0.9, t, 'u'); }
-    k.beam('ashlar', [p[0], H - 0.25, p[1]], [q[0], H - 0.25, q[1]], 0.34);
+    for (let m = 0; m < n; m++) { const u = (len * (m + 0.5)) / n, x = p[0] + ux * u - nn[i][0] * 0.45, z = p[1] + uz * u - nn[i][2] * 0.45; if (!i && holed(x, 0.8)) continue; k.box(slot, x, H + 0.65, z, ux ? 1.6 : 0.9, 1.3, uz ? 1.6 : 0.9, t, 'u'); }
+    if (i || !breach) k.beam('ashlar', [p[0], H - 0.25, p[1]], [q[0], H - 0.25, q[1]], 0.34);
     k.cyl('ashlar', p[0], H - 1.4, p[1], 0.35, 1.05, 1.4, 10, t, false); k.cyl('plaster', p[0], H, p[1], 1.0, 1.0, 2.4, 10, [0.9, 0.86, 0.78]); for (let d = 0; d < 4; d++) { const c = d / 4 * 1.5, e = (d + 1) / 4 * 1.5; k.cyl('ashlar', p[0], H + 2.4 + Math.sin(c) * 1.1, p[1], Math.cos(c) * 1.15, Math.cos(e) * 1.15, (Math.sin(e) - Math.sin(c)) * 1.1, 10, t, false); }
   }
-  k.poly('setts', [[-a, H, -b], [a, H, -b], [a, H, b], [-a, H, b]], [0, 1, 0]);
+  if (!breach) k.poly('setts', [[-a, H, -b], [a, H, -b], [a, H, b], [-a, H, b]], [0, 1, 0]);
+  else { // the curtain, battered down to `foot` and spilling its rubble core
+    k.poly('setts', [[-a, H, -b], [a, H, -b], [a, H, b - 4], [-a, H, b - 4]], [0, 1, 0]); const N = 9, xs = [-a, x0], dark = [0.5, 0.46, 0.42], r = new RNG('breach', slot);
+    for (let i = 1; i < N; i++) xs.push(x0 + (x1 - x0) * i / N); xs.push(x1, a);
+    const hs = xs.map((x, i) => (i < 2 || i > xs.length - 3 ? H : foot + (H - foot) * Math.abs((i - 1) / N * 2 - 1) ** 1.6 * r.float(0.7, 1) + r.float(0, 0.5)));
+    for (let i = 0; i < xs.length - 1; i++) {
+      const u = xs[i], v = xs[i + 1], h = hs[i], g = hs[i + 1], out = (y) => b + bat * (1 - y / H), hole = i > 0 && i < xs.length - 2;
+      k.poly(slot, [[u - (i ? 0 : bat), 0, out(0)], [v + (hole || !i ? 0 : bat), 0, out(0)], [v, g, out(g)], [u, h, out(h)]], nn[0], hole ? mul3(t, 0.72) : t, { ao: [0.7, 0.7, 1, 1] });
+      k.poly(hole ? 'rubble' : 'setts', [[u, h, out(h)], [v, g, out(g)], [v, H, b - 4], [u, H, b - 4]], [0, 1, hole ? 0.6 : 0], hole ? dark : t);
+    }
+    for (const [e, i] of [[x0, 1], [x1, xs.length - 2]]) k.poly('rubble', [[e, 0, b], [e, H, b], [e, H, b - 4], [e, 0, b - 4]], [e === x0 ? 1 : -1, 0, 0], dark);
+    const n = breach > 1 ? 60 : 22, c = (x0 + x1) / 2, w = (x1 - x0) / 2; // the slope of fallen stone
+    for (let i = 0; i < n; i++) { const d = r.next() ** 1.5, x = c + r.float(-1, 1) * w * (0.7 + d * 0.6), z = b + 0.5 + d * (breach > 1 ? 5.5 : 3.2), s = r.float(0.3, 0.95) * (1.15 - d * 0.5), y = (1 - d) * (breach > 1 ? 1.9 : 0.7); k.cyl(r.next() < 0.6 ? 'rubble' : slot, x, y - s * 0.55, z, s, s * r.float(0.5, 0.8), s * 1.2, 5 + (i % 3), mul3(t, r.float(0.5, 0.85))); }
+    if (breach > 1) { k.poly('rubble', [[x0 - 0.5, 0.02, b + 5.2], [x1 + 0.5, 0.02, b + 5.2], [x1 - 0.8, 1.9, b + 0.3], [x0 + 0.8, 1.9, b + 0.3]], [0, 1, 0.5], dark); }
+  }
   k.box(slot, 0, 2.3, b + 0.55, 5.2, 4.6, 1.2, t); k.box('planks', 0, 1.7, b + 1.17, 3.0, 3.4, 0.08); k.box('ashlar', 0, 3.6, b + 1.2, 3.9, 0.4, 0.3);
   for (const x of [-0.9, 0, 0.9]) k.box('iron', x, 1.7, b + 1.23, 0.08, 3.3, 0.05); k.box('iron', 0, 2.6, b + 1.23, 2.9, 0.1, 0.05); k.box('iron', 0, 0.9, b + 1.23, 2.9, 0.1, 0.05);
-  k.box('plaster_worn', -a * 0.3, H + 1.6, -b * 0.35, W * 0.4, 3.2, D * 0.32, [0.8, 0.74, 0.64], 'u'); k.x += 0; // barrack block
-  k.box('tile', -a * 0.3, H + 3.3, -b * 0.35, W * 0.43, 0.25, D * 0.37);
-  for (let i = 0; i < guns; i++) { const x = -a + 2.6 + (i * (W - 5)) / Math.max(1, guns - 1); cannon(k, x, H, b - 1.3); }
+  const up = breach > 1 ? 0.55 : 1; k.box('plaster_worn', -a * 0.3, H + 1.6 * up, -b * 0.35, W * 0.4, 3.2 * up, D * 0.32, [0.8, 0.74, 0.64], 'u'); k.x += 0; // barrack block
+  if (breach < 2) k.box('tile', -a * 0.3, H + 3.3, -b * 0.35, W * 0.43, 0.25, D * 0.37);
+  for (let i = 0; i < guns; i++) { const x = -a + 2.6 + (i * (W - 5)) / Math.max(1, guns - 1); if (!holed(x, 0.6)) cannon(k, x, H, b - 1.3); }
 }
 export function cannon(k, x, y, z, dir = 1) {
   k.box('timber', x, y + 0.32, z - 0.2 * dir, 0.75, 0.42, 1.5, [0.6, 0.35, 0.26]); for (const s of [-1, 1]) for (const q of [-0.55, 0.45]) k.box('timber', x + s * 0.42, y + 0.17, z + (q - 0.1) * dir, 0.14, 0.34, 0.34, [0.45, 0.4, 0.36]);
@@ -405,8 +421,8 @@ function bohio(k, W, D, S, H = 2.5) {
   }
 }
 
-export function buildArchitecture(scene, layout, parent, { wealth = 2, defense = 2, detail = 2, stalls = 4 } = {}) {
-  const k = new Kit(), signs = [], lamps = [];
+export function buildArchitecture(scene, layout, parent, { wealth = 2, defense = 2, detail = 2, stalls = 4, breach = 0 } = {}) {
+  const k = new Kit(), signs = [], lamps = [], forts = [];
   for (const b of layout.buildings) {
     const rng = new RNG(`${layout.portId}:${b.id}`, 'arch'), q = b.face || 0, W = q % 2 ? b.d : b.w, D = q % 2 ? b.w : b.d;
     if (b.open) { if (detail) marketStalls(k.place(b.x, TOWN_Y, b.z), rng, stalls, wealth, lamps); continue; }
@@ -414,7 +430,12 @@ export function buildArchitecture(scene, layout, parent, { wealth = 2, defense =
     const S = styleOf(layout, b, rng, wealth, detail);
     const world = (x, y, z) => ({ x: b.x + x * k.c + z * k.s, y: TOWN_Y + y, z: b.z - x * k.s + z * k.c, ry: q * Math.PI / 2 });
     if (b.kind === 'native' || (layout.isVillage && b.house)) { bohio(k, W, D, S, b.type === 'chief' ? 3.1 : 2.4); continue; }
-    if (b.fort) { fort(k, W, D, S, clamp(defense + 1, 2, 6)); b.top = 6.4; continue; }
+    if (b.fort) { // on its own, so that it can be knocked about
+      const open = (s) => { let n = 0; for (const z of [3, 8, 13, 18]) for (const x of [0.25, 0.4]) { const p = world(s * W * x, 0, D / 2 + z); if (!layout.buildings.some((o) => o !== b && !o.open && Math.abs(o.x - p.x) < o.w / 2 + 0.5 && Math.abs(o.z - p.z) < o.d / 2 + 0.5)) n++; } return n; }, side = open(1) >= open(-1) ? 1 : -1;
+      const stand = { side, meshes: [], breach: -1, set(level) { if (level === this.breach) return this.meshes; this.breach = level; for (const m of this.meshes) m.dispose(false, false); const own = new Kit(); own.place(b.x, TOWN_Y, b.z, q); fort(own, W, D, S, clamp(defense + 1, 2, 6), level, side); return (this.meshes = own.build(scene, parent, `fort_${layout.portId}`)); } };
+      b.breachSide = side;
+      stand.set(breach); forts.push(stand); b.top = 6.4; continue;
+    }
     if (b.type === 'church') { church(k, W, D, S, b.kind === 'mission'); continue; }
     if (b.bars) {
       const H = 5.6, f = faces(W, D); S.wall = 'rubble'; S.tint = [0.85, 0.8, 0.74]; S.shutters = false;
@@ -429,7 +450,7 @@ export function buildArchitecture(scene, layout, parent, { wealth = 2, defense =
     if (b.grand) b.flag = world(0, r.H + r.rise, 0);
     lamps.push(world(r.doorX + 1.05, 2.7, r.front + 0.2));
   }
-  return { meshes: k.build(scene, parent, `arch_${layout.portId}`), signs, lamps };
+  return { meshes: [...k.build(scene, parent, `arch_${layout.portId}`), ...forts.flatMap((f) => f.meshes)], signs, lamps, forts };
 }
 
 function marketStalls(k, rng, count, wealth, lamps) {

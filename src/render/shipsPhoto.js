@@ -2,7 +2,7 @@
 // canvas fills, luffs and furls. One spar mesh and one sail mesh per ship keep
 // a whole fleet cheap. Hulls come from tools/build-world-ships.py.
 import {
-  LoadAssetContainerAsync, Mesh, VertexData, TransformNode, PBRMaterial, DynamicTexture, Color3, MeshBuilder,
+  LoadAssetContainerAsync, Mesh, VertexData, TransformNode, PBRMaterial, DynamicTexture, Color3, MeshBuilder, Vector3,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { SHIP_BY_ID } from '../sim/content.js';
@@ -144,8 +144,10 @@ class LiveRig {
     const order = plan.masts, tops = {};
     for (const m of order) tops[m] = H.tops[m];
     const deck = (u) => profile(H.deck, u);
+    const tag = (m, s0, t0) => { for (let i = s0; i < this.sails.length; i++) this.sails[i].m = m; for (let i = t0; i < this.tubes.length; i++) this.tubes[i].m ??= m; };
+    this.gone = null;
     for (const m of order) {
-      const levels = plan.square[m] || [], u = U[m];
+      const levels = plan.square[m] || [], u = U[m], s0 = this.sails.length, t0 = this.tubes.length;
       levels.forEach(([y, hw, foot], i) => {
         const low = i === 0 && levels.length > 1, belowHw = i > 0 ? levels[i - 1][1] : hw * 1.08;
         this.sails.push({ kind: 'square', u, a: [-hw, y, 0.42], b: [hw, y, 0.42], c: [belowHw * 0.98, foot, 0.42], d: [-belowHw * 0.98, foot, 0.42], depth: (y - foot) * 0.27, low, emblem: m === 'main' && i === 0, phase: u + i * 2 });
@@ -171,7 +173,9 @@ class LiveRig {
         this.sails.push({ kind: 'lateen', u, a: A, b: B, c: C, d: [A[0], A[1] - 0.02, A[2] - 0.05], depth: half * 0.24, phase: u });
         this.tubes.push({ yaw: 'gaff', u, a: [0.22, A[1] - 0.6, A[2] + 0.5], b: [0.22, B[1] + 0.6, B[2] - 0.5], r: 0.1, col: WOOD });
       }
+      tag(m, s0, t0);
     }
+    const s1 = this.sails.length, t1 = this.tubes.length;
     // Headsails and standing rigging that survives any mast layout.
     const front = order[0], fz = U[front], [su, sy] = SPRIT[H.name];
     for (let i = 0; i < plan.jibs; i++) {
@@ -179,10 +183,12 @@ class LiveRig {
       this.sails.push({ kind: 'jib', u: 0, a: head, b: [0, head[1] - 0.05, head[2] - 0.05], c: [0, deck(fz + 1.5) + 2.6 + (1 - i), fz + (i ? 1.2 : 2.2)], d: tack, depth: (su - fz) * 0.15, phase: i * 2 });
       this.tubes.push({ a: head, b: tack, r: 0.026, col: ROPE });
     }
+    tag(front, s1, t1);
     order.forEach((m, i) => {
-      const next = order[i + 1];
+      const next = order[i + 1], from = this.tubes.length;
       if (next) this.tubes.push({ a: [0, tops[next] * 0.8, U[next]], b: [0, tops[m] * 0.45, U[m]], r: 0.028, col: ROPE });
       else for (const s of [-1, 1]) this.tubes.push({ a: [0, tops[m] * 0.82, U[m]], b: [s * H.beam * 0.3, deck(stern * 0.88) + 0.7, stern * 0.9], r: 0.024, col: ROPE });
+      for (let j = from; j < this.tubes.length; j++) { this.tubes[j].m = m; this.tubes[j].m2 = next; }
     });
     // Run-out guns along the real curve of the side.
     const per = Math.min(24, Math.ceil((cls.maxGuns || 0) / 2)), rows = per > 11 ? 2 : 1, row = Math.ceil(per / rows), span = H.length * 0.56;
@@ -229,10 +235,13 @@ class LiveRig {
     this.sails.forEach((s, i) => { const t = sailState === 0 ? 1 : sailState === 1 ? (s.low ? 1 : s.kind === 'square' ? 0.12 : 0.35) : 0, d = t - this.furl[i]; if (Math.abs(d) > 0.004) moving = true; this.furl[i] += Math.sign(d) * Math.min(Math.abs(d), dt * 0.35); });
     return moving;
   }
+  /** Shot away? A ship with one mast loses her topsails and headsails; any other loses the mast entire. */
+  _lost(s) { return !!this.gone && (this.plan.masts.length < 2 ? s.kind === 'square' || s.kind === 'jib' || s.yaw === 'square' || (s.yaw === 'end' && s.mode !== 'gaff') : s.m === this.gone || s.m2 === this.gone); }
   _yaw(kind) { return kind === 'square' ? this.brace : kind === 'gaff' ? -this.lee * this.swing : 0; }
   apply(time, wind) {
     const P = this.sp; let k = 0;
     this.sails.forEach((s, si) => {
+      if (this._lost(s)) { for (let i = (NU + 1) * (NV + 1); i--;) { P[k++] = 0; P[k++] = 1; P[k++] = s.u; } return; }
       const f = this.furl[si], yaw = this._yaw(s.kind === 'square' ? 'square' : s.kind === 'jib' ? '' : 'gaff'), ca = Math.cos(yaw), sa = Math.sin(yaw), sq = s.kind === 'square', roll = s.kind === 'gaff' || s.kind === 'jib';
       const fill = s.depth * (0.45 + 0.6 * Math.min(1, wind)) * (1 - f) * (1 - Math.min(0.8, this.luff || 0)), flap = (0.05 + (this.luff || 0) * 0.35) * (1 - f);
       for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
@@ -257,6 +266,7 @@ class LiveRig {
     // Spars and running rigging.
     const T = this.tp, N = this.tn; k = 0;
     for (const t of this.tubes) {
+      if (this._lost(t)) { for (let i = t.rings * t.n; i--;) { N[k] = 0; T[k++] = 0; N[k] = 1; T[k++] = 1; N[k] = 0; T[k++] = 0; } continue; }
       const yaw = this._yaw(t.yaw === 'end' ? t.mode || 'square' : t.yaw), ca = Math.cos(yaw), sa = Math.sin(yaw), o = t.u || 0;
       const turn = (p) => (t.yaw ? [p[0] * ca + p[2] * sa, p[1], o + p[2] * ca - p[0] * sa] : p);
       const a = turn(t.a), b = t.fixed || turn(t.b), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1;
@@ -358,13 +368,31 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
     for (const f of found) { if (out.length >= count) break; if (out.every((o) => Math.abs(o[1] - f[1]) > len * 0.8 || Math.abs(o[0] - f[0]) > 1.5)) out.push(f); }
     return out;
   }
-  let torn = 0;
+  let torn = 0, wreck = null;
+  // A mast shot through goes over the side with all its canvas, and leaves a stump.
+  const dismast = (down) => {
+    if (down === !!rig.gone) return; const m = topM, lone = rig.plan.masts.length < 2, z = H.masts[['fore', 'main', 'mizzen'].indexOf(m)], y0 = profile(H.deck, z);
+    rig.gone = down ? m : null; rig.apply(0, 0.6); for (const p of pennants) p.setEnabled(!down); wreck?.root.dispose(false, false); wreck = null;
+    if (!lone) {
+      const names = ['bow', ...rig.plan.masts.filter((x) => !down || x !== m)].map((x) => `rig_${x}`), key = names.join('-');
+      for (const [list, k, n] of [[near, key, names], [far, `${key}_lod`, names.map((x) => `${x}_lod`)]]) { const i = list.findIndex((x) => x.name.startsWith('rigging_')); if (i < 0) continue; list.splice(i, 1)[0].dispose(false, false); add(list, k, n); }
+      isNear = null; setNear(true);
+    }
+    if (!down) return;
+    const node = new TransformNode(`wreck_${nameKey}`, scene), fall = new TransformNode(`fall_${nameKey}`, scene); node.parent = body; fall.parent = node; fall.position.set(0, y0 + 1.6, z);
+    const spar = (h, d0, d1, at, parent) => { const c = MeshBuilder.CreateCylinder('brokenSpar', { height: h, diameterBottom: d0, diameterTop: d1, tessellation: 9 }, scene); c.material = sharedMats(scene).spar; c.setVerticesData('color', Array.from({ length: c.getTotalVertices() }, () => WOOD).flat()); c.position.copyFrom(at); c.parent = parent; c.isPickable = false; return c; };
+    if (lone) spar(H.tops[m] * 0.4, 0.22, 0.12, new Vector3(0, H.tops[m] * 0.2, 0), fall);
+    else { const t = template(scene, H, `rig_${m}`, [`rig_${m}`]) || template(scene, H, `rig_${m}_lod`, [`rig_${m}_lod`]); if (t) { const c = t.clone(`falling_${nameKey}`, fall); c.setEnabled(true); c.metadata = null; c.material = tinted(H, t.metadata.src, nation); c.position.set(0, -y0 - 1.6, -z); } for (let i = 0; i < 3; i++) { const a = i * 2.1; spar(1.8 + i * 0.35, 0.2, 0.02, new Vector3(Math.cos(a) * 0.1, y0 + 0.8, z + Math.sin(a) * 0.1), node); } }
+    wreck = { root: node, fall, t: 0, side: Math.random() < 0.5 ? -1 : 1 };
+  };
   let tick = Math.floor(Math.random() * 6);
   return {
     floorAt, clearings,
     /** Muzzles down one side, in ship space (+1 starboard, -1 larboard). */
     gunPorts: (side) => rig.ports.map(([x, y, z]) => [side * x * sx, (y - 0.3) * sy, z * sz]),
     /** Canvas shows the shot that has gone through it. */
+    setDismasted(down) { dismast(!!down); },
+    get dismasted() { return !!rig.gone; },
     setSailDamage(left) { const t = left < 0.4 ? 2 : left < 0.78 ? 1 : 0; if (t !== torn) { torn = t; rig.sailMesh.material = sailMaterial(scene, nation, torn); } },
     root, body, hull: near[0] || far[0], sails: rig.sails, masts: rig.plan.masts, flag, pennant: pennants[0], pennants, crew, cls, rig: cls.rig || 'Square', deckAt,
     // Canvas furled at once, for ships already at rest.
@@ -384,6 +412,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
       if (d < 700 && (hero || tick % 2 === 0)) { flag.updateFlag(time, windDir + Math.PI, strength); for (const p of pennants) p.updateFlag(time + 1.7, windDir + Math.PI, strength); }
       for (const c of crew) c.update(dt, 0, 0);
       if (sinking) root.position.y -= dt * 1.2;
+      if (wreck?.fall) { wreck.t += dt; const q = Math.min(1, wreck.t / 2.6); wreck.fall.rotation.z = wreck.side * q * q * 1.85; wreck.fall.rotation.x = q * q * 0.25; if (wreck.t > 3.5) { wreck.fall.position.y -= dt * 0.7; wreck.fall.position.x -= wreck.side * dt * 0.5; } if (wreck.t > 14) { wreck.fall.dispose(false, false); wreck.fall = null; } }
     },
     dispose() {
       for (const c of crew) { try { c.dispose(); } catch { /* already gone */ } }

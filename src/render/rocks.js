@@ -20,7 +20,10 @@ export async function loadRocks(scene) {
 export function scatterRocks(scene, layout, parent) {
   const by = new Map();
   const add = (r, y, k) => { const id = r.kind % src.data.length; if (!by.has(id)) by.set(id, []); by.get(id).push([r, y, k]); };
-  for (const r of layout.rocks || []) add(r, layout.heightAt(r.x, r.z) - 0.32 * r.s, 1);
+  for (const r of layout.rocks || []) { // where a boulder could lie, bedded on its downhill side
+    const e = r.s * 0.8, hs = [[e, 0], [-e, 0], [0, e], [0, -e]].map(([x, z]) => layout.heightAt(r.x + x, r.z + z)), lo = Math.min(...hs), hi = Math.max(...hs);
+    if (hi - lo < e * 1.5) add(r, (layout.heightAt(r.x, r.z) + lo) / 2 - 0.32 * r.s, 1);
+  }
   for (const r of layout.seaStacks || []) add({ ...r, kind: Math.floor(r.yaw * 2) }, -5, 3.4);
   for (const [id, list] of by) {
     const m = new Mesh(`rocks_${layout.portId}_${id}`, scene);

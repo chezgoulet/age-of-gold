@@ -962,8 +962,8 @@ export class Game {
     const w = this.world; if (!w || !this.naval) return;
     const sea = ['sail', 'battle', 'duel'].includes(this.mode) && this.body && !this.duelStage;
     if (sea && !this.duel) {
-      this.naval.wounds(this.playerVisual, w.ship.hull / Math.max(1, w.ship.hullMax), dt); this.playerVisual?.setSailDamage?.(w.ship.sails ?? 1);
-      for (const e of w.entities) { const v = this.aiVisuals.get(e.id); if (!v || !e.hullMax) continue; this.naval.wounds(v, e.burning > 0 ? Math.min(0.22, e.hull / e.hullMax) : e.hull / e.hullMax, dt); v.setSailDamage?.(e.sails ?? 1); }
+      this.naval.wounds(this.playerVisual, w.ship.hull / Math.max(1, w.ship.hullMax), dt); this.playerVisual?.setSailDamage?.(w.ship.sails ?? 1); this.playerVisual?.setDismasted?.(w.ship.mastDown);
+      for (const e of w.entities) { const v = this.aiVisuals.get(e.id); if (!v || !e.hullMax) continue; this.naval.wounds(v, e.burning > 0 ? Math.min(0.22, e.hull / e.hullMax) : e.hull / e.hullMax, dt); v.setSailDamage?.(e.sails ?? 1); v.setDismasted?.(e.mastDown); }
     }
     this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, daylight: clamp((this.sky?.sunLight?.intensity ?? 2) / 2.5, 0, 1) });
   }
@@ -1209,7 +1209,7 @@ export class Game {
     this.portVisual = this.getPortVisual(port, { full: true });
     this.portVisual.root.setEnabled(true);
     const _t1 = performance.now();
-    this.portVisual.populatePeople?.();
+    this.portVisual.populatePeople?.(); this.portVisual.breachFort?.((port || {}).breach || 0);
     this.portVisual.root.position.set(portPosition(port).x, 0, portPosition(port).z);
     this.portVisual.setNight(w.isNight());
     this.disposePortGI();
@@ -2226,6 +2226,7 @@ export class Game {
       <div class="dialogue-card">
         <div class="speaker">${daughter.name}</div>
         <p class="line">${outcome.success ? '"You dance better than you talk, captain. Come back when the moon is up."' : '"You are kind, captain. Now if you will excuse me."'}</p>
+        ${outcome.reputation || outcome.scandal?.length ? `<p class="muted">${[outcome.reputation ? `The court thinks ${outcome.reputation > 0 ? 'better' : 'worse'} of you (${outcome.reputation > 0 ? '+' : ''}${outcome.reputation} standing).` : '', outcome.scandal?.includes('a married captain') ? 'A married captain, dancing. There is talk.' : outcome.scandal?.length ? `Word will reach ${outcome.scandal.join(' and ')}.` : ''].filter(Boolean).join(' ')}</p>` : ''}
         <div class="actions">
           ${outcome.success && rel.affection >= marryThreshold(w) ? '<button class="btn primary" data-action="dance-end">Ask for her hand</button>' : '<button class="btn" data-action="dance-end">Take your leave</button>'}
         </div>
@@ -2275,7 +2276,7 @@ export class Game {
     for (const [pid, pv] of this.portVisuals) if (pid !== port.id) pv.root.setEnabled(false);
     this.portVisual.root.setEnabled(true);
     const _t1 = performance.now();
-    this.portVisual.populatePeople?.();
+    this.portVisual.populatePeople?.(); this.portVisual.breachFort?.((port || {}).breach || 0);
     this.portVisual.root.position.set(portPosition(port).x, 0, portPosition(port).z);
     this.portVisual.setNight(true);
     this.disposePortGI();
@@ -2403,7 +2404,7 @@ export class Game {
       for (const [pid, pv] of this.portVisuals) if (pid !== portId) pv.root.setEnabled(false);
       this.portVisual = this.getPortVisual(port, { full: true });
       this.portVisual.root.setEnabled(true);
-      this.portVisual.populatePeople?.();
+      this.portVisual.populatePeople?.(); this.portVisual.breachFort?.((port || {}).breach || 0);
       this.portVisual.root.position.set(portPosition(port).x, 0, portPosition(port).z);
       this.disposePortGI();
       this.portGI = createTownGI(this.scene, this.portVisual, { night: w.isNight() });
@@ -2464,6 +2465,12 @@ export class Game {
       if (ev.type === 'volley') co?.volley(ev.squad, ev.target);
       if (ev.type === 'fort') { const f = this.landFort, p = { x: ev.target.x + (Math.random() - 0.5) * 5, z: ev.target.z + (Math.random() - 0.5) * 5 }, from = at(f, 8); this.naval.muzzle(from, at(p).subtract(from).normalize()); this.audio.sfx('cannon', { pos: from }); this.naval.later.push({ at: this.naval.t + 0.5, run: () => { this.naval.blast(at(p, 0.3)); this.naval.shake = Math.min(1, this.naval.shake + 0.35); } }); }
       if (ev.type === 'bombard') for (let i = 0; i < 7; i++) this.naval.later.push({ at: this.naval.t + 0.3 + i * 0.22, run: () => { const p = { x: keep.x + (Math.random() - 0.5) * 16, z: keep.z - 4 + (Math.random() - 0.5) * 12 }; this.naval.blast(at(p, 1 + Math.random() * 5)); this.audio.sfx('cannon', { pos: at(p) }); this.naval.shake = Math.min(1, this.naval.shake + 0.3); } });
+    }
+    const w = this.world, cracked = battle.fort.hp <= 0 ? 2 : battle.fort.hp < battle.fort.maxHp * 0.6 ? 1 : 0;
+    if (cracked > (w.ports[battle.port?.id]?.breach || 0)) {
+      const port = w.ports[battle.port.id]; port.breach = cracked; port.breachDay = w.time.totalDays;
+      this.naval.later.push({ at: this.naval.t + 1.1, run: () => { this.portVisual?.breachFort?.(cracked); this.renderer.wake?.(); for (let i = 0; i < 5; i++) this.naval.blast(at({ x: keep.x + (ground.buildings.find((b) => b.fort)?.breachSide || 1) * (5 + Math.random() * 6), z: keep.z - 2 - Math.random() * 3 }, 1 + Math.random() * 4)); this.audio.sfx('cannon'); this.naval.shake = 1.3; } });
+      this.ui.banner(cracked > 1 ? 'The wall is down!' : 'The curtain wall is cracking!');
     }
     this.landSwing = Math.max(0, (this.landSwing || 0) - dt);
     if (this.input.consume('fire') && this.landSwing <= 0) {

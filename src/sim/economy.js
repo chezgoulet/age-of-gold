@@ -97,6 +97,7 @@ export function priceFor(port, goodId, side = 'buy') {
 }
 
 export function portTick(port, dtGame, world) {
+  if (port.breach && world?.time && world.time.totalDays - (port.breachDay || 0) > 45) port.breach = 0; // the masons have been
   // The simulation is compressed; restock/consume proportional to elapsed days.
   const days = dtGame / 60;
   if (days <= 0) return;
