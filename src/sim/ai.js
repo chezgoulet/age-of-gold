@@ -34,6 +34,8 @@ export class AIDirector {
     this.encounterCooldown = Math.max(0, (this.encounterCooldown || 0) - dt);
     const player = w.ship ? w.playerPos || { x: 0, z: 0 } : null;
 
+    // A sea with nobody on it is a bad first impression.
+    if (player && !this.peopled) { this.peopled = true; if (!w.entities.some((e) => e.alive)) for (let i = 0; i < 5; i++) this.spawnAmbient(player, true); this.encounterCooldown = Math.max(this.encounterCooldown, 45); }
     // Spawn ambient shipping around the player, capped.
     const ambient = w.entities.filter((e) => e.alive && !e.special && e.kind !== 'nemesis');
     if (this.spawnClock > 12 && ambient.length < Math.min(AI.maxShips, 18) && player) {
@@ -53,6 +55,7 @@ export class AIDirector {
     for (const e of w.entities) {
       if (!e.alive) continue;
       if (e.special) continue; // world.advanceSpecial owns special traffic
+      if (e.engaged && w.flags?.inBattle && e.kind !== 'nemesis') continue; // the battle steers her
       if (e.kind === 'nemesis') { this.moveHunter(e, dt); continue; }
       this.move(e, dt);
     }
@@ -65,12 +68,13 @@ export class AIDirector {
     }
   }
 
-  spawnAmbient(player) {
+  spawnAmbient(player, peaceful = false) {
     const w = this.world;
     const r = w.rng;
     const roll = r.next();
     let kind;
     if (roll < 0.46) kind = 'merchant';
+    else if (peaceful) kind = roll < 0.75 ? 'merchant' : 'smuggler';
     else if (roll < 0.68) kind = 'navy';
     else if (roll < 0.84) kind = 'pirate';
     else kind = 'smuggler';

@@ -117,7 +117,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | 10-hour soak, no leaks, full-state saves | ✅ | **Literal 10-hour soak PASS**: 600 one-minute samples, 0 errors, heap 123.2→152.7 MB (+29.5 MB, peak 184.4), 30 entities max, 60 fps minimum, 10 hourly save/loads, AMD RX 590 WebGPU. `docs/qa/soak-10h.json`. Mid-duel/boarding/storm/replay restore also covered by e2e |
 | Chrome/Edge/Firefox/Safari, WebGPU + WebGL2 | ✅ | `browser-check.mjs`: Chromium WebGL2, Chromium WebGPU, Firefox and WebKit all boot, simulate and render a career |
 | Versioned, migration-safe saves | ✅ | v1→v4 migration chain + export/import tests |
-| Zero crashes/soft-locks in 20-hour QA | ⬜ | not run; automated smoke/e2e cover the critical paths |
+| Zero crashes/soft-locks in 20-hour QA | ⬜ | the 20-hour run has not been done. A 0.6-hour automated run of `scripts/campaign-20h.mjs` (1280×720, WebGPU) played 115 scripted careers with 0 errors and 0 failed boarding saves; it is not a substitute |
 | Balance across specialties/difficulties | 🟡 | duels (`tests/balance.test.js`) and landings (`tests/fieldops.test.js`) are tuned against bot win rates by skill, opponent, difficulty and specialty. The scripted careers in `tests/playstyles.test.js` prove each style can reach the top, but they play the same whatever the specialty, so they say nothing about balance. No human playtest |
 
 ## §6.8 Accessibility/localisation/extras

@@ -30,6 +30,18 @@ import { rocksReady, scatterRocks } from './rocks.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
 const MAT_CACHE = new Map();
+// One set of real lamps for the whole scene, lent to the town the camera is in.
+// Towns stay loaded once seen, and lamps of their own would crowd each other out.
+const LAMP_POOL = new WeakMap();
+function lampPool(scene, count) {
+  let pool = LAMP_POOL.get(scene); if (!pool) LAMP_POOL.set(scene, pool = { lights: [], owner: null });
+  while (pool.lights.length < count) {
+    const l = new PointLight(`townLight_${pool.lights.length}`, new Vector3(0, -500, 0), scene);
+    // A soft pool of light: inverse-square falloff burns the lamp's own post white.
+    l.intensity = 0; l.range = 19; l.falloffType = Light.FALLOFF_STANDARD; pool.lights.push(l);
+  }
+  return pool;
+}
 const sharedMat = (key, make) => { if (!MAT_CACHE.has(key)) MAT_CACHE.set(key, make()); return MAT_CACHE.get(key); };
 
 const NATION_FLAG = { England: '#c9463f', France: '#4a6fbf', Spain: '#d8b13c', Netherlands: '#e08a3c', Pirate: '#333333', Native: '#5f8a4c' };
@@ -663,7 +675,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const lodRecords = [];
   const animRecords = [];
   let lodClock = 0;
-  let lampClock = 0;
+  let lampClock = 0; let lamps = null; const tenant = {}; // our name on the shared lamps
   let animClock = 0.25; // apply animation LOD on the first update
   const lodDist = quality === 'high' ? 7 : quality === 'medium' ? 5 : 0;
   const collectGear = (rec) => {
@@ -859,13 +871,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   // Lights + finalization task.
   peopleTasks.push(() => {
     const nl = quality === 'low' ? 2 : 4;
-    for (let i = 0; i < Math.min(nl, nightLights.length); i++) {
-      const l = new PointLight(`townLight_${port.id}_${i}`, nightLights[i].clone(), scene);
-      l.diffuse = Color3.FromHexString(lightsCfg.color);
-      // A soft pool of light: inverse-square falloff burns the lamp's own post white.
-      l.intensity = 0; l.range = 17; l.falloffType = Light.FALLOFF_STANDARD;
-      lights.push(l);
-    }
+    lamps = lampPool(scene, nl); lights.push(...lamps.lights);
     applyNight(portVisualNight);
   });
   let peopleTimer = null;
@@ -887,12 +893,12 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
 
   function applyNight(night) {
     portVisualNight = !!night;
-    const cols = Color3.FromHexString(lightsCfg.color);
+    const cols = Color3.FromHexString(lightsCfg.color).toLinearSpace();
     const lit = night ? (0.75 + lightsCfg.windowsLit * 1.4) : (0.14 + lightsCfg.windowsLit * 0.08);
     mats.window.emissiveColor = cols.scale(lit);
     surfaceMaterial(scene, 'glass').emissiveColor = night ? cols.scale(0.5 + lightsCfg.windowsLit * 1.1) : new Color3(0, 0, 0);
     mats.lantern.emissiveColor = cols.scale(night ? 3.2 : 0.25);
-    for (const l of lights) l.intensity = night ? 2.6 + lightsCfg.intensity * 1.2 : 0;
+    lampClock = 0; if (!night && lamps?.owner === tenant) for (const l of lights) l.intensity = 0;
   }
 
   const PROFILE_SIG = `${prof.owner}|${prof.wealth}|${prof.defense}|${prof.atWar ? 'w' : 'p'}|${prof.blockade ? 'b' : 'o'}|${Math.round(prof.unrest * 5)}|${prof.isHaven ? 'h' : ''}`;
@@ -927,9 +933,14 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       lampClock -= dt;
       if (portVisualNight && lampClock <= 0 && camera && lights.length) {
         lampClock = 0.35;
+        const here = Math.hypot(camera.position.x - root.position.x, camera.position.z - root.position.z) < 170;
+        if (here && lamps.owner !== tenant) { lamps.owner = tenant; const warm = Color3.Lerp(Color3.FromHexString(lightsCfg.color), Color3.FromHexString(lightsCfg.color).toLinearSpace(), 0.6); for (const l of lights) l.diffuse = warm; }
+        if (!here && lamps.owner === tenant) { lamps.owner = null; for (const l of lights) l.intensity = 0; }
+        if (here) {
         const cx = camera.position.x - root.position.x, cz = camera.position.z - root.position.z, fw = camera.getForwardRay(1).direction;
         const near = nightLights.map((v) => ({ v, d: Math.hypot(v.x - cx - fw.x * 9, v.z - cz - fw.z * 9) })).sort((a, b) => a.d - b.d);
-        lights.forEach((l, i) => { const n = near[i]; if (n) l.position.set(root.position.x + n.v.x, n.v.y, root.position.z + n.v.z); });
+        lights.forEach((l, i) => { const n = near[i]; if (n) l.position.set(root.position.x + n.v.x, n.v.y, root.position.z + n.v.z); l.intensity = n ? 3.2 + lightsCfg.intensity * 1.3 : 0; });
+        }
       }
       // Gear LOD: distant townsfolk keep their rigged body (and dress colour)
       // but drop small hat/coat/trim sub-meshes, keeping 1080p towns near 60 fps.
@@ -1049,7 +1060,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       hearths.dispose();
       root.dispose(false, false);
       for (const m of townMadeMats) { try { m.dispose(false, false); } catch { /* ignore */ } }
-      for (const l of lights) l.dispose();
+      if (lamps?.owner === tenant) { lamps.owner = null; for (const l of lights) l.intensity = 0; }
     },
   };
   return api;

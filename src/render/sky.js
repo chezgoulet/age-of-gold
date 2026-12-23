@@ -266,7 +266,7 @@ export class SkySystem {
     }
     if (this.sunLight) this.sunLight.position.copyFrom(camera.position).addInPlace(lit.scale(300));
     if (this.hemi && refreshLights) {
-      this.hemi.intensity = (0.16 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * (0.16 + w.storm * 0.26);
+      this.hemi.intensity = (0.16 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * (0.22 + w.storm * 0.22);
       this.hemi.diffuse = mixC3(mixC3(new Color3(0.60, 0.77, 1.0), new Color3(0.78, 0.66, 0.72), low), new Color3(0.34, 0.46, 0.8), night);
       this.hemi.groundColor = mixC3(new Color3(0.40, 0.34, 0.25), new Color3(0.05, 0.08, 0.13), night);
     }

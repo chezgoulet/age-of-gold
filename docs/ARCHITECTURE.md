@@ -93,6 +93,8 @@ core simulation uses explicit arrays for predictable save/load.
   per-vertex data from `faces.bin`; a crowd member's face is one packed float.
 * **`render/townlife.js`** — daily round, errands and talk; owns the A* grid that
   guards and landing parties also use.
+* **`render/commons.js`** — village and mission grounds (ball court, camps, gardens, graves), dugouts, and `Hearths`, the smoke and flame over fires and chimneys.
+* **Town lamps** — one pool of real lights per scene (`lampPool` in `render/port.js`), lent to the town the camera is in.
 * **`render/fieldops.js`** — night watch (raids) and companies (landings).
 * **`render/naval.js`, `render/stunts.js`** — gunfire, splashes, fire and wrecks;
   crate and rope in duels.

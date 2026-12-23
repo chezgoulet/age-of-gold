@@ -570,7 +570,6 @@ export class Game {
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
     this.playerVisual.root.rotation.set(this.body.pitch, this.body.heading, this.body.heel, 'YXZ');
     this.playerVisual.update(dt, { sailState: this.body.sailState, time: performance.now() / 1000, windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, heel: this.body.heel });
-    if (this.playerVisual.root.position.y < -2) this.damagePlayer(2 * dt, 'shoal');
     this.cameraFollowShip(dt);
     this.ocean.follow({ x: this.body.x, z: this.body.z, heading: this.body.heading });
     this.ensureIslandVisuals();
@@ -620,7 +619,7 @@ export class Game {
     this.nearbyEnemy = enemies.find((e) => this.isEnemyEntity(e)) || null;
     if (this.nearbyEnemy) {
       const d = Math.hypot(this.nearbyEnemy.x - this.body.x, this.nearbyEnemy.z - this.body.z);
-      if (d < 780 && this.mode === 'sail') {
+      if (d < 780 && this.mode === 'sail' && !(w.ai.encounterCooldown > 0)) {
         this.enterBattle(this.nearbyEnemy);
       }
     }
@@ -835,7 +834,6 @@ export class Game {
       enemy, fleet: w.fleet,
     });
     if (enemy.fleeing && dist > 1000) this.exitBattle(true);
-    if (this.playerVisual.root.position.y < -2) this.damagePlayer(2 * dt, 'shoal');
   }
 
   setShot(type) {
@@ -1011,6 +1009,8 @@ export class Game {
   }
 
   exitBattle(victory) {
+    const foe = this.world.entities.find((e) => e.id === this.combatTarget); if (foe && foe.kind !== 'nemesis') foe.engaged = false;
+    this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, 15); // time to make sail before the next one closes
     if (this.replay?.ok) { this.lastReplay = this.replay; this.replay = null; }
     this.world.flags.inBattle = false;
     this.mode = 'sail';
@@ -2408,11 +2408,13 @@ export class Game {
     // Squads told to follow form up behind the captain.
     const h = this.charHeading, fall = battle.playerSquads.filter((q) => q.follow && q.status === 'active');
     fall.forEach((q, i) => { const a = (i - (fall.length - 1) / 2) * 8.5, b = -4.5; q.order = { type: 'follow', x: this.charPos.x + Math.cos(h) * a + Math.sin(h) * b, z: this.charPos.z - Math.sin(h) * a + Math.cos(h) * b }; });
-    const at = (p, y = 1) => new Vector3(this.portOrigin.x + p.x, walkHeightAt(this.portVisual.layout, p.x, p.z) + y, this.portOrigin.z + p.z);
+    // Shells land after they are fired, perhaps after the field has been left: keep our own bearings.
+    const { portOrigin: org, landFort: keep } = this, ground = this.portVisual.layout;
+    const at = (p, y = 1) => new Vector3(org.x + p.x, walkHeightAt(ground, p.x, p.z) + y, org.z + p.z);
     for (const ev of battle.update(dt)) {
       if (ev.type === 'volley') co?.volley(ev.squad, ev.target);
       if (ev.type === 'fort') { const f = this.landFort, p = { x: ev.target.x + (Math.random() - 0.5) * 5, z: ev.target.z + (Math.random() - 0.5) * 5 }, from = at(f, 8); this.naval.muzzle(from, at(p).subtract(from).normalize()); this.audio.sfx('cannon', { pos: from }); this.naval.later.push({ at: this.naval.t + 0.5, run: () => { this.naval.blast(at(p, 0.3)); this.naval.shake = Math.min(1, this.naval.shake + 0.35); } }); }
-      if (ev.type === 'bombard') for (let i = 0; i < 7; i++) this.naval.later.push({ at: this.naval.t + 0.3 + i * 0.22, run: () => { const p = { x: this.landFort.x + (Math.random() - 0.5) * 16, z: this.landFort.z - 4 + (Math.random() - 0.5) * 12 }; this.naval.blast(at(p, 1 + Math.random() * 5)); this.audio.sfx('cannon', { pos: at(p) }); this.naval.shake = Math.min(1, this.naval.shake + 0.3); } });
+      if (ev.type === 'bombard') for (let i = 0; i < 7; i++) this.naval.later.push({ at: this.naval.t + 0.3 + i * 0.22, run: () => { const p = { x: keep.x + (Math.random() - 0.5) * 16, z: keep.z - 4 + (Math.random() - 0.5) * 12 }; this.naval.blast(at(p, 1 + Math.random() * 5)); this.audio.sfx('cannon', { pos: at(p) }); this.naval.shake = Math.min(1, this.naval.shake + 0.3); } });
     }
     this.landSwing = Math.max(0, (this.landSwing || 0) - dt);
     if (this.input.consume('fire') && this.landSwing <= 0) {
@@ -2429,7 +2431,7 @@ export class Game {
     this.ui.updateLandUI(battle, this.landHp);
     if (battle.status !== 'active' && !this._landEnded) {
       this._landEnded = true; co?.cheer(battle.status === 'victory' ? 'player' : 'enemy');
-      setTimeout(() => this.finishLandBattle(), 2600);
+      setTimeout(() => { if (this.landBattle === battle) this.finishLandBattle(); }, 2600);
     }
   }
 
@@ -2519,7 +2521,7 @@ export class Game {
         this.ui.toast(`Buried with the hoard: ${relic.name} (${relic.rarity}).`, 'gold', 7000);
       }
       this.audio.sfx('treasure');
-      setTimeout(() => this.finishTreasure(true), 1200);
+      { const w = this.world; setTimeout(() => { if (this.mode === 'treasure' && this.world === w) this.finishTreasure(true); }, 1200); }
       return;
     }
     if (this.input.consume('interact') || this.input.consume('fire')) {
@@ -2637,7 +2639,7 @@ export class Game {
         this.ui.banner(`The treasury of ${run.city.name}!`);
         this.ui.toast(`${fmt(res.gold)} gold and ${res.item ? ITEM_BY_ID.get(res.item)?.name : 'a relic'}.`, 'gold', 9000);
         this.audio.sfx('treasure');
-        setTimeout(() => this.finishCity(true), 1600);
+        setTimeout(() => { if (this.cityRun === run) this.finishCity(true); }, 1600);
       }
       return;
     }
