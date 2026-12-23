@@ -169,7 +169,7 @@ export class Companies {
     const h = m.c.handMatrix('r', m1).getTranslation(); h.y += 0.28; Quaternion.RotationYawPitchRollToRef(m.yaw, -1.32, 0, q1); Matrix.ComposeToRef(Vector3.OneReadOnly, q1, h, m1); this.muskets.put(m1);
   }
   cheer(side) { for (const v of this.squads) if (v.s.side === side) for (const m of v.men) if (!m.dead) { m.busy = 3; m.c.playAction('cheer'); } }
-  dispose() {
+  dispose() { this.poleMat?.dispose();
     for (const v of this.squads) { for (const m of v.men) m.c.dispose(); v.flag.dispose(); v.pole.dispose(); }
     this.muskets.dispose(); this.blades.dispose(); this.mark.dispose(); this.ring.material.dispose(); this.ring.dispose(); this.restore();
   }

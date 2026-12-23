@@ -392,7 +392,7 @@ function hangingSign(scene, root, sg, mats) {
   c.fillStyle = '#ead7a8'; c.textAlign = 'center';
   const words = String(sg.label).split(' '), half = Math.ceil(words.length / 2), lines = words.length > 2 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [words.join(' ')];
   c.font = `bold ${lines.some((l) => l.length > 11) ? 50 : 66}px Georgia`; lines.forEach((l, i) => c.fillText(l, 256, lines.length > 1 ? 140 + i * 84 : 180, 440)); dt.update();
-  const m = new Mat(`signMat_${sg.type}`, scene); m.diffuseTexture = dt; m.roughness = 0.8;
+  const m = new Mat(`signMat_${sg.type}`, scene); m.diffuseTexture = dt; m.roughness = 0.8; root.onDisposeObservable.addOnce(() => m.dispose(false, true));
   const dx = Math.cos(sg.ry), dz = -Math.sin(sg.ry);
   // Two back-to-back faces, so the lettering reads correctly from either side.
   for (const s of [0, Math.PI]) {
