@@ -118,7 +118,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Chrome/Edge/Firefox/Safari, WebGPU + WebGL2 | ✅ | `browser-check.mjs`: Chromium WebGL2, Chromium WebGPU, Firefox and WebKit all boot, simulate and render a career |
 | Versioned, migration-safe saves | ✅ | v1→v4 migration chain + export/import tests |
 | Zero crashes/soft-locks in 20-hour QA | ⬜ | not run; automated smoke/e2e cover the critical paths |
-| Balance across specialties/difficulties | 🟡 | five specialties and Easy/Normal/Hard exist; not statistically playtested |
+| Balance across specialties/difficulties | 🟡 | duels (`tests/balance.test.js`) and landings (`tests/fieldops.test.js`) are tuned against bot win rates by skill, opponent, difficulty and specialty. The scripted careers in `tests/playstyles.test.js` prove each style can reach the top, but they play the same whatever the specialty, so they say nothing about balance. No human playtest |
 
 ## §6.8 Accessibility/localisation/extras
 

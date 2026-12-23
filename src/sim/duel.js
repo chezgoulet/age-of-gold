@@ -33,7 +33,7 @@ export class DuelState {
       weapon: weapon || sword || null,
       sword: sword || null,
       firearm: firearm || null,
-      crate: crateAvailable, rope: ropeAvailable, ropeTimer: 0, tauntTimer: 0,
+      recover: 0, lastStance: null, crate: crateAvailable, rope: ropeAvailable, ropeTimer: 0, tauntTimer: 0,
       exhaustFlash: 0,
     };
     this.enemy = {
@@ -69,6 +69,7 @@ export class DuelState {
     this.time += dt;
     const p = this.player, e = this.enemy;
     p.ropeTimer = Math.max(0, (p.ropeTimer || 0) - dt); p.tauntTimer = Math.max(0, (p.tauntTimer || 0) - dt);
+    p.recover = Math.max(0, (p.recover || 0) - dt);
     p.parryTimer = Math.max(0, p.parryTimer - dt);
     p.dodgeTimer = Math.max(0, p.dodgeTimer - dt);
     p.stagger = Math.max(0, p.stagger - dt);
@@ -173,9 +174,17 @@ export class DuelState {
     if (!this.active || this.player.stagger > 0) return null;
     const sw = this.player.sword || this.player.weapon || {};
     const speed = clamp(1 + (sw.attackSpeed || 0), 0.65, 1.6);
-    if (!this.spendStamina(Math.max(8, 14 / speed))) return null;
-    this.player.stance = stance;
+    // Hacking before the blade is back in line tires the arm and lands flat.
+    const rushed = this.player.recover > 0;
+    if (!this.spendStamina(Math.max(8, 14 / speed) * (rushed ? 1.6 : 1))) return null;
+    this.player.recover = 0.55 / speed;
+    const again = this.player.lastStance === stance; this.player.stance = stance; this.player.lastStance = stance;
     const e = this.enemy;
+    // A swordsman worth his pay sees it coming, the more so if you repeat yourself.
+    if (e.guard !== stance && e.guardBroken <= 0 && e.stagger <= 0 && !e.attackQueued && e.stamina > 8) {
+      const read = clamp(0.06 + e.skill * 0.045 * (0.6 + this.difficulty * 0.4) + (again ? 0.18 : 0) - (this.player.skill - 5) * 0.03, 0.04, 0.82);
+      if (this.rng.next() < read) { e.guard = e.stance = stance; e.guardTimer = Math.max(e.guardTimer, 0.5); }
+    }
     const blocked = e.guard === stance && e.guardBroken <= 0 && e.stagger <= 0 && e.attackQueued === false;
     let damage = 0;
     let result;
@@ -185,12 +194,13 @@ export class DuelState {
       const guardChip = 10 + (sw.stagger || 0) * 8;
       e.stamina = Math.max(0, e.stamina - guardChip);
       if ((sw.stagger || 0) > 0 && e.stamina <= 0) e.guardBroken = 0.8;
+      e.actionTimer = Math.min(e.actionTimer, 0.75 - e.skill * 0.04); // and answers
       this.emit('enemyBlocked', { stance });
     } else {
       result = 'hit';
       const skillBonus = 1 + (this.player.skill - 5) * 0.05;
       const weaponBonus = 1 + (sw.damage || 0);
-      damage = Math.round((11 + this.player.skill * 0.8) * skillBonus * weaponBonus * (0.85 + this.rng.next() * 0.35) * (e.stagger > 0 ? 1.6 : 1));
+      damage = Math.round((5.8 + this.player.skill * 0.44) * skillBonus * weaponBonus * (0.85 + this.rng.next() * 0.35) * (e.stagger > 0 ? 1.6 : 1) * (rushed ? 0.55 : 1));
       e.hp = Math.max(0, e.hp - damage);
       this.player.hits++;
       this.player.combo++;
@@ -369,8 +379,9 @@ export class DuelState {
 }
 
 // Skill helper shared by boarding and duels.
-export function duelRating(player, modifiers = {}) {
-  return 4 + (player.skillPoints || 0) * 0.2 + (modifiers.damage || 0) * 20 + (player.skills?.length || 0) * 0.15;
+/** How well the captain fences: practice, training and the swordsman's trade. */
+export function duelSkill(player, modifiers = {}) {
+  return clamp(5 + (player.skills?.length || 0) * 0.22 + (modifiers.damage || 0) * 6 + (modifiers.sword || 0) * 0.5 + Math.min(1.5, (player.stats?.duelsWon || 0) * 0.08), 1, 12);
 }
 
 export function captainSkillFor(entity) {

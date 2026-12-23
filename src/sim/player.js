@@ -52,7 +52,7 @@ export function derivedStats(player, ship) {
     dance: 0, haggle: 0, gift: 0, heal: 0, morale: 0, crewFight: 0,
     food: 0, spoilage: 0, windward: 0, stormResist: 0, treasure: 0,
     casualty: 0, boarding: 0, suspicion: 0, romance: 0, missions: 0, fameBonus: 0,
-    pistolShots: 0, pistolDamage: 0, parryWindow: 0, stagger: 0, reach: 0,
+    sword: 0, pistolShots: 0, pistolDamage: 0, parryWindow: 0, stagger: 0, reach: 0,
   };
   const apply = (effect = {}) => {
     for (const [k, v] of Object.entries(effect)) {

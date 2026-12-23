@@ -9,8 +9,8 @@ import { capturePort } from './politics.js';
 import { claimTreasure, findFragment, LostCityRun } from './treasure.js';
 import { retirementSummary, hallOfFame, endingType } from './player.js';
 
-export function runPlaystyle(style, difficulty = 'normal', seed = 42) {
-  const world = new World({ seed, eraId: '1680', difficulty, player: { name: `QA ${style}`, specialty: specialtyFor(style), nation: 'England' } });
+export function runPlaystyle(style, difficulty = 'normal', seed = 42, specialty = specialtyFor(style)) {
+  const world = new World({ seed, eraId: '1680', difficulty, player: { name: `QA ${style}`, specialty, nation: 'England' } });
   world.giveStartingShip('sloop');
   world.player.gold = 5000;
   world.flags.atPort = 'tortuga';

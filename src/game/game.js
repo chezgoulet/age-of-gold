@@ -52,7 +52,7 @@ import { addFame, derivedStats, learnSkill, retirementSummary, createHeir, pushL
 import { trade, priceFor, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, itemStock, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
 import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale } from '../sim/crew.js';
 import { resolveBroadside, resolveBoarding, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
-import { DuelState, captainSkillFor } from '../sim/duel.js';
+import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
 import { DanceState, applyDanceResult, marry } from '../sim/dance.js';
 import { StealthState } from '../sim/stealth.js';
 import { LandBattle } from '../sim/landbattle.js';
@@ -1028,7 +1028,7 @@ export class Game {
     const w = this.world;
     const loadout = effectiveLoadout(w.player, w.modifiers);
     const duel = new DuelState({
-      player: { skill: 4 + (w.player.skills.length * 0.3) + (w.modifiers.damage || 0) * 8, stamina: w.modifiers.stamina },
+      player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina },
       enemy: { skill: captainSkillFor(enemy), name: `Captain of the ${enemy.name}`, hp: 80 + enemy.crewMax * 0.3 },
       rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy,
       loadout,
@@ -2668,9 +2668,9 @@ export class Game {
         this._guardianDuel = true;
         this.playerChar.root.setEnabled(false);
         const duel = new DuelState({
-          player: { skill: 6 + this.world.player.skills.length * 0.4, stamina: this.world.modifiers.stamina },
+          player: { skill: duelSkill(this.world.player, this.world.modifiers), stamina: this.world.modifiers.stamina },
           enemy: { skill: 8 + run.city.danger * 0.3, hp: run.guardian.maxHp, name: 'The Guardian' },
-          rng: this.world.rng.next.bind(this.world.rng), difficulty: 1.1, crateAvailable: false,
+          rng: this.world.rng.next.bind(this.world.rng), difficulty: 1.1 * this.world.difficultyData.enemyAccuracy, loadout: effectiveLoadout(this.world.player, this.world.modifiers), crateAvailable: false,
         });
         const at = this.playerChar.root.position, floor = at.y;
         this.startDuelMode({ duel, context: 'city', title: 'The Guardian', stage: { player: at.clone(), enemy: new Vector3(at.x, floor, at.z - 2.3) }, onEnd: (r) => {
@@ -3408,7 +3408,7 @@ export class Game {
       adjustMorale(w, 25, 'You pay the crew and the knives go away.');
       this.ui.toast('The crew is paid. For now.', 'good');
     } else if (kind === 'duel') {
-      const duel = new DuelState({ player: { skill: 6 }, enemy: { skill: 6, name: 'the ringleader' }, rng: w.rng.next.bind(w.rng), difficulty: 1 });
+      const duel = new DuelState({ player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina }, loadout: effectiveLoadout(w.player, w.modifiers), enemy: { skill: 6, name: 'the ringleader' }, rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy });
       this.startDuelMode({ duel, context: 'mutiny', title: 'The Ringleader', onEnd: (r) => {
         if (r.outcome === 'win') { adjustMorale(w, 20, 'You beat the ringleader. The crew remembers why they fear you.'); }
         else { w.ship.crew = Math.max(1, Math.floor(w.ship.crew * 0.6)); w.player.gold = Math.floor(w.player.gold * 0.5); this.ui.toast('You lose the fight and half the crew rows for shore.', 'bad'); }
