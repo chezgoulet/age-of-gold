@@ -176,7 +176,7 @@ export class Hearths {
       p.startDirectionFunction = (_w, dir) => { const w = add ? 1.5 : 11; dir.copyFromFloats(breeze[0] * w + J(0.2), add ? 0.65 + Math.random() * 0.7 * Math.min(1, cur.fire + 0.3) : 0.8 + Math.random() * 0.5, breeze[1] * w + J(0.2)); };
       p.renderingGroupId = 1; p.emitRate = 0; p.start(); return p;
     };
-    this.smoke = make('hearthSmoke', 420, [3.5, 7.5], [[0, 0.18, 0.35], [0.3, 0.8, 1.3], [1, 2.4, 4]], [[0, [0.5, 0.49, 0.48, 0]], [0.08, [0.55, 0.54, 0.53, 0.3]], [0.5, [0.62, 0.62, 0.62, 0.13]], [1, [0.7, 0.7, 0.72, 0]]], false);
+    this.smoke = make('hearthSmoke', 420, [3.5, 7.5], [[0, 0.18, 0.35], [0.3, 0.8, 1.3], [1, 2.4, 4]], [[0, [0.5, 0.49, 0.48, 0]], [0.08, [0.5, 0.49, 0.48, 0.42]], [0.5, [0.6, 0.6, 0.6, 0.2]], [1, [0.7, 0.7, 0.72, 0]]], false);
     this.flame = make('hearthFire', 220, [0.25, 0.6], [[0, 0.2, 0.36], [0.4, 0.22, 0.42], [1, 0.05, 0.12]], [[0, [1.8, 0.85, 0.28, 0.7]], [0.5, [1.3, 0.42, 0.08, 0.5]], [1, [0.3, 0.05, 0.01, 0]]], true); this.tex = tex;
   }
   pick(add) { const L = this.active, w = (p) => (add ? p.fire : p.smoke ?? 1); let t = 0; for (const p of L) t += w(p); t *= Math.random(); for (const p of L) if ((t -= w(p)) <= 0) return p; return L[L.length - 1] || this.points[0]; }

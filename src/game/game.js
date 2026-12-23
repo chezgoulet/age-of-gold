@@ -1661,6 +1661,7 @@ export class Game {
       }
     }
     for (const c of layout.clutter || []) { const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), r = c.r + 0.35; if (d < r && d > 1e-4) { x = c.x + (dx / d) * r; z = c.z + (dz / d) * r; } }
+    for (const c of this.portVisual?.curfew ? [] : this.portVisual?.guards || []) { const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), r = 0.62; if (d < r && d > 1e-4) { x = c.x + (dx / d) * r; z = c.z + (dz / d) * r; } }
     return { x, z };
   }
 

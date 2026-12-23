@@ -368,7 +368,7 @@ export function islandHeightAt(layout, x, z) {
 
 // Ground height used for walking: deck planks and quays are solid.
 export function walkHeightAt(layout, x, z) {
-  if (Math.abs(x) < 5.4 && z > 38 && z < 84) return 1.62;
+  if (Math.abs(x) < 5.4 && z > 38 && z < 84) return Math.max(1.62, islandHeightAt(layout, x, z)); // deck, or the shore where it still stands higher
   if (Math.abs(x) >= 5.4 && Math.abs(x) <= 19.4 && z >= 44 && z <= 61) return 2.26; // stone quays
   return Math.max(0.05, islandHeightAt(layout, x, z));
 }
@@ -600,7 +600,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   layout.spots = furniture.spots;
   // Hearths: camp and kitchen fires, and smoke from the chimneys of northern towns.
   for (const h of furniture.hearths) if (h.fire) nightLights.push(new Vector3(h.x, h.y + 0.7, h.z));
-  const chimneys = layout.styleId === 'spanish' || layout.isVillage || layout.isMission ? [] : layout.buildings.filter((b, i) => b.chimney && !b.open && !b.fort && b.type !== 'church' && i % 2 === 0).map((b) => { const [W, D] = localSize(b), a = (b.face || 0) * Math.PI / 2, lx = W * 0.3, lz = -D * 0.12; return { x: b.x + lx * Math.cos(a) + lz * Math.sin(a), y: 2.2 + b.h + 2.6, z: b.z - lx * Math.sin(a) + lz * Math.cos(a), fire: 0, smoke: 0.6 }; });
+  const chimneys = layout.buildings.filter((b) => b.stack).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).filter((b, i) => i % 3 === 0).slice(0, 6).map((b) => ({ ...b.stack, fire: 0, smoke: 1.3 }));
   const hearths = new Hearths(scene, root, [...furniture.hearths, ...chimneys], quality);
   timings.props = performance.now() - _t; _t = performance.now();
   if (!layout.isVillage && !layout.isMission) {

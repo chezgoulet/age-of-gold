@@ -335,7 +335,7 @@ function house(k, b, W, D, S, rng, civic) {
     for (let i = 0; i < 8; i++) { const a = doorX - w / 2 + (w * i) / 8, e = a + w / 8, t = i % 2 ? [0.85, 0.8, 0.68] : c; k.poly('cloth', [[a, y, z], [e, y, z], [e, y - 0.55, z + 1.7], [a, y - 0.55, z + 1.7]], [0, 1, 0.3], t); k.poly('cloth', [[a, y - 0.55, z + 1.7], [e, y - 0.55, z + 1.7], [(a + e) / 2, y - 0.85, z + 1.7]], [0, 0, 1], t); }
     for (const s of [-1, 1]) k.beam('timber', [doorX + s * w / 2, 0, z + 1.65], [doorX + s * w / 2, y - 0.55, z + 1.65], 0.08);
   }
-  if (S.detail && b.roof !== 'flat' && b.chimney && st !== 'spanish') { const x = W * 0.3, y = H + rise * 0.55; k.box(S.wall === 'brick' ? 'brick' : 'rubble', x, y + 0.6, -D * 0.12, 0.8, 2.6, 0.8); k.box('ashlar', x, y + 1.95, -D * 0.12, 1.0, 0.16, 1.0); }
+  if (S.detail && b.roof !== 'flat' && b.chimney && st !== 'spanish') { const x = W * 0.3, y = H + rise * 0.55; k.box(S.wall === 'brick' ? 'brick' : 'rubble', x, y + 0.6, -D * 0.12, 0.8, 2.6, 0.8); k.box('ashlar', x, y + 1.95, -D * 0.12, 1.0, 0.16, 1.0); const z = -D * 0.12; b.stack = { x: k.x + x * k.c + z * k.s, y: k.y + y + 2.1, z: k.z - x * k.s + z * k.c }; }
   return { H, rise, doorX, front: gallery ? D / 2 + 2.3 : D / 2 };
 }
 

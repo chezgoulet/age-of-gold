@@ -120,7 +120,7 @@ export class UI {
       if (d > 16 || q.z < 0 || q.z > 1 || q.x < 0 || q.x > W || q.y < 0 || q.y > H) continue;
       let n = this._speechNodes.get(s); live.add(s);
       if (!n) { n = document.createElement('p'); n.innerHTML = `<b>${esc(s.agent.name || '')}</b>${esc(s.text)}`; this._speech.appendChild(n); this._speechNodes.set(s, n); }
-      n.style.transform = `translate(-50%,-100%) translate(${(q.x / W * 100).toFixed(2)}vw,${(q.y / H * 100).toFixed(2)}vh) scale(${Math.max(0.72, Math.min(1, 5 / d)).toFixed(3)})`;
+      n.style.transform = `translate(-50%,-100%) translate(clamp(160px, ${(q.x / W * 100).toFixed(2)}vw, calc(100vw - 160px)),max(120px, ${(q.y / H * 100).toFixed(2)}vh)) scale(${Math.max(0.72, Math.min(1, 5 / d)).toFixed(3)})`;
       n.style.opacity = Math.min(1, s.left * 2, (16 - d) / 4).toFixed(2);
     }
     for (const [s, n] of this._speechNodes) if (!live.has(s)) { n.remove(); this._speechNodes.delete(s); }

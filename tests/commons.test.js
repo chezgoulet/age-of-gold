@@ -42,3 +42,12 @@ describe('village and mission commons', () => {
   });
   it('draws islanders to the ball court, most of all in the evening', () => { expect(appetite('native', 'court', 19)).toBeGreaterThan(appetite('native', 'court', 11)); expect(appetite('native', 'court', 2)).toBe(0); });
 });
+
+describe('the pier head', () => {
+  it('never drops a walker below the shore it crosses', async () => {
+    const { generateTownLayout, walkHeightAt, islandHeightAt } = await import('../src/render/port.js'); const { World } = await import('../src/sim/world.js');
+    const w = new World({ seed: 5, player: { name: 'x', specialty: 'Navigation', nation: 'England' } }), layout = generateTownLayout(w.ports.antigua, w);
+    for (let z = 30; z < 56; z++) expect(walkHeightAt(layout, 0, z), `z ${z}`).toBeGreaterThanOrEqual(islandHeightAt(layout, 0, z) - 1e-6);
+    expect(walkHeightAt(layout, 0, 75)).toBeCloseTo(1.62, 2);
+  });
+});
