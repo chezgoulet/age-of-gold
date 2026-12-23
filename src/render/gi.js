@@ -79,7 +79,9 @@ export function createTownGI(scene, portVisual, { night = false } = {}) {
         probe.cubeTexture.onAfterUnbindObservable.remove(onAfterCube);
       } catch { /* ignore */ }
       detach();
-      probe.dispose();
+      // Babylon fills in the probe's irradiance asynchronously; let it land first.
+      const pending = probe.cubeTexture._texture?._sphericalPolynomialPromise, free = () => probe.dispose();
+      if (pending) pending.then(() => setTimeout(free), free); else free();
     },
   };
 }

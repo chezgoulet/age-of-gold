@@ -556,14 +556,9 @@ export class Game {
     this.collideWithIslands();
 
     // Docking / dig / city prompts.
-    const nearest = w.nearestPort(this.body.x, this.body.z, 620);
-    this.dockCandidate = null;
+    this.dockCandidate = this.portInReach(this.body.x, this.body.z);
     this.digCandidate = null;
     this.cityCandidate = null;
-    if (nearest) {
-      const layout = this.layoutFor(nearest.port.id);
-      if (nearest.dist < layout.islandRadius * 1.12 + 70) this.dockCandidate = nearest.port;
-    }
     if (!this.dockCandidate) {
       const known = knownMaps(w);
       for (const m of known) {
@@ -683,6 +678,19 @@ export class Game {
       for (const n of near) if (Math.hypot(n.p.x - x, n.p.z - z) < n.r) { const v = -rawHeight(n.t, x - n.p.x, z - n.p.z); if (d == null || v < d) d = v; }
       return d;
     });
+  }
+
+  // The port whose shore is closest, if a boat could be sent in. Measured from
+  // the shore, not the island's middle, or a big port loses to a small neighbour.
+  portInReach(x, z) {
+    let best = null, gap = Infinity;
+    for (const port of Object.values(this.world.ports)) {
+      const pos = portPosition(port), d = Math.hypot(pos.x - x, pos.z - z);
+      if (d > 900) continue;
+      const R = this.layoutFor(port.id).islandRadius;
+      if (d < R * 1.12 + 70 && d - R < gap) { gap = d - R; best = port; }
+    }
+    return best;
   }
 
   collideWithIslands() {
@@ -1148,7 +1156,7 @@ export class Game {
     this.portVisual = this.getPortVisual(port, { full: true });
     this.portVisual.root.setEnabled(true);
     const _t1 = performance.now();
-    if (!cached) this.portVisual.populatePeople?.();
+    this.portVisual.populatePeople?.();
     this.portVisual.root.position.set(portPosition(port).x, 0, portPosition(port).z);
     this.portVisual.setNight(w.isNight());
     this.disposePortGI();
@@ -2156,7 +2164,7 @@ export class Game {
     this.portVisual = this.getPortVisual(port, { full: true });
     this.portVisual.root.setEnabled(true);
     const _t1 = performance.now();
-    if (!cached) this.portVisual.populatePeople?.();
+    this.portVisual.populatePeople?.();
     this.portVisual.root.position.set(portPosition(port).x, 0, portPosition(port).z);
     this.portVisual.setNight(true);
     this.disposePortGI();
@@ -3524,7 +3532,7 @@ export class Game {
       async previewShip(id) {
         try {
           const vis = buildShipMesh(game.scene, id, { nation: 'Spain', nameKey: `qa_${id}`, quality: game.renderer.quality });
-          const info = { ok: true, children: vis.root.getChildMeshes().length, cls: vis.cls.name, rig: vis.rig, sails: vis.sails.length, crew: vis.crew.length, pennants: vis.pennants.length, masts: vis.masts.length };
+          const info = { ok: true, children: vis.root.getChildMeshes().length, cls: vis.cls.name, rig: vis.rig, sails: vis.sails.length, crew: vis.crew.length, pennants: vis.pennants.length, masts: vis.masts.length, vertices: vis.root.getChildMeshes().reduce((n, m) => n + m.getTotalVertices(), 0) };
           vis.dispose();
           return info;
         } catch (e) { return { ok: false, reason: e.message }; }

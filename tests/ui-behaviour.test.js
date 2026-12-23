@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { UI } from '../src/ui/ui.js';
+import { portPosition } from '../src/sim/geography.js';
 import { Game } from '../src/game/game.js';
 import { DEFAULT_BINDINGS } from '../src/core/input.js';
 import { World } from '../src/sim/world.js';
@@ -104,7 +105,7 @@ function tutorialHtml() {
 }
 
 function sailPrompt({ hostile = true } = {}) {
-  const prompts = [];
+  const prompts = [], at = portPosition({ id: 'havana' });
   const game = Object.create(Game.prototype);
   Object.assign(game, {
     mode: 'sail',
@@ -115,10 +116,10 @@ function sailPrompt({ hostile = true } = {}) {
       ship: { hull: 100, hullMax: 100 },
       weather: { windDir: 0, windSpeed: 1 },
       modifiers: {},
-      nearestPort: () => ({ port: { id: 'havana', name: 'Havana', owner: 'Spain', wealth: 500 }, dist: 10 }),
+      ports: { havana: { id: 'havana', name: 'Havana', owner: 'Spain', wealth: 500 } },
       isHostile: () => hostile,
     },
-    body: { x: 100, y: 0, z: 100, sailState: 2, rudder: 0, heading: 0, pitch: 0, heel: 0, update: () => ({}) },
+    body: { x: at.x + 10, y: 0, z: at.z, sailState: 2, rudder: 0, heading: 0, pitch: 0, heel: 0, update: () => ({}) },
     ui: { prompt: (html) => prompts.push(html) },
     input: { consume: () => false, isDown: () => false, axis: { x: 0 } },
     audio: { sfx() {} },

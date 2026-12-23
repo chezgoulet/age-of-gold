@@ -860,16 +860,18 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     }
     applyNight(portVisualNight);
   });
-  const makePeople = () => {
-    if (peopleMade) return;
+  let peopleTimer = null;
+  const runPeople = () => {
+    peopleTimer = null; if (disposedFlag) return;
+    const task = peopleTasks.shift();
+    if (task) { task(); peopleProgress++; setTimeout(runPeople, 0); }
+  };
+  // A town sighted from sea is peopled at leisure; one you land in, at once.
+  const makePeople = (now = true) => {
+    if (peopleMade) { if (now && peopleTimer) { clearTimeout(peopleTimer); runPeople(); } return; }
     peopleMade = true;
     peopleTotal = peopleTasks.length;
-    const run = () => {
-      if (disposedFlag) return;
-      const task = peopleTasks.shift();
-      if (task) { task(); peopleProgress++; setTimeout(run, 0); }
-    };
-    if (deferPeople) setTimeout(run, 5000); else run();
+    if (deferPeople && !now) peopleTimer = setTimeout(runPeople, 5000); else runPeople();
   };
   // Fauna lives immediately so animals are visible from the first frame.
   const fauna = createTownFauna(scene, root, layout, prof, { quality });
@@ -903,7 +905,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         people: { fixed: npcDefs.length, crowd: crowd.length, guards: guards.length, rosterFixed: fixedList.filter((d) => d[2]).length, rosterCrowd: crowdRoles.length, rosterGuards: guardRoster.length },
         crowdRoles: crowd.map((c) => c.role), guardRoles: guards.map((g) => g.role),
         fauna: fauna?.info || null, palms: palmsPlanted, bunting: pennantMeshes.length, banners: bannerMeshes.length,
-        warBarricades: prof.warVisual.barricades, mergedMeshes: mergedStatic.length, quality, crowdCap: visibleCrowdCap, guardCap: visibleGuardCap, lodDist, ready: peopleMade && peopleProgress >= peopleTotal,
+        warBarricades: prof.warVisual.barricades, mergedMeshes: mergedStatic.length + arch.meshes.length + furniture.meshes.length + dressing.meshes.length, quality, crowdCap: visibleCrowdCap, guardCap: visibleGuardCap, lodDist, ready: peopleMade && peopleProgress >= peopleTotal,
       };
     },
     setNight(night) { applyNight(night); },

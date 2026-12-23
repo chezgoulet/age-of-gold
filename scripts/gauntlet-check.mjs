@@ -270,7 +270,7 @@ try {
     return out;
   });
   evidence.ships = ships;
-  check('hero ship builder renders recognisable classes from canoe to first rate', ships.every((s) => s.ok && s.children >= 5 && s.sails >= 1 && s.rig) && ships.filter((s) => ['galleon', 'frigate', 'ship_of_the_line', 'first_rate'].includes(s.id)).every((s) => s.children >= 10 && s.sails >= 4), JSON.stringify(ships.map((s) => ({ id: s.id, n: s.children, sails: s.sails, rig: s.rig }))));
+  check('hero ship builder renders recognisable classes from canoe to first rate', ships.every((s) => s.ok && s.children >= 5 && s.sails >= 1 && s.rig) && ships.filter((s) => ['galleon', 'frigate', 'ship_of_the_line', 'first_rate'].includes(s.id)).every((s) => s.masts >= 3 && s.sails >= 8 && s.vertices > ships.find((o) => o.id === 'sloop').vertices), JSON.stringify(ships.map((s) => ({ id: s.id, n: s.children, masts: s.masts, vertices: s.vertices, sails: s.sails, rig: s.rig }))));
 
   console.log('• console/page errors');
   check('no page errors during gauntlet verification', errors.length === 0, errors.slice(0, 3).join(' | '));
