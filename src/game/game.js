@@ -440,10 +440,38 @@ export class Game {
     }
   }
 
+  /** Change scenes behind a title card: the build, its shaders and its lights all land out of sight, with time all but stopped. */
+  async cross(title, sub, fn) {
+    if (this.crossing) return;
+    this.crossing = 'leaving';
+    this.ui.holdNotices(true); this.ui.travelCard(title, sub);
+    await this.ui.fadeOut(260);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // let the card reach the screen before the build blocks it
+    try { fn(); this.crossing = 'dark'; await this.settled(); } catch (err) { console.error('crossing failed', err); }
+    this.crossing = false; this.ui.holdNotices(false); this.ui.travelCard(null);
+    this.ui.fadeIn(600);
+  }
+
+  /** Resolves once frames run smooth and nothing is left to compile, or after `limit` ms whatever happens. */
+  settled({ calm = 24, least = 700, limit = 9000 } = {}) {
+    const engine = this.scene.getEngine(), start = performance.now();
+    return new Promise((resolve) => {
+      let last = start, run = 0;
+      const look = () => {
+        const now = performance.now(), ready = !(this.mode === 'sail' && this._islandsDue) && (engine.areAllEffectsReady?.() ?? true);
+        run = ready && now - last < 40 ? run + 1 : 0; last = now;
+        if ((run >= calm && now - start > least) || now - start > limit) resolve(); else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+  }
+
   // ---------- Main update ----------
   update(dt) {
     this.frame++;
     this.input.update();
+    // Behind the card everything runs as it will be seen, camera and all, with time all but stopped.
+    if (this.crossing) { this.input.pressedSet.clear(); dt = Math.min(dt, 0.001); }
     const uiOpen = !this.ui.overlay.classList.contains('hidden');
     const dialogueOpen = !!this.ui.dialogueEl && !this.ui.dialogueEl.classList.contains('hidden');
     this.uiPaused = uiOpen || dialogueOpen;
@@ -454,7 +482,7 @@ export class Game {
       return;
     }
     if (!this.world) { this.input.endFrame(); return; }
-    const paused = this.paused || uiOpen || dialogueOpen;
+    const paused = this.paused || uiOpen || dialogueOpen || this.crossing === 'leaving';
     if (this.body) {
       this.world.playerPos = { x: this.body.x, z: this.body.z };
       this.world.playerHeading = this.body.heading;
@@ -525,7 +553,7 @@ export class Game {
     this._autosaveClock += dt;
     if (this._autosaveClock > 90 && !uiOpen) { this._autosaveClock = 0; this.autosave(); }
     this.input.endFrame();
-    this.qualityController.update(dt);
+    if (!this.crossing) this.qualityController.update(dt); // a town going up is no reason to drop the settings
   }
 
   resetFrameStats() {
@@ -660,17 +688,17 @@ export class Game {
       const p = this.dockCandidate;
       const hostile = w.shunned(p.owner);
       this.ui.prompt(hostile ? `<b>${p.name}</b> — hostile. <kbd>E</kbd> to sneak in at night · <kbd>X</kbd> attack the town` : `<b>${p.name}</b> · ${p.owner} · wealth ${p.wealth} · <kbd>E</kbd> go ashore · <kbd>X</kbd> attack`);
-      if (this.input.consume('interact')) hostile ? this.startStealth(p.id) : this.enterPort(p.id);
+      if (this.input.consume('interact')) hostile ? this.cross(p.name, 'You row in without a light.', () => this.startStealth(p.id)) : this.cross(p.name, p.tagline, () => this.enterPort(p.id));
       if (this.input.consume('attackTown')) { // turning on a friendly town takes a second thought
-        if (hostile || performance.now() - (this._sureOf?.[p.id] || -1e9) < 6000) { if (!hostile && w.flags.letterOfMarque === p.owner) w.flags.letterOfMarque = null; this.startLandBattle(p.id); }
+        if (hostile || performance.now() - (this._sureOf?.[p.id] || -1e9) < 6000) { if (!hostile && w.flags.letterOfMarque === p.owner) w.flags.letterOfMarque = null; this.cross(p.name, 'The boats pull for the beach.', () => this.startLandBattle(p.id)); }
         else { this._sureOf = { [p.id]: performance.now() }; this.ui.toast(`${p.name} is not your enemy. Press again to make her one.`, 'bad', 5000); }
       }
     } else if (this.digCandidate) {
       this.ui.prompt(`<b>Buried treasure</b> — ${this.digCandidate.name}. <kbd>E</kbd> go ashore and dig`);
-      if (this.input.consume('interact')) this.startTreasure(this.digCandidate.id);
+      if (this.input.consume('interact')) { const t = this.digCandidate; this.cross(t.name, 'You bring the chart and four shovels.', () => this.startTreasure(t.id)); }
     } else if (this.cityCandidate) {
       this.ui.prompt(`<b>${this.cityCandidate.name}</b> — the ruins wait. <kbd>E</kbd> enter`);
-      if (this.input.consume('interact')) this.startCity(this.cityCandidate.id);
+      if (this.input.consume('interact')) { const c = this.cityCandidate; this.cross(c.name, 'Nobody has walked here in a hundred years.', () => this.startCity(c.id)); }
     } else this.ui.prompt(null);
 
     // Combat.
@@ -732,20 +760,25 @@ export class Game {
 
   ensureIslandVisuals() {
     const pos = this.world.playerPos;
-    const active = new Set();
+    const active = new Set(), due = [];
     for (const port of Object.values(this.world.ports)) {
       const pp = portPosition(port);
       const d = Math.hypot(pp.x - pos.x, pp.z - pos.z);
       if (d < 3000) {
         active.add(port.id);
         if (!this.islandVisuals.has(port.id)) {
-          const vis = buildDistantIsland(this.scene, port);
-          vis.root.position.set(pp.x, 0, pp.z);
-          vis.root.computeWorldMatrix(true);
-          for (const m of vis.root.getChildMeshes()) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
-          this.islandVisuals.set(port.id, vis);
+          due.push({ port, pp, d });
         }
       }
+    }
+    // Raise them one a frame, nearest first: a whole horizon at once is a second's freeze.
+    due.sort((a, b) => a.d - b.d); this._islandsDue = Math.max(0, due.length - 1);
+    if (due.length) {
+      const { port, pp } = due[0], vis = buildDistantIsland(this.scene, port);
+      vis.root.position.set(pp.x, 0, pp.z);
+      vis.root.computeWorldMatrix(true);
+      for (const m of vis.root.getChildMeshes()) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
+      this.islandVisuals.set(port.id, vis);
     }
     for (const [id, vis] of this.islandVisuals) {
       if (!active.has(id)) { vis.dispose(); this.islandVisuals.delete(id); }
@@ -1203,7 +1236,7 @@ export class Game {
   updateAI(dt, paused) {
     if (!this.world) return;
     const entities = this.world.entities.filter((e) => e.alive);
-    const now = performance.now() / 1000;
+    const now = performance.now() / 1000; let built = false;
     this.ocean.setTraffic(entities.map((e) => ({ e, d: Math.hypot(e.x - (this.body?.x ?? 0), e.z - (this.body?.z ?? 0)) })).filter((q) => q.d < 700).sort((a, b) => a.d - b.d).slice(0, 7)
       .map(({ e }) => { const c = SHIP_BY_ID.get(e.shipClass) || {}; return { x: e.x, z: e.z, heading: e.heading || 0, length: c.length || 24, beam: c.beam || 6, speed: e.speed ?? 5 }; }));
     for (const e of entities) {
@@ -1211,6 +1244,8 @@ export class Game {
       if (dist > 2200) continue;
       let vis = this.aiVisuals.get(e.id);
       if (!vis) {
+        if (built && dist > 500) continue; // one hull a frame; the far ones can wait their turn
+        built = true;
         vis = buildSimpleShip(this.scene, e.shipClass, { nation: e.nation, key: e.id, quality: this.renderer.quality });
         vis.entity = e;
         this.aiVisuals.set(e.id, vis);
@@ -1821,8 +1856,8 @@ export class Game {
       case 'governor': case 'chief': case 'mission': this.openGovernor(port.id); break;
       case 'church': this.openChurch(port.id); break;
       case 'prison': this.openPrison(port.id); break;
-      case 'daughter': this.startDance(port.id); break;
-      case 'dock': this.leavePort(); break;
+      case 'daughter': this.cross('The Governor\u2019s Ball', port.name, () => this.startDance(port.id)); break;
+      case 'dock': this.cross(this.world.ship.name, 'Back aboard.', () => this.leavePort()); break;
       default: this.ui.toast('Nothing here but gulls and gossip.', 'info'); break;
     }
   }
@@ -2395,7 +2430,7 @@ export class Game {
     const distExit = Math.hypot(this.charPos.x - stealth.exit.x, this.charPos.z - stealth.exit.z);
     if (distExit < 9) {
       this.ui.prompt(stealth.prisonerFreed ? '<kbd>E</kbd> Away in the boat with him' : '<kbd>E</kbd> Give it up and leave by boat');
-      if (this.input.consume('interact')) this.finishStealth(stealth.prisonerFreed);
+      if (this.input.consume('interact')) this.cross(this.world.ship.name, 'You pull for the ship.', () => this.finishStealth(stealth.prisonerFreed));
     } else if (stealth.prisonerFreed) {
       this.ui.prompt(`Prisoner freed — reach the boat. Suspicion ${Math.round(stealth.suspicion * 100)}%`);
     } else {
@@ -2551,7 +2586,7 @@ export class Game {
     this.ui.updateLandUI(battle, this.landHp);
     if (battle.status !== 'active' && !this._landEnded) {
       this._landEnded = true; co?.cheer(battle.status === 'victory' ? 'player' : 'enemy');
-      setTimeout(() => { if (this.landBattle === battle) this.finishLandBattle(); }, 2600);
+      setTimeout(() => { if (this.landBattle === battle) this.cross(this.world.ship.name, battle.status === 'victory' ? 'The town is yours.' : 'You fall back to the boats.', () => this.finishLandBattle()); }, 2600);
     }
   }
 
@@ -3339,7 +3374,7 @@ export class Game {
         this.openGovernor(w.flags.atPort);
         break;
       }
-      case 'call-daughter': this.startDance(w.flags.atPort); break;
+      case 'call-daughter': { const at = w.flags.atPort; this.cross('The Governor\u2019s Ball', w.ports[at]?.name, () => this.startDance(at)); break; }
       case 'council-raid': {
         const res = petition(w, w.ports[w.flags.atPort], value);
         this.ui.toast(res.ok ? res.text : res.reason, res.ok ? 'good' : 'bad', 7000); if (res.ok) { this.audio.sfx('ding'); this.openGovernor(w.flags.atPort); }
@@ -3358,7 +3393,7 @@ export class Game {
         break;
       }
       case 'church-gossip': this.ui.toast(this.getGossip(w.ports[value])[1], 'info', 7000); break;
-      case 'start-stealth': this.startStealth(value); break;
+      case 'start-stealth': this.cross(w.ports[value]?.name, 'You wait for dark.', () => this.startStealth(value)); break;
       case 'bribe-jailer': {
         const fee = Math.round(500 * (1 - (w.modifiers.bribe || 0)));
         if (w.player.gold < fee) { this.ui.toast('Not enough gold.', 'bad'); break; }
@@ -3519,7 +3554,7 @@ export class Game {
       const { port, stop, choices } = this._customs; this._customs = null; this.ui.hideDialogue();
       const res = customsChoice(this.world, port, stop, choices[idx] || 'refuse');
       this.ui.toast(res.text, res.ok ? 'good' : 'bad', 7000); this.audio.sfx(res.ok ? 'coin' : 'hit');
-      if (res.leave) this.leavePort();
+      if (res.leave) this.cross(this.world.ship.name, 'Back aboard.', () => this.leavePort());
       return;
     }
     if (this._introChoices) {

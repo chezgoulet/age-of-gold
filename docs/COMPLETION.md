@@ -148,9 +148,12 @@ zone-based town roaming, bounded fauna). The December 2026 cast rebuild closed
 most of the character and cloth gap at conversation distance; animation is still
 library clips, not bespoke motion capture, and nobody outside development has
 playtested the game. Frame rates retaken on a quiet machine on 23
-December 2026 (RX 590, WebGPU, 1080p, high): sea, town, night raid and lost city
-60 fps with no frame over 22 ms; the opening of a landing averaged 57 fps with one
-176 ms frame, which misses the no-spike target there. The rest of §6 is implemented and covered by automated checks: 60 fps
+December 2026 (RX 590, WebGPU, 1080p, high): sea, town, landing
+and lost city 60 fps with no frame over 22 ms; night raid 59 fps with one 80 ms
+frame when started directly by script, without the title card. In play, scene
+changes now build behind a title card (`game.cross`): over twelve measured
+crossings ten showed no frame over 50 ms afterwards and the worst was 73 ms, where
+it had been up to 1.8 s. The card stays up 1-4 s. The rest of §6 is implemented and covered by automated checks: 60 fps
 sea/town/first-person at 1080p on RX 590 WebGPU and WebGL2 (p95 16.8 ms,
 benchmark gate passing), WebGPU compute ocean, PBR/IBL + runtime GI probes,
 battle theatre with save persistence, mid-duel/boarding/storm saves, walkable

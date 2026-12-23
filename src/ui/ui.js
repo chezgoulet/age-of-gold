@@ -95,7 +95,21 @@ export class UI {
     return new Promise((res) => setTimeout(res, ms));
   }
 
+  /** The words on the dark while a scene is built. */
+  travelCard(title, sub = '') {
+    const f = $('#fade'); if (title) f.innerHTML = `<div class="travel"><h2>${esc(title)}</h2><p>${esc(sub || '')}</p></div>`;
+    f.classList.toggle('travelling', !!title);
+  }
+
+  /** Notices raised behind the card wait until there is something to see. */
+  holdNotices(on) {
+    if (on) { this._held = this._held || []; return; }
+    const held = this._held || []; this._held = null;
+    for (const [fn, args] of held) this[fn](...args);
+  }
+
   toast(text, kind = 'info', ms = 4200) {
+    if (this._held) { this._held.push(['toast', [text, kind, ms]]); return; }
     const n = el('div', `toast ${kind}`, esc(text));
     this.toasts.appendChild(n);
     requestAnimationFrame(() => n.classList.add('show'));
@@ -107,6 +121,7 @@ export class UI {
   }
 
   banner(text, ms = 2600) {
+    if (this._held) { this._held.push(['banner', [text, ms]]); return; }
     this.bannerEl.textContent = text;
     this.bannerEl.classList.add('show');
     clearTimeout(this._bannerTimer);

@@ -512,3 +512,7 @@ body.inroom #hud,body.inroom #hud *{visibility:hidden!important}
 @keyframes doorway{from{background-color:#04090e}to{background-color:transparent}}
 html[data-reduce-motion=true] #overlay.inroom{animation:none}
 @media(max-width:900px){#overlay.inroom .screen{width:96vw}.room-line{display:none}}
+#fade.travelling{pointer-events:auto}
+#fade .travel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+#fade .travel h2{font-family:var(--serif);font-weight:500;font-size:34px;letter-spacing:.08em;color:var(--gold);margin:0 0 10px}
+#fade .travel p{font-family:var(--serif);font-style:italic;font-size:17px;color:#b9c4c8;margin:0;max-width:44ch}
