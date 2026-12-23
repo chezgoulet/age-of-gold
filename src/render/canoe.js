@@ -46,8 +46,8 @@ export function buildCanoe(scene, { nation = 'Native', nameKey = 'a', quality = 
   // Mat sail of plaited palm between two light yards.
   const sail = new TransformNode(`canoeSail_${nameKey}`, scene), sk = new Kit(), U = 6; sail.parent = body; sail.position.set(0, 4.45, 1.9);
   const S = (i, j) => [(i / U - 0.5) * (2.7 - j / U * 0.3), -j / U * 2.75, 0.12 + 0.42 * Math.sin(Math.PI * i / U) * Math.sin(Math.PI * Math.min(1, j / U * 0.9 + 0.06))];
-  for (let i = 0; i < U; i++) for (let j = 0; j < U; j++) for (const f of [1, -1]) sk.poly('thatch', [S(i, j), S(i + 1, j), S(i + 1, j + 1), S(i, j + 1)], [0, 0.1, f], (i + j) % 2 ? [1.0, 0.82, 0.54] : [0.86, 0.68, 0.42]);
-  sk.beam('timber', [-1.5, 0, 0.1], [1.5, 0, 0.1], 0.07, WOOD); sk.beam('timber', [-1.35, -2.75, 0.12], [1.35, -2.75, 0.12], 0.05, WOOD); sk.build(scene, sail, `canoeSail_${nameKey}`);
+  for (let i = 0; i < U; i++) for (let j = 0; j < U; j++) for (const f of [1, -1]) sk.poly('thatch', [S(i, j), S(i + 1, j), S(i + 1, j + 1), S(i, j + 1)], [0, 0.1, f], (i + j) % 2 ? [2.1, 1.8, 1.3] : [1.8, 1.5, 1.05]);
+  sk.beam('timber', [-1.5, 0, 0.1], [1.5, 0, 0.1], 0.07, WOOD); sk.beam('timber', [-1.35, -2.75, 0.12], [1.35, -2.75, 0.12], 0.05, WOOD); const mat = sk.build(scene, sail, `canoeSail_${nameKey}`);
   const flag = createFlag(scene, nation, { width: 0.9, height: 0.5 }); flag.parent = root; flag.position.set(0, sheer(1) + 1.05, -L / 2);
   // Paddlers, alternate sides.
   const crew = [], paddles = [];
@@ -59,7 +59,7 @@ export function buildCanoe(scene, { nation = 'Native', nameKey = 'a', quality = 
   });
   let set = 1, t = 0, furled = false;
   return {
-    root, body, hull: hull[0], sails: [], masts: [], flag, pennants: [], crew, cls, rig: cls.rig, hero, deckAt: () => floor, floorAt: () => floor, clearings: () => [[0, 0, floor]], dismasted: false,
+    root, body, hull: hull[0], sails: mat, masts: [sail], flag, pennants: [], crew, cls, rig: cls.rig, hero, deckAt: () => floor, floorAt: () => floor, clearings: () => [[0, 0, floor]], dismasted: false,
     gunPorts: (side) => [[side * 0.8, 0.8, -1], [side * 0.8, 0.8, 1]],
     duelGround: () => ({ bad: 0, player: [0, floor, -1.15], enemy: [0, floor, 1.0], view: { side: -1, back: 2.3, out: 1.25, up: 2.25 } }),
     setSailDamage() {}, setDismasted(down) { sail.setEnabled(!down); this.dismasted = !!down; }, stow() { furled = true; set = 0.05; },

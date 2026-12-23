@@ -617,7 +617,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     let pi = 0;
     for (const [a, b] of spans) {
       const ax = a[0], ay = a[1], az = a[2], bx = b[0], by = b[1], bz = b[2];
-      const rope = MeshBuilder.CreateCylinder('buntingRope', { height: Math.hypot(bx - ax, by - ay, bz - az), diameter: 0.045, tessellation: 4 }, scene);
+      const rope = MeshBuilder.CreateCylinder('buntingRope', { height: Math.hypot(bx - ax, by - ay, bz - az), diameter: 0.018, tessellation: 5 }, scene);
       rope.material = mats.iron;
       rope.position.set((ax + bx) / 2, (ay + by) / 2 - 0.35, (az + bz) / 2);
       // Orient rope along span via quaternion from +Y.

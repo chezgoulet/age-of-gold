@@ -117,13 +117,13 @@ worldPos.xyz+=vec3(gaSway.x*cw+sin(ph)*fl,length(gaSway.xy)*cw*0.3,gaSway.y*cw+c
 #endif
 ` };
     if (type !== 'fragment') return null;
-    return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+    return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(true), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(true), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
       let dm: f32=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);var dc: vec3f=uniforms.gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=fragmentInputs.vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3f(0.01));
       #endif
       surfaceAlbedo=surfaceAlbedo*mix(vec3f(1.0),dc,dm);}` }
-      : { CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+      : { CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(false), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(false), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
       float dm=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);vec3 dc=gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3(0.01));
@@ -131,6 +131,36 @@ worldPos.xyz+=vec3(gaSway.x*cw+sin(ph)*fl,length(gaSway.xy)*cw*0.3,gaSway.y*cw+c
       surfaceAlbedo=surfaceAlbedo*mix(vec3(1.0),dc,dm);}` };
   }
 }
+
+// The roughness map's red channel says what a texel is: 1 skin, .75 eye, .5 hair,
+// .25 hard goods, 0 cloth. Skin bleeds red at the edge of shadow and carries
+// pores, eyes are wet, and cloth shows its weave when you stand close to it.
+const EYE = (w) => `
+#if defined(REFLECTIVITY)
+{${w ? 'let' : 'float'} wet${w ? ': f32' : ''}=smoothstep(0.64,0.7,surfaceMetallicOrReflectivityColorMap.r)*(1.0-smoothstep(0.8,0.86,surfaceMetallicOrReflectivityColorMap.r));
+metallicRoughness.g=mix(metallicRoughness.g,0.07,wet);}
+#endif
+`;
+const FLESH = (w) => {
+  const V3 = w ? 'vec3f' : 'vec3', f = (n) => (w ? `let ${n}: f32` : `float ${n}`), v3 = (n) => (w ? `let ${n}: vec3f` : `vec3 ${n}`), v2 = (n) => (w ? `let ${n}: vec2f` : `vec2 ${n}`), uv = w ? 'fragmentInputs.vReflectivityUV' : 'vReflectivityUV';
+  return `
+#if defined(REFLECTIVITY) && !defined(UNLIT)
+{${f('id')}=surfaceMetallicOrReflectivityColorMap.r;${v2('q')}=${uv}*3770.0;${f('fine')}=1.0-smoothstep(0.7,2.2,length(fwidth(q)));
+${f('cloth')}=1.0-smoothstep(0.08,0.16,id);${f('sk')}=smoothstep(0.87,0.96,id);${f('wet')}=smoothstep(0.64,0.7,id)*(1.0-smoothstep(0.8,0.86,id));
+${f('weave')}=sin(q.x+q.y)*0.55+sin(q.x)*sin(q.y)*0.45;${f('pore')}=sin(q.x*0.83+sin(q.y*0.37)*2.0)*sin(q.y*0.71+sin(q.x*0.29)*2.0);
+${f('grain')}=1.0+fine*(cloth*weave*0.10+sk*pore*0.05);finalDiffuse*=grain;finalAmbient*=grain;
+${f('iris')}=wet*(1.0-smoothstep(0.10,0.38,dot(surfaceAlbedo,${V3}(0.33,0.34,0.33))));finalDiffuse=mix(finalDiffuse,${V3}(1.7,1.15,0.72)*finalDiffuse.r,iris);finalAmbient=mix(finalAmbient,${V3}(2.0,1.4,0.9)*finalAmbient.r,iris)*(1.0+wet*0.25);
+#if defined(LIGHT1) && defined(DIRLIGHT1)
+{${f('nl')}=dot(normalW,-light1.vLightData.xyz);${f('nv')}=clamp(dot(normalW,viewDirectionW),0.0,1.0);
+${f('band')}=smoothstep(-0.42,0.04,nl)*(1.0-smoothstep(0.04,0.58,nl));${v3('sun')}=light1.vLightDiffuse.rgb;
+${f('lit')}=clamp(dot(finalDiffuse,${V3}(0.333))/(dot(surfaceAlbedo*sun,${V3}(0.333))*0.08+0.001),0.0,1.0);
+finalDiffuse+=sk*band*(0.3+0.7*lit)*surfaceAlbedo*sun*${V3}(0.058,0.017,0.009);
+finalDiffuse+=(sk*0.05+cloth*0.035)*pow(1.0-nv,3.0)*surfaceAlbedo*sun*(0.4+0.6*lit);}
+#endif
+{${v3('h')}=normalize(viewDirectionW*1.15+${V3}(0.22,0.9,0.12));finalDiffuse+=${V3}(0.9,0.95,1.0)*wet*pow(max(dot(normalW,h),0.0),420.0)*(dot(finalDiffuse+finalAmbient,${V3}(0.6))+0.05)*5.0;}}
+#endif
+`;
+};
 
 function dress(m) {
   m.dyePlugin = new DyePlugin(m);

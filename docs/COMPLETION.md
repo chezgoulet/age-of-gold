@@ -28,7 +28,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Requirement | Status | Evidence |
 | --- | --- | --- |
 | Seamless FFT ocean, buoyancy, wind | ✅ | `render/ocean.js` 64² Phillips FFT + texture-displaced shader; `render/ship.js` samples the same height field; `tests/sim.test.js` covers wind/point-of-sail; screenshots `sail.png` |
-| One fully explorable port (Tortuga) with governor, tavern, shipwright, market | ✅ | `render/port.js` builds towns for all 53 settlements; `game/game.js` port mode + panels; e2e explores 7 ports across all styles; `port.png`, `market.png`, `governor.png` |
+| One fully explorable port (Tortuga) with governor, tavern, shipwright, market | ✅ | `render/port.js` builds towns for all 53 settlements; `game/game.js` port mode + panels; `render/rooms.js` puts a lived-in room behind each panel (tavern, governor, market, shipwright, church, prison, native great house); e2e explores 7 ports across all styles; `port.png`, `market.png`, `governor.png` |
 | Recruitable crew, food/morale, one upgradeable Sloop | ✅ | `sim/crew.js`, `sim/economy.js`, shipwright upgrades; unit tests for spoilage/cooper/wages/hiring; e2e buys repairs and a specialist |
 | AI merchant to attack, seamless boarding and swordfight | ✅ | `sim/ai.js` merchant traffic, `sim/combat.js` broadside/boarding, `sim/duel.js` + 3D deck duel; e2e takes a prize; `battle.png`, `duel.png` |
 | Governor's daughter dance with dialogue choices | ✅ | `sim/dance.js`, `game/scenes.js` ballroom, 3-movement rhythm + 2 dialogue stages + gifts + proposal; unit tests + e2e; `dance.png` |
@@ -142,9 +142,13 @@ screen. That full loop is exercised end-to-end by `scripts/e2e.mjs`.
 The remaining gaps are the 20-hour campaign run (not passed; the 10-hour soak
 passed on the November build and has not been repeated since), recorded orchestral/voice audio (explicitly scoped in `docs/AUDIO.md`;
 no performers/assets are available in this repository), and the qualitative
-gauntlet gaps noted in `GAUNTLET-REPORT.md` (stylised character/cloth fidelity,
-LOD-capped animated townsfolk, zone-based town roaming, bounded fauna, lighter
-AI ship models). Everything else in §6 is implemented and verified: 60 fps
+gauntlet gaps noted in `GAUNTLET-REPORT.md` (LOD-capped animated townsfolk,
+zone-based town roaming, bounded fauna). The December 2026 cast rebuild closed
+most of the character and cloth gap at conversation distance; animation is still
+library clips, not bespoke motion capture, and nobody outside development has
+playtested the game. Frame rates of 23 December 2026 were taken on a machine
+busy with other work: interleaved with the build before the cast rebuild, the
+two were level, but the quiet-machine 60 fps figure has not been retaken since. Everything else in §6 is implemented and verified: 60 fps
 sea/town/first-person at 1080p on RX 590 WebGPU and WebGL2 (p95 16.8 ms,
 benchmark gate passing), WebGPU compute ocean, PBR/IBL + runtime GI probes,
 battle theatre with save persistence, mid-duel/boarding/storm saves, walkable

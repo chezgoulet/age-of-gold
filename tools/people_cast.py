@@ -9,7 +9,7 @@ def brow(n='eyebrow010', **k): return ('eyebrows', n, {'cap': 200, **k})
 def beard(n='rehmanpolanski_beard', **k): return ('clothes', n, {'cap': 1200, 'open': True, **k})
 def man(**k): return dict(dict(gender=1.0, age=0.5, muscle=0.55, weight=0.5, proportions=0.6, height=0.52), **k)
 def woman(**k): return dict(dict(gender=0.0, age=0.5, muscle=0.45, weight=0.5, proportions=0.6, height=0.5, cupsize=0.5, firmness=0.6), **k)
-BOOTS = ('clothes', 'culturalibre_male_boots', {'cap': 1500, 'rough': 0.55}); SHOES = ('clothes', 'shoes04', {'cap': 1000, 'rough': 0.4}); BROWNS = ('clothes', 'shoes01', {'cap': 1000, 'rough': 0.5, 'gain': (0.6, 0.55, 0.5)})
+BOOTS = ('clothes', 'culturalibre_male_boots', {'cap': 3600, 'rough': 0.55}); SHOES = ('clothes', 'shoes04', {'cap': 1000, 'rough': 0.4}); BROWNS = ('clothes', 'shoes01', {'cap': 1000, 'rough': 0.5, 'gain': (0.6, 0.55, 0.5)})
 FLATS = ('clothes', 'toigo_flats', {'cap': 500, 'rough': 0.5, 'gain': (0.4, 0.35, 0.3)})
 LINEN, STOCK, BUFF = '#d8cfba', '#cfc6b2', '#c9b48a'
 TAN = (0.90, 0.77, 0.66); SUN = (0.82, 0.68, 0.56); PALE = (1.0, 0.92, 0.86)
@@ -18,7 +18,7 @@ SKIN = lambda n, g=TAN, **k: {'name': n, 'gain': g, **k}
 
 CAST = {
     'captain': {'hero': True, 'tris': 20000, 'body': man(age=0.52, muscle=0.66, height=0.58), 'skin': SKIN('young_caucasian_male2', (0.92, 0.80, 0.70)),
-        'wear': {'stockings': '#4a4034', 'shirt': {'color': LINEN, 'v': 0.13}, 'waistcoat': '#5b2320', 'breeches': ('#3a3128', 1.2, 0.022), 'coat': {'color': '#1f2c44', 'cuff': '#8a6a2e', 'buttons': '#c9a24a', 'open': 0.07}, 'belt': '#3b2617', 'baldric': '#4a2f1c', 'hat': ('tricorn', '#1d1815', '#b8923f'), 'cravat': LINEN},
+        'wear': {'stockings': '#4a4034', 'shirt': {'color': LINEN, 'v': 0.13}, 'waistcoat': '#5b2320', 'breeches': ('#3a3128', 1.3, 0.022), 'coat': {'color': '#1f2c44', 'cuff': '#8a6a2e', 'buttons': '#c9a24a', 'open': 0.07}, 'belt': '#3b2617', 'baldric': '#4a2f1c', 'hat': ('tricorn', '#1d1815', '#b8923f'), 'cravat': LINEN},
         'assets': [EYES, brow(), hair('ponytail01', gain=BROWN), BOOTS]},
     'sailor': {'body': man(age=0.46, muscle=0.6), 'skin': SKIN('young_caucasian_male', SUN),
         'wear': {'stockings': '#b9ad95', 'shirt': {'color': LINEN, 'stripe': ('#3c4f6b', 'h'), 'sleeve': 1.6}, 'breeches': ('#8a7a5c', 1.45, 0.045), 'legcloth': 'canvas', 'kerchief': ('#8c2f28', 0.004), 'neck': '#2f3f5c', 'belt': '#5a3a24'},

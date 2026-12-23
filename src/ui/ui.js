@@ -580,7 +580,7 @@ export class UI {
           <div>
             <h3>Missions</h3>
             ${missions.map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g · ${q.deadlineDays} days</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Accept</button></div>`).join('')}
-            ${this.actions([...(['Native', 'Pirate'].includes(port.owner) ? [] : [{ action: 'request-letter', label: 'Request a letter of marque' }]), { action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
+            ${this.actions([...(['Native', 'Pirate'].includes(port.owner) || port.type === 'mission' ? [] : [{ action: 'request-letter', label: 'Request a letter of marque' }]), { action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
           </div>
           <div>
             <h3>The Household</h3>
@@ -589,7 +589,7 @@ export class UI {
             </div>` : '<p class="muted">There is no daughter in this house.</p>'}
             <h3>Disposition</h3>
             <p class="muted">${port.owner === 'Native' ? 'The islanders' : port.owner === 'Pirate' ? 'The Brethren' : port.owner}: ${Math.round(world.reputation(port.owner))} reputation · town unrest ${Math.round((port.unrest || 0) * 100)}%</p>
-            ${this.actions([{ action: 'council-raid', value: port.id, label: 'Propose an attack on a rival port', kind: 'ghost' }])}
+            ${['village', 'mission'].includes(port.type) ? '' : this.actions([{ action: 'council-raid', value: port.id, label: 'Propose an attack on a rival port', kind: 'ghost' }])}
           </div>
         </div>
       </div>
