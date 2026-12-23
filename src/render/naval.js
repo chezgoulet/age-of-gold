@@ -5,7 +5,7 @@ import { ParticleSystem, DynamicTexture, Color4, Vector3, MeshBuilder, PBRMateri
 
 const R = (a, b) => a + Math.random() * (b - a);
 
-function puffSheet(scene) { // four billows on one sheet
+export function puffSheet(scene) { // four billows on one sheet
   const t = new DynamicTexture('puffs', 512, scene, true), g = t.getContext(); g.clearRect(0, 0, 512, 512);
   let s = 11; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   for (let c = 0; c < 4; c++) {

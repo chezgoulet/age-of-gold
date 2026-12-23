@@ -4,6 +4,7 @@
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
 import { localSize } from './townplan.js';
+import { furnishCommons, dugout } from './commons.js';
 
 const Y = 2.2, TAU = Math.PI * 2;
 // Tints over a dark scanned timber: sun-bleached, tarred, and fresh-sawn.
@@ -138,7 +139,8 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
   }
   const plan = layout.plan; if (plan.well) { const grand = !layout.isVillage && !layout.isMission && prof.wealth >= 3; put(plan.well.x, plan.well.z, 0.3, () => (grand ? fountain : well)(k), 0, Y); clutter.push({ x: plan.well.x, z: plan.well.z, r: grand ? 2.65 : 1.2 }); }
   const by = (t) => layout.buildings.find((b) => b.type === t), town = !layout.isVillage && !layout.isMission;
-  for (const [x, z, yaw] of plan.carts.slice(0, 2 + Math.min(3, prof.wealth || 2))) put(x, z, yaw, () => cart(k, 0.2), 1.3);
+  const rural = town ? { hearths: [], spots: [] } : furnishCommons(k, layout, r, { heightAt, free, clutter, seats });
+  if (!layout.isVillage) for (const [x, z, yaw] of plan.carts.slice(0, 2 + Math.min(3, prof.wealth || 2))) put(x, z, yaw, () => cart(k, 0.2), 1.3);
   if (town && plan.stocks) put(plan.stocks.x, plan.stocks.z, 0.5, () => stocks(k), 1.1);
   const yard = by('shipwright');
   if (yard) { // a small vessel on the stocks beside the yard, if the ground allows
@@ -156,6 +158,7 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
     let d = 30; while (d < 260 && heightAt(sx * d, sz * d) > 1.15) d += 1.2; const x = sx * d, z = sz * d, y = heightAt(x, z); if (y < 0.35 || y > 1.7 || (Math.abs(x) < 24 && z > 40)) continue;
     if (n % 3 === 2) { put(x - sx * 3, z - sz * 3, a, () => netRack(k, 4.2), 1.8) && n++; continue; }
     const lie = r.next() < 0.3, yaw = a + r.float(-0.5, 0.5), fx = Math.sin(yaw), fz = Math.cos(yaw), g = (dx, dz) => (heightAt(x + dx, z + dz) - heightAt(x - dx, z - dz)) / 2;
+    const tilt = [g(fz * 0.8, -fx * 0.8) / 0.8, g(fx * 2, fz * 2) / 2]; if (layout.isVillage) { put(x, z, yaw, () => dugout(k, r.float(5, 7.5), tilt), 1.6, y) && n++; continue; }
     put(x, z, yaw, () => boat(k, r.float(4, 5.2), r.float(1.45, 1.75), PAINT[r.int(0, 3)], { lie, slope: [g(fz * 0.8, -fx * 0.8) / 0.8, g(fx * 2, fz * 2) / 2] }), 1.9, y) && n++;
   }
   // Driftwood: silvered limbs with a kink and a few snapped branches.
@@ -166,5 +169,5 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
   const meshes = k.build(scene, parent, `furnish_${layout.portId}`);
   // Afloat at the pier; returned separately so the swell can rock them.
   const afloat = (layout.isVillage ? [] : [[8.6, 66, 0.1], [9.4, 74, -0.15], [-8.8, 70, 3.0]]).map(([x, z, yaw], i) => { const b = new Kit(); boat(b, 5, 1.7, PAINT[(i + r.int(0, 3)) % 4]); return { x, z, yaw, meshes: b.build(scene, parent, `skiff_${layout.portId}_${i}`) }; });
-  return { meshes, clutter, seats, afloat };
+  return { meshes, clutter, seats, afloat, hearths: rural.hearths, spots: rural.spots };
 }

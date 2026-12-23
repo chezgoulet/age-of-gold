@@ -67,7 +67,7 @@ export function townSpots(layout, prof, seats, nav, rng) {
   const inn = by('tavern'); if (inn) for (const lx of [-3.6, 4.4, 5.6]) { const [x, z, q] = front(inn, lx, 1.1); add('tavern', x, z, q + rng.float(-0.4, 0.4), lx > 5 ? 'dance' : 'armsFolded', { stand: true }); }
   const yard = by('shipwright'); if (yard) { [[-3, 2.6, 'workChop'], [0.5, 3.2, 'workFix'], [3.4, 2.8, 'workChop']].forEach(([lx, o, st]) => { const [x, z, q] = front(yard, lx, o); add('yard', x, z, q + rng.float(-0.8, 0.8), st, { long: true }); }); }
   const church = by('church'); if (church) for (const [lx, o] of [[-2.2, 2.6], [2.4, 3], [0, 4.6]]) { const [x, z, q] = front(church, lx, o); add('church', x, z, q + Math.PI, lx ? 'idle' : 'armsFolded'); }
-  if (layout.isVillage) { for (let i = 0; i < 7; i++) add('plant', -18 + i * 6 + rng.float(-1, 1), 22 + rng.float(-3, 3), rng.float(0, 6.28), i % 2 ? 'workHarvest' : 'workPlant', { long: true }); }
+  for (const { type, x, z, yaw, state, ...o } of layout.spots || []) add(type, x, z, yaw, state, o);
   for (const x of [-17, -11.5, -7.5, 8, 12, 16]) add('sea', x, 60.1, rng.float(-0.3, 0.3), 'armsFolded');
   for (const [x, z] of [[-2.5, 79], [2.6, 73], [-2.4, 64], [2.5, 60]]) add('cargo', x, z, x < 0 ? -1.57 : 1.57, 'workFix', { load: true });
   for (const [t, lx] of [['market', 6], ['tavern', -6], ['shipwright', 5], ['warehouse', 0], ['merchant', 0]]) { const b = by(t); if (b) { const [x, z, q] = front(b, lx, 2.2); add('store', x, z, q + Math.PI, 'interact', { unload: true }); } }
@@ -92,7 +92,7 @@ export function appetite(role, type, hour, storm = 0) {
   const night = hour >= 21.5 || hour < 5.5, evening = hour >= 17.5 && !night, reveller = ['sailor', 'drunk', 'scoundrel', 'smuggler', 'musician', 'crew'].includes(role);
   if (night) return type === 'home' ? (reveller ? 3 : 60) : type === 'tavern' ? (reveller ? 9 : 0.5) : type === 'sea' && role === 'smuggler' ? 3 : 0;
   const work = WORK[role]?.includes(type) ? (evening ? 2 : 8) : 0;
-  const base = { stall: 0, yard: 0, cargo: 0, store: 0, plant: 0, tavern: evening ? 4 : 1, shop: evening ? 0.8 : 2.4, chat: 2.2, bench: 1.6, sea: 0.7, church: hour > 6 && hour < 9 ? 2.5 : 0.6, well: 1.1, home: evening ? 1.2 : 0.25 }[type] ?? 0;
+  const base = { stall: 0, yard: 0, cargo: 0, store: 0, plant: 0, court: evening ? 4 : 1.6, tavern: evening ? 4 : 1, shop: evening ? 0.8 : 2.4, chat: 2.2, bench: 1.6, sea: 0.7, church: hour > 6 && hour < 9 ? 2.5 : 0.6, well: 1.1, home: evening ? 1.2 : 0.25 }[type] ?? 0;
   return role === 'child' ? (['shop', 'chat', 'well', 'sea', 'church'].includes(type) ? 1 : 0) + (type === 'home' && evening ? 3 : 0) : work + base;
 }
 

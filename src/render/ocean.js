@@ -27,9 +27,13 @@ uniform float uTile;
 uniform float uRes;
 uniform float time;
 vec4 field(vec2 p, float tile) {
-  vec2 uv = (p / tile + 0.5) * uRes, i = floor(uv), f = fract(uv);
-  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  return texture2DLodEXT(heightMap, (i + f + 0.5) / uRes, 0.0);
+  // Cubic B-spline in four taps: anything cheaper shows the ten-metre lattice
+  // as rows of domes once the sea gets up.
+  vec2 uv = (p / tile + 0.5) * uRes, i = floor(uv), f = fract(uv), f2 = f * f, f3 = f2 * f;
+  vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec2 s0 = w0 + w1, s1 = w2 + w3, a = (i - 0.5 + w1 / s0) / uRes, b = (i + 1.5 + w3 / s1) / uRes;
+  return (texture2DLodEXT(heightMap, a, 0.0) * s0.x + texture2DLodEXT(heightMap, vec2(b.x, a.y), 0.0) * s1.x) * s0.y
+    + (texture2DLodEXT(heightMap, vec2(a.x, b.y), 0.0) * s0.x + texture2DLodEXT(heightMap, b, 0.0) * s1.x) * s1.y;
 }
 const mat2 R2 = mat2(0.7986, 0.6018, -0.6018, 0.7986);
 // Seabed depth in metres; open sea outside the mapped square.
@@ -57,7 +61,7 @@ void main() {
   vec4 s = field(p, uTile);
   float h = (s.r + field(R2 * p, uTile * 0.137).r * 0.105) * uAmp * calm * far;
   vRest = p; vHeight = h;
-  vWorld = vec3(p.x + s.g * 1.35 * uAmp * calm * far, h, p.y + s.b * 1.35 * uAmp * calm * far);
+  vWorld = vec3(p.x + s.g * 2.0 * uAmp * calm * far, h, p.y + s.b * 2.0 * uAmp * calm * far);
   gl_Position = viewProjection * vec4(vWorld, 1.0);
 }
 `;
@@ -139,7 +143,10 @@ void main() {
   // Foam: whitecaps, surf and the ship's own wash.
   float lc = lace(p * 0.75), lf = lace(p * 0.23 + 11.0);
   float slope = length(vec2(hx, hz)) * uAmp / (2.0 * e);
-  float cap = smoothstep(0.62, 1.05, crestT * 0.72 + slope * 0.9 + nz(p * 0.05 - uWindDir * time * 0.12) * 0.34) * smoothstep(7.0, 20.0, uWind) * mix(0.35, 1.0, storm + uWind * 0.03) * calm;
+  // A sea breaks where it is both high and steep, in gusts, never all along the row.
+  vec2 along = vec2(dot(p, uWindDir), dot(p, wx));
+  float lift = smoothstep(0.35, 2.2, vHeight / max(uAmp, 0.05)), gust = nz(p * 0.05 - uWindDir * time * 0.12) * 0.6 + nz(p * 0.013 + 31.0) * 0.4;
+  float cap = smoothstep(0.50, 0.86, lift * 0.52 + slope * 1.1 + (gust - 0.5) * 1.15 + (nz(along * vec2(0.09, 0.34)) - 0.5) * 0.5) * smoothstep(7.0, 20.0, uWind) * mix(0.35, 1.0, storm + uWind * 0.03) * calm;
   float d0 = seaDepth(p) + vHeight * 0.4;
   float set = sin(d0 * 2.6 + time * 0.85 + nz(p * 0.06) * 7.0) * 0.5 + 0.5;
   float surf = smoothstep(1.9, 0.15, d0) * (0.22 + 0.95 * set * set * set) + smoothstep(0.30, 0.0, d0) * 0.85;
@@ -159,7 +166,9 @@ void main() {
     col = mix(col, vec3(0.05, 0.30, 0.31) * (0.2 + sunUp) * day, clamp(churn * K.z * 0.5, 0.0, 0.6));
   }
   col *= 1.0 - shade * 0.5;
-  float foam = clamp(smoothstep(0.42, 0.95, cap * (0.55 + lc * 0.75)) * (0.35 + 0.65 * lf) * mid
+  // Spindrift: thin torn streaks laid down the wind in a gale.
+  float drift = smoothstep(0.54, 0.80, nz((along + 1.2 * nz(p * 0.11)) * vec2(0.16, 2.6) + 17.0) * 0.55 + nz(along * vec2(0.05, 0.7)) * 0.45) * smoothstep(17.0, 34.0, uWind) * calm * mid * smoothstep(0.35, 0.75, lf * 0.6 + lc * 0.4);
+  float foam = clamp(smoothstep(0.30, 0.95, cap * (0.15 + lc * 1.1)) * (0.30 + 0.70 * lf) * mid + drift * 0.34
     + surf * smoothstep(0.25, 0.75, lc * 0.75 + surf * 0.45) + clamp(wash, 0.0, 1.2) * smoothstep(0.22, 0.72, lc * 0.72 + wash * 0.36), 0.0, 1.0);
   vec3 foamLit = (sunColor * (0.30 + 0.62 * max(dot(N, sunDir), 0.0)) + mix(zenith, horizon, 0.5) * 0.45) * mix(1.0, 0.5, storm);
   col = mix(col, foamLit, foam * 0.9);
@@ -173,6 +182,9 @@ void main() {
   gl_FragColor = vec4(finishColor(col), clamp(a, 0.0, 1.0));
 }
 `;
+
+/** Cubic B-spline weight of tap j (0..3), matching field() in the shader. */
+const spline = (f, j) => (j === 0 ? (1 - f) ** 3 : j === 1 ? 4 - 6 * f * f + 3 * f ** 3 : j === 2 ? 1 + 3 * f + 3 * f * f - 3 * f ** 3 : f ** 3) / 6;
 
 export class FFTOcean {
   constructor(scene, { size = 9000, tile = 620, quality = 'high' } = {}) {
@@ -339,11 +351,13 @@ export class FFTOcean {
     const wdir = this.wind.dir;
     // Fixed phases: a wind shift reshapes the sea without teleporting waves.
     if (!this.phases) this.phases = Float32Array.from({ length: n * n }, () => this.rng.float(0, Math.PI * 2));
-    const Lw = (windSpeed * windSpeed) / G;
+    // Short-fetch seas: about 40 m from crest to crest in a breeze, 200 m in a gale.
+    const Lw = Math.max(4.6, (windSpeed * windSpeed * 0.22) / G);
     for (let iy = 0; iy < n; iy++) {
       for (let ix = 0; ix < n; ix++) {
-        const kx = (2 * Math.PI * (ix - n / 2)) / L;
-        const ky = (2 * Math.PI * (iy - n / 2)) / L;
+        // Zero frequency first, as the FFT expects.
+        const kx = (2 * Math.PI * (ix < n / 2 ? ix : ix - n)) / L;
+        const ky = (2 * Math.PI * (iy < n / 2 ? iy : iy - n)) / L;
         const i = iy * n + ix;
         this.kx[ix] = kx; this.ky[iy] = ky;
         const k2 = kx * kx + ky * ky;
@@ -433,7 +447,7 @@ export class FFTOcean {
     this.acc += dt;
     // Wind builds the sea gradually: a breeze ripples, a gale stands up walls.
     const speed = wind?.speed ?? this.wind.speed, storm = this._storm || 0;
-    const target = Math.min(1.5, 0.07 + Math.pow(speed / 24, 1.7) * 0.62 + storm * 0.8);
+    const target = Math.min(2.2, 0.08 + Math.pow(speed / 24, 1.7) * 0.72 + storm * 1.1);
     this.amp += (target - this.amp) * Math.min(1, dt * 0.25);
     for (const m of this.materials) {
       m.setFloat('time', this.time); m.setFloat('uAmp', this.amp); m.setFloat('uWind', speed);
@@ -540,9 +554,9 @@ export class FFTOcean {
     const n = this.res;
     let u = (x / tile + 0.5) * n, v = (z / tile + 0.5) * n;
     u = ((u % n) + n) % n; v = ((v % n) + n) % n;
-    const x0 = Math.floor(u) % n, y0 = Math.floor(v) % n, x1 = (x0 + 1) % n, y1 = (y0 + 1) % n;
-    const q = (f) => f * f * f * (f * (f * 6 - 15) + 10), fx = q(u - Math.floor(u)), fy = q(v - Math.floor(v)), H = this.worldHeight;
-    return (H[y0 * n + x0] * (1 - fx) + H[y0 * n + x1] * fx) * (1 - fy) + (H[y1 * n + x0] * (1 - fx) + H[y1 * n + x1] * fx) * fy;
+    const iu = Math.floor(u), iv = Math.floor(v), fx = u - iu, fy = v - iv, H = this.worldHeight; let sum = 0;
+    for (let j = 0; j < 4; j++) { const row = ((iv + j - 1 + n) % n) * n; sum += spline(fy, j) * (spline(fx, 0) * H[row + (iu - 1 + n) % n] + spline(fx, 1) * H[row + iu % n] + spline(fx, 2) * H[row + (iu + 1) % n] + spline(fx, 3) * H[row + (iu + 2) % n]); }
+    return sum;
   }
 
   sampleGround(x, z) { return this.sampleHeight(x, z); }

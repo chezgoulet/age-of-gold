@@ -58,7 +58,7 @@ void main() {
     vec2 c = floor(sp); vec2 r = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453);
     float star = step(0.90, r.x) * smoothstep(0.05 + 0.16 * fract(r.x * 57.0), 0.0, length(fract(sp) - 0.25 - 0.5 * r.yx)) * (0.6 + 0.4 * sin(time * 2.0 + r.y * 40.0));
     float band = exp(-abs(dir.y - 0.45 + dir.x * 0.5) * 6.0) * (0.4 + 0.6 * texture2DLodEXT(noiseTex, sp * 0.0012, 0.0).r);
-    col += (vec3(0.75, 0.85, 1.0) * star * 0.7 + vec3(0.30, 0.34, 0.5) * band * 0.035) * night * smoothstep(0.0, 0.2, dir.y);
+    col += (vec3(0.75, 0.85, 1.0) * star * 0.7 + vec3(0.30, 0.34, 0.5) * band * 0.035) * night * (1.0 - storm) * smoothstep(0.0, 0.2, dir.y);
     // The moon rides opposite the sun.
     vec3 md = normalize(vec3(0.45, 0.62, 0.55)); float m = dot(dir, md);
     col += vec3(0.9, 0.93, 1.0) * (smoothstep(0.99955, 0.99970, m) * 1.6 * (0.7 + 0.3 * texture2DLodEXT(noiseTex, dir.xy * 0.9, 0.0).r) + pow(max(m, 0.0), 220.0) * 0.12) * night;
@@ -182,18 +182,20 @@ export class SkySystem {
     const dt = new DynamicTexture('sprayTex', { width: 32, height: 32 }, this.scene, false);
     const ctx = dt.getContext();
     const grad = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-    grad.addColorStop(0, 'rgba(255,255,255,0.9)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = grad; ctx.fillRect(0, 0, 32, 32);
-    dt.update();
-    const ps = new ParticleSystem('spray', 600, this.scene);
+    grad.addColorStop(0, 'rgba(255,255,255,0.10)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.clearRect(0, 0, 32, 32); ctx.fillStyle = grad; ctx.fillRect(0, 0, 32, 32);
+    // Flecks in a faint veil of mist: torn water, not a ball of light.
+    for (let i = 0; i < 7; i++) { const a = i * 2.1 + 0.5, d = 3 + (i * 5 % 7), x = 16 + Math.cos(a) * d, y = 16 + Math.sin(a) * d, q = 3.5 + i % 3 * 1.6, f = ctx.createRadialGradient(x, y, 0, x, y, q); f.addColorStop(0, 'rgba(255,255,255,0.26)'); f.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = f; ctx.fillRect(0, 0, 32, 32); }
+    dt.hasAlpha = true; dt.update();
+    const ps = new ParticleSystem('spray', 900, this.scene);
     ps.particleTexture = dt;
     ps.emitter = new Vector3(0, 0, 0);
     ps.minEmitBox = new Vector3(-12, 0, -12);
     ps.maxEmitBox = new Vector3(12, 1, 12);
     ps.color1 = new Color4(1, 1, 1, 0.35);
     ps.color2 = new Color4(0.8, 0.9, 1, 0.2);
-    ps.minSize = 0.5; ps.maxSize = 1.8;
+    ps.minSize = 0.9; ps.maxSize = 2.8; ps.minInitialRotation = 0; ps.maxInitialRotation = 6.28; ps.colorDead = new Color4(1, 1, 1, 0);
+    ps.addSizeGradient(0, 0.5, 0.9); ps.addSizeGradient(1, 2.2, 4.2);
     ps.minLifeTime = 0.5; ps.maxLifeTime = 1.4;
     ps.emitRate = 0;
     ps.gravity = new Vector3(0, -4, 0);
@@ -229,6 +231,8 @@ export class SkySystem {
     // A hurricane shuts out the day: a low, slate-green lid with no horizon.
     const gale = Math.max(0, Math.min(1, ((w.force || 0) - 0.15) / 0.7)), lid = 1 - gale * 0.72;
     zenith = mixC3(zenith, new Color3(0.05, 0.075, 0.085), gale * 0.8).scale(lid); horizon = mixC3(horizon, new Color3(0.20, 0.245, 0.24), gale * 0.85).scale(lid);
+    // Storm cloud holds a sullen grey light of its own, even at night.
+    zenith = mixC3(zenith, new Color3(0.034, 0.042, 0.056), night * w.storm * 0.8); horizon = mixC3(horizon, new Color3(0.075, 0.092, 0.112), night * w.storm * 0.8);
     this.mat.setVector3('sunDir', dir);
     this.mat.setColor3('sunColor', sunColor);
     this.mat.setColor3('zenith', zenith);
@@ -262,7 +266,7 @@ export class SkySystem {
     }
     if (this.sunLight) this.sunLight.position.copyFrom(camera.position).addInPlace(lit.scale(300));
     if (this.hemi && refreshLights) {
-      this.hemi.intensity = (0.16 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * 0.16;
+      this.hemi.intensity = (0.16 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * (0.16 + w.storm * 0.26);
       this.hemi.diffuse = mixC3(mixC3(new Color3(0.60, 0.77, 1.0), new Color3(0.78, 0.66, 0.72), low), new Color3(0.34, 0.46, 0.8), night);
       this.hemi.groundColor = mixC3(new Color3(0.40, 0.34, 0.25), new Color3(0.05, 0.08, 0.13), night);
     }
@@ -290,6 +294,7 @@ export class SkySystem {
       this._rain.ps.emitter = camera.position.clone();
       const blow = Math.max(0, w.windSpeed - 10) * 1.5, bx = -Math.sin(w.windDir) * blow, bz = -Math.cos(w.windDir) * blow, ps = this._rain.ps;
       ps.emitRate = 1800 * w.rain * (1 + gale * 2.2); ps.minSize = 0.25 + gale * 0.25; ps.maxSize = 0.7 + gale * 0.7; ps.direction1.set(bx - 3, -30, bz - 3); ps.direction2.set(bx + 3, -30, bz + 3); ps.gravity.set(bx * 1.4, -90, bz * 1.4);
+      { const L = 0.22 + 0.78 * (1 - night) + this.flash; ps.color1.set(0.7 * L, 0.8 * L, 0.95 * L, 0.45); ps.color2.set(0.8 * L, 0.85 * L, L, 0.35); }
       ps.emitter.x -= bx * 0.4; ps.emitter.z -= bz * 0.4;
       if (!this._rain.ps.isStarted?.()) { /* started below */ }
       this._rain.ps.start();
@@ -298,7 +303,8 @@ export class SkySystem {
     if (w.storm > 0.3) {
       if (!this._spray) this._spray = this._makeSpray();
       this._spray.ps.emitter = new Vector3(playerPos?.x ?? 0, 1, playerPos?.z ?? 0);
-      this._spray.ps.emitRate = 240 * w.storm * (1 + gale);
+      this._spray.ps.emitRate = 320 * w.storm * (1 + gale);
+      { const sp = this._spray.ps, k = Math.max(4, w.windSpeed * 0.45), dx = -Math.sin(w.windDir) * k, dz = -Math.cos(w.windDir) * k, L = 0.1 + 0.8 * (1 - night) * (1 - w.storm * 0.35) + this.flash * 0.6; sp.direction1.set(dx * 0.7 - 1.5, 0.8, dz * 0.7 - 1.5); sp.direction2.set(dx * 1.3 + 1.5, 4.2, dz * 1.3 + 1.5); sp.color1.set(L, L * 1.03, L * 1.06, 0.55); sp.color2.set(L * 0.85, L * 0.9, L * 0.95, 0.35); }
       this._spray.ps.start();
     } else if (this._spray) this._spray.ps.stop();
     return this.state;

@@ -23,6 +23,7 @@ import { propsReady, dressTown } from './dressing.js';
 import { Crowd, peopleReady } from './people.js';
 import { createTownLife } from './townlife.js';
 import { furnishTown } from './furnish.js';
+import { Hearths } from './commons.js';
 import { planTown, planCommons, frontOf, localSize } from './townplan.js';
 import { townName } from '../sim/gossip.js';
 import { rocksReady, scatterRocks } from './rocks.js';
@@ -554,7 +555,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   });
   timings.buildings = performance.now() - _t; _t = performance.now();
   // Lantern posts around the plaza and harbour road, driven by town wealth/defence.
-  for (const l of (layout.lanterns || []).slice(0, Math.max(3, lightsCfg ? prof.lanternCount : 8))) {
+  if (!layout.isVillage) for (const l of (layout.lanterns || []).slice(0, Math.max(3, lightsCfg ? prof.lanternCount : 8))) {
     const base = MeshBuilder.CreateCylinder('lampBase', { height: 0.32, diameter: 0.46, tessellation: 8 }, scene);
     base.material = mats.iron; base.position.set(l.x, 2.36, l.z); base.parent = root;
     const post = MeshBuilder.CreateCylinder('lampPost', { height: 3.3, diameter: 0.14, tessellation: 6 }, scene);
@@ -596,6 +597,11 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     free: (x, z, r) => !inHouse(x, z, r) && !(Math.abs(x) < 3 + r && z > -8) && !dressing.clutter.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r),
   });
   layout.clutter = [...dressing.clutter, ...furniture.clutter]; dressing.seats.push(...furniture.seats);
+  layout.spots = furniture.spots;
+  // Hearths: camp and kitchen fires, and smoke from the chimneys of northern towns.
+  for (const h of furniture.hearths) if (h.fire) nightLights.push(new Vector3(h.x, h.y + 0.7, h.z));
+  const chimneys = layout.styleId === 'spanish' || layout.isVillage || layout.isMission ? [] : layout.buildings.filter((b, i) => b.chimney && !b.open && !b.fort && b.type !== 'church' && i % 2 === 0).map((b) => { const [W, D] = localSize(b), a = (b.face || 0) * Math.PI / 2, lx = W * 0.3, lz = -D * 0.12; return { x: b.x + lx * Math.cos(a) + lz * Math.sin(a), y: 2.2 + b.h + 2.6, z: b.z - lx * Math.sin(a) + lz * Math.cos(a), fire: 0, smoke: 0.6 }; });
+  const hearths = new Hearths(scene, root, [...furniture.hearths, ...chimneys], quality);
   timings.props = performance.now() - _t; _t = performance.now();
   if (!layout.isVillage && !layout.isMission) {
     const k = new Kit().place(0, 0, 0);
@@ -1030,6 +1036,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       if (throng && camera) throng.render(camera, quality === 'low' ? 90 : 170);
       // Ambient life: fauna, pennants and banners.
       fauna?.update(dt, t, life?.ctx, camera);
+      hearths.update(dt, portVisualNight, camera);
       for (const b of furniture.afloat) for (const m of b.meshes) { m.position.set(b.x, -0.12 + Math.sin(t * 0.9 + b.x) * 0.07, b.z); m.rotation.set(Math.sin(t * 0.8 + b.z) * 0.025, b.yaw + Math.sin(t * 0.23 + b.x) * 0.06, Math.sin(t * 1.1 + b.x * 2) * 0.045); }
       for (const b of bannerMeshes) { b.mesh.rotation.y = 0.12 + Math.sin(t * 1.4 + b.phase) * 0.16; b.mesh.rotation.z = Math.sin(t * 2.1 + b.phase) * 0.025; }
     },
@@ -1039,6 +1046,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       try { life?.dispose(); } catch { /* ignore */ }
       try { throng?.dispose(); } catch { /* ignore */ }
       try { fauna?.dispose(); } catch { /* ignore */ }
+      hearths.dispose();
       root.dispose(false, false);
       for (const m of townMadeMats) { try { m.dispose(false, false); } catch { /* ignore */ } }
       for (const l of lights) l.dispose();

@@ -10,7 +10,7 @@ import { TOWN_Y } from './terrain.js';
 const SURFACE = {
   plaster: { m: 3 }, plaster_worn: { m: 3 }, plaster_patch: { m: 3.4 }, coral: { m: 2.6 }, rubble: { m: 2.4 }, ashlar: { m: 2.4 },
   brick: { m: 1.9 }, brick_white: { m: 1.9 }, tile: { m: 2.4 }, slate: { m: 2.6 }, shingle: { m: 2.2 }, thatch: { m: 2.2 },
-  planks: { m: 2 }, siding: { m: 2.1 }, timber: { m: 1.8 }, pier: { m: 2 }, painted: { m: 1.6 }, setts: { m: 2.4 },
+  planks: { m: 2 }, siding: { m: 2.1 }, timber: { m: 1.8 }, pier: { m: 2 }, painted: { m: 1.6 }, setts: { m: 2.4 }, mossrock: { m: 1.7 },
 };
 const matCache = new Map();
 export function surfaceMaterial(scene, slot) {
