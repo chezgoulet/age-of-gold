@@ -10,6 +10,7 @@ import { applyDanceResult } from '../src/sim/dance.js';
 import { questTick, generateQuest } from '../src/sim/quests.js';
 import { QUEST_TEMPLATES, DAUGHTERS } from '../src/sim/content.js';
 import { leeOf } from '../src/game/afloat.js';
+import { portTick } from '../src/sim/economy.js';
 import { RNG } from '../src/core/rng.js';
 
 const world = () => { const w = new World({ seed: 11, eraId: '1680', player: { name: 'T', specialty: 'Gunnery', nation: 'England' } }); w.giveStartingShip('brig'); w.ship.food = 300; return w; };
@@ -50,6 +51,10 @@ describe('the company', () => {
 });
 
 describe('consequences', () => {
+  it('leaves a breached wall down until the masons have been', () => {
+    const w = world(), p = w.ports.havana; p.breach = 2; p.breachDay = w.time.totalDays; portTick(p, 60, w); expect(p.breach).toBe(2);
+    p.breachDay -= 60; portTick(p, 60, w); expect(p.breach).toBe(0);
+  });
   it('makes the ballroom matter to the court, and to the other ladies', () => {
     const w = world(), [a, b] = DAUGHTERS, nation = w.ports[a.port].owner; w.relations[b.id].affection = 60; const rep = w.reputation(nation);
     applyDanceResult(w, a.id, { success: true, affection: 40, grace: 80, info: [] }); expect(w.reputation(nation)).toBeGreaterThan(rep); expect(w.relations[b.id].affection).toBeLessThan(60);

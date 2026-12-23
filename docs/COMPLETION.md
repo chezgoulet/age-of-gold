@@ -70,7 +70,8 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | --- | --- | --- |
 | Naval combat with sail management, wind gauge, shot types, reload, fleet | ✅ | sail/furl, rudder, point-of-sail HUD, round/chain/grape, reload timers, fleet auto-fire and hold/engage order, ram/board; tests + e2e |
 | Boarding/deck combat + directional duel | ✅ | crews fight in pairs across grappled decks while the captains duel: 5 stances, parry, feint, stamina, pistol, kick, dodge, thrown crate, rope swing, taunt |
-| Real-time land battles with squads, artillery, morale | ✅ | ranked companies follow the captain, path round buildings, fire volleys, charge, break and run; fort guns and naval bombardment; outcomes tested for weak, even and strong crews |
+| Ramming, wind shadow, bracing, gusts and calms, flotsam, dismasting | ✅ | `game/afloat.js`, `sim/combat.js`, `render/shipsPhoto.js`; `tests/seamanship.test.js`; seen in the browser December 2026. Not playtested by a person |
+| Real-time land battles with squads, artillery, morale | ✅ | ranked companies follow the captain, path round buildings, fire volleys, charge, break and run; fort guns and naval bombardment that cracks and then breaches the curtain wall; outcomes tested for weak, even and strong crews |
 | Stealth with LOS, sound, disguises, suspicion, takedowns | ✅ | lantern-carrying watchmen on street patrols, sight blocked by walls and dimmed away from lamps, crouch, noise, disguises, knockouts; the freed prisoner must be walked to the boat |
 | Dancing/courtship with rhythm, dialogue, gifts, reputation | ✅ | 3 movements, timing grades, dialogue, gifts, romance meter, proposal/marriage; tests + e2e |
 | Treasure hunting with maps/clues/digging | ✅ | 20 maps with landmark clues, sail-to-coordinates, 3D dig site, spade strikes, claim; test + e2e |

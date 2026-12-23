@@ -545,6 +545,9 @@ export class Game {
     notifyQuest(this.world, 'shipDefeated', { entityId: enemy.id });
   }
 
+  /** Lamps are lit at sundown, well before the watch calls it night. */
+  lampLit() { const h = this.world.time.hour; return h < 6.4 || h >= 17.2 || this.world.weather.storm > 0.6; }
+
   // ---------- Sailing ----------
   /** The point of sail, with a word from the mate when the yards want bracing or the wind is stolen. */
   sailPoint() {
@@ -1174,7 +1177,7 @@ export class Game {
   updateEnvironmentVisuals(dt) {
     // Port visuals update when ashore.
     if (this.portVisual) {
-      const night = this.world.isNight();
+      const night = this.lampLit();
       this.feedTownLife();
       if (!this.portVisual.isDisposed) this.portVisual.update(dt, performance.now() / 1000, night);
       if (this.portGI && !this.portGI.disposed && this._giNight !== night) {
@@ -1211,7 +1214,7 @@ export class Game {
     const _t1 = performance.now();
     this.portVisual.populatePeople?.(); this.portVisual.breachFort?.((port || {}).breach || 0);
     this.portVisual.root.position.set(portPosition(port).x, 0, portPosition(port).z);
-    this.portVisual.setNight(w.isNight());
+    this.portVisual.setNight(this.lampLit());
     this.disposePortGI();
     const _giVisual = this.portVisual;
     const _giNight = w.isNight();
