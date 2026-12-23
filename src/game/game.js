@@ -355,6 +355,10 @@ export class Game {
     const pv = this.portVisual?.root?.isEnabled() ? this.portVisual : null;
     for (const f of pv?.flags || []) f.updateFlag(performance.now() / 1000, w.windDir + Math.PI, Math.min(1, w.windSpeed / 18));
     const changed = pv?.flora?.update(cam.x, cam.z, range);
+    if ((this._farClock = (this._farClock ?? 0) - dt) <= 0) {
+      this._farClock = 0.5;
+      for (const v of this.islandVisuals.values()) v.setDistance?.(Math.hypot(v.root.position.x - cam.x, v.root.position.z - cam.z));
+    }
     this._casterClock = (this._casterClock ?? 1) + dt;
     if (!changed && this._casterClock < 0.7) return;
     this._casterClock = 0;

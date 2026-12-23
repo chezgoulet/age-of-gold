@@ -155,6 +155,25 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   };
 
   scene.__gaSun = sun; // foliage translucency reads the live sun
+  // Scenery materials never change from frame to frame, so their uniforms are
+  // left alone; one is thawed each frame to pick up lamps, fog and window glow.
+  const STATIC = /^(arch_|prop|merged|town|rock|foliage|flora)/; let turn = 0, known = 0, still = [];
+  const thaw = () => {
+    if (scene.materials.length !== known) { known = scene.materials.length; still = scene.materials.filter((m) => STATIC.test(m.name)); }
+    if (!still.length) return;
+    // (freeze() itself walks every mesh in the scene; the flag is all we need.)
+    still[turn % still.length].checkReadyOnlyOnce = true; turn++; still[turn % still.length].checkReadyOnlyOnce = false;
+  };
+  // Only things switched on are worth testing against the view.
+  const awake = { data: [], length: 0 }; let look = 0;
+  scene.getActiveMeshCandidates = () => {
+    if (look-- <= 0 || awake.total !== scene.meshes.length) {
+      look = 12; awake.total = scene.meshes.length; awake.data.length = 0;
+      for (const m of scene.meshes) if (m.isEnabled() || m._gaBlink) awake.data.push(m);
+      awake.length = awake.data.length;
+    }
+    return awake;
+  };
   const renderer = {
     addCasters(list) {
       for (const m of list) if (m && !casters.has(m)) { casters.add(m); shadows?.addShadowCaster(m, false); }
@@ -192,7 +211,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     setQuality: (level) => renderer.applyQuality(level),
     setGlow: (v) => { renderer.glowWanted = !!v; if (pipeline) pipeline.bloomEnabled = !!v; },
     resize() { engine.resize(); },
-    render() { scene.render(); },
+    render() { thaw(); scene.render(); },
     dispose() { scene.dispose(); engine.dispose(); },
   };
   renderer.applyQuality(quality === 'auto' ? renderer.autoQuality() : quality);

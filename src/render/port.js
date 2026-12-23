@@ -18,11 +18,12 @@ import { instantiateModel, assetsLoaded } from './assets.js';
 import { createTownFauna } from './fauna.js';
 import { terrainParams, rawHeight, gridHeight, coastDistance, buildTerrain, paintTownMask, TOWN_Y } from './terrain.js';
 import { plantIsland, buildFoliage } from './foliage.js';
-import { buildArchitecture, buildHarbour, surfaceMaterial } from './architecture.js';
+import { Kit, buildArchitecture, buildHarbour, surfaceMaterial } from './architecture.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
 import { Crowd, peopleReady } from './people.js';
 import { createTownLife } from './townlife.js';
+import { furnishTown } from './furnish.js';
 import { townName } from '../sim/gossip.js';
 import { rocksReady, scatterRocks } from './rocks.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
@@ -357,7 +358,7 @@ export function generateTownLayout(port) {
   for (let i = 0; i < 5; i++) {
     const sx = deco.next() < 0.5 ? -1 : 1;
     const x = sx * deco.float(21, 30), z = deco.float(48, 57);
-    flotsam.push({ x, z, kind: deco.pick(['boat', 'barrel', 'crate', 'anchor', 'driftwood', 'driftwood']), yaw: deco.float(0, 6.28), s: deco.float(0.8, 1.2) });
+    flotsam.push({ x, z, kind: deco.pick(['barrel', 'crate', 'driftwood', 'driftwood', 'driftwood']), yaw: deco.float(0, 6.28), s: deco.float(0.8, 1.2) });
   }
   // Scenic hillside paths linking plaza to fort, church, shipwright and shore.
   const paths = [];
@@ -444,11 +445,14 @@ export function buildDistantIsland(scene, port) {
   terrain.parent = root;
   // The same buildings that stand ashore, at reduced detail, so nothing pops.
   const prof = townProfile(port);
-  buildArchitecture(scene, layout, root, { wealth: prof.wealth, defense: prof.defense, detail: 0 });
-  buildHarbour(scene, layout, root, { detail: 0 });
+  const town = new TransformNode(`farTown_${port.id}`, scene); town.parent = root;
+  buildArchitecture(scene, layout, town, { wealth: prof.wealth, defense: prof.defense, detail: 0 });
+  buildHarbour(scene, layout, town, { detail: 0 });
   const flora = buildFoliage(scene, plantIsland(layout, { distant: true }), root, { distant: true });
   return {
     root, layout, flora,
+    // Houses are a pixel or two beyond this; the painted ground carries the town.
+    setDistance(d) { const near = d < 1700; if (town.isEnabled(false) !== near) town.setEnabled(near); },
     position: port,
     dispose() { root.dispose(false, false); },
   };
@@ -555,21 +559,15 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     cap.material = mats.iron; cap.position.set(s * 3.65, 4.7, dz); cap.parent = dock;
     nightLights.push(new Vector3(s * 3.65, 4.4, dz));
   }
-  // Mooring anchor and a pair of moored boats (more for a rich port/haven).
-  if (assetsLoaded()) {
-    const boats = prof.isHaven || wealth >= 3 ? 2 : 1;
-    for (let i = 0; i < boats; i++) {
-      const boat = instantiateModel(scene, 'boat', { name: `${port.id}_moored${i}`, scale: 1.25, yaw: 0.08 + i * 0.22 });
-      if (boat) { boat.root.parent = dock; boat.root.position.set(7.8 + i * 4.2, 0.12, 62 - i * 9); boat.root.rotation.z = 0.03; }
-    }
-  }
   dock.parent = root;
 
   timings.roads = performance.now() - _t; _t = performance.now();
   const arch = buildArchitecture(scene, layout, root, { wealth, defense: prof.defense, stalls: prof.stalls, detail: quality === 'low' ? 1 : 2 });
   for (const l of arch.lamps) {
-    const lamp = MeshBuilder.CreateBox('wallLamp', { width: 0.2, height: 0.3, depth: 0.2 }, scene);
-    lamp.material = mats.lantern; lamp.position.set(l.x, l.y, l.z); lamp.parent = root; nightLights.push(new Vector3(l.x, l.y, l.z));
+    const lamp = MeshBuilder.CreateCylinder('wallLamp', { height: 0.26, diameterTop: 0.2, diameterBottom: 0.13, tessellation: 4 }, scene);
+    lamp.material = mats.lantern; lamp.position.set(l.x, l.y, l.z); lamp.parent = root;
+    const hood = MeshBuilder.CreateCylinder('wallLampHood', { height: 0.12, diameterTop: 0.03, diameterBottom: 0.3, tessellation: 4 }, scene);
+    hood.material = mats.iron; hood.position.set(l.x, l.y + 0.18, l.z); hood.parent = root; nightLights.push(new Vector3(l.x, l.y, l.z));
   }
   for (const sg of arch.signs) hangingSign(scene, root, sg, mats);
   const flags = layout.buildings.filter((b) => b.grand || b.fort).map((b) => {
@@ -629,32 +627,19 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
 
   // ---- Props, well, flotsam, war barricades, bunting and banners ----
   const dressing = propsReady() ? dressTown(scene, layout, root, prof, { walkable: (x, z) => !(Math.abs(x) < 2.4 && z > 0) && walkHeightAt(layout, x, z) > 1 }) : { meshes: [], seats: [], clutter: [] };
-  layout.clutter = dressing.clutter;
+  const inHouse = (x, z, pad) => layout.obstacles.some((o) => Math.abs(x - o.x) < o.w / 2 + pad && Math.abs(z - o.z) < o.d / 2 + pad);
+  const furniture = furnishTown(scene, layout, root, prof, {
+    heightAt: (x, z) => walkHeightAt(layout, x, z),
+    free: (x, z, r) => !inHouse(x, z, r) && !(Math.abs(x) < 3 + r && z > -8) && !dressing.clutter.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r),
+  });
+  layout.clutter = [...dressing.clutter, ...furniture.clutter]; dressing.seats.push(...furniture.seats);
   timings.props = performance.now() - _t; _t = performance.now();
-  if (!layout.isVillage) {
-    if (assetsLoaded() && quality !== 'low') {
-      const wellInst = instantiateModel(scene, 'well', { name: `${port.id}_well`, fit: 2.8, yaw: 0.2 });
-      if (wellInst) { wellInst.root.parent = root; wellInst.root.position.set(-10, 2.24, 18); }
-    } else {
-      const well = MeshBuilder.CreateCylinder('well', { height: 1.2, diameter: 3, tessellation: 12 }, scene);
-      well.material = mats.stone; well.position.set(-10, 2.8, 18); well.parent = root;
-      for (const wx of [-11.2, -8.8]) {
-        const wp = MeshBuilder.CreateCylinder('wellPost', { height: 2.4, diameter: 0.16, tessellation: 5 }, scene);
-        wp.material = mats.wood; wp.position.set(wx, 4.4, 18); wp.parent = root;
-      }
-      const wb = MeshBuilder.CreateBox('wellBeam', { width: 3.0, height: 0.18, depth: 0.18 }, scene);
-      wb.material = mats.wood; wb.position.set(-10, 5.55, 18); wb.parent = root;
-    }
-  }
   if (!layout.isVillage && !layout.isMission) {
-    for (let i = 0; i < 5; i++) {
-      const wall = MeshBuilder.CreateBox('townwall', { width: 14, height: 4, depth: 1.6 }, scene);
-      wall.material = mats.stone; wall.position.set(-50 + i * 25, 4.2, -72); wall.parent = root;
-      if (i % 2 === 0) {
-        const merlon = MeshBuilder.CreateBox('wallMerlon', { width: 2.2, height: 1.1, depth: 1.7 }, scene);
-        merlon.material = mats.stone; merlon.position.set(-55 + i * 25, 6.7, -72); merlon.parent = root;
-      }
-    }
+    const k = new Kit().place(0, 0, 0);
+    k.box('rubble', 0, 4.1, -72, 114, 4.2, 1.5, [0.92, 0.88, 0.8]); k.box('ashlar', 0, 6.28, -72, 114.4, 0.18, 1.8);
+    for (let i = 0; i < 29; i++) k.box('rubble', -56 + i * 4, 6.85, -71.5, 2.3, 1, 0.55, [0.95, 0.91, 0.84]);
+    for (let i = 0; i < 6; i++) { k.box('rubble', -55 + i * 22, 3.9, -71, 1.5, 4.4, 1.1, [0.86, 0.82, 0.74]); }
+    k.build(scene, root, `townwall_${port.id}`);
   }
   // Poor ports: rubble, puddles and a broken cart. Rich ports: benches & planters.
   if (prof.poor && !layout.isVillage) {
@@ -665,10 +650,6 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       puddle.position.set(px, 2.32, pz); puddle.scaling.x = 1.4; puddle.parent = root;
       const rubble = MeshBuilder.CreateBox('rubble', { width: 0.7 + i * 0.1, height: 0.28, depth: 0.5 }, scene);
       rubble.material = mats.stone; rubble.position.set(px - 3.2, 2.42, pz + 1.5); rubble.rotation.y = i; rubble.parent = root;
-    }
-    if (assetsLoaded()) {
-      const cart = instantiateModel(scene, 'cart', { name: `${port.id}_brokenCart`, fit: 2.2, yaw: 0.7 });
-      if (cart) { cart.root.parent = root; cart.root.position.set(-16, 2.28, 28); cart.root.rotation.z = 0.2; }
     }
   }
   // Bunting strings across the plaza / market for rich or wartime towns.
@@ -1096,6 +1077,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       if (throng && camera) throng.render(camera, quality === 'low' ? 90 : 170);
       // Ambient life: fauna, pennants and banners.
       fauna?.update(dt, t);
+      for (const b of furniture.afloat) for (const m of b.meshes) { m.position.set(b.x, -0.12 + Math.sin(t * 0.9 + b.x) * 0.07, b.z); m.rotation.set(Math.sin(t * 0.8 + b.z) * 0.025, b.yaw + Math.sin(t * 0.23 + b.x) * 0.06, Math.sin(t * 1.1 + b.x * 2) * 0.045); }
       for (const b of bannerMeshes) { b.mesh.rotation.y = 0.12 + Math.sin(t * 1.4 + b.phase) * 0.16; b.mesh.rotation.z = Math.sin(t * 2.1 + b.phase) * 0.025; }
     },
     get isDisposed() { return disposedFlag; },

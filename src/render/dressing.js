@@ -107,8 +107,8 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
   const k = new Kit().place(0, 0, 0);
   const lines = [40, 20, 2].slice(0, Math.min(3, prof.warVisual?.barricades || 0));
   for (const z of lines) for (const s of [-1, 1]) {
-    k.beam('timber', [s * 2.6, Y + 0.72, z], [s * 6.2, Y + 0.72, z], 0.2, [0.7, 0.6, 0.5]);
-    for (let i = 0; i < 9; i++) { const x = s * (2.8 + i * 0.4), t = i % 2 ? 1 : -1; k.beam('timber', [x, Y - 0.05, z - t * 0.62], [x, Y + 1.5, z + t * 0.62], 0.075, [0.8, 0.68, 0.55]); }
+    k.beam('timber', [s * 2.6, Y + 0.72, z], [s * 6.2, Y + 0.72, z], 0.2, [1.7, 1.5, 1.25]);
+    for (let i = 0; i < 9; i++) { const x = s * (2.8 + i * 0.4), t = i % 2 ? 1 : -1; k.beam('timber', [x, Y - 0.05, z - t * 0.62], [x, Y + 1.5, z + t * 0.62], 0.075, [2.1, 1.85, 1.5]); }
   }
   if (lines.length) k.build(scene, parent, `war_${layout.portId}`);
   return { meshes: f.build(scene, parent, layout.portId), seats, clutter };

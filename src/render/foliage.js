@@ -2,6 +2,7 @@
 // from photoscanned trees (tools/build-world-foliage.py), so a species is one
 // draw call per chunk. Plants are thin-instanced in chunks that swap between a
 // full and a reduced mesh by camera distance, and sway in a shared wind.
+import { shadeTrees } from './furnish.js';
 import {
   Mesh, VertexData, VertexBuffer, PBRMaterial, MaterialPluginBase, Texture, Color3, Matrix, Quaternion, Vector3, TransformNode,
 } from '@babylonjs/core';
@@ -258,7 +259,7 @@ const SPECIES = {
 const GEO = new Map();
 const geoFor = (sp, l) => { const k = `${sp}${l}`; if (!GEO.has(k)) GEO.set(k, SPECIES[sp].lod[l]()); return GEO.get(k); };
 
-function instanced(scene, sp, l, list, parent) {
+function instanced(scene, sp, l, list, parent, live = false) {
   const g = geoFor(sp, l), m = new Mesh(`flora_${sp}_${l}`, scene);
   g.vd.applyToMesh(m);
   m.setVerticesBuffer(new VertexBuffer(scene.getEngine(), g.sway, 'sway', false, false, 2));
@@ -269,8 +270,8 @@ function instanced(scene, sp, l, list, parent) {
     Matrix.ComposeToRef(sc, q, tr, M); M.copyToArray(mat, i * 16);
     col.set(p.c || [1, 1, 1, 1], i * 4);
   });
-  m.thinInstanceSetBuffer('matrix', mat, 16, true);
-  m.thinInstanceSetBuffer('color', col, 4, true);
+  m.thinInstanceSetBuffer('matrix', mat, 16, !live);
+  m.thinInstanceSetBuffer('color', col, 4, !live); if (live) { m._gaMat = mat; m._gaCol = col; }
   m.thinInstanceRefreshBoundingInfo(false);
   m.material = foliageMaterial(scene); m.useVertexColors = true; m.hasVertexAlpha = false;
   m.isPickable = false; m.receiveShadows = true; m.parent = parent; m.gaFlora = true;
@@ -312,6 +313,10 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
   }
   if (distant) return out;
   // Town planting: garden palms, shade trees, hedges and banana patches.
+  for (const [i, s] of shadeTrees(layout).entries()) {
+    out.push({ sp: ['tree0', 'tree1', 'tree2'][i % 3], x: s.x, y: height(s.x, s.z) + (s.bed ? 0.1 : -0.1), z: s.z, s: 0.62 + (i % 3) * 0.07, yaw: i * 1.7, c: tint(r) });
+    if (s.bed) for (let j = 0; j < 5; j++) { const a = j * 1.257 + i; out.push({ sp: j % 2 ? 'shrub1' : 'fern', x: s.x + Math.cos(a) * 0.75, y: height(s.x, s.z) + 0.28, z: s.z + Math.sin(a) * 0.75, s: 0.42, yaw: a, c: tint(r) }); }
+  }
   const road = layout.trodden || (() => 0);
   for (let i = 0, n = 0; i < 700 && n < 150; i++) {
     const a = r.float(0, 6.28), d = Math.sqrt(r.next()) * t.plateau * 1.02, x = Math.cos(a) * d, z = Math.sin(a) * d;
@@ -340,22 +345,38 @@ export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
   const size = distant ? 4000 : 44, chunks = new Map();
   for (const p of plan) {
     const small = p.sp.startsWith('grass') || p.sp === 'fern', k = distant ? size : small ? size : size * 1.7;
-    const key = `${p.sp}:${Math.floor(p.x / k)}:${Math.floor(p.z / k)}`;
+    const key = distant ? p.sp : `${p.sp}:${Math.floor(p.x / k)}:${Math.floor(p.z / k)}`;
     if (!chunks.has(key)) chunks.set(key, { sp: p.sp, list: [], x: 0, z: 0, k });
     const c = chunks.get(key); c.list.push(p); c.x += p.x; c.z += p.z;
   }
-  const items = [];
+  const items = [], pools = new Map();
   for (const c of chunks.values()) {
     const S = SPECIES[c.sp], n = c.list.length;
-    const lods = distant ? [instanced(scene, c.sp, S.lod.length - 1, c.list, root)] : S.lod.map((_, l) => instanced(scene, c.sp, l, c.list, root));
+    // Far trees are drawn as one mesh per species and region, not per cell:
+    // the region's instance buffer is repacked whenever a cell changes detail.
+    const pooled = !distant && S.lod.length > 1 && S.far > 1e8;
+    const lods = distant ? [instanced(scene, c.sp, S.lod.length - 1, c.list, root)] : pooled ? [instanced(scene, c.sp, 0, c.list, root)] : S.lod.map((_, l) => instanced(scene, c.sp, l, c.list, root));
     if (!distant) for (const m of lods) m.setEnabled(false);
-    items.push({ S, lods, x: c.x / n, z: c.z / n, r: c.k * 0.62, on: -1 });
+    const item = { S, sp: c.sp, list: c.list, lods, x: c.x / n, z: c.z / n, r: c.k * 0.62, on: -1 };
+    if (pooled) { const R = c.k * 3, key = `${c.sp}:${Math.floor(item.x / R)}:${Math.floor(item.z / R)}`; if (!pools.has(key)) pools.set(key, { cells: [], dirty: true }); const p = pools.get(key); p.cells.push(item); item.pool = p; }
+    items.push(item);
   }
+  for (const p of pools.values()) {
+    p.mesh = instanced(scene, p.cells[0].sp, 1, p.cells.flatMap((c) => c.list), root, true); p.mesh.setEnabled(false);
+    p.mat = p.mesh._gaMat; p.col = p.mesh._gaCol; p.srcMat = p.mat.slice(); p.srcCol = p.col.slice();
+    let o = 0; for (const c of p.cells) { c.from = o; o += c.list.length; }
+  }
+  const repack = (p) => {
+    let n = 0; p.dirty = false;
+    for (const c of p.cells) { if (c.on !== 1) continue; const a = c.from, b = a + c.list.length; p.mat.set(p.srcMat.subarray(a * 16, b * 16), n * 16); p.col.set(p.srcCol.subarray(a * 4, b * 4), n * 4); n += c.list.length; }
+    p.mesh.setEnabled(n > 0); p.mesh.thinInstanceCount = n; if (n) { p.mesh.thinInstanceBufferUpdated('matrix'); p.mesh.thinInstanceBufferUpdated('color'); }
+  };
+  const meshOf = (c, l) => (c.pool && l === 1 ? c.pool.mesh : c.lods[l]);
   return {
     root, count: plan.length, chunks: items.length,
     shadowCasters: (cx, cz, reach) => {
       const o = root.getAbsolutePosition();
-      return items.filter((c) => c.S.shadow && c.on >= 0 && Math.hypot(o.x + c.x - cx, o.z + c.z - cz) - c.r < reach).map((c) => c.lods[c.on]);
+      return items.filter((c) => c.S.shadow && c.on >= 0 && Math.hypot(o.x + c.x - cx, o.z + c.z - cz) - c.r < reach).map((c) => meshOf(c, c.on)).filter((m, i, a) => a.indexOf(m) === i);
     },
     // Returns true when the visible set changed (so shadow lists can refresh).
     update(cx, cz, range = 1) {
@@ -364,16 +385,17 @@ export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
       const o = root.getAbsolutePosition();
       for (const c of items) {
         const d = Math.max(0, Math.hypot(o.x + c.x - cx, o.z + c.z - cz) - c.r), h = c.on < 0 ? 0 : 6;
-        let want = d > c.S.far * range + h ? -1 : c.lods.length > 1 && d > c.S.swap * range + (c.on === 0 ? 8 : 0) ? 1 : 0;
+        let want = d > c.S.far * range + h ? -1 : (c.pool || c.lods.length > 1) && d > c.S.swap * range + (c.on === 0 ? 8 : 0) ? 1 : 0;
         if (want === c.on) continue;
-        if (c.on >= 0) c.lods[c.on].setEnabled(false);
-        if (want >= 0) c.lods[want].setEnabled(true);
+        c.lods[c.on]?.setEnabled(false); c.lods[want]?.setEnabled(true);
+        if (c.pool) c.pool.dirty = true;
         c.on = want; changed = true;
       }
+      if (changed) for (const p of pools.values()) if (p.dirty) repack(p);
       return changed;
     },
     // Static matrices need no per-frame work once the island is in place.
-    freeze() { for (const c of items) for (const m of c.lods) m.freezeWorldMatrix(); },
+    freeze() { for (const c of items) for (const m of c.lods) m.freezeWorldMatrix(); for (const p of pools.values()) p.mesh.freezeWorldMatrix(); },
     dispose() { root.dispose(false, false); },
   };
 }

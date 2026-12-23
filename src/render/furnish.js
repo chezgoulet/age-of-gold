@@ -1,0 +1,151 @@
+// Things people built and left in the street: the town well, carts, boats, a
+// hull in frame at the yard, net racks, washing lines, tree beds and stocks.
+// Same photoscanned surfaces as the architecture, merged into one mesh per surface.
+import { RNG } from '../core/rng.js';
+import { Kit } from './architecture.js';
+
+const Y = 2.2, TAU = Math.PI * 2;
+// Tints over a dark scanned timber: sun-bleached, tarred, and fresh-sawn.
+const WEATHERED = [2.0, 1.86, 1.62], DARK = [1.1, 0.95, 0.8], PALE = [3.1, 2.75, 2.2];
+const PLANK = [0.95, 0.88, 0.78], TARRED = [0.5, 0.42, 0.34];
+
+/** Beds of shade trees in the square; the planting plan and the paving both read this. */
+export function shadeTrees(layout) {
+  if (layout.isVillage) return [[-9, -6], [13, 14], [-20, 26]].map(([x, z]) => ({ x, z, bed: false }));
+  if (layout.isMission) return [[13, -2], [-12, 14]].map(([x, z]) => ({ x, z, bed: true }));
+  return [[14.5, 2], [-15.5, -3], [15.5, -17], [-16.5, -18], [16.5, 32], [-17.5, 34]].map(([x, z]) => ({ x, z, bed: true }));
+}
+
+function wheel(k, x, y, z, r, axis) { // spoked cart wheel in the plane across `axis`
+  const P = (a, q) => axis === 'x' ? [x, y + Math.sin(a) * q, z + Math.cos(a) * q] : [x + Math.cos(a) * q, y + Math.sin(a) * q, z];
+  for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, b = (i + 1) / 12 * TAU; k.beam('timber', P(a, r), P(b, r), 0.075, DARK); if (i % 2 === 0) k.beam('timber', P(a, 0.05), P(a, r), 0.042, WEATHERED); }
+  k.beam('timber', axis === 'x' ? [x - 0.11, y, z] : [x, y, z - 0.11], axis === 'x' ? [x + 0.11, y, z] : [x, y, z + 0.11], 0.17, DARK);
+}
+function cart(k, tilt) { // two-wheeled, standing on its shafts
+  const y = 0.62, L = (z) => y + 0.12 - z * tilt;
+  for (const s of [-1, 1]) { wheel(k, s * 0.78, y, 0, 0.6, 'x'); k.beam('timber', [s * 0.5, L(-1.1), -1.1], [s * 0.42, L(2.5), 2.5], 0.085, WEATHERED); }
+  k.beam('timber', [-0.8, y, 0], [0.8, y, 0], 0.09, DARK);
+  for (let i = 0; i < 7; i++) { const z = -1.05 + i * 0.33; k.beam('timber', [-0.62, L(z) + 0.07, z], [0.62, L(z) + 0.07, z], 0.05, WEATHERED); k.box('planks', 0, L(z) + 0.085, z, 1.26, 0.04, 0.32, PLANK); }
+  for (const s of [-1, 1]) { for (const z of [-1.1, -0.35, 0.4, 1.1]) k.beam('timber', [s * 0.62, L(z), z], [s * 0.7, L(z) + 0.5, z], 0.05, WEATHERED); for (const h of [0.26, 0.47]) k.beam('timber', [s * (0.65 + h * 0.08), L(-1.12) + h, -1.12], [s * (0.65 + h * 0.08), L(1.12) + h, 1.12], 0.055, WEATHERED); }
+}
+
+/** Clinker boat lofted from sections, bow at +z. `lie` upturns it on the beach. */
+function boat(k, len, beam, paint, { lie = false, oars = true, slope = [0, 0] } = {}) {
+  const N = 12, M = 6, H = 0.72;
+  const P = (i, j, s, off = 0) => {
+    const t = i / N, u = j / M, fore = Math.max(0, t - 0.55) / 0.45, aft = Math.max(0, 0.3 - t) / 0.3, w = beam / 2 * (1 - fore ** 2.1) * (1 - aft ** 2 * 0.32) + 0.03, sheer = H * (1 + 0.42 * fore ** 2 + 0.2 * aft ** 2), a = u * 1.38;
+    const step = (j % 1) * 0, x = s * (w * Math.sin(a) / Math.sin(1.38) + off + step), y = 0.05 + fore ** 3 * 0.3 + (sheer - 0.05) * (1 - Math.cos(a)) / (1 - Math.cos(1.38)), z = (t - 0.5) * len + u * fore * 0.28;
+    return [x, (lie ? H * 1.25 - y : y) + x * slope[0] + z * slope[1], z]; // lies along the beach
+  };
+  for (const s of [-1, 1]) for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
+    const lap = 0.018, c = j === M - 1 ? paint : j % 2 ? PLANK : [0.86, 0.79, 0.7], n = [s, lie ? 0.5 : -0.5, 0];
+    k.poly('siding', [P(i, j, s, lap), P(i + 1, j, s, lap), P(i + 1, j + 1, s), P(i, j + 1, s)], n, c);
+    if (!lie) k.poly('siding', [P(i, j, s, -0.02), P(i + 1, j, s, -0.02), P(i + 1, j + 1, s, -0.02), P(i, j + 1, s, -0.02)], n.map((v) => -v), TARRED);
+  }
+  for (const s of [-1, 1]) for (let i = 0; i < N; i++) k.beam('timber', P(i, M, s), P(i + 1, M, s), 0.06, DARK);
+  k.poly('planks', [P(0, 0, -1), P(0, 0, 1), P(0, M, 1), P(0, M, -1)], [0, 0, -1], PLANK);
+  for (let i = 0; i < N; i++) k.beam('timber', P(i, 0, 0), P(i + 1, 0, 0), 0.08, DARK);
+  if (lie) return;
+  for (const t of [3, 6, 9]) { const a = P(t, M - 1.6, -1), b = P(t, M - 1.6, 1); k.box('planks', 0, a[1], a[2], b[0] - a[0], 0.045, 0.26, PLANK); }
+  if (!slope[1]) k.box('planks', 0, 0.17, 0, beam * 0.5, 0.03, len * 0.62, TARRED);
+  if (oars) for (const s of [-1, 1]) { k.beam('timber', [s * 0.24, 0.56 - len * 0.38 * slope[1], -len * 0.38], [s * 0.3, 0.6 + len * 0.3 * slope[1], len * 0.3], 0.05, PALE); k.box('planks', s * 0.3, 0.6 + len * 0.34 * slope[1], len * 0.34, 0.15, 0.03, 0.5, [1.3, 1.22, 1.05]); }
+}
+
+/** A hull in frame on the slip: keel, stem, sternpost, ribs, ribbands, shores. */
+function hullInFrame(k, len, beam) {
+  const H = beam * 0.62, N = 13, K = 0.75;
+  const sec = (t) => { const f = Math.max(0, t - 0.6) / 0.4, a = Math.max(0, 0.3 - t) / 0.3; return { w: beam / 2 * (1 - f ** 2.2) * (1 - a ** 2 * 0.45), y0: K + f ** 3 * 1.1 + a ** 2 * 0.7, y1: K + H * (1 + 0.22 * f + 0.28 * a) }; };
+  const P = (t, u, s) => { const q = sec(t), a = u * 1.5; return [s * q.w * Math.sin(a), q.y0 + (q.y1 - q.y0) * (1 - Math.cos(a)) / (1 - Math.cos(1.5)), (t - 0.5) * len]; };
+  k.beam('timber', [0, K, -len * 0.48], [0, K, len * 0.42], 0.3, PALE);
+  k.beam('timber', [0, K, len * 0.42], [0, K + H * 0.7, len * 0.52], 0.28, PALE); k.beam('timber', [0, K + H * 0.7, len * 0.52], [0, K + H * 1.5, len * 0.55], 0.26, PALE); k.beam('timber', [0, K, -len * 0.48], [0, K + H * 1.45, -len * 0.53], 0.28, PALE);
+  for (let i = 0; i <= N; i++) for (const s of [-1, 1]) for (let j = 0; j < 6; j++) { const t = 0.04 + i / N * 0.9; k.beam('timber', P(t, j / 6, s), P(t, (j + 1) / 6, s), 0.17 - j * 0.012, i % 3 ? PALE : [2.6, 2.3, 1.9]); }
+  for (const s of [-1, 1]) for (const u of [0.42, 0.68, 0.98]) for (let i = 0; i < 10; i++) k.beam('timber', P(0.04 + i * 0.09, u, s * 1.04), P(0.13 + i * 0.09, u, s * 1.04), 0.09, WEATHERED);
+  for (const s of [-1, 1]) for (let i = 1; i < 6; i++) { const a = P(i / 6, 0.7, s); k.beam('timber', a, [a[0] + s * 1.6, 0, a[2]], 0.12, DARK); }
+  for (let i = 0; i < 6; i++) k.box('timber', 0, K / 2 - 0.08, (i / 5 - 0.5) * len * 0.8, 1.0, K - 0.16, 0.36, DARK); // keel blocks
+}
+
+function well(k) {
+  for (let r = 0; r < 4; r++) for (let i = 0; i < 14; i++) {
+    const a = (i + (r % 2) * 0.5) / 14 * TAU, b = a + TAU / 14 * 0.96, g = 0.8 + ((i * 7 + r * 5) % 9) * 0.045, y0 = r * 0.23, y1 = y0 + 0.222, Q = (t, q, y) => [Math.cos(t) * q, y, Math.sin(t) * q], m = (a + b) / 2, c = [g, g * 0.97, g * 0.92];
+    k.poly('ashlar', [Q(a, 1.1, y0), Q(b, 1.1, y0), Q(b, 1.1, y1), Q(a, 1.1, y1)], [Math.cos(m), 0, Math.sin(m)], c); k.poly('ashlar', [Q(a, 0.76, y0), Q(b, 0.76, y0), Q(b, 0.76, y1), Q(a, 0.76, y1)], [-Math.cos(m), 0, -Math.sin(m)], [0.35, 0.34, 0.33]);
+    if (r === 3) k.poly('ashlar', [Q(a, 0.7, 0.94), Q(b, 0.7, 0.94), Q(b, 1.18, 0.94), Q(a, 1.18, 0.94)], [0, 1, 0], [1.15, 1.12, 1.05]), k.poly('ashlar', [Q(a, 1.18, 0.86), Q(b, 1.18, 0.86), Q(b, 1.18, 0.94), Q(a, 1.18, 0.94)], [Math.cos(m), 0, Math.sin(m)], c);
+  }
+  k.cyl('iron', 0, 0.32, 0, 0.75, 0.75, 0.01, 14, [0.4, 0.5, 0.6]);
+  for (const s of [-1, 1]) { k.beam('timber', [s * 0.98, 0.9, 0], [s * 0.98, 2.5, 0], 0.15, WEATHERED); k.beam('timber', [s * 0.98, 2.05, 0], [s * 0.98, 2.42, 0.55], 0.09, WEATHERED); k.beam('timber', [s * 0.98, 2.05, 0], [s * 0.98, 2.42, -0.55], 0.09, WEATHERED); }
+  k.beam('timber', [-1.2, 1.72, 0], [1.28, 1.72, 0], 0.16, DARK); k.beam('timber', [1.28, 1.72, 0], [1.28, 1.42, 0.12], 0.05, DARK); k.beam('timber', [1.28, 1.42, 0.12], [1.52, 1.42, 0.12], 0.05, DARK);
+  k.beam('timber', [0.1, 1.68, 0], [0.1, 1.06, 0], 0.028, PALE); k.cyl('planks', 0.1, 0.78, 0, 0.13, 0.17, 0.3, 9, PLANK); for (const s of [-1, 1]) k.poly('shingle', [[-1.35, 2.38, s * 0.98], [1.35, 2.38, s * 0.98], [1.35, 3.12, 0], [-1.35, 3.12, 0]], [0, 0.7, s * 0.7], PLANK), k.poly('planks', [[-1.35, 2.35, s * 0.97], [1.35, 2.35, s * 0.97], [1.35, 3.08, 0], [-1.35, 3.08, 0]], [0, -0.7, -s * 0.7], TARRED);
+  for (const s of [-1, 1]) k.poly('planks', [[s * 1.2, 2.4, -0.9], [s * 1.2, 2.4, 0.9], [s * 1.2, 3.08, 0]], [s, 0, 0], PLANK);
+}
+
+function sag(k, a, b, drop, n, t, tint) { let o = a; const at = (u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - drop * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u]; for (let i = 1; i <= n; i++) { const p = at(i / n); k.beam('timber', o, p, t, tint); o = p; } return at; }
+
+function washing(k, a, b, r) {
+  for (const p of [a, b]) k.beam('timber', [p[0], 0, p[2]], [p[0], p[1] + 0.1, p[2]], 0.1, WEATHERED);
+  const at = sag(k, a, b, 0.25, 8, 0.022, PALE), CL = [[0.86, 0.82, 0.72], [0.8, 0.76, 0.66], [0.42, 0.1, 0.08], [0.12, 0.2, 0.34], [0.55, 0.42, 0.2], [0.88, 0.85, 0.78]], L = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.floor(L / 1.05);
+  const nx = (b[2] - a[2]) / L, nz = -(b[0] - a[0]) / L;
+  for (let i = 0; i < n; i++) {
+    const u0 = (i + 0.18) / n, u1 = (i + 0.84) / n, h = r.float(0.6, 1.25), c = CL[r.int(0, 5)], G = 4;
+    for (let g = 0; g < G; g++) for (let v = 0; v < 3; v++) { const Q = (gu, gv) => { const p = at(u0 + (u1 - u0) * gu / G), w = Math.sin(gu * 2.4 + i) * 0.05 * gv; return [p[0] + nx * w, p[1] - 0.01 - h * gv / 3, p[2] + nz * w]; }; k.poly('cloth', [Q(g, v), Q(g + 1, v), Q(g + 1, v + 1), Q(g, v + 1)], [nx, 0.2, nz], c.map((q) => q * (0.84 + 0.16 * Math.sin(g * 2.4 + i)))); }
+  }
+}
+
+function netRack(k, len) {
+  for (let i = 0; i <= 2; i++) { const x = (i - 1) * len / 2; k.beam('timber', [x, 0, -0.5], [x, 1.9, 0], 0.09, WEATHERED); k.beam('timber', [x, 0, 0.5], [x, 1.9, 0], 0.09, WEATHERED); }
+  k.beam('timber', [-len / 2 - 0.2, 1.88, 0], [len / 2 + 0.2, 1.88, 0], 0.08, WEATHERED);
+  // Netting drawn as cords, draped with a slack hem.
+  const C = [0.62, 0.52, 0.36], n = Math.floor(len / 0.24), hem = (x) => 0.45 + 0.22 * Math.sin(x * 2.3) + 0.1 * Math.sin(x * 5.1), P = (i, v) => { const x = -len / 2 + i * 0.24, y = 1.86 - (1.86 - hem(x)) * v / 6; return [x + (v % 2) * 0.12, y, 0.1 + 0.1 * Math.sin(v * 0.8 + x)]; };
+  for (let i = 0; i < n; i++) for (let v = 0; v < 6; v++) { k.beam('timber', P(i, v), P(i + (v % 2), v + 1), 0.011, C); k.beam('timber', P(i, v), P(i - 1 + (v % 2), v + 1), 0.011, C); }
+  for (let i = 0; i < n; i += 3) { const p = P(i, 6); k.cyl('planks', p[0], p[1] - 0.05, p[2], 0.05, 0.05, 0.09, 6, [1.3, 1.22, 1.05]); }
+}
+
+function stocks(k) {
+  for (const s of [-1, 1]) k.beam('timber', [s * 0.95, 0, 0], [s * 0.95, 1.05, 0], 0.18, DARK);
+  k.box('timber', 0, 0.42, 0, 1.75, 0.28, 0.11, WEATHERED); k.box('timber', 0, 0.71, 0, 1.75, 0.27, 0.11, WEATHERED); for (const x of [-0.55, -0.2, 0.2, 0.55]) k.box('iron', x, 0.565, 0, 0.11, 0.1, 0.125); k.box('planks', 0, 0.42, -0.85, 1.7, 0.07, 0.3, PLANK); for (const s of [-1, 1]) k.box('timber', s * 0.7, 0.2, -0.85, 0.1, 0.4, 0.28, DARK);
+}
+
+function bed(k, r) { // stone kerb, with a seat's height all round
+  const n = 18; for (let i = 0; i < n; i++) {
+    const a = i / n * TAU, b = (i + 0.97) / n * TAU, m = (a + b) / 2, g = 0.85 + (i * 5 % 7) * 0.04, c = [g, g * 0.97, g * 0.92], Q = (t, q, y) => [Math.cos(t) * q, y, Math.sin(t) * q];
+    k.poly('ashlar', [Q(a, r, -0.1), Q(b, r, -0.1), Q(b, r, 0.44), Q(a, r, 0.44)], [Math.cos(m), 0, Math.sin(m)], c); k.poly('ashlar', [Q(a, r - 0.36, 0.44), Q(b, r - 0.36, 0.44), Q(b, r + 0.03, 0.44), Q(a, r + 0.03, 0.44)], [0, 1, 0], c.map((v) => v * 1.15)); k.poly('ashlar', [Q(a, r - 0.36, 0.2), Q(b, r - 0.36, 0.2), Q(b, r - 0.36, 0.44), Q(a, r - 0.36, 0.44)], [-Math.cos(m), 0, -Math.sin(m)], c.map((v) => v * 0.6));
+  }
+}
+
+const PAINT = [[0.16, 0.3, 0.36], [0.42, 0.12, 0.09], [0.5, 0.46, 0.36], [0.12, 0.2, 0.13]];
+
+/** Build everything. Returns obstacle circles and the seats round the tree beds. */
+export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
+  const k = new Kit(), r = new RNG(layout.portId, 'furnish'), clutter = [], seats = [], q = (y) => y / (Math.PI / 2);
+  const put = (x, z, yaw, fn, rad, y = null) => { if (rad && !free(x, z, rad)) return false; k.place(x, y ?? heightAt(x, z), z, q(yaw)); fn(); if (rad) clutter.push({ x, z, r: rad }); return true; };
+  for (const t of shadeTrees(layout)) {
+    if (!t.bed) { clutter.push({ x: t.x, z: t.z, r: 0.6 }); continue; }
+    put(t.x, t.z, 0, () => bed(k, 1.55), 0, Y); clutter.push({ x: t.x, z: t.z, r: 1.55 });
+    for (let i = 0; i < 3; i++) { const a = 0.6 + i * 2.1 + r.float(-0.3, 0.3); seats.push({ x: t.x + Math.sin(a) * 1.5, z: t.z + Math.cos(a) * 1.5, yaw: a, bench: true }); }
+  }
+  if (!layout.isVillage) { put(-10, 18, 0.3, () => well(k), 0, Y); clutter.push({ x: -10, z: 18, r: 1.2 }); }
+  const by = (t) => layout.buildings.find((b) => b.type === t), town = !layout.isVillage && !layout.isMission;
+  const loads = [[-13.5, 24, 0.7], [21, 13, 2.4], [-24, -10, 1.2], [10.5, 40, 0.2], [24, -14, 4]].slice(0, layout.isVillage ? 1 : 2 + Math.min(3, prof.wealth || 2));
+  for (const [x, z, yaw] of loads) put(x, z, yaw, () => cart(k, 0.2), 1.3);
+  if (town) put(8.5, -7, 0.5, () => stocks(k), 1.1);
+  const yard = by('shipwright');
+  if (yard) { // a small vessel on the stocks beside the yard, if the ground allows
+    for (const [dx, dz, yaw] of [[1, 17, 1.35], [-16, 4, 0.1], [15, 6, 0.2]]) { const x = yard.x + dx, z = yard.z + dz, y = Math.min(...[-5, 0, 5].map((d) => heightAt(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d))); if (y > 0.9 && y < 3.2 && free(x, z, 3.4)) { put(x, z, yaw, () => hullInFrame(k, 13, 4.4), 0, y); for (const d of [-4.5, 0, 4.5]) clutter.push({ x: x + Math.sin(yaw) * d, z: z + Math.cos(yaw) * d, r: 2.9 }); break; } }
+    const [tx, tz] = [yard.x - 10, yard.z + 1.5]; put(tx, tz, 0.1, () => { for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - j; i++) k.beam('timber', [(i - (5 - j) / 2) * 0.36, 0.17 + j * 0.31, -2.1], [(i - (5 - j) / 2) * 0.36, 0.17 + j * 0.31, 2.1 + (i * 7 % 3) * 0.2], 0.31, [2.6 + (i % 3) * 0.3, 2.4, 1.95]); }, 2);
+  }
+  // Washing between the houses.
+  let lines = 0; for (const b of layout.buildings) {
+    if (!b.house || lines > 6 || r.next() < 0.45) continue; const f = (b.face || 0) * Math.PI / 2, c = Math.cos(f), s = Math.sin(f), lx = b.w / 2 + 2.1, x = b.x + lx * c, z = b.z - lx * s;
+    if (put(x, z, f, () => washing(k, [0, 2.05, -b.d * 0.42], [0, 2.05, b.d * 0.42], r), 0.9)) lines++;
+  }
+  // The strand: boats drawn up, nets drying. Walk each bearing out to the tide line.
+  for (let i = 0, n = 0; i < 26 && n < (layout.isVillage ? 7 : 6); i++) {
+    const a = r.float(-1.25, 1.25), sx = Math.sin(a), sz = Math.cos(a); if (Math.abs(sx) < 0.36) continue;
+    let d = 30; while (d < 260 && heightAt(sx * d, sz * d) > 1.15) d += 1.2; const x = sx * d, z = sz * d, y = heightAt(x, z); if (y < 0.35 || y > 1.7) continue;
+    if (n % 3 === 2) { put(x - sx * 3, z - sz * 3, a, () => netRack(k, 4.2), 1.8) && n++; continue; }
+    const lie = r.next() < 0.3, yaw = a + r.float(-0.5, 0.5), fx = Math.sin(yaw), fz = Math.cos(yaw), g = (dx, dz) => (heightAt(x + dx, z + dz) - heightAt(x - dx, z - dz)) / 2;
+    put(x, z, yaw, () => boat(k, r.float(4, 5.2), r.float(1.45, 1.75), PAINT[r.int(0, 3)], { lie, slope: [g(fz * 0.8, -fx * 0.8) / 0.8, g(fx * 2, fz * 2) / 2] }), 1.9, y) && n++;
+  }
+  const meshes = k.build(scene, parent, `furnish_${layout.portId}`);
+  // Afloat at the pier; returned separately so the swell can rock them.
+  const afloat = (layout.isVillage ? [] : [[8.6, 66, 0.1], [9.4, 74, -0.15], [-8.8, 70, 3.0]]).map(([x, z, yaw], i) => { const b = new Kit(); boat(b, 5, 1.7, PAINT[(i + r.int(0, 3)) % 4]); return { x, z, yaw, meshes: b.build(scene, parent, `skiff_${layout.portId}_${i}`) }; });
+  return { meshes, clutter, seats, afloat };
+}
