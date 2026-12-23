@@ -68,9 +68,8 @@ governor, duel, dance, battle, stealth, land, treasure, retirement, final).
 * Port/boarding transitions: sync 33.4 ms and 0.9 ms respectively (no >50 ms
   hitches).
 * WebGPU volumetric god-rays: active with 60 fps (`docs/qa/volumetric.json`).
-* Long-run harnesses: `soak-10h.mjs` and `campaign-20h.mjs` are **running now**
-  against the real AMD GPU (`docs/qa/LONG_RUNS.md`, PIDs and logs). Short slices
-  already pass; reports appear at 10 h/20 h.
+* 10-hour soak: passed in November, 0 errors, heap +29.5 MB (`docs/qa/LONG_RUNS.md`);
+  not repeated on later builds.
 * Playstyles: all five styles × Easy/Normal/Hard reach fame 126 / rank #1.
 * Endings: revenge, family, romance, retirement and failure epilogues.
 * Long-run harnesses: `soak-10h.mjs` and `campaign-20h.mjs` are runnable for
@@ -81,7 +80,7 @@ governor, duel, dance, battle, stealth, land, treasure, retirement, final).
 * 60 FPS on mid-range hardware: the CI environment has no GPU and uses
   SwiftShader (software), reporting 16–25 FPS. Quality scaling exists but the
   hardware target is unmeasured.
-* 10-hour soak / memory-leak profiling and a 20-hour scripted campaign.
+* 20-hour scripted campaign: attempted in November, did not finish.
 * Real WebGPU adapter (the test machine has none; the engine falls back to
   WebGL2 as designed).
 * Cross-browser matrix (Chrome tested; Edge/Firefox/Safari remain untested).

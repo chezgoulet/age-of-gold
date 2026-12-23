@@ -117,7 +117,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | 10-hour soak, no leaks, full-state saves | ✅ | **Literal 10-hour soak PASS**: 600 one-minute samples, 0 errors, heap 123.2→152.7 MB (+29.5 MB, peak 184.4), 30 entities max, 60 fps minimum, 10 hourly save/loads, AMD RX 590 WebGPU. `docs/qa/soak-10h.json`. Mid-duel/boarding/storm/replay restore also covered by e2e |
 | Chrome/Edge/Firefox/Safari, WebGPU + WebGL2 | ✅ | `browser-check.mjs`: Chromium WebGL2, Chromium WebGPU, Firefox and WebKit all boot, simulate and render a career |
 | Versioned, migration-safe saves | ✅ | v1→v4 migration chain + export/import tests |
-| Zero crashes/soft-locks in 20-hour QA | ⬜ | the 20-hour run has not been done. A 0.6-hour automated run of `scripts/campaign-20h.mjs` (1280×720, WebGPU) played 115 scripted careers with 0 errors and 0 failed boarding saves; it is not a substitute |
+| Zero crashes/soft-locks in 20-hour QA | ⬜ | no 20-hour run has passed. The November attempt ended when the browser closed after 245 careers, with WebGPU validation errors logged (`docs/qa/LONG_RUNS.md`). Until December `scripts/campaign-20h.mjs` covered only trade, hiring, one mid-duel save and retirement, so its earlier results (including a 0.6-hour, 115-career run) say nothing about other modes. It now also plays port, dance, battle, stealth, landing, treasure, city and a storm each career and records resource counts; that version has passed 0.25 h (14 careers, 0 errors) |
 | Balance across specialties/difficulties | 🟡 | duels (`tests/balance.test.js`) and landings (`tests/fieldops.test.js`) are tuned against bot win rates by skill, opponent, difficulty and specialty. The scripted careers in `tests/playstyles.test.js` prove each style can reach the top, but they play the same whatever the specialty, so they say nothing about balance. No human playtest |
 
 ## §6.8 Accessibility/localisation/extras
@@ -138,9 +138,8 @@ besiege, explore a lost city, rescue family, defeat nemeses, romance/marry, age,
 retire into a ranked hall of fame and continue as an heir — without a loading
 screen. That full loop is exercised end-to-end by `scripts/e2e.mjs`.
 
-The remaining gaps are the literal wall-clock 10-hour soak and 20-hour campaign
-runs (scripts exist and are validated at short duration; they need an unattended
-machine), recorded orchestral/voice audio (explicitly scoped in `docs/AUDIO.md`;
+The remaining gaps are the 20-hour campaign run (not passed; the 10-hour soak
+passed on the November build and has not been repeated since), recorded orchestral/voice audio (explicitly scoped in `docs/AUDIO.md`;
 no performers/assets are available in this repository), and the qualitative
 gauntlet gaps noted in `GAUNTLET-REPORT.md` (stylised character/cloth fidelity,
 LOD-capped animated townsfolk, zone-based town roaming, bounded fauna, lighter
