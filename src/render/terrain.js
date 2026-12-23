@@ -271,16 +271,13 @@ export function paintTownMask(scene, layout) {
     const [u, v] = P(b.x - b.w / 2 - 1.8, b.z - b.d / 2 - 1.8);
     c.filter = `blur(${1.5 * k}px)`; c.fillStyle = 'rgb(0,190,0)'; c.fillRect(u, v, (b.w + 3.6) * k, (b.d + 3.6) * k);
   }
-  const plazaR = layout.plateau * 0.36, rural = layout.isVillage || layout.isMission;
-  const disc = (x, z, r, color, blur) => { const [u, v] = P(x, z); c.filter = `blur(${blur * k}px)`; c.fillStyle = color; c.beginPath(); c.arc(u, v, r * k, 0, 7); c.fill(); };
-  disc(0, 0, plazaR + 3, 'rgb(0,235,0)', 2.5);
-  stroke([{ x: 0, z: 5 }, { x: 0, z: 50 }], 12, 'rgb(0,235,0)', 1.6);
-  for (const pts of layout.paths || []) stroke(pts, rural ? 2.4 : 3.6, 'rgb(0,240,0)', 0.9);
-  if (!rural) {
-    disc(0, 0, plazaR, 'rgb(255,0,0)', 0.35);
-    stroke([{ x: 0, z: 5 }, { x: 0, z: 47 }], 8.4, 'rgb(255,0,0)', 0.3);
-    stroke([{ x: -4, z: 8 }, { x: -25, z: 13 }], 4.2, 'rgb(255,0,0)', 0.3);
-  }
+  const plan = layout.plan, box = (q, g, color, blur) => { const [u, v] = P(q.x - q.w / 2 - g, q.z - q.d / 2 - g); c.filter = `blur(${blur * k}px)`; c.fillStyle = color; c.fillRect(u, v, (q.w + g * 2) * k, (q.d + g * 2) * k); };
+  const ends = (s) => [{ x: s.x0, z: s.z0 }, { x: s.x1, z: s.z1 }];
+  if (plan.squares.length) for (const q of plan.squares) box(q, 2, 'rgb(0,235,0)', 2);
+  else { const [u, v] = P(0, 4); c.filter = `blur(${4 * k}px)`; c.fillStyle = 'rgb(0,225,0)'; c.beginPath(); c.ellipse(u, v, 26 * k, 22 * k, 0, 0, 7); c.fill(); }
+  for (const s of plan.streets) stroke(ends(s), s.w + 2.6, 'rgb(0,235,0)', 1.4);
+  for (const pts of layout.paths || []) stroke(pts, 2.8, 'rgb(0,240,0)', 0.9);
+  if (!plan.dirt) { for (const q of plan.squares) box(q, 0.4, 'rgb(255,0,0)', 0.35); for (const s of plan.streets) if (s.w > 4.6) stroke(ends(s), s.w, 'rgb(255,0,0)', 0.3); }
   c.filter = 'none'; c.globalCompositeOperation = 'source-over';
   tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE;
   // Keep a CPU copy so foliage stays off the streets.

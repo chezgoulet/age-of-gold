@@ -157,10 +157,14 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   scene.__gaSun = sun; // foliage translucency reads the live sun
   // Scenery materials never change from frame to frame, so their uniforms are
   // left alone; one is thawed each frame to pick up lamps, fog and window glow.
-  const STATIC = /^(arch_|prop|merged|town|rock|foliage|flora)/; let turn = 0, known = 0, still = [];
+  const STATIC = /^(arch_|prop|merged|town|rock|foliage|flora)/; let turn = 0, known = 0, still = [], lamps = 0, hold = 0;
+  scene.onLightRemovedObservable.add(() => { hold = 4; }); scene.onNewLightAddedObservable.add(() => { hold = 4; });
   const thaw = () => {
     if (scene.materials.length !== known) { known = scene.materials.length; still = scene.materials.filter((m) => STATIC.test(m.name)); }
+    // A lamp coming or going rebuilds light buffers: let everything rebind.
+    if (scene.lights.length !== lamps) { lamps = scene.lights.length; hold = 4; }
     if (!still.length) return;
+    if (hold > 0) { hold--; for (const m of still) m.checkReadyOnlyOnce = false; if (!hold) for (const m of still) m.checkReadyOnlyOnce = true; return; }
     // (freeze() itself walks every mesh in the scene; the flag is all we need.)
     still[turn % still.length].checkReadyOnlyOnce = true; turn++; still[turn % still.length].checkReadyOnlyOnce = false;
   };

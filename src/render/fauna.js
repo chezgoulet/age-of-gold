@@ -57,7 +57,7 @@ export function createTownFauna(scene, root, layout, profile, { quality = 'high'
   if (!town || profile.wealth <= 2) flock('cow', N(layout.isMission ? 3 : 2), P * 0.6, P * 1.05, 7);
   for (let i = 0; i < N(counts.iguanas); i++) flock('iguana', 1, 26, P * 1.05, 1, { min: 0.9 });
   if (rng.next() < 0.75) flock('monkey', N(3), P * 0.85, P * 1.1, 4, { max: 16 });
-  if (town) { flock('pigeon', N(9), 6, 24, 3.4, { open: 0.8 }); flock('pigeon', N(5), 10, P * 0.6, 3, { open: 0.8 }); }
+  if (town) { const q = layout.plan.square, c = spot(0, Math.min(q.w, q.d) * 0.4, { near: q, open: 0.8 }); if (c) for (let i = 0; i < N(9); i++) { const s = spot(0, 3.2, { near: c, open: 0.5 }) || c, a = add('pigeon', s.x, s.z); if (a) { a.hx = c.x; a.hz = c.z; } } flock('pigeon', N(5), 10, P * 0.6, 3, { open: 0.8 }); }
 
   // The strand: walk bearings out to the tide line for things that live there.
   const shore = (level) => { for (let i = 0; i < 30; i++) { const a = rng.float(-1.45, 1.45), sx = Math.sin(a), sz = Math.cos(a); if (Math.abs(sx) < 0.4) continue; let d = 30; while (d < 300 && H(sx * d, sz * d) > level) d += 0.8; if (d < 300 && !(Math.abs(sx * d) < 21 && sz * d > 42)) return { x: sx * d, z: sz * d, a }; } return null; };

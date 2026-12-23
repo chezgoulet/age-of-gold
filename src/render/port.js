@@ -14,7 +14,6 @@ import {
 } from './materials.js';
 import { RNG, hashString, clamp } from '../core/rng.js';
 import { createCharacter, createCrowd } from './character.js';
-import { instantiateModel, assetsLoaded } from './assets.js';
 import { createTownFauna } from './fauna.js';
 import { terrainParams, rawHeight, gridHeight, coastDistance, buildTerrain, paintTownMask, TOWN_Y } from './terrain.js';
 import { plantIsland, buildFoliage } from './foliage.js';
@@ -24,6 +23,7 @@ import { propsReady, dressTown } from './dressing.js';
 import { Crowd, peopleReady } from './people.js';
 import { createTownLife } from './townlife.js';
 import { furnishTown } from './furnish.js';
+import { planTown, planCommons, frontOf, localSize } from './townplan.js';
 import { townName } from '../sim/gossip.js';
 import { rocksReady, scatterRocks } from './rocks.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
@@ -237,38 +237,28 @@ export function generateTownLayout(port) {
   const add = (type, label, x, z, w, d, h, extra = {}) => {
     const b = { id: type, type, label, x, z, w, d, h, ...extra };
     buildings.push(b);
-    points[type] = { x, z, label };
     return b;
   };
   const isVillage = port.type === 'village';
   const isMission = port.type === 'mission';
   const isHaven = port.type === 'haven' || port.isHaven;
 
+  let plan;
+  const jig = () => rng.float(-4, 4), side = rng.next() < 0.5 ? -1 : 1;
   if (isVillage) {
-    add('chief', 'Chief\u2019s Longhouse', 0, -30, 16, 12, 6, { roof: 'thatch', kind: 'native' });
-    add('market', 'Village Market', -22, 0, 14, 10, 4, { roof: 'thatch', kind: 'native' });
-    add('shaman', 'Shaman\u2019s Hut', 24, -10, 9, 9, 5, { roof: 'thatch', kind: 'native' });
-    points.dock = { x: 0, z: 58, label: 'Landing' };
+    add('chief', 'Chief\u2019s Longhouse', jig() * 2, -30 + jig(), 16, 12, 6, { roof: 'thatch', kind: 'native' });
+    add('market', 'Village Market', -23 * side + jig(), jig(), 14, 10, 4, { roof: 'thatch', kind: 'native' });
+    add('shaman', 'Shaman\u2019s Hut', 25 * side + jig(), -10 + jig() * 2, 9, 9, 5, { roof: 'thatch', kind: 'native' });
   } else if (isMission) {
-    add('church', 'Mission Church', 0, -26, 13, 22, 11, { roof: 'gable', kind: 'mission', tower: true });
-    add('mission', 'Mission House', -24, -6, 14, 11, 7, { roof: 'tile', kind: 'mission' });
-    add('market', 'Mission Store', 22, 4, 12, 9, 5, { roof: 'tile', kind: 'mission' });
-    points.dock = { x: 0, z: 56, label: 'Landing' };
+    add('church', 'Mission Church', jig(), -27 + jig(), 13, 22, 11, { roof: 'gable', kind: 'mission', tower: true });
+    add('mission', 'Mission House', -25 * side + jig(), -6 + jig(), 14, 11, 7, { roof: 'tile', kind: 'mission' });
+    add('market', 'Mission Store', 23 * side + jig(), 4 + jig(), 12, 9, 5, { roof: 'tile', kind: 'mission' });
   } else {
-    add('governor', 'Governor\u2019s House', 0, -40, 18, 14, 10, { roof: 'hip', grand: true });
-    add('tavern', port.tavern || 'The Tavern', 30, 0, 14, 11, 7, { roof: 'gable', sign: true });
-    add('market', 'Market Square', -28, 12, 22, 14, 0, { open: true });
-    add('shipwright', 'Shipwright', 44, 34, 15, 11, 7, { roof: 'gable' });
-    add('church', isVillage ? 'Shrine' : 'Church', -34, -26, 12, 18, 12, { roof: 'gable', tower: true });
-    add('prison', 'Prison', 30, -30, 11, 10, 8, { roof: 'flat', bars: true });
-    add('fort', 'Fort', -58, -50, 22, 18, 9, { roof: 'flat', fort: true });
-    points.dock = { x: 0, z: 62, label: 'Harbour' };
+    plan = planTown(port, terra, { size, isHaven }); buildings.push(...plan.buildings);
   }
-  points.plaza = { x: 0, z: 6, label: 'Plaza' };
-
-  // Scattered houses.
+  // Huts and mission houses stand where they please, clear of one another.
   // Rejection-sampled so no house overlaps another building, a street or the sea.
-  const houseCount = isVillage ? 10 : 8 + size * 5;
+  const houseCount = plan ? 0 : isVillage ? 10 + size * 2 : 8 + size * 4;
   for (let i = 0, tries = 0; i < houseCount && tries < 900; tries++) {
     const a = rng.float(0, Math.PI * 2), r = rng.float(isVillage ? 20 : 31, plateau * 0.9);
     const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.92 - 4;
@@ -284,30 +274,18 @@ export function generateTownLayout(port) {
     i++;
   }
 
+  plan ||= planCommons(port, buildings, isMission ? 'mission' : 'village');
   const props = [];
   if (!isVillage) {
     for (let i = 0; i < 6; i++) {
       props.push({ type: rng.pick(['barrel', 'crate', 'barrel', 'cannon', 'crate']), x: rng.float(-50, 50), z: rng.float(-35, 40) });
     }
   }
-  // Guard posts for stealth gameplay.
-  const guards = [];
-  const guardCount = Math.min(10, 3 + Math.floor(size * 1.5));
-  for (let i = 0; i < guardCount; i++) {
-    const a = (i / guardCount) * Math.PI * 2;
-    const r = 28 + rng.float(0, 30);
-    guards.push({
-      x: Math.cos(a) * r, z: Math.sin(a) * r,
-      patrol: [
-        { x: Math.cos(a) * r, z: Math.sin(a) * r },
-        { x: Math.cos(a + 0.9) * r, z: Math.sin(a + 0.9) * r },
-        { x: Math.cos(a - 0.4) * (r + 8), z: Math.sin(a - 0.4) * (r + 8) },
-      ],
-    });
-  }
+  // Guards walk the streets.
+  const guards = plan.beats;
 
   // Houses turn their fronts to the plaza.
-  for (const b of buildings) if (b.house && !isVillage) b.face = Math.abs(b.x) > Math.abs(b.z) * 1.15 ? (b.x > 0 ? 3 : 1) : b.z > 14 ? 2 : 0;
+  for (const b of buildings) if (b.house && b.face == null && !isVillage) b.face = Math.abs(b.x) > Math.abs(b.z) * 1.15 ? (b.x > 0 ? 3 : 1) : b.z > 14 ? 2 : 0;
   // ---- Visual dressing (separate RNG stream so gameplay layout stays put) ----
   for (const b of buildings) {
     b.wallVariant = deco.int(0, 2);
@@ -316,7 +294,12 @@ export function generateTownLayout(port) {
     b.timber = !b.open && b.kind !== 'native' && (b.type === 'tavern' || b.type === 'shipwright' || (b.house && deco.next() < 0.38));
     b.awning = !b.open && (b.type === 'tavern' || b.type === 'shipwright' || (b.house && deco.next() < 0.28));
     b.doorX = b.type === 'church' ? b.w * 0.08 : deco.float(-0.18, 0.18) * b.w;
+    // You call at the door, not the middle of the roof.
+    if (!b.house) { const f = b.open ? { x: b.x, z: b.z } : frontOf(b, 0, 2.2); points[b.type] = { x: f.x, z: f.z, yaw: f.yaw || 0, label: b.label }; }
   }
+  points.plaza = { x: plan.square.x, z: plan.square.z, label: isVillage ? 'Commons' : 'Plaza' };
+  points.dock = { x: 0, z: isVillage ? 58 : isMission ? 56 : 62, label: isVillage || isMission ? 'Landing' : 'Harbour' };
+  if (points.governor) { const g = buildings.find((b) => b.type === 'governor'), f = frontOf(g, 5.2, 2.6); points.daughter = { x: f.x, z: f.z, yaw: f.yaw, label: 'Garden door', hidden: true }; }
   if (!isVillage) {
     const market = buildings.find((b) => b.type === 'market');
     const mx = market?.x ?? -28, mz = market?.z ?? 12;
@@ -328,12 +311,7 @@ export function generateTownLayout(port) {
       props.push({ type: deco.pick(['barrel', 'crate', 'crate', 'barrel']), x: x + deco.float(-1.2, 1.2), z: z + deco.float(-1.2, 1.2) });
     }
   }
-  const lanterns = [
-    { x: -9, z: 27 }, { x: 9, z: 24 }, { x: -38, z: 4 }, { x: 22, z: 10 },
-    { x: -6, z: 46 }, { x: 6, z: 46 }, { x: 30, z: -12 }, { x: -26, z: -34 },
-    { x: -18, z: -8 }, { x: 34, z: 24 }, { x: -44, z: 28 }, { x: 14, z: -44 },
-    { x: -12, z: 38 }, { x: 42, z: 4 },
-  ];
+  const lanterns = plan.lanterns;
   // Geology and shoreline flotsam (separate RNG stream).
   const rocks = [];
   // Boulders cluster on headlands along the waterline and litter steep slopes.
@@ -358,29 +336,24 @@ export function generateTownLayout(port) {
   for (let i = 0; i < 5; i++) {
     const sx = deco.next() < 0.5 ? -1 : 1;
     const x = sx * deco.float(21, 30), z = deco.float(48, 57);
-    flotsam.push({ x, z, kind: deco.pick(['barrel', 'crate', 'driftwood', 'driftwood', 'driftwood']), yaw: deco.float(0, 6.28), s: deco.float(0.8, 1.2) });
+    flotsam.push({ x, z, kind: deco.pick(['driftwood']), yaw: deco.float(0, 6.28), s: deco.float(0.8, 1.2) });
   }
-  // Scenic hillside paths linking plaza to fort, church, shipwright and shore.
+  // Trodden ways to buildings the streets don't reach.
   const paths = [];
-  const pathTo = (target, via = null) => {
-    const pts = [{ x: 0, z: 6 }];
-    if (via) pts.push(via);
-    pts.push(target);
-    paths.push(pts);
-  };
-  if (!isVillage && !isMission) {
-    pathTo({ x: -34, z: -26 }, { x: -20, z: -6 });
-    pathTo({ x: -58, z: -50 }, { x: -24, z: -24 });
-    pathTo({ x: 44, z: 34 }, { x: 20, z: 36 });
-    pathTo({ x: 30, z: 0 }, { x: 16, z: 12 });
+  for (const b of buildings) if (b.fort || b.type === 'shipwright' || !plan.squares.length) {
+    if (b.house) continue; const d = frontOf(b, 0, 1.5); let best = { x: 0, z: 8 }, bd = 1e9;
+    for (const q of plan.streets) for (let t = 0; t <= 1; t += 0.05) { const x = q.x0 + (q.x1 - q.x0) * t, z = q.z0 + (q.z1 - q.z0) * t, e = Math.hypot(x - d.x, z - d.z); if (e < bd) { bd = e; best = { x, z }; } }
+    paths.push([best, { x: (best.x + d.x) / 2 + deco.float(-2, 2), z: (best.z + d.z) / 2 + deco.float(-2, 2) }, { x: d.x, z: d.z }]);
   }
   const layout = {
     portId: port.id, name: port.name, style, isVillage, isMission, isHaven,
-    terra, islandRadius, plateau, buildings, points, props, guards, lanterns,
+    plan, styleId: Object.keys(STYLES).find((k) => STYLES[k] === style) || 'spanish', terra, islandRadius, plateau, buildings, points, props, guards, lanterns,
     rocks, seaStacks, flotsam, paths,
     houses: buildings.filter((b) => b.house),
     obstacles: buildings.filter((b) => !b.open && b.h > 2).map((b) => ({ x: b.x, z: b.z, w: b.w + 1, d: b.d + 1 }))
-      .concat(buildings.filter((b) => b.type === 'church' && b.kind !== 'mission').map((b) => ({ x: b.x + b.w * 0.71 - 0.4, z: b.z + b.d / 2 - b.w * 0.21 + 0.3, w: b.w * 0.42 + 0.4, d: b.w * 0.42 + 0.4 }))),
+      .concat(buildings.filter((b) => b.type === 'church' && b.kind !== 'mission').map((b) => { // the tower stands off one corner
+        const [W, D] = localSize(b), f = frontOf(b, W * 0.71 - 0.4, -W * 0.21 + 0.3), s = W * 0.42 + 0.4; return { x: f.x, z: f.z, w: s, d: s };
+      })),
   };
   layout.heightAt = (x, z) => islandHeightAt(layout, x, z);
   return layout;
@@ -612,17 +585,6 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const flora = buildFoliage(scene, plantIsland(layout, { density: { low: 0.35, medium: 0.7, high: 1 }[quality] ?? 1 }), dressRoot);
   const palmsPlanted = flora.count;
   if (rocksReady()) scatterRocks(scene, layout, dressRoot);
-  for (let i = 0; i < (layout.flotsam || []).length; i++) {
-    const fl = layout.flotsam[i];
-    const y = Math.max(0.05, islandHeightAt(layout, fl.x, fl.z));
-    if (fl.kind === 'driftwood') {
-      const log = MeshBuilder.CreateCylinder('driftwood', { height: 2.6 * fl.s, diameterTop: 0.18, diameterBottom: 0.3, tessellation: 6 }, scene);
-      log.rotation.z = 1.45 + (i % 3) * 0.12; log.rotation.y = fl.yaw; log.material = mats.wood2; log.position.set(fl.x, y + 0.16, fl.z); log.parent = dressRoot;
-    } else if (assetsLoaded() && quality !== 'low') {
-      const inst = instantiateModel(scene, fl.kind, { name: `${port.id}_flotsam${i}`, scale: fl.s, yaw: fl.yaw });
-      if (inst) { inst.root.parent = dressRoot; inst.root.position.set(fl.x, y, fl.z); }
-    }
-  }
   timings.palms = performance.now() - _t; _t = performance.now();
 
   // ---- Props, well, flotsam, war barricades, bunting and banners ----
@@ -641,26 +603,11 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     for (let i = 0; i < 6; i++) { k.box('rubble', -55 + i * 22, 3.9, -71, 1.5, 4.4, 1.1, [0.86, 0.82, 0.74]); }
     k.build(scene, root, `townwall_${port.id}`);
   }
-  // Poor ports: rubble, puddles and a broken cart. Rich ports: benches & planters.
-  if (prof.poor && !layout.isVillage) {
-    for (let i = 0; i < 4; i++) {
-      const px = -22 + i * 13 + (i % 2) * 4, pz = 16 + (i % 3) * 9;
-      const puddle = MeshBuilder.CreateCylinder('puddle', { height: 0.025, diameter: 2.2 + (i % 2), tessellation: 12 }, scene);
-      const pm = mat(scene, 'puddleMat', '#3e4b4a', 0.5); pm.roughness = 0.16; pm.environmentIntensity = 1.0; puddle.material = pm;
-      puddle.position.set(px, 2.32, pz); puddle.scaling.x = 1.4; puddle.parent = root;
-      const rubble = MeshBuilder.CreateBox('rubble', { width: 0.7 + i * 0.1, height: 0.28, depth: 0.5 }, scene);
-      rubble.material = mats.stone; rubble.position.set(px - 3.2, 2.42, pz + 1.5); rubble.rotation.y = i; rubble.parent = root;
-    }
-  }
   // Bunting strings across the plaza / market for rich or wartime towns.
   const pennantMeshes = [];
   if (lightsCfg.bunting) {
     const flagCols = [prof.ownerColors.coat, prof.ownerColors.trim, '#f3e7cf', '#7b2f35'];
-    const spans = [
-      [[-9, 2.2 + 4.4, 27], [9, 2.2 + 4.4, 24]],
-      [[-38, 2.2 + 4.2, 4], [-9, 2.2 + 4.4, 27]],
-      [[22, 2.2 + 4.2, 10], [9, 2.2 + 4.4, 24]],
-    ];
+    const spans = layout.plan.lines;
     let pi = 0;
     for (const [a, b] of spans) {
       const ax = a[0], ay = a[1], az = a[2], bx = b[0], by = b[1], bz = b[2];
@@ -687,8 +634,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   }
   // Cloth banners with nation/port heraldry around the plaza and dock.
   const bannerMeshes = [];
-  const bannerSpots = [[-7.2, 4.2, 31, 0], [7.2, 4.5, 31, 1], [-11, -8, 0, 2], [12, 8, 0, 3]].slice(0, Math.max(1, lightsCfg.banners));
-  bannerSpots.forEach(([bx, bz, _rz, idx], bi) => {
+  const bannerSpots = layout.plan.banners.slice(0, Math.max(2, lightsCfg.banners));
+  bannerSpots.forEach(([bx, bz], bi) => {
     const pole = MeshBuilder.CreateCylinder('bannerPole', { height: 5.6, diameter: 0.13, tessellation: 6 }, scene);
     pole.material = mats.wood; pole.position.set(bx, 2.2 + 2.8, bz); pole.parent = root;
     const cloth = MeshBuilder.CreatePlane(`bannerCloth_${bi}`, { width: 2.1, height: 1.35, sideOrientation: Mesh.DOUBLESIDE }, scene);
@@ -741,18 +688,18 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const throng = peopleReady() ? new Crowd(scene) : null;
   const makePerson = (o) => (throng ? throng.actor(o) : createCharacter(scene, o));
   const fixedList = [];
-  fixedList.push(['governor', port.governor, p.governor, 0, 9, false, 'armsFolded']);
-  if (port.daughterId) fixedList.push(['daughter', port.daughterName || 'The Governor\u2019s Daughter', p.governor, 6, 6, true, 'idle']);
-  fixedList.push(['tavern', 'Tavern Keeper', p.tavern, 0, 7, false, 'workLantern']);
-  fixedList.push(['merchant', 'Merchant', p.market, 0, 6, false, 'talk']);
-  fixedList.push(['shipwright', 'Shipwright', p.shipwright, 0, 7, false, 'workChop']);
-  fixedList.push(['priest', 'Priest', p.church, 0, 8, false, 'armsFolded']);
-  fixedList.push(['guard', 'Jailer', p.prison, 0, 7, false, 'armsFolded']);
+  fixedList.push(['governor', port.governor, p.governor, false, 'armsFolded']);
+  if (port.daughterId) fixedList.push(['daughter', port.daughterName || 'The Governor\u2019s Daughter', p.daughter, true, 'idle']);
+  fixedList.push(['tavern', 'Tavern Keeper', p.tavern, false, 'workLantern']);
+  fixedList.push(['merchant', 'Merchant', p.market && { ...p.market, z: p.market.z + (layout.buildings.find((b) => b.type === 'market')?.open ? 9 : 0) }, false, 'talk']);
+  fixedList.push(['shipwright', 'Shipwright', p.shipwright, false, 'workChop']);
+  fixedList.push(['priest', 'Priest', p.church, false, 'armsFolded']);
+  fixedList.push(['guard', 'Jailer', p.prison, false, 'armsFolded']);
   if (layout.isVillage) {
-    fixedList.push(['native', 'Cacique', p.chief, 0, 7, false, 'armsFolded']);
-    fixedList.push(['native', 'Trader', p.market, 0, 6, true, 'talk']);
+    fixedList.push(['native', 'Cacique', p.chief, false, 'armsFolded']);
+    fixedList.push(['native', 'Trader', p.market, true, 'talk']);
   }
-  if (layout.isMission) fixedList.push(['native', 'Mission Guide', p.mission, 0, 6, false, 'talk']);
+  if (layout.isMission) fixedList.push(['native', 'Mission Guide', p.mission, false, 'talk']);
 
   // Quality scaling: keep every role systemic, but cap how many of the ambient
   // roster are individually rigged/animated on medium/low presets.
@@ -772,12 +719,12 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     if (fixedBatch.length >= 2) {
       const batch = fixedBatch; fixedBatch = [];
       peopleTasks.push(() => {
-        for (const [kind, label, point, dx, dz, female, state] of batch) {
+        for (const [kind, label, point, female, state] of batch) {
           if (!point) continue;
-          const x = point.x + dx, z = point.z + dz;
+          const x = point.x + Math.cos(point.yaw || 0) * 1.3, z = point.z - Math.sin(point.yaw || 0) * 1.3;
           const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' });
           c.setPosition(x, yAt(x, z), z);
-          c.setRotation(Math.atan2(-x, 16 - z));
+          c.setRotation(point.yaw || 0);
           c.root.parent = root;
           c.setBaseState?.(state || 'idle');
           npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind }));
@@ -787,20 +734,20 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     }
   };
   for (const def of fixedList) pushFixedTask(def);
-  if (fixedBatch.length) { const batch = fixedBatch; fixedBatch = []; peopleTasks.push(() => { for (const [kind, label, point, dx, dz, female, state] of batch) { if (!point) continue; const x = point.x + dx, z = point.z + dz; const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' }); c.setPosition(x, yAt(x, z), z); c.setRotation(Math.atan2(-x, 16 - z)); c.root.parent = root; c.setBaseState?.(state || 'idle'); npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind })); npcs[kind] = c; } }); }
+  if (fixedBatch.length) { const batch = fixedBatch; fixedBatch = []; peopleTasks.push(() => { for (const [kind, label, point, female, state] of batch) { if (!point) continue; const x = point.x + Math.cos(point.yaw || 0) * 1.3, z = point.z - Math.sin(point.yaw || 0) * 1.3; const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' }); c.setPosition(x, yAt(x, z), z); c.setRotation(point.yaw || 0); c.root.parent = root; c.setBaseState?.(state || 'idle'); npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind })); npcs[kind] = c; } }); }
 
   const life = throng ? createTownLife({ scene, root, layout, prof, port, seats: dressing.seats, heightAt: (x, z) => walkHeightAt(layout, x, z), hits: hitsBuilding }) : null;
   // Zones where ambient townsfolk gather.
   const mkB = layout.buildings.find((b) => b.type === 'market');
   const zones = {
     market: mkB ? { x: mkB.x, z: mkB.z + 3, xr: 15, zr: 12 } : { x: 0, z: 10, xr: 12, zr: 10 },
-    plaza: { x: 0, z: 12, xr: 14, zr: 13 },
+    plaza: { x: layout.plan.square.x, z: layout.plan.square.z, xr: layout.plan.square.w * 0.42, zr: layout.plan.square.d * 0.42 },
     road: { x: 0, z: 27, xr: 4.2, zr: 12 },
     dock: { x: 0, z: 60, xr: 3.2, zr: 16 },
-    church: p.church ? { x: p.church.x + 3, z: p.church.z + 11, xr: 8, zr: 6 } : { x: -8, z: 14, xr: 8, zr: 8 },
-    tavern: p.tavern ? { x: p.tavern.x - 2, z: p.tavern.z + 9, xr: 8, zr: 5 } : { x: 10, z: 14, xr: 8, zr: 6 },
-    governor: p.governor ? { x: 0, z: p.governor.z + 15, xr: 11, zr: 7 } : { x: 0, z: 16, xr: 10, zr: 8 },
-    shipwright: p.shipwright ? { x: p.shipwright.x - 3, z: p.shipwright.z + 9, xr: 8, zr: 6 } : { x: 16, z: 24, xr: 8, zr: 8 },
+    church: p.church ? { x: p.church.x, z: p.church.z, xr: 6, zr: 5 } : { x: -8, z: 14, xr: 8, zr: 8 },
+    tavern: p.tavern ? { x: p.tavern.x, z: p.tavern.z, xr: 6, zr: 5 } : { x: 10, z: 14, xr: 8, zr: 6 },
+    governor: p.governor ? { x: p.governor.x, z: p.governor.z, xr: 9, zr: 6 } : { x: 0, z: 16, xr: 10, zr: 8 },
+    shipwright: p.shipwright ? { x: p.shipwright.x, z: p.shipwright.z, xr: 7, zr: 5 } : { x: 16, z: 24, xr: 8, zr: 8 },
   };
   const roleZone = (role, rng) => {
     if (layout.isVillage) return rng.next() < 0.5 ? zones.market : zones.plaza;

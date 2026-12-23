@@ -1,6 +1,7 @@
 // Town life: townsfolk with trades, a daily round, errands and opinions. Every
 // person picks the most useful thing to do for the hour, walks there around
 // the buildings, does it, and moves on. Speech comes from sim/gossip.js.
+import { localSize } from './townplan.js';
 import { Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
 import { propParts, stallSpots } from './dressing.js';
@@ -56,7 +57,7 @@ export class NavGrid {
 /** Places where something can be done. `use` lists who, `when` gives utility by hour. */
 export function townSpots(layout, prof, seats, nav, rng) {
   const spots = [], add = (type, x, z, yaw, state, o = {}) => spots.push({ type, x, z, yaw, state, user: null, ...o });
-  const by = (t) => layout.buildings.find((b) => b.type === t), front = (b, lx, out) => { const q = (b.face || 0) * Math.PI / 2, c = Math.cos(q), s = Math.sin(q), lz = b.d / 2 + out; return [b.x + lx * c + lz * s, b.z - lx * s + lz * c, q]; };
+  const by = (t) => layout.buildings.find((b) => b.type === t), front = (b, lx, out) => { const q = (b.face || 0) * Math.PI / 2, c = Math.cos(q), s = Math.sin(q), lz = localSize(b)[1] / 2 + out; return [b.x + lx * c + lz * s, b.z - lx * s + lz * c, q]; };
   const market = by('market');
   if (market?.open) for (const st of stallSpots(market, prof.stalls)) {
     add('stall', st.x - 0.1, st.z - 0.45, 0, 'talk', { long: true });
@@ -70,9 +71,9 @@ export function townSpots(layout, prof, seats, nav, rng) {
   for (const x of [-17, -11.5, -7.5, 8, 12, 16]) add('sea', x, 60.1, rng.float(-0.3, 0.3), 'armsFolded');
   for (const [x, z] of [[-2.5, 79], [2.6, 73], [-2.4, 64], [2.5, 60]]) add('cargo', x, z, x < 0 ? -1.57 : 1.57, 'workFix', { load: true });
   for (const [t, lx] of [['market', 6], ['tavern', -6], ['shipwright', 5], ['warehouse', 0], ['merchant', 0]]) { const b = by(t); if (b) { const [x, z, q] = front(b, lx, 2.2); add('store', x, z, q + Math.PI, 'interact', { unload: true }); } }
-  add('well', -8.0, 18, -Math.PI / 2, 'interact'); add('well', -10, 20.1, Math.PI, 'talk');
+  const w = layout.plan.well; if (w) { add('well', w.x + 2, w.z, -Math.PI / 2, 'interact'); add('well', w.x, w.z + 2.1, Math.PI, 'talk'); }
   // Knots of people talking, all facing inwards.
-  [[-6, 28], [7, 24], [11, 10], [-14, -6], [12, -12], [-3, -20], [6, 37], [22, 14]].forEach(([x, z], k) => {
+  layout.plan.chats.forEach(([x, z], k) => {
     const n = 2 + (k % 2), a0 = rng.float(0, 6.28), group = { id: k, slots: [], turn: 0, t: 0, lines: null };
     for (let i = 0; i < n; i++) { const a = a0 + (i / n) * Math.PI * 2; add('chat', x + Math.sin(a) * 0.72, z + Math.cos(a) * 0.72, a + Math.PI, 'idle', { group }); group.slots.push(spots[spots.length - 1]); }
   });

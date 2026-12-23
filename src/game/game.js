@@ -1669,12 +1669,12 @@ export class Game {
     const points = layout.points;
     const candidates = [];
     for (const [id, p] of Object.entries(points)) {
-      if (!p) continue;
+      if (!p || p.hidden) continue;
       candidates.push({ id, label: p.label || id, x: p.x, z: p.z, r: id === 'dock' ? 12 : 10 });
     }
     // Daughter, and the governor's door.
     const daughter = DAUGHTER_BY_ID.get(port.daughterId);
-    if (daughter) candidates.push({ id: 'daughter', label: daughter.name, x: (points.governor?.x || 0) + 6, z: (points.governor?.z || 0) + 6, r: 7 });
+    if (daughter) candidates.push({ id: 'daughter', label: daughter.name, x: points.daughter?.x || 0, z: points.daughter?.z || 0, r: 3.5 });
     let best = null, bd = Infinity;
     for (const c of candidates) {
       const d = Math.hypot(c.x - this.charPos.x, c.z - this.charPos.z);

@@ -79,6 +79,7 @@ class DyePlugin extends MaterialPluginBase {
 function dress(m) {
   m.dyePlugin = new DyePlugin(m);
   m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST; m.alphaCutOff = 0.42; m.useAlphaFromAlbedoTexture = true;
+  if (m.bumpTexture) m.bumpTexture.level = 0.55; // cloth, not fleece
   m.backFaceCulling = false; m.twoSidedLighting = false; m.metallic = 0; m.environmentIntensity = 0.6; m.specularIntensity = 0.5;
   return m;
 }
@@ -86,7 +87,9 @@ function dress(m) {
 /** Hex cloth colour to a multiplier for the pale dyeable weave. */
 export function dyeColor(hex) {
   const c = (typeof hex === 'string' ? Color3.FromHexString(hex) : hex).toLinearSpace();
-  return new Color3(Math.max(0.02, c.r * 2.5), Math.max(0.02, c.g * 2.5), Math.max(0.02, c.b * 2.5));
+  // Plant dyes on wool: never as pure as a paint chip.
+  const y = c.r * 0.3 + c.g * 0.59 + c.b * 0.11, k = (v) => Math.max(0.02, (y * 0.3 + v * 0.7) * 2.05);
+  return new Color3(k(c.r), k(c.g), k(c.b));
 }
 
 export async function loadPeople(scene) {

@@ -232,7 +232,7 @@ const PAL = {
 const SHUTTER = { spanish: ['#5c3a22', '#2f5a4a', '#6b4327'], french: ['#3f6b78', '#5d7f63', '#7c98a5'], english: ['#2c4437', '#3a4650', '#59302a'], dutch: ['#2f5b3c', '#7a2f28', '#2c4a63'], mission: ['#5c3a22'], haven: ['#5a4a38'], native: ['#5a4a38'] };
 
 function styleOf(layout, b, rng, wealth, detail) {
-  const st = layout.style, poor = wealth <= 1, rich = wealth >= 3;
+  const st = layout.styleId, poor = wealth <= 1, rich = wealth >= 3;
   let wall = 'plaster';
   if (st === 'english') wall = b.house ? rng.pick(poor ? ['siding', 'planks', 'siding'] : ['siding', 'brick', 'brick_white', 'plaster']) : 'brick';
   else if (st === 'dutch') wall = rng.pick(['brick', 'plaster', 'plaster', 'brick_white']);
@@ -241,6 +241,8 @@ function styleOf(layout, b, rng, wealth, detail) {
   const raw = wall === 'brick' || wall === 'planks' || wall === 'rubble';
   let tint = raw ? mixc(WHITE, lin('#d8b79a'), rng.float(0, 0.4)) : lin(rng.pick(PAL[st] || PAL.spanish));
   if (wall === 'siding') tint = mixc([1.7, 1.6, 1.5], lin('#ffffff'), 0.2).map((v, i) => v * lin(rng.pick(PAL.english))[i] * 1.2);
+  // Patchy walls are mostly bare render: keep their limewash pale or they read as camouflage.
+  if (wall === 'plaster_patch' || wall === 'plaster_worn') tint = mixc(tint, [0.86, 0.82, 0.74], wall === 'plaster_patch' ? 0.72 : 0.4);
   if (poor && !raw) tint = tint.map((v) => v * 0.82);
   const roof = { spanish: 'tile', mission: 'tile', french: rng.pick(['shingle', 'slate', 'tile']), english: rng.pick(['shingle', 'shingle', 'slate']), dutch: rng.pick(['tile', 'slate']), haven: rng.pick(['thatch', 'shingle', 'thatch']), native: 'thatch' }[st] || 'tile';
   return {

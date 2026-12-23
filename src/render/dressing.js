@@ -1,5 +1,6 @@
 // The clutter that makes a street look lived in: cargo, tavern tables, produce,
 // guns. Photoscanned props, one thin-instanced draw per kind for a whole town.
+import { localSize } from './townplan.js';
 import { LoadAssetContainerAsync, VertexData, Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { RNG } from '../core/rng.js';
@@ -68,7 +69,7 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
     const q = (b.face || 0) * Math.PI / 2, c = Math.cos(q), s = Math.sin(q);
     const at = (lx, lz) => [b.x + lx * c + lz * s, b.z - lx * s + lz * c];
     const put = (id, lx, lz, yaw = 0, k = 1, y = 0) => { const [x, z] = at(lx, lz), ok = walkable(x, z); if (ok) f.add(id, x, Y + y, z, q + yaw, k); return ok; };
-    const front = b.d / 2, W = b.w / 2;
+    const [bw, bd] = localSize(b), front = bd / 2, W = bw / 2;
     if (b.open) {
       for (const st of stallSpots(b, prof.stalls)) {
         for (let k = 0; k < 4; k++) {
@@ -105,7 +106,7 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
   }
   // War footing: chevaux-de-frise either side of a clear lane.
   const k = new Kit().place(0, 0, 0);
-  const lines = [40, 20, 2].slice(0, Math.min(3, prof.warVisual?.barricades || 0));
+  const lines = [40, 32].slice(0, Math.min(2, prof.warVisual?.barricades || 0));
   for (const z of lines) for (const s of [-1, 1]) {
     k.beam('timber', [s * 2.6, Y + 0.72, z], [s * 6.2, Y + 0.72, z], 0.2, [1.7, 1.5, 1.25]);
     for (let i = 0; i < 9; i++) { const x = s * (2.8 + i * 0.4), t = i % 2 ? 1 : -1; k.beam('timber', [x, Y - 0.05, z - t * 0.62], [x, Y + 1.5, z + t * 0.62], 0.075, [2.1, 1.85, 1.5]); }

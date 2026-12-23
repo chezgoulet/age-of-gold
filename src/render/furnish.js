@@ -3,6 +3,7 @@
 // Same photoscanned surfaces as the architecture, merged into one mesh per surface.
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
+import { localSize } from './townplan.js';
 
 const Y = 2.2, TAU = Math.PI * 2;
 // Tints over a dark scanned timber: sun-bleached, tarred, and fresh-sawn.
@@ -10,11 +11,7 @@ const WEATHERED = [2.0, 1.86, 1.62], DARK = [1.1, 0.95, 0.8], PALE = [3.1, 2.75,
 const PLANK = [0.95, 0.88, 0.78], TARRED = [0.5, 0.42, 0.34];
 
 /** Beds of shade trees in the square; the planting plan and the paving both read this. */
-export function shadeTrees(layout) {
-  if (layout.isVillage) return [[-9, -6], [13, 14], [-20, 26]].map(([x, z]) => ({ x, z, bed: false }));
-  if (layout.isMission) return [[13, -2], [-12, 14]].map(([x, z]) => ({ x, z, bed: true }));
-  return [[14.5, 2], [-15.5, -3], [15.5, -17], [-16.5, -18], [16.5, 32], [-17.5, 34]].map(([x, z]) => ({ x, z, bed: true }));
-}
+export const shadeTrees = (layout) => layout.plan?.trees || [];
 
 function wheel(k, x, y, z, r, axis) { // spoked cart wheel in the plane across `axis`
   const P = (a, q) => axis === 'x' ? [x, y + Math.sin(a) * q, z + Math.cos(a) * q] : [x + Math.cos(a) * q, y + Math.sin(a) * q, z];
@@ -40,10 +37,11 @@ function boat(k, len, beam, paint, { lie = false, oars = true, slope = [0, 0] } 
   for (const s of [-1, 1]) for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
     const lap = 0.018, c = j === M - 1 ? paint : j % 2 ? PLANK : [0.86, 0.79, 0.7], n = [s, lie ? 0.5 : -0.5, 0];
     k.poly('siding', [P(i, j, s, lap), P(i + 1, j, s, lap), P(i + 1, j + 1, s), P(i, j + 1, s)], n, c);
+    if (j) k.poly('siding', [P(i, j, s, -0.01), P(i + 1, j, s, -0.01), P(i + 1, j, s, lap), P(i, j, s, lap)], [0, lie ? 1 : -1, 0], TARRED);
     if (!lie) k.poly('siding', [P(i, j, s, -0.02), P(i + 1, j, s, -0.02), P(i + 1, j + 1, s, -0.02), P(i, j + 1, s, -0.02)], n.map((v) => -v), TARRED);
   }
   for (const s of [-1, 1]) for (let i = 0; i < N; i++) k.beam('timber', P(i, M, s), P(i + 1, M, s), 0.06, DARK);
-  k.poly('planks', [P(0, 0, -1), P(0, 0, 1), P(0, M, 1), P(0, M, -1)], [0, 0, -1], PLANK);
+  for (let j = 0; j < M; j++) for (const n of [-1, 1]) k.poly('planks', [P(0, j, -1), P(0, j, 1), P(0, j + 1, 1), P(0, j + 1, -1)], [0, 0, n], n < 0 ? PLANK : TARRED);
   for (let i = 0; i < N; i++) k.beam('timber', P(i, 0, 0), P(i + 1, 0, 0), 0.08, DARK);
   if (lie) return;
   for (const t of [3, 6, 9]) { const a = P(t, M - 1.6, -1), b = P(t, M - 1.6, 1); k.box('planks', 0, a[1], a[2], b[0] - a[0], 0.045, 0.26, PLANK); }
@@ -121,11 +119,10 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
     put(t.x, t.z, 0, () => bed(k, 1.55), 0, Y); clutter.push({ x: t.x, z: t.z, r: 1.55 });
     for (let i = 0; i < 3; i++) { const a = 0.6 + i * 2.1 + r.float(-0.3, 0.3); seats.push({ x: t.x + Math.sin(a) * 1.5, z: t.z + Math.cos(a) * 1.5, yaw: a, bench: true }); }
   }
-  if (!layout.isVillage) { put(-10, 18, 0.3, () => well(k), 0, Y); clutter.push({ x: -10, z: 18, r: 1.2 }); }
+  const plan = layout.plan; if (plan.well) { put(plan.well.x, plan.well.z, 0.3, () => well(k), 0, Y); clutter.push({ ...plan.well, r: 1.2 }); }
   const by = (t) => layout.buildings.find((b) => b.type === t), town = !layout.isVillage && !layout.isMission;
-  const loads = [[-13.5, 24, 0.7], [21, 13, 2.4], [-24, -10, 1.2], [10.5, 40, 0.2], [24, -14, 4]].slice(0, layout.isVillage ? 1 : 2 + Math.min(3, prof.wealth || 2));
-  for (const [x, z, yaw] of loads) put(x, z, yaw, () => cart(k, 0.2), 1.3);
-  if (town) put(8.5, -7, 0.5, () => stocks(k), 1.1);
+  for (const [x, z, yaw] of plan.carts.slice(0, 2 + Math.min(3, prof.wealth || 2))) put(x, z, yaw, () => cart(k, 0.2), 1.3);
+  if (town && plan.stocks) put(plan.stocks.x, plan.stocks.z, 0.5, () => stocks(k), 1.1);
   const yard = by('shipwright');
   if (yard) { // a small vessel on the stocks beside the yard, if the ground allows
     for (const [dx, dz, yaw] of [[1, 17, 1.35], [-16, 4, 0.1], [15, 6, 0.2]]) { const x = yard.x + dx, z = yard.z + dz, y = Math.min(...[-5, 0, 5].map((d) => heightAt(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d))); if (y > 0.9 && y < 3.2 && free(x, z, 3.4)) { put(x, z, yaw, () => hullInFrame(k, 13, 4.4), 0, y); for (const d of [-4.5, 0, 4.5]) clutter.push({ x: x + Math.sin(yaw) * d, z: z + Math.cos(yaw) * d, r: 2.9 }); break; } }
@@ -133,16 +130,21 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
   }
   // Washing between the houses.
   let lines = 0; for (const b of layout.buildings) {
-    if (!b.house || lines > 6 || r.next() < 0.45) continue; const f = (b.face || 0) * Math.PI / 2, c = Math.cos(f), s = Math.sin(f), lx = b.w / 2 + 2.1, x = b.x + lx * c, z = b.z - lx * s;
-    if (put(x, z, f, () => washing(k, [0, 2.05, -b.d * 0.42], [0, 2.05, b.d * 0.42], r), 0.9)) lines++;
+    if (!b.house || lines > 6 || r.next() < 0.45) continue; const f = (b.face || 0) * Math.PI / 2, c = Math.cos(f), s = Math.sin(f), [W, D] = localSize(b), lx = W / 2 + 2.1, x = b.x + lx * c, z = b.z - lx * s;
+    if (put(x, z, f, () => washing(k, [0, 2.05, -D * 0.42], [0, 2.05, D * 0.42], r), 0.9)) lines++;
   }
   // The strand: boats drawn up, nets drying. Walk each bearing out to the tide line.
   for (let i = 0, n = 0; i < 26 && n < (layout.isVillage ? 7 : 6); i++) {
     const a = r.float(-1.25, 1.25), sx = Math.sin(a), sz = Math.cos(a); if (Math.abs(sx) < 0.36) continue;
-    let d = 30; while (d < 260 && heightAt(sx * d, sz * d) > 1.15) d += 1.2; const x = sx * d, z = sz * d, y = heightAt(x, z); if (y < 0.35 || y > 1.7) continue;
+    let d = 30; while (d < 260 && heightAt(sx * d, sz * d) > 1.15) d += 1.2; const x = sx * d, z = sz * d, y = heightAt(x, z); if (y < 0.35 || y > 1.7 || (Math.abs(x) < 24 && z > 40)) continue;
     if (n % 3 === 2) { put(x - sx * 3, z - sz * 3, a, () => netRack(k, 4.2), 1.8) && n++; continue; }
     const lie = r.next() < 0.3, yaw = a + r.float(-0.5, 0.5), fx = Math.sin(yaw), fz = Math.cos(yaw), g = (dx, dz) => (heightAt(x + dx, z + dz) - heightAt(x - dx, z - dz)) / 2;
     put(x, z, yaw, () => boat(k, r.float(4, 5.2), r.float(1.45, 1.75), PAINT[r.int(0, 3)], { lie, slope: [g(fz * 0.8, -fx * 0.8) / 0.8, g(fx * 2, fz * 2) / 2] }), 1.9, y) && n++;
+  }
+  // Driftwood: silvered limbs with a kink and a few snapped branches.
+  for (const f of layout.flotsam || []) {
+    const y = heightAt(f.x, f.z); if (y < 0.1 || !free(f.x, f.z, 0.5)) continue; k.place(f.x, y, f.z, q(f.yaw)); let p = [0, 0.12, -1.3 * f.s], d = 0; const c = [2.7, 2.55, 2.3];
+    for (let i = 0; i < 6; i++) { d += r.float(-0.35, 0.35); const w = 0.12 * (1 - i * 0.13) * f.s, n = [p[0] + Math.sin(d) * 0.45, Math.max(0.05, p[1] + r.float(-0.05, 0.08)), p[2] + Math.cos(d) * 0.45 * f.s]; k.beam('timber', p, n, w * 2, c); if (r.next() < 0.45) { const s = r.next() < 0.5 ? -1 : 1; k.beam('timber', n, [n[0] + s * r.float(0.25, 0.6), n[1] + r.float(0.05, 0.4), n[2] + r.float(0, 0.4)], w * 0.8, c); } p = n; }
   }
   const meshes = k.build(scene, parent, `furnish_${layout.portId}`);
   // Afloat at the pier; returned separately so the swell can rock them.

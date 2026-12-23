@@ -231,14 +231,22 @@ function fern(lod) {
   for (let i = 0; i < n; i++) blade(g, V(0, 0.05, 0), i * 2.39996, 1.15 - (i / n) * 0.6, r.float(1.1, 1.7), 0.6, 1.7, lod ? 2 : 4, ATLAS.frond, 0.02, 0.35, 0.92);
   return g.data();
 }
-function grass(kind) {
-  const g = new Geo(), uv = kind ? ATLAS.grass1 : ATLAS.grass0;
-  const r = new RNG(`grass${kind}`);
-  for (let i = 0; i < 5; i++) {
-    const a = r.float(0, 6.28), w = r.float(0.3, 0.46), h = r.float(0.3, 0.5), cx = r.float(-0.42, 0.42), cz = r.float(-0.42, 0.42);
-    const x = Math.cos(a) * w, z = Math.sin(a) * w, lx = r.float(-0.12, 0.12), lz = r.float(-0.12, 0.12), u = r.float(0, 0.45) * (uv.u1 - uv.u0), up = V(0, 1, 0);
-    const id = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, t]) => g.v(V(cx + x * s + lx * t, t * h - 0.04, cz + z * s + lz * t), up, uv.u0 + u + (s < 0 ? 0 : 0.55 * (uv.u1 - uv.u0)), t ? uv.v1 : uv.v0, 0.8 + 0.2 * t, 0, t * 0.1));
+// A tuft of real blades up close; crossed cards of scanned turf further off.
+function grass(kind, l) {
+  const g = new Geo(), uv = kind ? ATLAS.grass1 : ATLAS.grass0, B = ATLAS.banana, r = new RNG(`grass${kind}`), up = V(0, 1, 0);
+  for (let i = 0; i < (l ? 3 : 0); i++) {
+    const a = r.float(0, 6.28), w = r.float(0.26, 0.42), h = r.float(0.16, 0.27), cx = r.float(-0.3, 0.3), cz = r.float(-0.3, 0.3);
+    const x = Math.cos(a) * w, z = Math.sin(a) * w, lx = r.float(-0.12, 0.12), lz = r.float(-0.12, 0.12), u = r.float(0, 0.45) * (uv.u1 - uv.u0);
+    const id = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, t]) => g.v(V(cx + x * s + lx * t, t * h - 0.04, cz + z * s + lz * t), up, uv.u0 + u + (s < 0 ? 0 : 0.55 * (uv.u1 - uv.u0)), t ? uv.v1 : uv.v0, 0.8 + 0.2 * t, 0, t * 0.12));
     g.quad(id[0], id[1], id[2], id[3]);
+  }
+  if (l) return g.data();
+  const um = B.u0 + (B.u1 - B.u0) * 0.26, vm = (B.v0 + B.v1) / 2, tall = kind ? 1.35 : 1;
+  for (let i = 0; i < 38; i++) {
+    const a = r.float(0, 6.28), d = 0.52 * Math.sqrt(r.next()), yaw = a + r.float(-0.9, 0.9), h = r.float(0.1, 0.27) * tall, w = r.float(0.007, 0.013), bend = r.float(0.25, 0.95) * h;
+    const rx = Math.cos(a) * d, rz = Math.sin(a) * d, fx = Math.cos(yaw), fz = Math.sin(yaw), sx = -fz * w, sz = fx * w, n = V(fx * 0.35, 1, fz * 0.35).normalize(), u = um + r.float(-0.02, 0.02), v = vm + r.float(-0.08, 0.08);
+    const P = (t, s, ao) => g.v(V(rx + fx * bend * t * t + sx * s * (1 - t * 0.55), h * (t - 0.18 * t * t) - 0.02, rz + fz * bend * t * t + sz * s * (1 - t * 0.55)), n, u, v, ao, 0, t * t * 0.16);
+    const k = r.float(0.8, 1.15), p = [P(0, -1, 0.42 * k), P(0, 1, 0.42 * k), P(0.55, 1, 0.85 * k), P(0.55, -1, 0.85 * k), P(1, 0, 1.2 * k)]; g.quad(p[0], p[1], p[2], p[3]); g.i.push(p[3], p[2], p[4]);
   }
   return g.data();
 }
@@ -253,8 +261,8 @@ const SPECIES = {
   shrub0: { lod: [() => shrub(0, 0), () => shrub(0, 1)], swap: 26, far: 170 },
   shrub1: { lod: [() => shrub(1, 0), () => shrub(1, 1)], swap: 26, far: 170 },
   fern: { lod: [() => fern(0), () => fern(1)], swap: 20, far: 90 },
-  grass0: { lod: [() => grass(0)], swap: 0, far: 46 },
-  grass1: { lod: [() => grass(1)], swap: 0, far: 46 },
+  grass0: { lod: [() => grass(0, 0), () => grass(0, 1)], swap: 15, far: 52 },
+  grass1: { lod: [() => grass(1, 0), () => grass(1, 1)], swap: 15, far: 52 },
 };
 const GEO = new Map();
 const geoFor = (sp, l) => { const k = `${sp}${l}`; if (!GEO.has(k)) GEO.set(k, SPECIES[sp].lod[l]()); return GEO.get(k); };
@@ -322,14 +330,15 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     const a = r.float(0, 6.28), d = Math.sqrt(r.next()) * t.plateau * 1.02, x = Math.cos(a) * d, z = Math.sin(a) * d;
     const k = r.next(), big = k < 0.2;
     if (coastDistance(t, x, z) < 12 || road(x, z) > (big ? 0.03 : 0.25) || blocked(x, z, big ? 3.6 : 0.9)) continue;
-    if (big && Math.hypot(x, z - 4) < t.plateau * 0.36 + 3) continue;
+    if (big && (layout.plan?.trees || []).some((q) => Math.hypot(q.x - x, q.z - z) < 6)) continue;
     const y = height(x, z);
     const sp = k < 0.12 ? (k < 0.06 ? 'palm0' : 'palm1') : k < 0.2 ? (k < 0.16 ? 'tree0' : 'tree2') : k < 0.4 ? 'banana' : k < 0.62 ? 'shrub0' : k < 0.84 ? 'shrub1' : 'fern';
     out.push({ sp, x, y: y - 0.1, z, s: big ? r.float(0.7, 1) : r.float(0.6, 1.1), yaw: r.float(0, 6.28), c: tint(r) }); n++;
   }
-  for (let gz = -R; gz < R; gz += 1.15) for (let gx = -R; gx < R; gx += 1.15) {
-    if (r.next() > 0.8 * density) continue;
-    const x = gx + r.float(0, 1.15), z = gz + r.float(0, 1.15), k = r.next(), s = coastDistance(t, x, z);
+  const G = 0.82;
+  for (let gz = -R; gz < R; gz += G) for (let gx = -R; gx < R; gx += G) {
+    if (r.next() > 0.86 * density) continue;
+    const x = gx + r.float(0, G), z = gz + r.float(0, G), k = r.next(), s = coastDistance(t, x, z);
     if (s < 19) continue;
     const f = forestDensity(t, x, z);
     if (f > 0.7 && k < 0.72) continue;
@@ -342,9 +351,9 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
 
 export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
   const root = new TransformNode('flora', scene); root.parent = parent;
-  const size = distant ? 4000 : 44, chunks = new Map();
+  const size = distant ? 4000 : 44, turf = 26, chunks = new Map();
   for (const p of plan) {
-    const small = p.sp.startsWith('grass') || p.sp === 'fern', k = distant ? size : small ? size : size * 1.7;
+    const small = p.sp === 'fern', k = distant ? size : p.sp.startsWith('grass') ? turf : small ? size : size * 1.7;
     const key = distant ? p.sp : `${p.sp}:${Math.floor(p.x / k)}:${Math.floor(p.z / k)}`;
     if (!chunks.has(key)) chunks.set(key, { sp: p.sp, list: [], x: 0, z: 0, k });
     const c = chunks.get(key); c.list.push(p); c.x += p.x; c.z += p.z;
