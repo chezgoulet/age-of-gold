@@ -368,6 +368,27 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
     for (const f of found) { if (out.length >= count) break; if (out.every((o) => Math.abs(o[1] - f[1]) > len * 0.8 || Math.abs(o[0] - f[0]) > 1.5)) out.push(f); }
     return out;
   }
+  /**
+   * Where to hold a duel so that it can be seen: of the clear stretches of deck, and
+   * every way of standing and filming on them, the one with nothing between lens and blades.
+   */
+  function duelGround() {
+    let best = null; const spots = clearings(3.6, 6); if (!spots.length) return null;
+    spots.forEach(([x, z], n) => {
+      for (const way of [1, -1]) for (const side of [1, -1]) for (const [back, out, up] of [[2.15, 1, 2.05], [2.15, 0.7, 2.45], [1.7, 1.25, 2.2], [2.6, 0.5, 2.7]]) {
+        const a = [x, z + 1.15 * way], b = [x, z - 1.15 * way], ya = floorAt(...a), yb = floorAt(...b); let bad = n * 0.6 + (up - 2.05) * 1.5 + Math.abs(ya - yb) * 6;
+        for (const sway of [-0.22, 0, 0.22]) {
+          const ex = x - way * (out + sway) * side, ez = a[1] + back * way, ey = ya + up;
+          for (const [gx, gz] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) if (floorAt(ex + gx, ez + gz) > Math.min(ey - 0.3, deckAt(ez) + 2.05)) bad += 4;
+          for (const [tx, tz, ty] of [[a[0], a[1], ya + 1.5], [a[0], a[1], ya + 0.9], [b[0], b[1], yb + 1.6], [b[0], b[1], yb + 1], [b[0], b[1], yb + 0.5]]) for (let q = 1; q < 12; q++) {
+            const t = q / 12.5, px = ex + (tx - ex) * t, pz = ez + (tz - ez) * t, h = floorAt(px, pz); if (h > ey + (ty - ey) * t - 0.08 || h > deckAt(pz) + 2.1 * sy) { bad += 1; break; }
+          }
+        }
+        if (!best || bad < best.bad) best = { bad, player: [a[0], ya, a[1]], enemy: [b[0], yb, b[1]], view: { side, back, out, up } };
+      }
+    });
+    return best;
+  }
   let torn = 0, wreck = null;
   // A mast shot through goes over the side with all its canvas, and leaves a stump.
   const dismast = (down) => {
@@ -387,7 +408,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
   };
   let tick = Math.floor(Math.random() * 6);
   return {
-    floorAt, clearings,
+    floorAt, clearings, duelGround,
     /** Muzzles down one side, in ship space (+1 starboard, -1 larboard). */
     gunPorts: (side) => rig.ports.map(([x, y, z]) => [side * x * sx, (y - 0.3) * sy, z * sz]),
     /** Canvas shows the shot that has gone through it. */

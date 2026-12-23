@@ -1861,8 +1861,8 @@ export class Game {
     // Two marks to fight on: given (ashore), or a clear stretch of the nearest deck.
     const deckVis = (deckOf && this.aiVisuals.get(deckOf.id)) || this.playerVisual;
     this.duelStage = stage;
-    let pPos, ePos;
-    if (stage) { pPos = stage.player.clone(); ePos = stage.enemy.clone(); } else {
+    let pPos, ePos; const ground = stage ? null : deckVis?.duelGround?.(); this.duelView = ground?.view || { side: 1, back: 2.15, out: 1, up: 2.05 };
+    if (ground) { pPos = new Vector3(...ground.player); ePos = new Vector3(...ground.enemy); } else if (stage) { pPos = stage.player.clone(); ePos = stage.enemy.clone(); } else {
       const L = deckVis?.cls?.length || 24, spot = deckVis?.clearings?.(3.6, 1)[0] || [0, L * 0.04, deckVis?.deckAt?.(L * 0.04) ?? 2.1];
       pPos = new Vector3(spot[0], spot[2], spot[1] + 1.15); ePos = new Vector3(spot[0], spot[2], spot[1] - 1.15);
       if (deckVis?.floorAt) { pPos.y = deckVis.floorAt(pPos.x, pPos.z); ePos.y = deckVis.floorAt(ePos.x, ePos.z); }
@@ -1935,8 +1935,8 @@ export class Game {
     // Over the captain's shoulder, easing side to side with the fight.
     if (this.duelMarks && !this.freeCamera) {
       const M = this.duelRoot?.computeWorldMatrix(true), at = (v) => (M ? Vector3.TransformCoordinates(v, M) : v.clone()), a = at(this.duelMarks[0]), b = at(this.duelMarks[1]);
-      const f = b.subtract(a).normalize(), r = new Vector3(f.z, 0, -f.x).scaleInPlace(this.duelRoot && this.duelMarks[0].x < -0.2 ? -1 : 1), sway = Math.sin(t * 0.3) * 0.22;
-      const eye = a.subtract(f.scale(2.15)).add(r.scale(1.0 + sway)).add(new Vector3(0, 2.05, 0)), look = Vector3.Lerp(a, b, 0.72).add(new Vector3(0, 1.18, 0));
+      const f = b.subtract(a).normalize(), V = this.duelView, r = new Vector3(f.z, 0, -f.x).scaleInPlace(V.side), sway = Math.sin(t * 0.3) * 0.22;
+      const eye = a.subtract(f.scale(V.back)).add(r.scale(V.out + sway)).add(new Vector3(0, V.up, 0)), look = Vector3.Lerp(a, b, 0.72).add(new Vector3(0, 1.18, 0));
       cam.lowerRadiusLimit = 1; cam.target = look; const d = eye.subtract(look); cam.radius = d.length(); cam.alpha = Math.atan2(d.z, d.x); cam.beta = Math.acos(d.y / d.length());
     }
     this.updateMelee(dt);

@@ -35,15 +35,18 @@ float n3(vec3 p) {
   return mix(r.x, r.y, f.z);
 }
 const float LO = 850.0, HI = 2300.0;
+// detail is the ray step in metres (0 = shape only): noise finer than the step
+// would only speckle, so each octave bows out before that.
 float cloudDensity(vec3 p, float detail) {
   float h = (p.y - LO) / (HI - LO);
   if (h < 0.0 || h > 1.0) return 0.0;
   vec3 q = p * 0.00062 + vec3(time * 0.006, 0.0, time * 0.0035);
   float region = texture2DLodEXT(noiseTex, q.xz * 0.0021 + 0.31, 0.0).b;
   float n = n3(q * vec3(1.0, 1.35, 1.0)) * 0.55 + n3(q * 2.6 + 5.1) * 0.28;
-  if (detail > 0.5) n += n3(q * 6.8) * 0.115 + n3(q * 17.0) * 0.055; else n += 0.085;
+  float e1 = detail > 0.5 ? 1.0 - smoothstep(160.0, 420.0, detail) : 0.0, e2 = detail > 0.5 ? 1.0 - smoothstep(45.0, 130.0, detail) : 0.0;
+  n += 0.085; if (e1 > 0.01) n += (n3(q * 6.8) - 0.5) * 0.115 * e1; if (e2 > 0.01) n += (n3(q * 17.0) - 0.5) * 0.055 * e2;
   // Flat condensation base, billowing tops.
-  float shape = smoothstep(0.0, 0.07, h) * (1.0 - smoothstep(0.25 + region * 0.35, 1.0, h));
+  float shape = smoothstep(0.0, 0.07 + min(detail * 0.0006, 0.12), h) * (1.0 - smoothstep(0.25 + region * 0.35, 1.0, h));
   float cover = mix(0.66, 0.30, cloudCover) - region * 0.12;
   return clamp((n * shape - cover) * 4.6, 0.0, 1.0);
 }
@@ -73,10 +76,10 @@ void main() {
     float phase = 0.55 + 0.9 * pow(sd, 5.0) + 1.8 * pow(sd, 28.0);
     vec3 lightC = sunColor * phase * (1.0 - storm * 0.82);
     float seen = 0.0;
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 22; i++) {
       if (float(i) >= n || trans < 0.03) break;
       float t = t0 + dt * (float(i) + jit); vec3 p = dir * t;
-      float d = cloudDensity(p, 1.0);
+      float d = cloudDensity(p, max(dt, 1.0));
       if (d > 0.01) {
         float s = cloudDensity(p + L * 130.0, 0.0) * 0.9 + cloudDensity(p + L * 380.0, 0.0) * 1.3;
         float lit = exp(-s * 1.15) * 0.70 + exp(-s * 0.32) * 0.30, powder = 0.62 + 0.38 * (1.0 - exp(-d * 4.0));
@@ -87,6 +90,12 @@ void main() {
       }
     }
     float far = smoothstep(0.012, 0.15, dir.y);
+    // Wisps and cauliflower, cut once per pixel into what the march found.
+    { vec3 b = dir * (mix(LO, HI, 0.3) / dir.y) * 0.00062 + vec3(time * 0.006, 0.0, time * 0.0035); float px = 1.0 / max(dir.y, 0.05);
+      float w1 = n3(b * 8.0) - 0.5, w2 = (n3(b * 19.0 + 3.7) - 0.5) * (1.0 - smoothstep(5.0, 14.0, px)), w3 = (n3(b * 43.0 + 9.1) - 0.5) * (1.0 - smoothstep(2.5, 7.0, px));
+      float w = w1 * 0.9 + w2 * 0.75 + w3 * 0.5, was = trans, edge = smoothstep(0.0, 0.12, 1.0 - trans);
+      trans = clamp(trans - w * edge * (0.25 + 2.6 * was * (1.0 - was)), 0.0, 1.0); trans = mix(was, trans, 0.9);
+      sum *= (1.0 - trans) / max(1.0 - was, 0.02) * (1.0 + w * 0.42); }
     sum += flash * vec3(1.6, 1.8, 2.4) * (1.0 - trans);
     // High cirrus.
     vec2 cu = dir.xz / (dir.y + 0.12) * 0.012 + time * 0.00002;
@@ -242,7 +251,7 @@ export class SkySystem {
     this.mat.setFloat('night', night);
     this.mat.setFloat('storm', w.storm);
     this.mat.setFloat('uLdr', ldr);
-    this.mat.setFloat('uSteps', { low: 0, medium: 9, high: 16 }[quality] ?? 14);
+    this.mat.setFloat('uSteps', { low: 0, medium: 9, high: 20 }[quality] ?? 14);
     this.mat.setFloat('cloudCover', Math.min(1, 0.05 + w.cloud * 0.72 + w.storm * 0.5));
     this.mat.setFloat('time', this.time);
     this.mat.setColor3('cloudColor', mixC3(new Color3(0.9, 0.92, 0.95), new Color3(1.0, 0.7, 0.5), low).scale((1 - night * 0.96) * lid));

@@ -11,6 +11,7 @@ import { instantiateModel, assetsLoaded } from '../render/assets.js';
 import { RNG } from '../core/rng.js';
 import { SHIP_BY_ID } from '../sim/content.js';
 import { buildPhotoShip, shipsReady } from '../render/shipsPhoto.js';
+import { buildCanoe } from '../render/canoe.js';
 
 function mat(scene, name, hex, gloss = 0.1) {
   const m = new Mat(name, scene);
@@ -20,7 +21,8 @@ function mat(scene, name, hex, gloss = 0.1) {
 }
 
 export function buildSimpleShip(scene, classId, { nation = 'Spain', key = 0, quality = 'high' } = {}) {
-  if (shipsReady() && classId !== 'war_canoe') return buildPhotoShip(scene, classId, { nation, nameKey: `ai${key}`, quality });
+  if (shipsReady() && classId === 'war_canoe') return buildCanoe(scene, { nation, nameKey: `ai${key}`, quality });
+  if (shipsReady()) return buildPhotoShip(scene, classId, { nation, nameKey: `ai${key}`, quality });
   const root = new TransformNode(`simpleShip_${key}`, scene);
   const cls = SHIP_BY_ID.get(classId) || { length: 24, beam: 6, masts: 2, draft: 1.8, maxGuns: 10 };
   const L = cls.length, B = cls.beam, D = cls.draft || 1.8;

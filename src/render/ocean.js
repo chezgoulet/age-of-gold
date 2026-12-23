@@ -157,11 +157,11 @@ void main() {
     float L = K.x * 0.5, B = K.y * 0.5, al = -dot(rel, S.zw), sg = rel.x * S.w - rel.y * S.z, sd = abs(sg);
     if (K.x < 1.0 || al < -L * 1.6 || al > L + 190.0 || sd > 75.0) continue;
     vec2 q = vec2(al / (L * 0.94), sg / (B * max(0.15, 1.0 - pow(min(abs(al) / L * 0.92, 1.0), 3.0))));
-    float ring = length(q), one = exp(-pow((ring - 1.03) / 0.16, 2.0)) * (0.85 + 0.25 * K.z);
+    float ring = length(q), one = exp(-pow((ring - 1.03) / 0.16, 2.0)) * (0.85 + 0.25 * K.z) * smoothstep(-L * 1.08, -L * 0.9, al);
     shade = max(shade, smoothstep(2.3, 0.95, ring) * smoothstep(L * 1.12, L * 0.9, abs(al)));
     float b = max(al - L, 0.0), bowA = max(al + L, 0.0);
     float churn = smoothstep(B * 1.25 + b * 0.05, B * 0.3, sd) * smoothstep(L * 0.7, L * 1.1, al) * exp(-b * 0.011);
-    float arm = exp(-pow((sd - B * 0.35 - bowA * 0.30) / (0.8 + bowA * 0.035), 2.0)) * exp(-bowA * 0.020) * step(0.0, al + L + 1.0);
+    float arm = exp(-pow((sd - B * 0.35 * smoothstep(0.0, L * 0.4, bowA) - bowA * 0.30) / (0.8 + bowA * 0.035), 2.0)) * exp(-bowA * 0.020) * smoothstep(-0.4, L * 0.35 + 1.0, al + L);
     wash = max(wash, max(one, (churn * 1.05 + arm * 0.85) * K.z));
     col = mix(col, vec3(0.05, 0.30, 0.31) * (0.2 + sunUp) * day, clamp(churn * K.z * 0.5, 0.0, 0.6));
   }

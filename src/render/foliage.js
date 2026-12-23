@@ -205,14 +205,45 @@ function broadleaf(kind, lod) {
   return g.data();
 }
 
-function banana(lod) {
-  const r = new RNG('banana'), g = new Geo(), stems = lod ? 2 : 3;
-  for (let s = 0; s < stems; s++) {
-    const a = s * 2.1, base = V(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45), h = 1.9 + r.float(0, 0.9);
-    tube(g, [base, base.add(V(0, h * 0.5, 0)), base.add(V(0.05, h, 0))], [0.13, 0.11, 0.07], lod ? 3 : 6, ATLAS.palmbark, (p) => p.y * 0.05, 0.85);
-    const n = lod ? 5 : 8;
-    for (let i = 0; i < n; i++) blade(g, base.add(V(0.05, h - 0.05, 0)), i * 2.39996 + s, 1.3 - (i / n) * 0.85, r.float(1.9, 2.6), 0.72, 1.7 + r.float(0, 0.5), lod ? 3 : 6, ATLAS.banana, 0.15, 0.3, 0.9);
+// A banana leaf: the wind splits it along the veins, and each strip hangs at its own angle.
+function tornLeaf(g, root, yaw, pitch, len, width, droop, r, ao, strips = 7) {
+  const f = V(Math.sin(yaw), 0, Math.cos(yaw)), side = V(f.z, 0, -f.x), uv = ATLAS.banana, um = (uv.u0 + uv.u1) / 2, rib = []; let p = root.clone(), ang = pitch;
+  for (let k = 0; k <= strips; k++) {
+    const t = k / strips, dir = V(f.x * Math.cos(ang), Math.sin(ang), f.z * Math.cos(ang)), up = V(-f.x * Math.sin(ang), Math.cos(ang), -f.z * Math.sin(ang));
+    rib.push({ p: p.clone(), up, dir, v: uv.v1 + (uv.v0 - uv.v1) * t, sw: 0.03 + t * t * 0.3, sh: ao * (0.6 + 0.4 * Math.min(1, t * 2)) }); p = p.add(dir.scale(len / strips)); ang -= (droop / strips) * (0.5 + t);
   }
+  const tint = [0.98 + r.float(-0.08, 0.1), 0.82, 0.8];
+  for (const s of [-1, 1]) {
+    let torn = r.float(0.15, 0.3);
+    for (let k = 0; k < strips; k++) {
+      const a = rib[k], b = rib[k + 1], next = r.next() < 0.55 ? r.float(0.2, 0.75) : null, hang = torn;
+      const edge = (q, drop, pull) => q.p.add(side.scale(s * width * 0.5 * Math.cos(drop))).add(q.up.scale(-Math.sin(drop) * width * 0.5)).add(q.dir.scale(pull));
+      const n = a.up.scale(0.8).add(side.scale(s * hang * 0.8)).add(V(0, 0.35, 0)).normalize(), u = s < 0 ? uv.u0 : uv.u1, start = g.c.length;
+      const id = [g.v(a.p, n, um, a.v, a.sh, 0.15, a.sw * 0.8), g.v(b.p, n, um, b.v, b.sh, 0.15, b.sw * 0.8), g.v(edge(b, hang + (next == null ? 0 : r.float(-0.05, 0.05)), next == null ? 0 : -0.035), n, u, b.v, b.sh * 0.92, 0.15, b.sw), g.v(edge(a, hang, 0), n, u, a.v, a.sh * 0.92, 0.15, a.sw)];
+      for (let c = start; c < g.c.length; c += 4) { g.c[c] *= tint[0]; g.c[c + 1] *= tint[1]; g.c[c + 2] *= tint[2]; }
+      g.quad(id[0], id[1], id[2], id[3]); if (next != null) torn = next;
+    }
+  }
+}
+
+function banana(lod) {
+  const r = new RNG('banana'), g = new Geo(), stems = lod ? [[0, 0, 2.5], [0.55, 0.3, 1.6]] : [[0, 0, 2.6], [0.6, 0.25, 1.75], [-0.35, 0.55, 2.1], [0.15, -0.6, 0.7]];
+  stems.forEach(([x, z, h], s) => {
+    const base = V(x, -0.05, z), lean = V(x * 0.3 + 0.08, 0, z * 0.3), top = base.add(V(lean.x, h, lean.z)), k = h / 2.6, from = g.c.length;
+    tube(g, [base, base.add(lean.scale(0.3)).add(V(0, h * 0.4, 0)), top], [0.17 * k + 0.02, 0.13 * k + 0.01, 0.06], lod ? 4 : 8, ATLAS.palmbark, (p) => p.y * 0.04, 0.8);
+    for (let c = from; c < g.c.length; c += 4) { g.c[c] *= 0.86; g.c[c + 1] *= 0.95; g.c[c + 2] *= 0.55; }
+    const n = lod ? 6 : h < 1 ? 4 : 9;
+    for (let i = 0; i < n; i++) { const o = i / n; tornLeaf(g, top.add(V(0, -o * 0.18, 0)), i * 2.39996 + s * 1.3 + r.float(-0.2, 0.2), 1.42 - o * 0.95, r.float(1.7, 2.35) * (0.45 + 0.55 * k), 0.56 * (0.6 + 0.4 * k), 1.35 + o * 0.9 + r.float(-0.15, 0.4), r, 0.5 + 0.2 * (1 - o), lod ? 3 : 8); }
+    // Last season's leaves, brown and hanging down the stem.
+    if (h > 1.5) for (let i = 0; i < (lod ? 2 : 4); i++) blade(g, top.add(V(0, -0.22, 0)), i * 1.7 + s, -0.75, h * 0.5, 0.3, 0.75, lod ? 2 : 4, ATLAS.dead, 0.05, 0.6, 0.7);
+    // One stem in fruit: a hanging bunch, hand over hand, with the purple bell below.
+    if (s === 0 && !lod) {
+      const hang = top.add(V(0.34, -0.12, 0.1)), a0 = g.c.length; tube(g, [top, top.add(V(0.2, 0.1, 0.06)), hang, hang.add(V(0.03, -0.95, 0))], [0.035, 0.035, 0.03, 0.015], 4, ATLAS.palmbark, () => 0.1, 0.6);
+      for (let h2 = 0; h2 < 6; h2++) for (let q = 0; q < 9; q++) { const a = q / 9 * Math.PI * 2 + h2 * 0.35, y = -0.12 - h2 * 0.105, d = V(Math.cos(a), 0, Math.sin(a)), w = 0.155 - h2 * 0.012; tube(g, [hang.add(d.scale(0.02)).add(V(0, y - 0.03, 0)), hang.add(d.scale(w)).add(V(0, y - 0.02, 0)), hang.add(d.scale(w * 1.12)).add(V(0, y + 0.085, 0))], [0.012, 0.021, 0.008], 4, ATLAS.palmbark, () => 0.1, 1); }
+      for (let c = a0; c < g.c.length; c += 4) { g.c[c] *= 0.95; g.c[c + 1] *= 1.25; g.c[c + 2] *= 0.35; }
+      const a1 = g.c.length; tube(g, [hang.add(V(0.03, -0.9, 0)), hang.add(V(0.03, -1.0, 0)), hang.add(V(0.03, -1.16, 0))], [0.012, 0.06, 0.006], 6, ATLAS.palmbark, () => 0.1, 1); for (let c = a1; c < g.c.length; c += 4) { g.c[c] *= 0.6; g.c[c + 1] *= 0.16; g.c[c + 2] *= 0.35; }
+    }
+  });
   return g.data();
 }
 function shrub(kind, lod) {
