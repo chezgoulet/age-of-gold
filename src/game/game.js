@@ -39,6 +39,7 @@ import { customsStop, customsChoice } from '../sim/customs.js';
 import { buildSimpleShip } from './scenes.js';
 import { buildBallroom, buildRuinScene, buildDigSite } from '../render/setpieces.js';
 import { shipTaken, requestLetter, pardon } from '../sim/standing.js';
+import { layUp } from '../sim/layup.js';
 import { Underwater } from '../render/underwater.js';
 import { buildRoom, roomFor } from '../render/rooms.js';
 import { captureNemesis, decideFate, captives, petition, intercepted } from '../sim/fates.js';
@@ -49,7 +50,7 @@ import { SaveManager, migrate } from '../core/save.js';
 import { RNG, clamp, fmt } from '../core/rng.js';
 import { World } from '../sim/world.js';
 import { portPosition, islandReach, toOpenWater } from '../sim/geography.js';
-import { WORLD, TIME, SHIP, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
+import { PLAYER, WORLD, TIME, SHIP, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
 import {
   SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS,
   ITEM_BY_ID, GOODS, CITIES, TREASURES,
@@ -216,6 +217,10 @@ export class Game {
     bus.on('worldEvent', ({ text, kind }) => this.ui?.toast(text, kind === 'war' ? 'bad' : 'info', 6000));
     // Ships of state are news in the waters they cross, or when the captain paid for them.
     bus.on('specialShip', ({ id, message }) => queueMicrotask(() => { const e = this.world?.entities.find((x) => x.id === id), p = this.world?.playerPos, to = e && this.world.ports[e.goalPort]; if (!e || e.sponsored) return; const q = to && portPosition(to); if (p && (Math.hypot(p.x - e.x, p.z - e.z) < 900 || (q && Math.hypot(p.x - q.x, p.z - q.z) < 700))) this.ui?.toast(message, 'info', 7000); }));
+    bus.on('questFailed', ({ quest }) => this.ui?.toast(`Commission lost: ${quest.title}.`, 'bad', 6000));
+    bus.on('calm', () => this.ui?.toast('The wind dies. The sails hang like washing.', 'info', 6000));
+    bus.on('nemesisNear', ({ nemesis }) => this.ui?.toast(`Strange sail! ${nemesis.name} has found you.`, 'bad', 7000));
+    bus.on('aged', ({ age }) => { if (age === 36) this.ui?.toast('You are 36. Your sword arm is not what it was.', 'info', 7000); if (age >= PLAYER.retirementAge && !this.world.player.retired) this._ageCall = age >= PLAYER.maxAge ? 'forced' : (age - PLAYER.retirementAge) % 4 === 0 ? 'offer' : this._ageCall; });
     bus.on('nemesisEscaped', ({ nemesis }) => this.ui?.toast(`${nemesis.name} has slipped his irons and gone over the side.`, 'bad', 8000));
     bus.on('hurricane', ({ phase, name, portId }) => {
       if (phase === 'forms') this.ui?.toast(`A hurricane is making in the east. They call it ${name}. Watch the chart.`, 'bad', 9000);
@@ -542,8 +547,9 @@ export class Game {
 
   /** Step through the door: while a town panel is open, its room is on the screen behind it. */
   updateRoom(dt) {
+    if (this._ageCall && ['sail', 'port'].includes(this.mode) && !this.ui.currentPanel && !this.uiPaused) { const forced = this._ageCall === 'forced'; this._ageCall = null; this.ui.agePanel(this.world, forced); }
     if (this._mercyFor && performance.now() > this._mercyAt && this.mode === 'sail' && !this.ui.currentPanel) { const id = this._mercyFor; this._mercyFor = null; this.openMercy(id); }
-    const panel = this.ui.currentPanel, aft = panel === 'mercy' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
+    const panel = this.ui.currentPanel, aft = panel === 'mercy' || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
     const kind = aft ? 'cabin' : port ? roomFor(panel, port) : null;
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
@@ -3241,6 +3247,12 @@ export class Game {
         this.ui.toast(res.ok ? 'The crew drinks your health.' : res.reason, res.ok ? 'good' : 'bad');
         this.openTavern(w.flags.atPort);
         break;
+      }
+      case 'lay-up-ask': this.ui.layUpPanel(w, w.ports[w.flags.atPort]); break;
+      case 'open-tavern-back': this.openTavern(w.flags.atPort); break;
+      case 'lay-up': {
+        const r = layUp(w, value); if (!r.ok) { this.ui.toast(r.reason, 'bad'); break; }
+        w.time.hour = 8; this.ui.newsPanel(w, w.ports[w.flags.atPort], r); this.audio.sfx('coin'); this.autosave(); break;
       }
       case 'rest-tavern': {
         this.restAtTavern();

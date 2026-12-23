@@ -22,6 +22,9 @@ export const WORLD = {
 export const TIME = {
   secondsPerDay: 240,      // one in-game day at 1× speed
   hoursPerDay: 24,
+  // Passages are long: each night the player sees stands for about a week, so the
+  // calendar, the seasons and the captain's age (PLAYER.daysPerYear nights) agree.
+  calendarPerDay: 8,
   daysPerMonth: 30,
   monthsPerYear: 12,
   daysPerYear: 360,

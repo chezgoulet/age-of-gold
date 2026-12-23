@@ -119,7 +119,7 @@ export class World {
       if (this._crewAccum >= 1) {
         const days = Math.floor(this._crewAccum);
         this._crewAccum -= days;
-        const crewEvents = crewTick(this, days);
+        const crewEvents = crewTick(this, days, TIME.calendarPerDay);
         for (const ev of crewEvents) if (ev.type === 'mutiny') this.events.emit('mutiny', { ship: this.ship });
         tradeRouteTick(this, days); fateTick(this, days);
       }
@@ -133,9 +133,9 @@ export class World {
     t.hour += (dt / TIME.secondsPerDay) * 24;
     while (t.hour >= 24) {
       t.hour -= 24;
-      t.day += 1;
+      t.day += TIME.calendarPerDay;
       t.totalDays += 1;
-      if (t.day > 360) { t.day = 1; t.year += 1; this.onNewYear(); }
+      if (t.day > TIME.daysPerYear) { t.day -= TIME.daysPerYear; t.year += 1; this.onNewYear(); }
       if (t.totalDays % 1 === 0) this.events.emit('day', { day: t.day, year: t.year });
     }
   }

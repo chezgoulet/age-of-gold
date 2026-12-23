@@ -1,6 +1,7 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
 import { drawChart } from './chart.js';
 import { POLICIES } from '../sim/governors.js';
@@ -509,6 +510,7 @@ export class UI {
             { action: 'buy-round', label: 'Buy a round (120g) · +10 morale' },
             ...(shareDue(world.ship) > 0 ? [{ action: 'share-plunder', label: `Share out the plunder (${fmt(shareDue(world.ship))}g)` }] : []),
             { action: 'rest-tavern', label: 'Rest until dawn' },
+            { action: 'lay-up-ask', label: 'Lay up ashore for a season' },
           ])}
           <h3>Specialists</h3>
           ${specialists.length ? specialists.map((s) => `<div class="list-row"><div><strong>${esc(s.name)}</strong><span>${esc(s.desc)}</span></div><button class="btn small" data-action="hire-specialist" data-value="${s.id}">${s.hire}g</button></div>`).join('') : '<p class="muted">Every berth is filled with talent.</p>'}
@@ -581,7 +583,7 @@ export class UI {
           <div>
             ${captiveOffers(world, port).map((o) => `<div class="list-row"><div><strong>${esc(o.name)}, in your hold</strong><span>${o.fate === 'ransomed' ? `His friends will pay ${fmt(o.gold)} gold for him.` : 'This court would dearly like to try him.'}</span></div><button class="btn small" data-action="fate" data-value="${o.id}:${o.fate}">${o.fate === 'ransomed' ? 'Ransom' : 'Hand over'}</button></div>`).join('')}
             <h3>Missions</h3>
-            ${missions.map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g · ${q.deadlineDays} days</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Accept</button></div>`).join('')}
+            ${missions.map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g · ${q.deadlineDays} weeks</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Accept</button></div>`).join('')}
             ${this.actions([...(['Native', 'Pirate'].includes(port.owner) || port.type === 'mission' ? [] : [{ action: 'request-letter', label: world.flags.letterOfMarque === port.owner ? 'You hold her letter of marque' : 'Request a letter of marque' }]), { action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
           </div>
           <div>
@@ -596,6 +598,32 @@ export class UI {
         </div>
       </div>
       ${this.actions([{ action: 'close-panel', label: 'Take your leave' }])}`, { id: 'governor', className: 'gov-screen', closeable: true });
+  }
+
+  layUpPanel(world, port) {
+    const age = world.player.age, due = shareDue(world.ship);
+    return this.showScreen(`
+      ${this.panelHeader('Lay up the ship', `${port.name} \u00b7 ${world.time.year} \u00b7 you are ${age}`)}
+      <p class="flavor">The ship goes over on her side to be scraped and tarred, the hands are paid off, and you take rooms with a balcony. The Main will get on without you.</p>
+      <p class="muted">Hull and rigging made good, the sick mended, the crew content. Wars, prices, rivals and commissions do not wait.${world.quests.active.length ? ` You have ${world.quests.active.length} commission${world.quests.active.length > 1 ? 's' : ''} in hand that may lapse.` : ''}${due ? ` The crew will want their ${fmt(due)} gold in shares first.` : ''}</p>
+      ${Object.entries(LAYUPS).map(([k, L]) => { const c = layUpCost(world, k) + due; return `<div class="list-row"><div><strong>Stay ${L.label}</strong><span>${fmt(c)} gold</span></div><button class="btn small" data-action="lay-up" data-value="${k}" ${world.player.gold < c ? 'disabled' : ''}>Stay</button></div>`; }).join('')}
+      ${this.actions([{ action: 'open-tavern-back', label: 'Not yet' }])}`, { id: 'tavern', className: 'mercy-screen', closeable: true });
+  }
+
+  newsPanel(world, port, r) {
+    return this.showScreen(`
+      ${this.panelHeader(`${r.label[0].toUpperCase()}${r.label.slice(1)} later`, `${port.name} \u00b7 ${world.time.year} \u00b7 you are ${world.player.age}`)}
+      <p class="flavor">${r.aged ? 'There is a little more grey in the glass than you remember.' : 'The ship is afloat again and smells of new tar.'} While you were ashore:</p>
+      ${r.news.length ? r.news.map((n) => `<p class="gossip">${esc(n)}</p>`).join('') : '<p class="gossip">Nothing of note. Everyone agrees this cannot last.</p>'}
+      ${this.actions([{ action: 'close-panel', label: 'Back to work' }])}`, { id: 'tavern', className: 'mercy-screen', closeable: true });
+  }
+
+  /** The years have caught up with him: an offer at first, and later not an offer. */
+  agePanel(world, forced) {
+    return this.showScreen(`
+      ${this.panelHeader(forced ? 'The last watch' : 'The years', `${world.player.name} \u00b7 ${world.player.age}`)}
+      <p class="flavor">${forced ? 'The surgeon listens to your chest for a long time and then talks about the weather. The hands have already bought you a chair. It is time to go ashore.' : 'Your sword hand is slower and your knees forecast rain. You could stop now, with your name still good. Or you could have one more year. There is always one more year.'}</p>
+      ${this.actions([{ action: 'retire', label: 'Retire', kind: 'primary' }, ...(forced ? [] : [{ action: 'close-panel', label: 'One more year' }])])}`, { id: 'age', className: 'mercy-screen', closeable: !forced });
   }
 
   mercyPanel(world, n) {
@@ -773,7 +801,7 @@ export class UI {
     const tabs = ['journal', 'quests', 'crew', 'skills', 'hold', 'relations', 'legacy'];
     const content = {
       journal: `<div class="journal">${[...p.log].reverse().slice(0, 40).map((l) => `<p><span class="date">${l.day}/${l.year}</span> ${esc(l.text)}</p>`).join('') || '<p class="muted">Nothing yet worth writing down.</p>'}</div>`,
-      quests: `<div class="quest-list">${world.quests.active.map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g · due day ${Math.round(q.deadlineDay)}</span></div>`).join('') || '<p class="muted">No active commissions.</p>'}
+      quests: `<div class="quest-list">${world.quests.active.map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g · ${Math.max(0, Math.ceil(q.deadlineDay - world.time.totalDays))} weeks left</span></div>`).join('') || '<p class="muted">No active commissions.</p>'}
         <h3>Available</h3>${world.quests.available.slice(0, 8).map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p></div>`).join('')}</div>`,
       crew: this.crewHTML(world),
       skills: this.skillTreeHTML(world),

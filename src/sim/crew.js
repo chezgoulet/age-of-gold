@@ -83,7 +83,8 @@ export function dismissSpecialist(world, id) {
 }
 
 // Called once per simulated day; returns a list of notable events.
-export function crewTick(world, days = 1) {
+/** `days` are nights at sea; `span` is how many calendar days each one stands for in food and wages. */
+export function crewTick(world, days = 1, span = 1) {
   const ship = world.ship;
   if (!ship) return [];
   const events = [];
@@ -92,13 +93,13 @@ export function crewTick(world, days = 1) {
   const thrift = clamp(modifiers.food || 0, 0, 0.5);
   const spoilageRate = CREW.spoilagePerDay * (1 - clamp(modifiers.spoilage || 0, 0, 0.85));
   const food = ship.food || 0;
-  const eat = crew * CREW.foodPerCrewPerDay * (1 - thrift) * days;
+  const eat = crew * CREW.foodPerCrewPerDay * (1 - thrift) * days * span;
   ship.food = Math.max(0, food - eat);
   if (ship.food > 0) ship.food = Math.max(0, ship.food - ship.food * spoilageRate * days);
   const hungry = ship.food <= 0.001 && crew > 0;
 
   // Wages are paid in arrears, monthly.
-  world._wageClock = (world._wageClock || 0) + days;
+  world._wageClock = (world._wageClock || 0) + days * span;
   if (world._wageClock >= 30) {
     world._wageClock -= 30;
     const wage = Math.round(crew * CREW.wagesPerCrewPerMonth + Object.keys(ship.specialists || {}).reduce((s, id) => s + (SPECIALIST_BY_ID.get(id)?.wage || 0), 0));
@@ -115,7 +116,7 @@ export function crewTick(world, days = 1) {
   // Morale.
   let moraleDelta = 0;
   if (hungry) moraleDelta -= 2.5 * days;
-  else if (ship.food < crew * CREW.foodPerCrewPerDay * 5) moraleDelta -= 0.4 * days;
+  else if (ship.food < crew * CREW.foodPerCrewPerDay * 5 * span) moraleDelta -= 0.4 * days;
   if (ship.morale < 40) moraleDelta -= 0.15 * days;
   if (ship.goldCache && ship.goldCache >= crew * CREW.cacheGoldPerCrew) moraleDelta += 0.25 * days;
   const musician = ship.specialists?.musician;

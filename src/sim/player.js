@@ -149,7 +149,7 @@ export function ageTick(world, gameDays) {
   const p = world.player;
   const before = p.age;
   p.careerYears += gameDays / PLAYER.daysPerYear;
-  p.age = PLAYER.startAge + Math.floor(p.careerYears);
+  p.age = PLAYER.startAge + Math.floor(p.careerYears + 1e-6);
   if (p.age !== before) {
     if (p.age >= PLAYER.retirementAge) world.flags.retirementDue = true;
     if (p.age >= PLAYER.maxAge) world.flags.forcedRetirement = true;
