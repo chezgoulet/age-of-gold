@@ -90,7 +90,8 @@ export class Afloat {
   /** Send a prize down on the enemy with a slow match in her magazine. */
   launch(prize, enemy) {
     const g = this.g, a = g.body.heading + Math.PI * 0.8, vis = buildSimpleShip(g.scene, prize.classId, { nation: g.world.player.nation, key: `fireship${Math.round(this.t * 10)}`, quality: g.renderer.quality });
-    this.fire = { vis, x: g.body.x + Math.sin(a) * 45, z: g.body.z + Math.cos(a) * 45, enemy, name: prize.name, t: 0 }; g.ui.toast(`${prize.name} is cast loose with her helm lashed.`, 'info', 3000);
+    const there = Number.isFinite(prize.x) && Math.hypot(prize.x - g.body.x, prize.z - g.body.z) < 800;
+    this.fire = { vis, x: there ? prize.x : g.body.x + Math.sin(a) * 45, z: there ? prize.z : g.body.z + Math.cos(a) * 45, enemy, name: prize.name, t: 0 }; g.ui.toast(`${prize.name} is cast loose with her helm lashed.`, 'info', 3000);
   }
   updateFireship(dt) {
     const f = this.fire, g = this.g; if (!f) return; f.t += dt; const e = f.enemy, dx = e.x - f.x, dz = e.z - f.z, d = Math.hypot(dx, dz), v = 17 + f.t * 1.5, c = SHIP_BY_ID.get(e.shipClass) || { beam: 6 };

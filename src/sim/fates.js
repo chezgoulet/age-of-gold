@@ -100,3 +100,20 @@ export function intercepted(world, e) {
   const t = { pirate: `The raid on ${goal?.name} is broken before it began.`, troops: `${goal?.name} will wait a long time for its garrison.`, immigrant: `${goal?.name} will not see its settlers.`, governor: `${goal?.name} has no new governor, and a good many questions.` }[e.kind];
   if (e.kind === 'pirate' && goal) { world.addReputation(goal.owner, 6); world.awardFame(1, `Saved ${goal.name}`); } if (t) world.log(t, 'politics'); return t || null;
 }
+
+/** The flagship is gone: take over the soundest ship left, with whoever can swim to her. Null when there is none. */
+export function shiftFlag(world) {
+  const fleet = world.fleet || []; if (!fleet.length) return null;
+  const ship = [...fleet].sort((a, b) => b.hull - a.hull)[0], lost = world.ship;
+  const saved = Math.min(Math.round((lost.crew || 0) * 0.6), Math.max(0, (ship.crewMax || 0) - (ship.crew || 0)));
+  world.fleet = fleet.filter((p) => p !== ship); ship.crew = Math.max(1, (ship.crew || 0) + saved); ship.morale = Math.max(20, Math.min(ship.morale ?? 55, lost.morale ?? 55) - 8);
+  ship.specialists = { ...(ship.specialists || {}), ...(lost.specialists || {}) }; ship.hands = [...(ship.hands || []), ...(lost.hands || [])].slice(0, ship.crew);
+  ship.food = Math.max(ship.food || 0, 6); ship.mastDown = false; ship.flooding = 0; ship.sails ??= 1; world.ship = ship;
+  world.awardFame(-2, `Lost ${lost.name}`); world.log(`${lost.name} is lost. You shift your flag to ${ship.name}.`, 'navy');
+  return { ship, lost, saved };
+}
+/** No ship left to go to: towed in, poorer and short-handed. */
+export function shipwreck(world, port) {
+  const s = world.ship; s.hull = s.hullMax * 0.3; s.crew = Math.max(3, Math.floor(s.crew * 0.5)); s.flooding = 0; s.burning = 0; s.sails = Math.max(0.4, s.sails ?? 1);
+  world.player.gold = Math.floor(world.player.gold * 0.7); world.awardFame(-2, 'Lost a battle with the sea or the enemy'); world.log(`Beaten and towed into ${port?.name || 'harbour'}.`, 'navy');
+}
