@@ -61,6 +61,7 @@ import { addFame, derivedStats, learnSkill, retirementSummary, createHeir, pushL
 import { trade, priceFor, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, buyItem, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
 import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder } from '../sim/crew.js';
 import { strikeAngle } from '../sim/combat.js';
+import { sailFoe, captainSkill, bears, reloadTime, ESCAPE_RANGE } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
 import { resolveBroadside, resolveBoarding, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
@@ -853,6 +854,15 @@ export class Game {
     return best;
   }
 
+  /** Is there less water here than a hull of this draught needs? */
+  shoals(x, z, draught) {
+    for (const port of Object.values(this.world.ports)) {
+      const p = portPosition(port), dx = x - p.x, dz = z - p.z; if (Math.abs(dx) > 900 || Math.abs(dz) > 900) continue;
+      const layout = this.layoutFor(port.id); if (Math.hypot(dx, dz) < layout.islandRadius * 1.3 && -rawHeight(layout.terra, dx, dz) < draught) return true;
+    }
+    return false;
+  }
+
   collideWithIslands() {
     if (!this.world?.playerPos) return;
     for (const port of Object.values(this.world.ports)) {
@@ -903,7 +913,7 @@ export class Game {
     this.audio.setMode('combat', 0.7);
     this.ui.battleUI(this, this.world, entity);
     this.ui.setControls(this.controlsHint());
-    entity.engaged = true;
+    entity.engaged = true; entity.inFight = true; entity.fleeing = false; entity.plan = null; entity.way = entity.speed || 0;
     this._battleLog = []; this._battleLost = 0; this.fleetOrder = 'engage';
     this.replay = new BattleReplay({
       playerName: this.world.ship.name, enemyName: entity.name,
@@ -968,7 +978,7 @@ export class Game {
       player: { ...this.body, name: w.ship.name, hull: w.ship.hull, hullMax: w.ship.hullMax, sails: w.ship.sails, crew: w.ship.crew },
       enemy, fleet: w.fleet,
     });
-    if (enemy.fleeing && dist > 1000) this.exitBattle(true);
+    if (enemy.fleeing && dist > ESCAPE_RANGE && this.mode === 'battle') { this.ui.toast(`${enemy.name} shows you her heels and is gone.`, 'bad', 5000); this.exitBattle(false); }
   }
 
   setShot(type) {
@@ -1007,27 +1017,16 @@ export class Game {
   }
 
   updateEnemyCombat(enemy, dt, dist) {
-    const cls = SHIP_BY_ID.get(enemy.shipClass);
-    // Steer to keep the player abeam.
-    const desired = Math.atan2(this.body.x - enemy.x, this.body.z - enemy.z) + Math.PI / 2 * (enemy.sideSign || 1);
-    let diff = desired - (enemy.heading || 0);
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    enemy.heading = (enemy.heading || 0) + clamp(diff, -0.5 * dt, 0.5 * dt);
-    const speed = (cls?.speed || 8) * 0.75 * (enemy.hull / Math.max(1, enemy.hullMax) > 0.2 ? 1 : 0.5) * rigFactor(enemy) * (1 - 0.45 * (enemy.lee || 0)); enemy.speed = dist > 100 ? speed : speed * 0.3;
-    if (dist > 100) {
-      enemy.x += Math.sin(enemy.heading) * speed * dt;
-      enemy.z += Math.cos(enemy.heading) * speed * dt;
-    }
+    const cls = SHIP_BY_ID.get(enemy.shipClass), w = this.world, skill = captainSkill(enemy, w.difficultyData), ran = enemy.fleeing;
+    sailFoe(enemy, { x: this.body.x, z: this.body.z, heading: this.body.heading, speed: this.body.speed, length: this.body.cls.length, guns: this.body.cls.maxGuns }, dt, {
+      wind: { dir: w.weather.windDir, speed: w.weather.windSpeed }, skill, rng: w.rng, shoal: (x, z) => this.shoals(x, z, 1.5 + (cls?.length || 24) * 0.035),
+    });
+    if (enemy.fleeing && !ran) { this.ui.toast(`${enemy.name} is making a run for it! Chain shot will slow her.`, 'gold', 5000); this.replay?.event('flee', `${enemy.name} breaks off and runs`); }
     enemy.fireTimer = Math.max(0, (enemy.fireTimer ?? 4) - dt);
-    enemy.sideSign = enemy.sideSign || 1;
     if (dist < SHIP.cannonRange * 0.9 && enemy.fireTimer <= 0) {
-      enemy.fireTimer = 6 + Math.random() * 4;
-      const bearing = Math.atan2(this.body.x - enemy.x, this.body.z - enemy.z);
-      let off = Math.abs(((bearing - enemy.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-      const bearingOk = off > Math.PI * 0.2 && off < Math.PI * 0.8;
-      const guns = Math.max(2, Math.floor((cls?.maxGuns || 6) / 2));
-      if (bearingOk) {
+      const bearing = Math.atan2(this.body.x - enemy.x, this.body.z - enemy.z), guns = Math.max(2, Math.floor((cls?.maxGuns || 6) / 2));
+      if (bears(enemy, this.body)) { // otherwise the matches stay lit until she does
+        enemy.fireTimer = reloadTime(enemy, skill, w.rng);
         const res = resolveBroadside(this.world, { ...enemy, heading: enemy.heading, crewMax: cls?.maxCrew }, { ...this.world.ship, heading: this.body.heading, sailState: this.body.sailState }, 'round', {
           range: dist, shots: guns, bearing, rng: this.world.rng, modifiers: { accuracy: ((this.world.difficultyData?.enemyAccuracy ?? 1) - 1) * 0.4 },
           scale: this.world.difficultyData?.damageTaken ?? 1, casualtyReduction: this.world.modifiers.casualty,
@@ -1043,8 +1042,6 @@ export class Game {
         this.ui.toast(res.hits && res.angle === 'stern' ? `${enemy.name} rakes you through the stern! ${res.damage} damage. Turn your side to her!` : `${enemy.name} fires: ${res.hits} hits, ${res.damage} damage to you.`, 'bad', res.angle === 'stern' ? 3600 : 2200);
         this.replay?.event('enemyFire', `${enemy.name} fires: ${res.damage} damage`);
         if (this.world.ship.hull <= 0) this.onPlayerShipLost('battle');
-      } else {
-        enemy.sideSign *= -1;
       }
     }
     // Enemy damage states.
@@ -1181,7 +1178,7 @@ export class Game {
 
   exitBattle(victory) {
     this.reviveFallen();
-    const foe = this.world.entities.find((e) => e.id === this.combatTarget); if (foe && foe.kind !== 'nemesis') foe.engaged = false;
+    const foe = this.world.entities.find((e) => e.id === this.combatTarget); if (foe) { foe.inFight = false; foe.fleeing = false; if (foe.kind !== 'nemesis') foe.engaged = false; }
     this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, 15); // time to make sail before the next one closes
     if (this.replay?.ok) { this.lastReplay = this.replay; this.replay = null; }
     this.world.flags.inBattle = false;
@@ -1257,7 +1254,7 @@ export class Game {
       this.world.ship.morale = Math.max(0, this.world.ship.morale - 12);
       this.world.player.gold = Math.floor(this.world.player.gold * 0.9);
       this.ui.toast('You are carried back to your own deck, bleeding and beaten. The prize escapes.', 'bad', 7000);
-      enemy.engaged = false;
+      enemy.engaged = false; enemy.inFight = false;
       this.mode = 'sail';
       this.ui.clearModeHud();
       this.audio.setMode('tense', 0.3);

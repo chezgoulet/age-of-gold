@@ -1,6 +1,7 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { SHIP } from '../sim/config.js';
 import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
@@ -777,7 +778,7 @@ export class UI {
     set('enemy-hull', dmg.hullPct);
     set('enemy-sails', dmg.sailsPct);
     const c = document.getElementById('enemy-crew'); if (c) c.textContent = `${dmg.crew} crew`;
-    const r = document.getElementById('battle-range'); if (r) { r.textContent = `Range ${Math.round(range)} m${{ stern: ' · across her stern: rake her!', bow: ' · across her bows: rake her!', glancing: ' · at a slant' }[angle] || ''}`; r.classList.toggle('rake', angle === 'stern' || angle === 'bow'); }
+    const r = document.getElementById('battle-range'); if (r) { r.textContent = `Range ${Math.round(range)} m${range > SHIP.cannonRange ? ' · too far for the guns' : { stern: ' · across her stern: rake her!', bow: ' · across her bows: rake her!', glancing: ' · at a slant' }[angle] || ''}`; r.classList.toggle('rake', range <= SHIP.cannonRange && (angle === 'stern' || angle === 'bow')); }
     const l = document.getElementById('battle-reload'); if (l) l.textContent = reload > 0 ? `Reloading ${reload.toFixed(1)}s` : 'Guns ready — Space to fire';
   }
 

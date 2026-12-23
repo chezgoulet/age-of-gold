@@ -58,7 +58,7 @@ export class AIDirector {
     for (const e of w.entities) {
       if (!e.alive) continue;
       if (e.special) continue; // world.advanceSpecial owns special traffic
-      if (e.engaged && w.flags?.inBattle && e.kind !== 'nemesis') continue; // the battle steers her
+      if (e.engaged && w.flags?.inBattle && (e.kind !== 'nemesis' || e.inFight)) continue; // the battle steers her
       if (e.kind === 'nemesis') { this.moveHunter(e, dt); continue; }
       this.move(e, dt);
     }

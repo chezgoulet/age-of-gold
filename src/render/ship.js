@@ -10,6 +10,7 @@ import {
 } from '@babylonjs/core';
 import { Mat, woodPlankTexture, woodGrainTexture, sailTexture, proceduralTexture } from './materials.js';
 import { SHIP_BY_ID } from '../sim/content.js';
+import { POINTS_OF_SAIL, pointOfSail } from '../sim/seafight.js';
 import { buildPhotoShip, shipsReady } from './shipsPhoto.js';
 import { buildCanoe } from './canoe.js';
 import { clamp, damp } from '../core/rng.js';
@@ -745,21 +746,7 @@ export function buildShipMesh(scene, classId, { nation = 'England', nameKey = 'a
 function sideRot(dir) { return dir > 0 ? 0 : Math.PI; }
 
 // ---- Sailing physics ----
-export const POINTS_OF_SAIL = [
-  { name: 'Into the wind', min: 0, max: 22.5, efficiency: 0.08 },
-  { name: 'Close hauled', min: 22.5, max: 50, efficiency: 0.42 },
-  { name: 'Close reach', min: 50, max: 80, efficiency: 0.68 },
-  { name: 'Beam reach', min: 80, max: 110, efficiency: 0.9 },
-  { name: 'Broad reach', min: 110, max: 150, efficiency: 1 },
-  { name: 'Running', min: 150, max: 180, efficiency: 0.82 },
-];
-
-export function pointOfSail(heading, windFrom) {
-  let rel = Math.abs(((heading - windFrom + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-  const deg = (rel * 180) / Math.PI;
-  const pos = POINTS_OF_SAIL.find((p) => deg >= p.min && deg < p.max) || POINTS_OF_SAIL[5];
-  return { ...pos, deg, rel };
-}
+export { POINTS_OF_SAIL, pointOfSail };
 
 export class ShipBody {
   constructor({ x = 0, z = 0, heading = 0, classId = 'sloop', ocean = null } = {}) {

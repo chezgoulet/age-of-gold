@@ -88,3 +88,10 @@ governor, duel, dance, battle, stealth, land, treasure, retirement, final).
 
 `docs/COMPLETION.md` lists the feature-by-feature status with these gaps called
 out explicitly.
+
+## Firefox and WebKit
+
+```
+PLAYWRIGHT_BROWSERS_PATH=/tmp/ga-pw npx playwright-core install firefox webkit
+PLAYWRIGHT_BROWSERS_PATH=/tmp/ga-pw node scripts/browsers.mjs
+```
