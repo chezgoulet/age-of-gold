@@ -75,7 +75,7 @@ export class NavalEffects {
    * One broadside. `from`/`to` are ship visuals; `hits` of `shots` land on the
    * target and the rest go long, short or wide. onHit fires as each one lands.
    */
-  broadside(from, to, { shots = 4, hits = 2, type = 'round', chase = false, onHit = null, onShot = null } = {}) {
+  broadside(from, to, { shots = 4, hits = 2, type = 'round', chase = false, angle = 'square', onHit = null, onShot = null } = {}) {
     const A = from.root, B = to.root, bx = B.position.x - A.position.x, bz = B.position.z - A.position.z, h = A.rotation.y;
     const side = bx * Math.cos(h) - bz * Math.sin(h) > 0 ? 1 : -1, cls = from.cls || { length: 24, beam: 6 }, tc = to.cls || cls;
     const ports = from.gunPorts?.(side) || Array.from({ length: Math.max(1, Math.ceil((cls.maxGuns || 8) / 2)) }, (_, i, a) => [side * cls.beam * 0.5, 1.6, (a.length > 1 ? i / (a.length - 1) - 0.5 : 0) * cls.length * 0.55]);
@@ -88,6 +88,7 @@ export class NavalEffects {
       if (i >= balls) return;
       const hit = lands[i], u = R(-0.4, 0.4) * tc.length, near = -Math.sign((A.position.x - B.position.x) * -Math.cos(B.rotation.y) + (A.position.z - B.position.z) * Math.sin(B.rotation.y)) || 1;
       const aim = Vector3.TransformCoordinates(new Vector3(near * tc.beam * 0.44, type === 'chain' ? R(5, tc.length * 0.4) : type === 'grape' ? R(2.4, 4) : R(1, 3.2), u), B.computeWorldMatrix(true)), line = aim.subtract(at), d = line.length();
+      if (hit && type !== 'chain' && (angle === 'stern' || angle === 'bow')) aim.copyFrom(Vector3.TransformCoordinates(new Vector3(R(-0.32, 0.32) * tc.beam, R(1.4, 3.6), (angle === 'stern' ? -0.47 : 0.45) * tc.length), B.getWorldMatrix())), line.copyFrom(aim.subtract(at));
       if (!hit) { const k = Math.random() < 0.5 ? R(0.62, 0.88) : R(1.12, 1.4), w = R(-6, 6); aim.copyFrom(at.add(line.scale(k))); aim.x += line.z / d * w; aim.z -= line.x / d * w; aim.y = 0; }
       const parts = type === 'grape' ? 5 : type === 'chain' ? 2 : 1;
       for (let q = 0; q < parts; q++) this.shot.push({ mesh: this._ball(type === 'grape' ? 0.1 : 0.24), from: at.clone(), to: parts > 1 ? aim.add(new Vector3(R(-0.8, 0.8), R(-0.5, 0.5), R(-0.8, 0.8))) : aim.clone(), t: 0, dur: Math.max(0.12, d / 175), arc: d * 0.022, spin: parts === 2 ? q * Math.PI : null, hit, lead: q === 0, grape: type === 'grape', out: at.subtract(aim).normalize(), onHit });

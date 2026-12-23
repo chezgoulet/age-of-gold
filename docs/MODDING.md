@@ -97,6 +97,10 @@ and are expanded into 40 live contracts at world creation. Types: escort,
 intercept, rescue, smuggle, bounty, hunt, explore, treasure, conquest,
 delivery. Rewards are `gold:[min,max]`, `fame`, optional `item`.
 
+### `src/data/tales.json`
+One entry per port id: `"port_id": ["Title", "The story, told by somebody who lives there."]`.
+A port without an entry simply never offers one.
+
 ### `src/data/codex.json`
 
 `category`, `title`, `text`. Categories become codex tabs.

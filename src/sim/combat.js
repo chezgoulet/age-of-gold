@@ -47,6 +47,21 @@ function normalizeAngle(a) {
   return a;
 }
 
+/** How a ball flying along `bearing` meets a hull lying on `heading`: square on, glancing off the slope of her side, or end to end. */
+export function strikeAngle(bearing, heading) {
+  if (bearing == null || heading == null) return 'square';
+  const c = Math.cos(bearing - heading);
+  return c > 0.88 ? 'stern' : c < -0.88 ? 'bow' : Math.abs(c) > 0.62 ? 'glancing' : 'square';
+}
+// A stern is glass and gingerbread, and nothing behind it stops a ball for the length of the gun deck.
+const STRIKE = { square: { hull: 1, crew: 1, guns: 1, oak: 1 }, glancing: { hull: 0.72, crew: 0.8, guns: 0.7, oak: 1.2 }, bow: { hull: 0.9, crew: 1.2, guns: 1.5, oak: 0.8, sweep: 0.25 }, stern: { hull: 1.2, crew: 1.3, guns: 2.2, oak: 0.35, sweep: 0.5 } }; // sweep: men down per ball that runs the deck
+
+/** Does the shot go through? 1 = clean through; below that it lodges or bounces. Near guns punch, thick oak resists. */
+export function penetration(range, maxRange, armor = 0, angle = 'square') {
+  const punch = 1.5 * (1 - 0.8 * clamp(range / Math.max(1, maxRange), 0, 1)), oak = (0.45 + armor / 34) * STRIKE[angle].oak;
+  return clamp(punch / oak, 0.6, 1);
+}
+
 // Resolve a broadside. `shots` is the number of guns bearing.
 export function resolveBroadside(world, shooter, target, shotType = 'round', opts = {}) {
   const type = SHOT_TYPES[shotType] || SHOT_TYPES.round;
@@ -69,14 +84,15 @@ export function resolveBroadside(world, shooter, target, shotType = 'round', opt
   const base = raw * shooterStats.damage * (opts.scale ?? 1)
     * (range < maxRange * 0.25 ? 1 + (mods.pointBlank || 0) : 1)
     * (LINE.has(shipClassOf(shooter).id) ? 1 + (mods.lineDamage || 0) : 1);
-  const applied = applyDamage(world, target, base, shotType, { ...opts, targetStats });
+  const angle = strikeAngle(opts.bearing, target.heading), through = shotType === 'round' ? penetration(range, maxRange, shipClassOf(target).armor, angle) : 1;
+  const applied = applyDamage(world, target, base, shotType, { ...opts, targetStats, strike: STRIKE[angle], through, hits });
   const sunk = (target.hull ?? 1) <= 0;
   const alight = shotType === 'round' && hits > 0 && mods.fire > 0 && !sunk && (opts.rng?.next?.() ?? Math.random()) < mods.fire;
   if (alight) setAlight(target, 10 + mods.fire * 20);
   return {
     hits, misses: count - hits, damage: Math.round(applied.total), sunk,
     hull: Math.round(applied.hull), sails: applied.sails, crew: Math.round(applied.crew),
-    destroyedGuns: applied.guns, alight, mast: !!applied.mast,
+    destroyedGuns: applied.guns, alight, mast: !!applied.mast, angle, through,
   };
 }
 
@@ -99,8 +115,8 @@ export function applyDamage(world, target, amount, shotType = 'round', opts = {}
   const out = { hull: 0, sails: 0, crew: 0, guns: 0, total: 0 };
   if (!target || (target.hull ?? 0) <= 0) return out;
   const cls = shipClassOf(target);
-  const armor = cls.armor || 0;
-  const hullDamage = Math.max(1, amount * type.hull * (1 - clamp(armor / 60, 0, 0.55)));
+  const armor = cls.armor || 0, strike = opts.strike || STRIKE.square, through = opts.through ?? 1;
+  const hullDamage = Math.max(1, amount * type.hull * (1 - clamp(armor / 60, 0, 0.55)) * strike.hull * through);
   target.hull = Math.max(0, (target.hull ?? 1) - hullDamage);
   out.hull = hullDamage;
   if (type.sails > 0) {
@@ -110,12 +126,12 @@ export function applyDamage(world, target, amount, shotType = 'round', opts = {}
     if ((opts.rng?.next?.() ?? Math.random()) < (shotType === 'chain' ? 0.1 : 0.035) && !target.mastDown) { target.mastDown = true; out.mast = true; }
   }
   if (type.crew > 0) {
-    const casualtyMod = 1 - (opts.casualtyReduction || 0);
-    const killed = Math.min(target.crew ?? 0, Math.round(amount * type.crew * 0.028 * casualtyMod * (shotType === 'grape' ? 1 + (opts.modifiers?.grape || 0) : 1) * (0.6 + (opts.rng?.next?.() ?? Math.random()) * 0.8)));
+    const casualtyMod = 1 - (opts.casualtyReduction || 0), swept = shotType === 'chain' ? 0 : (strike.sweep || 0) * (opts.hits || 0) * casualtyMod;
+    const killed = Math.min(target.crew ?? 0, Math.round(swept + amount * type.crew * 0.028 * strike.crew * through * casualtyMod * (shotType === 'grape' ? 1 + (opts.modifiers?.grape || 0) : 1) * (0.6 + (opts.rng?.next?.() ?? Math.random()) * 0.8)));
     target.crew = Math.max(0, (target.crew ?? 0) - killed);
     out.crew = killed;
   }
-  if (shotType === 'round' && (opts.rng?.next?.() ?? Math.random()) < 0.18) {
+  if (shotType === 'round' && (opts.rng?.next?.() ?? Math.random()) < 0.18 * strike.guns) {
     const destroyed = Math.min(2, cls.maxGuns - (target.gunsLost || 0));
     if (destroyed > 0) { target.gunsLost = (target.gunsLost || 0) + destroyed; out.guns = destroyed; }
   }

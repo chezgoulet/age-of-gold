@@ -1,6 +1,7 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
 import { drawChart } from './chart.js';
@@ -533,6 +534,7 @@ export class UI {
         <div class="tavern-col">
           <h3>Gossip</h3>
           ${gossip.map((g) => `<p class="gossip">“${esc(g)}”</p>`).join('')}
+          ${taleOf(port.id) ? this.actions([{ action: 'hear-tale', label: hasHeard(world, port.id) ? `Hear “${esc(taleOf(port.id).title)}” again` : `Ask for a story of ${esc(port.name)}` }]) : ''}
           ${legends.length ? `<h3>Legends Ashore</h3>${legends.map((l) => `<div class="legend-card"><strong>${esc(l.name)}</strong><p>${esc(l.desc)}</p><button class="btn small" data-action="recruit-legend" data-value="${l.id}">Recruit · ${fmt(l.recruitCost)}g</button></div>`).join('')}` : ''}
           <h3>Commissions</h3>
           ${world.quests.available.slice(0, 5).map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Take</button></div>`).join('')}
@@ -769,13 +771,13 @@ export class UI {
         </div>
       </div>`;
   }
-  updateBattleUI(world, enemy, range, reload) {
+  updateBattleUI(world, enemy, range, reload, angle = 'square') {
     const dmg = damageReport(enemy);
     const set = (id, w) => { const n = document.getElementById(id); if (n) n.style.width = `${w}%`; };
     set('enemy-hull', dmg.hullPct);
     set('enemy-sails', dmg.sailsPct);
     const c = document.getElementById('enemy-crew'); if (c) c.textContent = `${dmg.crew} crew`;
-    const r = document.getElementById('battle-range'); if (r) r.textContent = `Range ${Math.round(range)} m`;
+    const r = document.getElementById('battle-range'); if (r) { r.textContent = `Range ${Math.round(range)} m${{ stern: ' · across her stern: rake her!', bow: ' · across her bows: rake her!', glancing: ' · at a slant' }[angle] || ''}`; r.classList.toggle('rake', angle === 'stern' || angle === 'bow'); }
     const l = document.getElementById('battle-reload'); if (l) l.textContent = reload > 0 ? `Reloading ${reload.toFixed(1)}s` : 'Guns ready — Space to fire';
   }
 
@@ -813,7 +815,7 @@ export class UI {
 
   logbook(world, tab = 'journal') {
     const p = world.player;
-    const tabs = ['journal', 'quests', 'crew', 'skills', 'hold', 'relations', 'legacy'];
+    const tabs = ['journal', 'quests', 'crew', 'skills', 'hold', 'relations', 'tales', 'legacy'];
     const content = {
       journal: `<div class="journal">${[...p.log].reverse().slice(0, 40).map((l) => `<p><span class="date">${l.day}/${l.year}</span> ${esc(l.text)}</p>`).join('') || '<p class="muted">Nothing yet worth writing down.</p>'}</div>`,
       quests: `<div class="quest-list">${world.quests.active.map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g · ${Math.max(0, Math.ceil(q.deadlineDay - world.time.totalDays))} weeks left</span></div>`).join('') || '<p class="muted">No active commissions.</p>'}
@@ -822,6 +824,7 @@ export class UI {
       skills: this.skillTreeHTML(world),
       hold: this.holdHTML(world),
       relations: this.relationsHTML(world),
+      tales: `<div class="journal"><p class="muted">${heardTales(world).length} of ${TALE_COUNT} tales of the Main gathered. Every settlement has one. Ask in the street or the tavern.</p>${heardTales(world).reverse().map((t) => `<p><strong>${esc(t.title)}</strong> <span class="date">${esc(world.ports[t.id]?.name || '')}</span><br>${esc(t.text)}</p>`).join('')}</div>`,
       legacy: `<div class="legacy">${HALL_OF_FAME.map((h) => `<div class="hall-row ${h.name === p.name ? 'you' : ''}"><span>${esc(h.name)}</span><span>${h.fame}</span><em>${esc(h.note)}</em></div>`).join('')}
         <div class="hall-row you"><span>${esc(p.name)}</span><span>${Math.round(p.fame)}</span><em>${fameTitle(p.fame)} · age ${p.age}</em></div></div>`,
     }[tab] || '';

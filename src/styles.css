@@ -516,3 +516,5 @@ html[data-reduce-motion=true] #overlay.inroom{animation:none}
 #fade .travel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
 #fade .travel h2{font-family:var(--serif);font-weight:500;font-size:34px;letter-spacing:.08em;color:var(--gold);margin:0 0 10px}
 #fade .travel p{font-family:var(--serif);font-style:italic;font-size:17px;color:#b9c4c8;margin:0;max-width:44ch}
+
+#battle-range.rake{color:#ffd98a;font-weight:600}

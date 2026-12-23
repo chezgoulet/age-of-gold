@@ -60,6 +60,8 @@ import {
 import { addFame, derivedStats, learnSkill, retirementSummary, createHeir, pushLog } from '../sim/player.js';
 import { trade, priceFor, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, buyItem, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
 import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder } from '../sim/crew.js';
+import { strikeAngle } from '../sim/combat.js';
+import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
 import { resolveBroadside, resolveBoarding, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
 import { DanceState, applyDanceResult, marry, marryThreshold } from '../sim/dance.js';
@@ -583,7 +585,7 @@ export class Game {
     });
     if (this.mode === 'battle' && this.combatTarget) {
       const e = this.world.entities.find((x) => x.id === this.combatTarget);
-      if (e) this.ui.updateBattleUI(this.world, e, Math.hypot(e.x - this.body.x, e.z - this.body.z), this.reloadTimer || 0);
+      if (e) this.ui.updateBattleUI(this.world, e, Math.hypot(e.x - this.body.x, e.z - this.body.z), this.reloadTimer || 0, strikeAngle(Math.atan2(e.x - this.body.x, e.z - this.body.z), e.heading));
     }
     this._autosaveClock += dt;
     if (this._autosaveClock > 90 && !uiOpen) { this._autosaveClock = 0; this.autosave(); }
@@ -985,11 +987,14 @@ export class Game {
     const shots = broadside ? Math.max(1, Math.floor(guns / 2)) : Math.max(1, Math.floor(guns / (mods.rolling ? 3 : 4)));
     if (dist > SHIP.cannonRange * (1 + (mods.range || 0))) { this.ui.toast('Out of range.', 'bad', 1000); return; }
     const res = resolveBroadside(this.world, { ...this.world.ship, heading: this.body.heading, sailState: this.body.sailState, gunsLost: 0 }, enemy, this.shotType || 'round', {
-      range: dist, shots, rng: this.world.rng, modifiers: mods,
+      range: dist, shots, rng: this.world.rng, modifiers: mods, bearing,
       wind: { dir: this.world.weather.windDir },
     });
     // Enemy captain's ship data lives on the entity; resolveBroadside wrote to it.
     this.reloadTimer = Math.max(1.2, SHIP.reloadSeconds * (1 - (this.world.modifiers.reload || 0)) * (1 + (this.world.ship.fatigue || 0) * 0.004));
+    if (res.hits && (res.angle === 'stern' || res.angle === 'bow')) this.ui.toast(res.angle === 'stern' ? 'Raked her through the stern! The shot runs the whole length of her.' : 'Raked her from ahead!', 'gold', 3000);
+    else if (res.hits && res.through < 0.8) this.ui.toast('Shot is bouncing off her oak. Close the range, or find her stern.', 'info', 2600);
+    else if (res.hits && res.angle === 'glancing' && (this.shotType || 'round') === 'round') this.ui.toast('Glancing hits. She is lying at a slant to our guns.', 'info', 2200);
     if (res.mast) this.ui.toast(`${enemy.name} loses a mast!`, 'gold', 2600);
     if (res.hits >= Math.max(2, shots * 0.7) && this.world.rng.next() < 0.45) { this.afloat?.spill(enemy, 1); this.ui.toast('That one knocked something loose. There are things in the water.', 'good', 2600); }
     this.showBroadside(this.playerVisual, this.aiVisuals.get(enemy.id), res, { type: this.shotType || 'round', chase: !broadside });
@@ -1024,7 +1029,7 @@ export class Game {
       const guns = Math.max(2, Math.floor((cls?.maxGuns || 6) / 2));
       if (bearingOk) {
         const res = resolveBroadside(this.world, { ...enemy, heading: enemy.heading, crewMax: cls?.maxCrew }, { ...this.world.ship, heading: this.body.heading, sailState: this.body.sailState }, 'round', {
-          range: dist, shots: guns, rng: this.world.rng, modifiers: { accuracy: ((this.world.difficultyData?.enemyAccuracy ?? 1) - 1) * 0.4 },
+          range: dist, shots: guns, bearing, rng: this.world.rng, modifiers: { accuracy: ((this.world.difficultyData?.enemyAccuracy ?? 1) - 1) * 0.4 },
           scale: this.world.difficultyData?.damageTaken ?? 1, casualtyReduction: this.world.modifiers.casualty,
         });
         // Copy ship damage back from temporary object.
@@ -1035,7 +1040,7 @@ export class Game {
         // Shot between wind and water: she makes water until the pumps gain on it.
         this.world.ship.flooding = Math.min(1, (this.world.ship.flooding || 0) + res.hull / Math.max(1, this.world.ship.hullMax) * 0.6 * (1 - Math.min(0.8, this.world.modifiers.flooding || 0)));
         this.showBroadside(this.aiVisuals.get(enemy.id), this.playerVisual, res, { atPlayer: true });
-        this.ui.toast(`${enemy.name} fires: ${res.hits} hits, ${res.damage} damage to you.`, 'bad', 2200);
+        this.ui.toast(res.hits && res.angle === 'stern' ? `${enemy.name} rakes you through the stern! ${res.damage} damage. Turn your side to her!` : `${enemy.name} fires: ${res.hits} hits, ${res.damage} damage to you.`, 'bad', res.angle === 'stern' ? 3600 : 2200);
         this.replay?.event('enemyFire', `${enemy.name} fires: ${res.damage} damage`);
         if (this.world.ship.hull <= 0) this.onPlayerShipLost('battle');
       } else {
@@ -1071,7 +1076,7 @@ export class Game {
     if (!fromVis || !toVis) return;
     let heard = 0;
     this.naval.broadside(fromVis, toVis, {
-      shots: res.hits + (res.misses || 0), hits: res.hits, type, chase,
+      shots: res.hits + (res.misses || 0), hits: res.hits, type, chase, angle: res.angle,
       onShot: (at, i) => { if (i % 3 === 0) this.audio.sfx('cannon', { pos: at }); if (!atPlayer) this.naval.shake = Math.min(1, this.naval.shake + 0.22); },
       onHit: (at) => { if (heard++ < 3) this.audio.sfx('hit', { pos: at }); if (atPlayer) this.naval.shake = Math.min(1.3, this.naval.shake + 0.5); },
     });
@@ -1856,7 +1861,7 @@ export class Game {
     const points = layout.points;
     const candidates = [];
     for (const [id, p] of Object.entries(points)) {
-      if (!p || p.hidden) continue;
+      if (!p || p.hidden || (id === 'plaza' && (!taleOf(port.id) || hasHeard(this.world, port.id)))) continue; // the square has its story to give, once
       candidates.push({ id, label: p.label || id, x: p.x, z: p.z, r: id === 'dock' ? 12 : 10 });
     }
     // Daughter, and the governor's door.
@@ -1872,7 +1877,13 @@ export class Game {
     if (soul && bd > 3.2) {
       this.interactCandidate = { id: 'townsperson', label: soul.name };
       this.ui.prompt(`<b>${soul.name}</b>, ${tradeLabel(soul.role)} \u2014 pass the time of day <kbd>E</kbd>`);
-      if (this.input.consume('interact')) this.portVisual.life.address(soul);
+      if (this.input.consume('interact')) {
+        const line = this.portVisual.life.address(soul);
+        if (tellsTales(soul.role) && taleOf(port.id) && !hasHeard(this.world, port.id)) { // strangers are asked in once; after that, talk is just talk
+          this._tale = { port, speaker: soul.name, told: false };
+          this.ui.dialogue({ speaker: `${soul.name}, ${tradeLabel(soul.role)}`, text: line, choices: [{ text: `Is there a story to ${port.name}?` }, { text: 'Good day to you.' }] });
+        }
+      }
       return;
     }
     this.interactCandidate = best;
@@ -1881,7 +1892,7 @@ export class Game {
         market: `Visit the market`, tavern: `Enter ${port.tavern || 'the tavern'}`, shipwright: 'Speak to the shipwright',
         governor: 'Call at the governor\u2019s house', church: 'Visit the church', prison: 'The prison',
         dock: 'Return to your ship', daughter: `Speak to ${daughter?.name || 'the governor\u2019s daughter'}`,
-        chief: 'Speak to the cacique', mission: 'Visit the mission', shaman: 'Speak to the shaman',
+        plaza: 'ask an old hand for the story of the place', chief: 'Speak to the cacique', mission: 'Visit the mission', shaman: 'Speak to the shaman',
       };
       this.ui.prompt(`<b>${best.label}</b> — ${labels[best.id] || 'interact'} <kbd>E</kbd>`);
       if (this.input.consume('interact')) this.interact(best.id, port);
@@ -1895,6 +1906,7 @@ export class Game {
       case 'tavern': this.openTavern(port.id); break;
       case 'shipwright': this.openShipyard(port.id); break;
       case 'governor': case 'chief': case 'mission': this.openGovernor(port.id); break;
+      case 'plaza': this.tellTale(port, port.type === 'village' ? 'An elder' : port.type === 'mission' ? 'A lay brother' : 'An old hand in the square'); break;
       case 'church': this.openChurch(port.id); break;
       case 'prison': this.openPrison(port.id); break;
       case 'daughter': this.cross('The Governor\u2019s Ball', port.name, () => this.startDance(port.id)); break;
@@ -3326,6 +3338,7 @@ export class Game {
         break;
       }
       case 'lay-up-ask': this.ui.layUpPanel(w, w.ports[w.flags.atPort]); break;
+      case 'hear-tale': this.ui.hideScreen(); this.tellTale(w.ports[w.flags.atPort], 'The landlord'); break;
       case 'open-tavern-back': this.openTavern(w.flags.atPort); break;
       case 'lay-up': {
         const r = layUp(w, value); if (!r.ok) { this.ui.toast(r.reason, 'bad'); break; }
@@ -3578,7 +3591,7 @@ export class Game {
   }
 
   openCustoms(port, stop) {
-    this._customs = { port, stop, choices: ['declare', 'bribe', 'hide', 'refuse'] };
+    this._tale = null; this._customs = { port, stop, choices: ['declare', 'bribe', 'hide', 'refuse'] };
     const list = stop.goods.map((g) => `${g.qty} tons of ${g.name.toLowerCase()}`).join(', ');
     this.ui.dialogue({
       speaker: `Customs officer, ${port.name}`,
@@ -3590,7 +3603,19 @@ export class Game {
     });
   }
 
+  tellTale(port, speaker) {
+    const tale = hearTale(this.world, port); if (!tale) { this._tale = null; this.ui.hideDialogue(); return; }
+    this._tale = { port, speaker, told: true };
+    this.ui.dialogue({ speaker: `${speaker} \u00b7 ${tale.title}`, text: tale.text, choices: [{ text: tale.fresh ? 'I will tell that one aboard.' : 'It gets better every time.' }] });
+    if (tale.fresh) this.ui.toast(tale.fame ? `${tale.count} tales gathered. People begin to tell yours. Fame +${tale.fame}.` : 'A story for the night watch. The crew will like it.', tale.fame ? 'gold' : 'good', 4200);
+  }
+
   handleDialogueChoice(idx) {
+    if (this._tale) {
+      const { port, speaker, told } = this._tale; this._tale = null;
+      if (!told && idx === 0) this.tellTale(port, speaker); else this.ui.hideDialogue();
+      return;
+    }
     if (this._customs) {
       const { port, stop, choices } = this._customs; this._customs = null; this.ui.hideDialogue();
       const res = customsChoice(this.world, port, stop, choices[idx] || 'refuse');
