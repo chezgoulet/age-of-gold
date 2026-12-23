@@ -24,3 +24,5 @@ then wire them into the existing `musicBus`/`sfxBus` as described in
 Until assets are supplied, the synthesised score is the accepted shipped audio.
 
 Accepted by the user: **2026-11-14**. The recorded-orchestra/voice requirement is closed as an explicit product-scope decision; the synthesised adaptive score is the delivered audio.
+
+**Update 2026-12-23:** CC0 recordings now supply the effects and ambience, and the score plays written tunes on modelled instruments (`docs/AUDIO.md`). The accepted scope is otherwise unchanged: no recorded orchestra, no voice acting.

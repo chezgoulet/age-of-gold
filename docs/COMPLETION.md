@@ -50,7 +50,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | All specialists with visible effects | ✅ | 8 (Cooper, Cook, Surgeon, Gunner, Navigator, Carpenter, Quartermaster, Musician); effects affect spoilage, morale, healing, reload, speed, repairs, prices |
 | Full item roster + ship upgrades | ✅ | 28 items: Balanced Sword, Brace of Pistols, Fine Clothes, moustache/monk disguises, violin/lute/drum, maps/fragments, artifacts, copper plating, cotton sails, bronze cannons, iron scuppers, triple hammocks |
 | 20 treasure maps, 12 fragment chains, 30+ side quests | ✅ | 20 treasures, 36 fragments (12×3), 10 templates expanded to **40** live contracts |
-| Adaptive orchestral score + spatial audio | ✅ (user-accepted scope) | Adaptive 8-mode synthesised score + HRTF SFX; the user explicitly accepted this as the delivered audio in place of recorded orchestra/voice (`docs/AUDIO_DECISION.md`). All dialogue is text + captions |
+| Adaptive orchestral score + spatial audio | ✅ (user-accepted scope) | CC0 recordings placed in space for guns, blades, water, weather, crowds, animals and footsteps; an eight-mode score of period and original tunes on modelled instruments. No recorded orchestra or voices, as the user accepted |
 | Localisation-ready dialogue for named NPCs | ✅ | All UI strings externalised (EN complete, ES/FR core translations with English fallback); dialogue is text with captions. Voice acting accepted as out of scope by the user (`docs/AUDIO_DECISION.md`) |
 
 ## §6.2 Simulation completeness
@@ -109,7 +109,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Visible crew, rigging animation, cloth/flag physics, damage states | ✅ | deck crew, sails trimmed and animated per vertex (belly, flap, luffing), braced yards, flags, torn canvas, fire, smoke, sinking wrecks; coat skirts and gowns follow a damped spring and the wind (a per-figure spring, not a full cloth solver) |
 | Facial animation, lip-sync, cloth, era costuming | ✅ | jaw, eyelid, smile and brow shapes on every townsperson, lips timed to the letters of the line on screen, blinking and moods (`render/faces.js`). No recorded voices, so the lips follow text |
 | Diegetic UI, radial, map table, logbook | ✅ | styled HUD, radial captain's wheel, chart table, logbook, codex, contextual prompts |
-| Adaptive score and spatial audio | 🟡 | as above; synthesised |
+| Adaptive score and spatial audio | 🟡 | effects and ambience recorded, score synthesised from written tunes; measured but never judged by ear |
 
 ## §6.7 Technical/QA
 

@@ -905,7 +905,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   let lastNight = null;
   const api = {
     buildTimings: timings,
-    root, layout, island, flora, flags, throng, life, seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
+    root, layout, island, flora, flags, throng, life, fires: furniture.hearths.filter((h) => h.fire), seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
     profile: prof, profileSignature: PROFILE_SIG, reachable: true,
     get peopleReady() { return peopleMade && peopleProgress >= peopleTotal; },
     /** Knock the fort about: 0 whole, 1 cracked, 2 breached. */

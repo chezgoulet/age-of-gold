@@ -124,7 +124,7 @@ export class Companies {
       if (m.dead) return; m.busy = 0.6; const yaw = Math.atan2(target.x - m.x, target.z - m.z); m.yaw = yaw;
       if (m.blade && Math.hypot(target.x - m.x, target.z - m.z) < 9) { m.c.playAction('attack'); return; }
       m.c.playAction('fire'); const y = this.heightAt(m.x, m.z) + 1.42; this.fx.musket(this.world(m.x + Math.sin(yaw) * 1.35, y, m.z + Math.cos(yaw) * 1.35), new Vector3(Math.sin(yaw), 0.02, Math.cos(yaw)));
-      if (heard++ < 3) this.audio?.sfx('cannon', { pos: this.world(m.x, y, m.z), volume: 0.35 });
+      if (heard++ < 3) this.audio?.sfx('musket', { pos: this.world(m.x, y, m.z), volume: 0.9 });
     } }); }
   }
   fall(v, at = null) {

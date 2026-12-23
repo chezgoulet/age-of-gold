@@ -563,6 +563,8 @@ function createRiggedCharacter(scene, opts, cfg) {
         position: root.position.asArray(), scale: root.scaling.x, t: +t.toFixed(2),
       };
     },
+    /** The clip in play and how far through it we are, for footsteps. */
+    gait() { const f = currentGroup?.animatables?.[0]?.masterFrame; return [state, currentGroup && f != null ? (f - currentGroup.from) / (currentGroup.to - currentGroup.from) : null]; },
     animationSnapshot() {
       const bone = boneNode('upperarm_r');
       const a = currentGroup?.animatables?.[0];

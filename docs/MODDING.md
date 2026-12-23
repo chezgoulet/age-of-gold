@@ -162,8 +162,7 @@ This is also how the headless QA scripts complete every mode without a human.
 
 ## Art and audio
 
-There are no image or audio files to replace: procedural textures are generated
-in `render/ship.js`, `render/port.js` and `render/textures`-style helpers, and
-music/SFX are synthesised in `core/audio.js`. A mod can swap a mesh/material by
+Sounds are ordinary Ogg files in `public/audio/` and can be replaced by name;
+tunes are text in `core/score.js` (see `docs/AUDIO.md`). A mod can swap a mesh/material by
 listening for `portBuilt`/`shipSpawned`-style events (see `Game`), or edit the
 builders directly.

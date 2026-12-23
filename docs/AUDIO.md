@@ -1,37 +1,24 @@
-# Audio design and scope
+# Audio design
 
-Golden Age ships with a **fully synthesised, adaptive WebAudio score and SFX
-system**. It does not ship recorded orchestral performances or voice acting.
-This is a deliberate scope decision, not an unfinished asset pipeline:
+Recorded sound effects and ambience, an adaptive score played by modelled
+instruments, and a synthesised fallback for every effect. There is no recorded
+orchestra and no voice acting: see `AUDIO_DECISION.md`.
 
-* The game is a zero-binary-asset browser build. Every texture, mesh, town,
-  shanty and cannon shot is generated or synthesised at runtime.
-* A recorded orchestral session and a voice cast require external performers,
-  contracts and large audio payloads; neither is available in this repository.
-* The synthesised score is genuinely adaptive: eight modes (title, sail, port,
-  combat, dance, storm, tense, retire) each have their own scale, tempo, layered
-  instrumentation and intensity, and the engine crossfades by game state.
-* SFX are spatialised with HRTF panners (cannons, splashes, swords, thunder,
-  coins, gulls) and wind/storm ambience follows the weather simulation.
-
-## What is implemented
-
-| Layer | Implementation |
+| Layer | Where |
 | --- | --- |
-| Adaptive score | `src/core/audio.js` — mode sequencer, pads, harp, fiddle, brass, drums, harpsichord, sea-shanty motif |
-| Combat/storm/dance cues | mode changes from Game (`combat`, `storm`, `tense`, `dance`, `retire`) |
-| Spatial SFX | `PannerNode` HRTF, distance model, positional cannon/splash/sword events |
-| Weather ambience | filtered noise + LFO, wind speed/storm intensity |
-| Settings | music/SFX/ambient buses, persisted volumes, mute |
+| Recordings | `public/audio/`, 33 sounds in about 3.6 MB of Ogg Vorbis, all CC0 (`CREDITS.md`), built by `tools/build-audio.py` |
+| Player | `src/core/samples.js` loads takes and never repeats the last one; `src/core/audio.js` places them in space, varies pitch, dulls and delays what is far away, and limits the mix |
+| Soundscape | `src/game/soundscape.js`: surf by distance to the shore, wash by boat speed, wind and rain by weather, crowd by the people actually near, crickets at night, gulls and birds by day, a smith, the bell at six, noon and six |
+| Footsteps | Fired when a foot lands in the animation (`FOOTFALL` in `render/people.js`) for the captain, townsfolk and guards; planks, paving, earth, wet ground or shallows |
+| Score | `src/core/score.js`: period tunes and originals as notation, arranged per mode (title, sail, port, combat, dance, storm, tense, retire) for lute, fiddle, viol, pipe, harpsichord, brass and drum, with long rests at sea and ashore |
+| Fallback | If a file is missing or will not decode, `audio.js` synthesises that effect as before |
 
-## Adding recorded audio later
+## Changing sounds
 
-1. Put assets under `public/audio/` (or a CDN).
-2. Decode with `AudioContext.decodeAudioData` and route through the existing
-   `musicBus` / `sfxBus`.
-3. Replace `_playBeat` layers with looped stems and crossfade on `setMode`.
-4. For voice, add a dialogue audio track keyed by line id; the subtitle system
-   already displays the text.
-
-Until that happens, the synthesized score is the shipped, complete audio
-implementation, and all dialogue is text (localisation-ready) with captions.
+* Swap a file under `public/audio/` for another of the same name, or add a take
+  and raise `n` in `index.json`.
+* Rebuild from sources: unpack each pack under `<src>/<entry>/x/`, then run
+  `python -I tools/build-audio.py <src> public/audio` with numpy and ffmpeg.
+* Add a tune to `TUNES` as `note:beats` text. Melody and chords must be the same
+  length; `tests/sound.test.js` checks it.
+* Voice lines could be keyed by dialogue id; subtitles already carry the text.

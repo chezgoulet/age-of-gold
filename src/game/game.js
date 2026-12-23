@@ -34,6 +34,7 @@ import { NavalEffects } from '../render/naval.js';
 import { createFirstPersonArms } from '../render/fpArms.js';
 import { hurricaneStrain } from '../sim/hurricane.js';
 import { Afloat } from './afloat.js';
+import { Soundscape } from './soundscape.js';
 import { seasonHand, ringleader } from '../sim/hands.js';
 import { customsStop, customsChoice } from '../sim/customs.js';
 import { buildSimpleShip } from './scenes.js';
@@ -85,6 +86,7 @@ export class Game {
     this.settings = new Settings();
     this.saves = new SaveManager();
     this.audio = new AudioEngine();
+    this.soundscape = new Soundscape(this);
     this.mode = 'boot';
     this.world = null;
     this.uiState = { marketTab: 'buy', logTab: 'journal', codexTab: 'Sailing' };
@@ -523,6 +525,7 @@ export class Game {
     this.godRays?.update(skyState.sunDir, { night: skyState.night, storm: this.world.weather.storm, camera: this.camera, sunColor: skyState.sunColor });
     this.depths.update(dt, this.camera, skyState, this.world.weather.storm); this.audio.setSubmerged?.(this.depths.on);
     this.audio.setListener({ x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z }, this.camera.getForwardRay?.().direction);
+    this.soundscape.update(dt);
 
     switch (this.mode) {
       case 'sail': this.updateSail(dt, paused); break;
@@ -604,7 +607,7 @@ export class Game {
       this.leaveRoom();
       if (kind) {
         const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day, guest: panel === 'mercy' ? this._guest : null });
-        this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(this.room.line); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
+        this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(this.room.line); if (kind !== 'cabin') this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
       }
     }
     if (!this.room) return;
@@ -1085,7 +1088,7 @@ export class Game {
     notifyQuest(this.world, 'shipDefeated', { entityId: enemy.id });
     if (this.aiVisuals.has(enemy.id)) {
       const vis = this.aiVisuals.get(enemy.id);
-      vis.sinking = true;
+      vis.sinking = true; this.audio.sfx('founder', { pos: vis.root.position });
     }
     if (enemy.kind === 'nemesis') this.onNemesisDefeated(enemy);
     this.stopped(enemy);
@@ -1128,7 +1131,7 @@ export class Game {
   onShipSunk(ship) {
     if (ship && this.aiVisuals.has(ship.id)) {
       const vis = this.aiVisuals.get(ship.id);
-      vis.sinking = true;
+      vis.sinking = true; this.audio.sfx('founder', { pos: vis.root.position });
     }
     if (ship && ship.name) this.world?.log(`${ship.name} goes down.`, 'navy');
   }
@@ -1488,7 +1491,7 @@ export class Game {
     this.portCombat.combo = 0;
     const id = slot === 'firearm' ? lo.firearm.id : lo.sword.id;
     this.playerChar?.equipWeapon?.(slot, id);
-    this.playerChar?.drawWeapon?.(slot);
+    this.playerChar?.drawWeapon?.(slot); this.audio.sfx('draw');
     if (this.portView === 'first') {
       const rig = this.syncFirstPersonRig();
       if (rig) { rig.setWeapon(id); rig.setEnabled(true); }
@@ -1548,7 +1551,7 @@ export class Game {
     this.playerChar?.setCombatStance?.('firearm');
     this.playerChar?.playAction?.('pistolFire');
     this.fpRig?.triggerFire();
-    this.audio.sfx('cannon');
+    this.audio.sfx('musket');
     const dir = this.portLookDirection();
     const eye = this.portEyePosition();
     const origin = eye.add(dir.scale(0.8)).subtract(new Vector3(0, 0.12, 0));
@@ -2101,7 +2104,7 @@ export class Game {
           this.duelPlayerChar?.drawWeapon?.('firearm');
           this.duelPlayerChar?.playAction?.('pistolFire');
           this.duelPlayerChar?.equipWeapon?.('firearm', duel.player.firearm?.id || 'flintlock_pistol');
-          this.audio.sfx('cannon');
+          this.audio.sfx('musket');
           setTimeout(() => { if (this.duel?.active) this.duelPlayerChar?.drawWeapon?.('sword'); }, 620);
         }
         result = ok;
