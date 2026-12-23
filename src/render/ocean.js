@@ -113,6 +113,17 @@ void main() {
   float c1 = nz(cp + vec2(0.4, 0.0)) - nz(cp - vec2(0.4, 0.0)), c2 = nz(cq + vec2(0.4, 0.0)) - nz(cq - vec2(0.4, 0.0));
   rip += (uWindDir * (c1 * 0.75 + c2 * 0.85) + wx * (nz(cp + vec2(0.0, 0.4)) - nz(cp - vec2(0.0, 0.4))) * 0.3) * exp(-dist * 0.0007) * calm;
   g += rip * (0.30 + uWind * 0.030);
+  // The captain's own wave train: crests across the track, and steeper ones peeling off the bow.
+  if (uHulls[0].z > 0.03) {
+    vec4 S = uShips[0], K = uHulls[0]; vec2 rel = p - S.xy, fwd = S.zw, rt = vec2(S.w, -S.z);
+    float al = -dot(rel, fwd), run = al + K.x * 0.5;
+    if (run > 0.0 && run < 190.0) {
+      float sg = dot(rel, rt) - clamp(K.w * 0.5 * max(al, 0.0) * max(al, 0.0), -60.0, 60.0), sd = abs(sg), c = K.y * 0.2 + run * 0.27, w = 1.6 + run * 0.06, keep = K.z * exp(-run * 0.014) * smoothstep(0.0, 6.0, run);
+      float inside = smoothstep(c + w, c - w, sd), arm = exp(-pow((sd - c) / w, 2.0));
+      g += -fwd * cos(al * 0.62 + sd * 0.05) * 0.10 * keep * inside;
+      g += (rt * sign(sg) * 0.86 - fwd * 0.5) * cos(al * 0.42 + sd * 1.15) * 0.30 * keep * arm;
+    }
+  }
   vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
   // At distance the unresolved slopes act as roughness, never as shimmer.
   N = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.72 * (1.0 - exp(-dist * 0.0009))));
@@ -162,9 +173,16 @@ void main() {
     aboard = max(aboard, step(length(q * vec2(1.0, 1.45)), 0.66)); // dry inside the planking
     shade = max(shade, smoothstep(2.3, 0.95, ring) * smoothstep(L * 1.12, L * 0.9, abs(al)));
     float b = max(al - L, 0.0), bowA = max(al + L, 0.0);
-    float churn = smoothstep(B * 1.25 + b * 0.05, B * 0.3, sd) * smoothstep(L * 0.7, L * 1.1, al) * exp(-b * 0.011);
-    float arm = exp(-pow((sd - B * 0.35 * smoothstep(0.0, L * 0.4, bowA) - bowA * 0.30) / (0.8 + bowA * 0.035), 2.0)) * exp(-bowA * 0.020) * smoothstep(-0.4, L * 0.35 + 1.0, al + L);
-    wash = max(wash, max(one, (churn * 1.05 + arm * 0.85) * K.z));
+    // The track behind bends as the ship has turned, and its edges fray with age.
+    float sw = sg - clamp(K.w * 0.5 * max(al, 0.0) * max(al, 0.0), -60.0, 60.0), ad = abs(sw), jag = nz(p * 0.42 + 3.0) - 0.5, jog = nz(p * 0.13 + 57.0) - 0.5;
+    float hw = B * (0.62 + 0.38 * exp(-b * 0.12)) + b * 0.050 + (jag * 1.1 + jog * 1.6) * min(1.0, 0.25 + b * 0.05) * (1.0 + b * 0.02);
+    float thread = smoothstep(0.34, 0.66, nz(vec2(sw * 0.75, al * 0.07 + sw * 0.1) + S.zw * 3.0) * 0.6 + nz(p * 0.55 + 21.0) * 0.4);
+    float churn = smoothstep(hw, hw * 0.30, ad) * smoothstep(L * 0.7, L * 1.1, al) * exp(-b * 0.017) * mix(1.0, thread, clamp(b * 0.07, 0.0, 0.92));
+    // Bow wave: sharp on the outside, feathering in; short breaking crests, never a painted line.
+    float off = ad - B * 0.40 * smoothstep(0.0, L * 0.4, bowA) - bowA * 0.27 + (jag * 0.9 + jog * 1.2) * min(1.0, bowA * 0.03) * (1.0 + bowA * 0.03);
+    float feather = off > 0.0 ? 0.35 + bowA * 0.010 : 0.9 + bowA * 0.050, crest = smoothstep(-0.35, 0.85, sin(bowA * 0.62 + off * 1.25 + jog * 5.0));
+    float arm = exp(-pow(off / feather, 2.0)) * exp(-bowA * 0.020) * smoothstep(-0.4, L * 0.35 + 1.0, al + L) * mix(1.0, crest * smoothstep(0.30, 0.62, nz(p * 0.21 + 80.0) + 0.30 * exp(-bowA * 0.03)), clamp(bowA * 0.035 - 0.25, 0.0, 0.80));
+    wash = max(wash, max(one, (churn * 1.05 + arm * 1.05) * K.z));
     col = mix(col, vec3(0.05, 0.30, 0.31) * (0.2 + sunUp) * day, clamp(churn * K.z * 0.5, 0.0, 0.6));
   }
   if (aboard > 0.5) discard;
@@ -599,8 +617,10 @@ export class FFTOcean {
         this._wakeDirX = this._wakeDirX * 0.72 + nx * 0.28;
         this._wakeDirZ = this._wakeDirZ * 0.72 + nz * 0.28;
         const target = Math.max(0, Math.min(1, (speed - 3.2) / 4.6));
-        this._wake += (target - this._wake) * Math.min(1, dt * 2.8);
-        if (speed < 1.0) this._wake += (0 - this._wake) * Math.min(1, dt * 1.5);
+        this._wake += (target - this._wake) * Math.min(1, dt * (target > this._wake ? 2.8 : 0.5)); // foam outlives the speed that made it
+        // Curvature of the track, eased over the seconds it takes to lay one down.
+        if (player.heading != null) { let dh = player.heading - (this._lastHead ?? player.heading); dh = Math.atan2(Math.sin(dh), Math.cos(dh)); this._lastHead = player.heading; const bend = speed > 1.5 ? Math.max(-0.022, Math.min(0.022, dh / dist)) : 0; this._bend = (this._bend || 0) + (bend - (this._bend || 0)) * Math.min(1, dt * 0.7); }
+        if (speed < 1.0) this._wake += (0 - this._wake) * Math.min(1, dt * 0.4);
       }
     }
     this._lastFollowPos = { x: player.x, z: player.z };
@@ -609,10 +629,10 @@ export class FFTOcean {
         m.material.setVector2('uOffset', new Vector2(player.x, player.z));
         const A = (this._shipA ||= new Array(32).fill(0)), K = (this._hullA ||= new Array(32).fill(0)), q = this._pose, h = player.heading;
         K.fill(0);
-        const put = (i, x, z, sx, sz, l, w, wake) => { A[i * 4] = x; A[i * 4 + 1] = z; A[i * 4 + 2] = sx; A[i * 4 + 3] = sz; K[i * 4] = l; K[i * 4 + 1] = w; K[i * 4 + 2] = wake; };
+        const put = (i, x, z, sx, sz, l, w, wake, bend = 0) => { K[i * 4 + 3] = bend; A[i * 4] = x; A[i * 4 + 1] = z; A[i * 4 + 2] = sx; A[i * 4 + 3] = sz; K[i * 4] = l; K[i * 4 + 1] = w; K[i * 4 + 2] = wake; };
         const [l, w] = this._size || [0, 0];
         if (q) put(0, q.x, q.z, Math.sin(q.heading), Math.cos(q.heading), l, w, 0);
-        else if (h != null) put(0, player.x, player.z, this._wake > 0.2 ? this._wakeDirX : Math.sin(h), this._wake > 0.2 ? this._wakeDirZ : Math.cos(h), l, w, this._wake);
+        else if (h != null) put(0, player.x, player.z, this._wake > 0.2 ? this._wakeDirX : Math.sin(h), this._wake > 0.2 ? this._wakeDirZ : Math.cos(h), l, w, this._wake, this._bend || 0);
         (this._traffic || []).slice(0, 7).forEach((t, i) => put(i + 1, t.x, t.z, Math.sin(t.heading), Math.cos(t.heading), t.length, t.beam, Math.min(1, Math.max(0, ((t.speed || 0) - 1.5) / 5))));
         m.material.setArray4('uShips', A); m.material.setArray4('uHulls', K);
       }

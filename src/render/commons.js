@@ -168,7 +168,7 @@ export class Hearths {
     this.root = root; this.points = points; this.night = false; this.active = []; this.tick = 0; if (!points.length || quality === 'low') return;
     const tex = puffSheet(scene), make = (name, cap, life, size, color, add) => {
       const p = new ParticleSystem(name, cap, scene); let cur = null; p.particleTexture = tex; p.emitter = Vector3.Zero(); p.blendMode = add ? ParticleSystem.BLENDMODE_ADD : ParticleSystem.BLENDMODE_STANDARD;
-      p.isAnimationSheetEnabled = true; p.spriteCellWidth = p.spriteCellHeight = 256; p.startSpriteCellID = 0; p.endSpriteCellID = 3; p.spriteCellChangeSpeed = 0; p.spriteRandomStartCell = true;
+      p.isAnimationSheetEnabled = true; p.spriteCellWidth = p.spriteCellHeight = 256; p.startSpriteCellID = 0; p.endSpriteCellID = 15; p.spriteCellChangeSpeed = 0; p.spriteRandomStartCell = true;
       p.minLifeTime = life[0]; p.maxLifeTime = life[1]; p.maxInitialRotation = 6.28; p.minAngularSpeed = -0.4; p.maxAngularSpeed = 0.4; p.minEmitPower = p.maxEmitPower = 1; p.updateSpeed = 1 / 60; p.gravity = Vector3.Zero();
       for (const s of size) p.addSizeGradient(...s); for (const [t, c] of color) p.addColorGradient(t, new Color4(...c));
       const J = (v) => (Math.random() - 0.5) * v;

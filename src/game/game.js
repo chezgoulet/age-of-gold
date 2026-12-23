@@ -22,7 +22,7 @@ import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
 import { moorShips } from './harbour.js';
 import { loadShips, shipsReady, prewarmHulls } from '../render/shipsPhoto.js';
-import { setFoliageWind } from '../render/foliage.js';
+import { setFoliageWind, subject } from '../render/foliage.js';
 import { forestDensity } from '../render/terrain.js';
 import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.js';
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
@@ -400,7 +400,8 @@ export class Game {
   updateWorldDressing(dt) {
     const w = this.world.weather, cam = this.camera.globalPosition;
     setFoliageWind(w.windDir + Math.PI, w.windSpeed + (w.storm || 0) * 22, dt);
-    const range = { low: 0.5, medium: 0.75, high: 1 }[this.renderer.quality] ?? 1;
+    const range = { low: 0.5, medium: 0.75, high: 1 }[this.renderer.quality] ?? 1, me = this.playerChar?.root?.position;
+    subject.on = me && ['port', 'stealth', 'land', 'city'].includes(this.mode) && this.portView !== 'first' && !this.freeCamera && !this.room ? 1 : 0; if (subject.on) { subject.x = me.x; subject.y = me.y + 1.1; subject.z = me.z; }
     const pv = this.cityScene || this.digScene || this.danceScene || (this.portVisual?.root?.isEnabled() ? this.portVisual : null);
     for (const f of pv?.flags || []) f.updateFlag(performance.now() / 1000, w.windDir + Math.PI, Math.min(1, w.windSpeed / 18));
     const changed = pv?.flora?.update(cam.x, cam.z, range);
@@ -1084,7 +1085,7 @@ export class Game {
       this.naval.wounds(this.playerVisual, w.ship.hull / Math.max(1, w.ship.hullMax), dt); this.playerVisual?.setSailDamage?.(w.ship.sails ?? 1); this.playerVisual?.setDismasted?.(w.ship.mastDown);
       for (const e of w.entities) { const v = this.aiVisuals.get(e.id); if (!v || !e.hullMax) continue; this.naval.wounds(v, e.burning > 0 ? Math.min(0.22, e.hull / e.hullMax) : e.hull / e.hullMax, dt); v.setSailDamage?.(e.sails ?? 1); v.setDismasted?.(e.mastDown); }
     }
-    this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, daylight: clamp((this.sky?.sunLight?.intensity ?? 2) / 2.5, 0, 1) });
+    this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, sky: this.sky?.state?.sunColor ? this.sky.state : null });
   }
 
   onEnemyDefeated(enemy, boarded) {

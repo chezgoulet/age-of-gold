@@ -18,6 +18,8 @@ const ATLAS = {
   palmbark: cell(1536, 1536, 256, 512), bark: cell(1792, 1536, 256, 512),
 };
 
+// Where the captain's head is while the camera follows them; w is 0 when nothing should part.
+export const subject = { x: 0, y: 0, z: 0, on: 0 };
 export const wind = { time: 0, x: 0.8, z: 0.6, strength: 0.5 };
 export function setFoliageWind(dir, speed, dt) {
   wind.time += dt * (0.7 + speed * 0.03);
@@ -32,12 +34,13 @@ class FoliagePlugin extends MaterialPluginBase {
   getAttributes(a) { a.push('sway'); }
   getUniforms() {
     return {
-      ubo: [{ name: 'gaWind', size: 4, type: 'vec4' }, { name: 'gaSun', size: 4, type: 'vec4' }],
-      vertex: 'uniform vec4 gaWind;', fragment: 'uniform vec4 gaSun;',
+      ubo: [{ name: 'gaWind', size: 4, type: 'vec4' }, { name: 'gaSun', size: 4, type: 'vec4' }, { name: 'gaWho', size: 4, type: 'vec4' }],
+      vertex: 'uniform vec4 gaWind;', fragment: 'uniform vec4 gaSun; uniform vec4 gaWho;',
     };
   }
   bindForSubMesh(ubo, scene) {
     ubo.updateFloat4('gaWind', wind.x, wind.z, wind.strength, wind.time);
+    ubo.updateFloat4('gaWho', subject.x, subject.y, subject.z, subject.on);
     const sun = scene.__gaSun; const d = sun?.direction;
     ubo.updateFloat4('gaSun', d ? -d.x : 0, d ? -d.y : 1, d ? -d.z : 0, sun ? sun.intensity : 1);
   }
@@ -60,6 +63,16 @@ class FoliagePlugin extends MaterialPluginBase {
         float gaNear = distance(vPositionW, vEyePosition.xyz);
         float gaDots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
         if (gaNear < 5.5 && vPositionW.y > vEyePosition.y - 1.0 && gaDots > smoothstep(1.2, 5.5, gaNear)) discard;
+        // Whatever stands between the lens and the captain parts around them.
+        if (gaWho.w > 0.5) {
+          vec3 gaRay = gaWho.xyz - vEyePosition.xyz; float gaLen = length(gaRay); gaRay /= gaLen;
+          vec3 gaRel = vPositionW - vEyePosition.xyz; float gaAt = dot(gaRel, gaRay);
+          if (gaAt > 0.0 && gaAt < gaLen - 0.7) {
+            // Taller below than above, so the legs show too and no stump is left standing.
+            vec3 gaAway = gaRel - gaRay * gaAt; gaAway.y *= gaAway.y < 0.0 ? 0.5 : 1.0;
+            if (gaDots > 0.10 + 0.90 * smoothstep(0.45, 1.45, length(gaAway) / (0.25 + 1.15 * gaAt / gaLen))) discard;
+          }
+        }
       }`,
       // Sunlight through leaves: strongest looking towards the sun.
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `{
@@ -177,21 +190,28 @@ const BROAD = [
   { h: 8.5, crown: [4.2, 2.6, 4.2], uv: ['c0', 'c1', 'c2'], trunk: 0.3, n: 46 }, // sea almond / mahoe
   { h: 13.5, crown: [5.6, 4.0, 5.6], uv: ['c5', 'c5', 'c2'], trunk: 0.46, n: 60 }, // mahogany
   { h: 7.4, crown: [5.8, 1.5, 5.8], uv: ['c4', 'c5', 'c4'], trunk: 0.34, n: 44 }, // flat-topped poinciana
+  { h: 18, crown: [7.2, 2.6, 7.2], uv: ['c0', 'c2', 'c0'], trunk: 0.62, n: 64, fork: 0.66, roots: 7, bark: [1.15, 1.12, 1.05] }, // ceiba, standing over the rest
+  { h: 7.8, crown: [4.4, 3.6, 4.4], uv: ['c1', 'c1', 'c5'], trunk: 0.38, n: 60, fork: 0.28, leaf: [0.72, 0.84, 0.72] }, // mango: low, dark and round
+  { h: 9.6, crown: [4.6, 2.4, 3.6], uv: ['c2', 'c0', 'c4'], trunk: 0.26, n: 40, fork: 0.34, lean: 1.5, stems: 2, bark: [1.5, 0.82, 0.55], leaf: [1.12, 1.08, 0.8] }, // gumbo limbo: copper bark, two leaning stems
 ];
 function broadleaf(kind, lod) {
-  const K = BROAD[kind], r = new RNG(`broad${kind}`), g = new Geo(), C = V(0, K.h - K.crown[1] * 0.6, 0);
+  const K = BROAD[kind], r = new RNG(`broad${kind}`), g = new Geo(), LN = K.lean || 0, C = V(LN, K.h - K.crown[1] * 0.6, 0), barkFrom = 0;
   const sw = (p) => 0.4 * Math.pow(Math.max(0, p.y) / K.h, 2);
-  const fork = K.h * 0.42;
-  tube(g, [V(0, -0.5, 0), V(0.05, fork * 0.5, 0.04), V(0.1, fork, 0), V(0, K.h * 0.72, 0.1)], [K.trunk * 1.5, K.trunk, K.trunk * 0.8, K.trunk * 0.35], lod ? 3 : 7, ATLAS.bark, sw);
+  const fork = K.h * (K.fork || 0.42);
+  const crownFoot = Math.max(K.h * 0.72, fork + 0.6);
+  tube(g, [V(0, -0.5, 0), V(0.05 + LN * 0.2, fork * 0.5, 0.04), V(0.1 + LN * 0.55, fork, 0), V(LN, crownFoot, 0.1)], [K.trunk * 1.5, K.trunk, K.trunk * 0.8, K.trunk * 0.35], lod ? 3 : 7, ATLAS.bark, sw);
+  if (K.stems) tube(g, [V(-0.25, -0.5, 0.1), V(-0.5, fork * 0.6, 0.35), V(-1.1, fork * 1.25, 0.9), V(-0.9, crownFoot, 1.1)], [K.trunk * 1.1, K.trunk * 0.75, K.trunk * 0.6, K.trunk * 0.25], lod ? 3 : 6, ATLAS.bark, sw);
   if (!lod) for (let i = 0; i < 5; i++) {
-    const a = i * 1.257 + r.float(-0.3, 0.3), e = V(Math.cos(a) * K.crown[0] * 0.62, C.y + r.float(-0.4, 0.8), Math.sin(a) * K.crown[2] * 0.62);
-    const m = V(e.x * 0.4, fork + (e.y - fork) * 0.55, e.z * 0.4);
-    tube(g, [V(0.08, fork * 0.92, 0), m, e], [K.trunk * 0.5, K.trunk * 0.3, 0.05], 5, ATLAS.bark, sw);
+    const a = i * 1.257 + r.float(-0.3, 0.3), e = V(LN + Math.cos(a) * K.crown[0] * 0.62, C.y + r.float(-0.4, 0.8), Math.sin(a) * K.crown[2] * 0.62);
+    const m = V(LN * 0.55 + (e.x - LN * 0.55) * 0.4, fork + (e.y - fork) * 0.55, e.z * 0.4);
+    tube(g, [V(0.08 + LN * 0.5, fork * 0.92, 0), m, e], [K.trunk * 0.5, K.trunk * 0.3, 0.05], 5, ATLAS.bark, sw);
   }
-  if (!lod && kind === 1) { // buttress roots, and lianas let down from the boughs
-    for (let i = 0; i < 6; i++) { const a = i * 1.047 + r.float(-0.25, 0.25), L = r.float(1.0, 1.7), c = Math.cos(a), z = Math.sin(a), from = g.c.length; tube(g, [V(c * 0.3, 1.25, z * 0.3), V(c * 0.62, 0.55, z * 0.62), V(c * L, 0.1, z * L), V(c * (L + 0.8), -0.3, z * (L + 0.8))], [0.12, 0.2, 0.13, 0.05], 6, ATLAS.bark, () => 0, 0.8); for (let k = from; k < g.c.length; k += 4) { g.c[k] *= 0.8; g.c[k + 2] *= 0.7; } }
+  if (!lod && (kind === 1 || K.roots)) { // buttress roots, and lianas let down from the boughs
+    for (let i = 0; i < (K.roots || 6); i++) { const a = i * 6.283 / (K.roots || 6) + r.float(-0.25, 0.25), L = r.float(1.0, 1.7) * (K.trunk / 0.46), c = Math.cos(a), z = Math.sin(a), from = g.c.length; tube(g, [V(c * 0.3, 1.25, z * 0.3), V(c * 0.62, 0.55, z * 0.62), V(c * L, 0.1, z * L), V(c * (L + 0.8), -0.3, z * (L + 0.8))], [0.12, 0.2, 0.13, 0.05], 6, ATLAS.bark, () => 0, 0.8); for (let k = from; k < g.c.length; k += 4) { g.c[k] *= 0.8; g.c[k + 2] *= 0.7; } }
     for (let i = 0; i < 2; i++) { const a = i * 2.7 + 0.6, d = K.crown[0] * r.float(0.28, 0.45), from = g.c.length, pts = []; for (let k = 0; k <= 8; k++) { const t = k / 8, q = a + 0.5 * Math.sin(t * 5 + i), e = d * (1 - 0.72 * Math.pow(t, 2.2)) + 0.14 * Math.sin(t * 9 + i * 2); pts.push(V(Math.cos(q) * e, K.h * 0.72 * (1 - t) - 0.15, Math.sin(q) * e)); } tube(g, pts, [0.01, 0.013, 0.015, 0.016, 0.017, 0.018, 0.018, 0.02, 0.02], 4, ATLAS.bark, (p) => 0.02 * p.y, 0.65); for (let k = from; k < g.c.length; k += 4) { g.c[k] *= 0.75; g.c[k + 2] *= 0.6; } }
   }
+  if (K.bark) for (let k = barkFrom; k < g.c.length; k += 4) for (let q = 0; q < 3; q++) g.c[k + q] *= K.bark[q];
+  const leavesFrom = g.c.length;
   // Crowns are clumps of leaf cards around the branch ends, not one smooth ball.
   const lobes = lod ? 5 : 8, per = lod ? 3 : Math.round(K.n / 8);
   for (let l = 0; l < lobes; l++) {
@@ -212,6 +232,7 @@ function broadleaf(kind, lod) {
       g.quad(id[0], id[1], id[2], id[3]);
     }
   }
+  if (K.leaf) for (let k = leavesFrom; k < g.c.length; k += 4) for (let q = 0; q < 3; q++) g.c[k + q] *= K.leaf[q];
   return g.data();
 }
 
@@ -372,6 +393,9 @@ const SPECIES = {
   tree0: { lod: [() => broadleaf(0, 0), () => broadleaf(0, 1)], swap: 44, far: 1e9, shadow: true },
   tree1: { lod: [() => broadleaf(1, 0), () => broadleaf(1, 1)], swap: 48, far: 1e9, shadow: true },
   tree2: { lod: [() => broadleaf(2, 0), () => broadleaf(2, 1)], swap: 44, far: 1e9, shadow: true },
+  tree3: { lod: [() => broadleaf(3, 0), () => broadleaf(3, 1)], swap: 52, far: 1e9, shadow: true },
+  tree4: { lod: [() => broadleaf(4, 0), () => broadleaf(4, 1)], swap: 44, far: 1e9, shadow: true },
+  tree5: { lod: [() => broadleaf(5, 0), () => broadleaf(5, 1)], swap: 44, far: 1e9, shadow: true },
   banana: { lod: [() => banana(0), () => banana(1)], swap: 26, far: 170, shadow: true },
   shrub0: { lod: [() => shrub(0, 0), () => shrub(0, 1)], swap: 26, far: 170 },
   shrub1: { lod: [() => shrub(1, 0), () => shrub(1, 1)], swap: 26, far: 170 },
@@ -423,8 +447,8 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     if (f > 0.12 && roll < f * 0.96) {
       if (slopeAt(x, z) > 1.5) continue;
       const wet = y > 18, k = r.next();
-      const sp = k < (wet ? 0.05 : 0.2) ? (yaw > 3 ? 'palm0' : 'palm1') : k < 0.52 ? 'tree1' : k < 0.83 ? 'tree0' : 'tree2';
-      out.push({ sp, x, y: y - 0.25, z, s: scale * (distant ? 1.25 : 1), yaw, c });
+      const sp = k < (wet ? 0.05 : 0.2) ? (yaw > 3 ? 'palm0' : 'palm1') : k < 0.42 ? 'tree1' : k < 0.6 ? 'tree0' : k < 0.72 ? 'tree4' : k < 0.86 ? 'tree5' : k < 0.95 || s < 70 ? 'tree2' : 'tree3';
+      out.push({ sp, x, y: y - 0.25, z, s: scale * (distant ? 1.25 : 1), sy: 0.86 + 0.3 * ((k * 37) % 1), yaw, c });
     } else if (s < 46 && s > 9 && y > 0.75 && rad > t.plateau * 0.9 && roll < 0.24) {
       out.push({ sp: yaw > 3 ? 'palm0' : 'palm1', x, y: y - 0.2, z, s: scale, yaw, c });
     }

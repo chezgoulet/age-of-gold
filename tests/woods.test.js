@@ -10,6 +10,10 @@ describe('the woods', () => {
     for (const [sp, n] of [['litter', 5000], ['aroid', 500], ['sapling', 200], ['fern', 1000], ['log', 20]]) expect(of(sp).length, sp).toBeGreaterThan(n);
     for (const p of [...of('litter'), ...of('log')]) expect(forestDensity(layout.terra, p.x, p.z)).toBeGreaterThan(0.1);
   });
+  it('mix six broadleaf kinds, none of them more than half the wood', () => {
+    const n = [0, 1, 2, 3, 4, 5].map((i) => of(`tree${i}`).length), all = n.reduce((a, b) => a + b); for (const [i, k] of n.entries()) expect(k, `tree${i}`).toBeGreaterThan(i === 3 ? 5 : 30);
+    expect(Math.max(...n) / all).toBeLessThan(0.5); const tall = of('tree1').map((p) => p.sy); expect(Math.max(...tall) - Math.min(...tall)).toBeGreaterThan(0.2);
+  });
   it('are planted the same way every visit', () => { expect(plantIsland(layout).length).toBe(plan.length); });
 });
 

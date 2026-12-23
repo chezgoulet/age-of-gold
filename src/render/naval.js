@@ -1,26 +1,26 @@
 // Powder, iron and splinters. Broadsides ripple down the gun deck, smoke hangs
 // and drifts on the wind, shot lands where the simulation says it did, and hurt
 // ships trail smoke and burn. One particle system per substance, fed from queues.
-import { ParticleSystem, DynamicTexture, Color4, Vector3, MeshBuilder, PBRMaterial, Color3 } from '@babylonjs/core';
+import { ParticleSystem, DynamicTexture, Texture, Color4, Vector3, MeshBuilder, PBRMaterial, Color3 } from '@babylonjs/core';
 
 const R = (a, b) => a + Math.random() * (b - a);
 
-export function puffSheet(scene) { // four billows on one sheet
-  const t = new DynamicTexture('puffs', 512, scene, true), g = t.getContext(); g.clearRect(0, 0, 512, 512);
-  let s = 11; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  for (let c = 0; c < 4; c++) {
-    const ox = (c % 2) * 256 + 128, oy = (c >> 1) * 256 + 128;
-    for (let i = 0; i < 46; i++) {
-      const a = rnd() * 6.283, d = Math.sqrt(rnd()) * 66, x = ox + Math.cos(a) * d, y = oy + Math.sin(a) * d, r = 22 + rnd() * 34, v = Math.round(205 + rnd() * 50 - (Math.sin(a) * d) * 0.45), f = g.createRadialGradient(x, y, 0, x, y, r);
-      f.addColorStop(0, `rgba(${v},${v},${v},.2)`); f.addColorStop(0.6, `rgba(${v},${v},${v},.09)`); f.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-  }
-  t.hasAlpha = true; t.update(); return t;
+/** Sixteen lit billows, baked by tools/build-smoke.py. */
+export function puffSheet(scene) {
+  const t = new Texture(`${import.meta.env?.BASE_URL || './'}assets/world/smoke.webp`, scene, false, false, Texture.TRILINEAR_SAMPLINGMODE); t.name = 'puffs'; t.hasAlpha = true; return t;
 }
 function dab(scene, name, stops, streak = false) {
   const t = new DynamicTexture(name, 64, scene, true), g = t.getContext(), f = g.createRadialGradient(32, 32, 0, 32, 32, 31); g.clearRect(0, 0, 64, 64);
   if (streak) { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(28, 2); g.lineTo(37, 6); g.lineTo(34, 62); g.lineTo(27, 50); g.fill(); } else { stops.forEach(([o, a]) => f.addColorStop(o, `rgba(255,255,255,${a})`)); g.fillStyle = f; g.fillRect(0, 0, 64, 64); }
   t.hasAlpha = true; t.update(); return t;
+}
+
+/** What white smoke looks like under this sky, against a clear noon: pink at sunset, slate in a storm, dim blue under the moon. */
+export function smokeLight({ sunColor, zenith, horizon, night = 0 }) {
+  const noon = [0.809, 0.928, 1.112], moon = [0.17, 0.20, 0.26];
+  const v = ['r', 'g', 'b'].map((c, i) => (sunColor[c] * 0.55 + (zenith[c] + horizon[c]) * 0.45) / noon[i]), grey = v[0] * 0.3 + v[1] * 0.5 + v[2] * 0.2;
+  // Thick smoke scatters the colour of its light half away.
+  return v.map((x, i) => Math.min(1.15, (grey + (x - grey) * 0.42) * (0.62 + 0.38 * Math.min(1, grey)) + moon[i] * night));
 }
 
 export class NavalEffects {
@@ -30,9 +30,9 @@ export class NavalEffects {
     const make = (name, cap, tex, o) => {
       const p = new ParticleSystem(name, cap, scene), queue = []; let cur = null;
       p.particleTexture = tex; p.emitter = Vector3.Zero(); p.blendMode = o.add ? ParticleSystem.BLENDMODE_ADD : ParticleSystem.BLENDMODE_STANDARD;
-      p.minLifeTime = o.life[0]; p.maxLifeTime = o.life[1]; p.minInitialRotation = 0; p.maxInitialRotation = 6.28; p.minAngularSpeed = -(o.spin || 0); p.maxAngularSpeed = o.spin || 0;
+      p.minLifeTime = o.life[0]; p.maxLifeTime = o.life[1]; p.minInitialRotation = o.lit ? -0.5 : 0; p.maxInitialRotation = o.lit ? 0.5 : 6.28; p.minAngularSpeed = -(o.spin || 0); p.maxAngularSpeed = o.spin || 0;
       p.minEmitPower = p.maxEmitPower = 1; p.updateSpeed = 1 / 60; p.gravity = new Vector3(0, o.gravity || 0, 0); p.preWarmCycles = 0;
-      if (tex === sheet) { p.isAnimationSheetEnabled = true; p.spriteCellWidth = p.spriteCellHeight = 256; p.startSpriteCellID = 0; p.endSpriteCellID = 3; p.spriteCellChangeSpeed = 0; p.spriteRandomStartCell = true; }
+      if (tex === sheet) { p.isAnimationSheetEnabled = true; p.spriteCellWidth = p.spriteCellHeight = 256; p.startSpriteCellID = 0; p.endSpriteCellID = 15; p.spriteCellChangeSpeed = 0; p.spriteRandomStartCell = true; }
       for (const [k, a, b] of o.size) p.addSizeGradient(k, a, b);
       for (const [k, c] of o.color) p.addColorGradient(k, new Color4(...c));
       if (o.drag) p.addLimitVelocityGradient(0, 60), p.addLimitVelocityGradient(0.12, o.drag * 3), p.addLimitVelocityGradient(1, o.drag), p.limitVelocityDamping = 0.25;
@@ -41,10 +41,10 @@ export class NavalEffects {
       p.renderingGroupId = 1; p.emitRate = 0; p.manualEmitCount = 0; p.start();
       return { p, queue, cap, base: o.color };
     };
-    this.smoke = make('powderSmoke', 1500, sheet, { life: [4, 8.5], spin: 0.25, gravity: 0.1, drag: 1.1, size: [[0, 0.8, 1.4], [0.1, 3, 4.5], [1, 8, 13]], color: [[0, [1.35, 1.28, 1.15, 1]], [0.15, [1.2, 1.17, 1.12, 0.8]], [0.55, [1.05, 1.05, 1.05, 0.36]], [1, [0.95, 0.95, 0.98, 0]]] });
-    this.haze = make('musketSmoke', 700, sheet, { life: [1.8, 4], spin: 0.5, gravity: 0.15, drag: 0.7, size: [[0, 0.2, 0.4], [0.12, 0.7, 1.1], [1, 2, 3.4]], color: [[0, [1.25, 1.2, 1.1, 0.85]], [0.2, [1.12, 1.1, 1.05, 0.5]], [1, [0.95, 0.95, 0.98, 0]]] });
+    this.smoke = make('powderSmoke', 1500, sheet, { lit: true, life: [4.5, 10], spin: 0.09, gravity: 0.12, drag: 1.1, size: [[0, 1.3, 2.2], [0.05, 3.2, 5.6], [0.4, 6.5, 11], [1, 11, 19]], color: [[0, [1.25, 1.14, 0.95, 0.8]], [0.12, [1.16, 1.12, 1.04, 0.62]], [0.5, [1.04, 1.05, 1.06, 0.28]], [1, [0.90, 0.92, 0.96, 0]]] });
+    this.haze = make('musketSmoke', 700, sheet, { lit: true, life: [1.8, 4.5], spin: 0.2, gravity: 0.15, drag: 0.7, size: [[0, 0.2, 0.45], [0.12, 0.7, 1.3], [1, 2.2, 4.2]], color: [[0, [1.2, 1.12, 1.0, 0.8]], [0.2, [1.12, 1.1, 1.05, 0.46]], [1, [0.95, 0.95, 0.98, 0]]] });
     this.spark = make('panFlash', 160, sheet, { add: true, life: [0.05, 0.1], spin: 3, size: [[0, 0.25, 0.4], [1, 0.6, 0.95]], color: [[0, [5, 3, 1.2, 0.9]], [1, [0.8, 0.2, 0.03, 0]]] });
-    this.soot = make('sootSmoke', 420, sheet, { life: [3, 7], spin: 0.35, gravity: 0.9, drag: 2.2, size: [[0, 0.8, 1.6], [1, 6, 10]], color: [[0, [0.09, 0.08, 0.075, 0.75]], [0.5, [0.15, 0.145, 0.14, 0.42]], [1, [0.26, 0.26, 0.26, 0]]] });
+    this.soot = make('sootSmoke', 420, sheet, { lit: true, life: [3, 7], spin: 0.15, gravity: 0.9, drag: 2.2, size: [[0, 0.8, 1.6], [1, 6, 10]], color: [[0, [0.13, 0.12, 0.11, 0.85]], [0.5, [0.21, 0.205, 0.20, 0.5]], [1, [0.36, 0.36, 0.36, 0]]] });
     this.fire = make('gunFire', 420, sheet, { add: true, life: [0.07, 0.17], spin: 3, size: [[0, 0.7, 1.3], [1, 2.2, 3.8]], color: [[0, [6, 3.6, 1.4, 1]], [0.5, [3.4, 1.3, 0.3, 0.8]], [1, [0.6, 0.12, 0.02, 0]]] });
     this.flame = make('shipFire', 260, sheet, { add: true, life: [0.4, 1.1], spin: 1.6, gravity: 4, size: [[0, 0.5, 1.0], [0.3, 0.7, 1.3], [1, 0.15, 0.4]], color: [[0, [1.6, 0.85, 0.3, 0.5]], [0.5, [1.1, 0.42, 0.09, 0.34]], [1, [0.3, 0.08, 0.02, 0]]] });
     this.water = make('shotSplash', 620, soft, { life: [0.6, 1.7], gravity: -11, size: [[0, 0.3, 0.7], [1, 1.2, 2.4]], color: [[0, [0.9, 0.95, 1, 0.5]], [0.6, [0.88, 0.94, 0.98, 0.28]], [1, [0.85, 0.92, 0.97, 0]]] });
@@ -58,7 +58,7 @@ export class NavalEffects {
 
   muzzle(at, dir) {
     this._put(this.fire, 4, at.add(dir.scale(0.7)), dir.scale(9), 2, 0.2);
-    for (let i = 0; i < 15; i++) this._put(this.smoke, 1, at.add(dir.scale(0.4)), dir.scale(R(3, 20)).add(this.wind.scale(0.1)), 1.6, 0.25);
+    for (let i = 0; i < 17; i++) { const u = i / 16; this._put(this.smoke, 1, at.add(dir.scale(0.4 + u * 1.6)), dir.scale(2 + u * u * 23).add(this.wind.scale(0.1)), 2.4 - u * 1.4, 0.3); }
   }
   musket(at, dir) { this._put(this.spark, 2, at, dir.scale(2), 0.5, 0.05); this._put(this.haze, 5, at, dir.scale(3.4), 0.7, 0.1); }
   /** Round shot striking a wall or the street. */
@@ -106,12 +106,13 @@ export class NavalEffects {
     if (Math.random() < dt * 40) { const u = R(-0.5, 0.5) * cls.length, w = R(-0.6, 0.6) * cls.beam; this._put(this.water, 2, new Vector3(p.x + Math.sin(h) * u + Math.cos(h) * w, 0.2, p.z + Math.cos(h) * u - Math.sin(h) * w), new Vector3(0, R(1, 5), 0), 1.2, 0.5); }
   }
 
-  update(dt, { windDir = 0, windSpeed = 10, daylight = 1 } = {}) {
+  update(dt, { windDir = 0, windSpeed = 10, sky = null } = {}) {
     this.t += dt; this.wind.set(-Math.sin(windDir) * windSpeed * 0.5, 0, -Math.cos(windDir) * windSpeed * 0.5); this.shake = Math.max(0, this.shake - dt * 1.8);
     for (const s of [this.smoke, this.soot]) { s.p.gravity.x = this.wind.x * 0.35; s.p.gravity.z = this.wind.z * 0.35; }
-    if (Math.abs((this._lit ?? -1) - daylight) > 0.02) { // smoke takes the light of the hour
-      this._lit = daylight; const k = 0.07 + daylight * 0.93;
-      for (const s of [this.haze, this.smoke, this.soot, this.water]) s.p.getColorGradients().forEach((g, i) => { const c = s.base[i][1]; g.color1.set(c[0] * k, c[1] * k, c[2] * k * (daylight < 0.4 ? 1.12 : 1), c[3]); });
+    const L = sky ? smokeLight(sky) : [1, 1, 1], was = this._lit;
+    if (!was || L.some((v, q) => Math.abs(v - was[q]) > 0.015)) { // smoke takes the light of the hour, and a gun lights its own from within
+      this._lit = L; const dark = Math.max(0, 1 - Math.max(...L) * 1.6);
+      for (const s of [this.haze, this.smoke, this.soot, this.water]) s.p.getColorGradients().forEach((g, i) => { const c = s.base[i][1], w = i === 0 && (s === this.smoke || s === this.haze) ? dark * 0.8 : 0; g.color1.set(c[0] * L[0] + w, c[1] * L[1] + w * 0.52, c[2] * L[2] + w * 0.2, c[3]); });
     }
     if (this.later.length) this.later = this.later.filter((e) => { if (e.at > this.t) return true; e.run(); return false; });
     for (let i = this.shot.length - 1; i >= 0; i--) {
