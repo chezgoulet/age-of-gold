@@ -8,7 +8,7 @@ export const STANCES = ['high', 'mid', 'low', 'left', 'right'];
 export class DuelState {
   constructor({
     player = {}, enemy = {}, rng = Math.random,
-    difficulty = 1, weapon = null, loadout = null, pistolShots = 0, crateAvailable = true,
+    difficulty = 1, weapon = null, loadout = null, pistolShots = 0, crateAvailable = true, ropeAvailable = crateAvailable,
   } = {}) {
     this.rng = typeof rng === 'function' ? { next: rng, float: (a, b) => a + rng() * (b - a) } : rng;
     this.active = true;
@@ -33,7 +33,7 @@ export class DuelState {
       weapon: weapon || sword || null,
       sword: sword || null,
       firearm: firearm || null,
-      crate: crateAvailable,
+      crate: crateAvailable, rope: ropeAvailable, ropeTimer: 0, tauntTimer: 0,
       exhaustFlash: 0,
     };
     this.enemy = {
@@ -68,6 +68,7 @@ export class DuelState {
     if (!this.active) return this.events.splice(0);
     this.time += dt;
     const p = this.player, e = this.enemy;
+    p.ropeTimer = Math.max(0, (p.ropeTimer || 0) - dt); p.tauntTimer = Math.max(0, (p.tauntTimer || 0) - dt);
     p.parryTimer = Math.max(0, p.parryTimer - dt);
     p.dodgeTimer = Math.max(0, p.dodgeTimer - dt);
     p.stagger = Math.max(0, p.stagger - dt);
@@ -308,8 +309,23 @@ export class DuelState {
     return connected;
   }
 
+  /** Swing in on a loose line: out of reach while airborne, and a heavy landing if it connects. */
+  swing() {
+    const p = this.player, e = this.enemy;
+    if (!this.active || !p.rope || p.ropeTimer > 0 || p.stagger > 0 || !this.spendStamina(24)) return false;
+    p.ropeTimer = 11; p.dodgeTimer = Math.max(p.dodgeTimer, 0.9);
+    const connected = this.rng.next() < 0.62 + (p.skill - 5) * 0.04;
+    if (connected) {
+      e.stagger = Math.max(e.stagger, 1.1); e.guardBroken = Math.max(e.guardBroken, 0.9); e.hp = Math.max(0, e.hp - Math.round(9 + p.skill * 0.6));
+    } else p.stagger = 0.4;
+    this.emit('swing', { connected }); if (e.hp <= 0) this.finish('win');
+    return connected ? 'hit' : 'miss';
+  }
+
   taunt() {
     const e = this.enemy;
+    if (!this.active || this.player.tauntTimer > 0) return false;
+    this.player.tauntTimer = 5;
     e.stamina = Math.max(0, e.stamina - 14 - (this.player.skill - 5) * 2);
     this.emit('taunt');
     return true;

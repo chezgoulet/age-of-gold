@@ -506,7 +506,9 @@ function createRiggedCharacter(scene, opts, cfg) {
     drawWeapon,
     holsterWeapon,
     setTraining(moving = 0) { curBaseMoving = moving; },
+    face: inst.face || null,
     update(dt, moving = 0, talking = 0) {
+      if (inst.face) inst.face.update(dt, talking > 0.5 || state === 'talk', state);
       if (animPaused) return;
       t += dt;
       talkingAmt = talking;

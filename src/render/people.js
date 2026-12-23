@@ -12,6 +12,7 @@ import {
 import '@babylonjs/core/ShadersWGSL/ShadersInclude/bakedVertexAnimation.js';
 import '@babylonjs/core/Shaders/ShadersInclude/bakedVertexAnimation.js';
 import { getAssetLib } from './assets.js';
+import { Face } from './faces.js';
 
 // The CPU picks frames, so the stock time-driven include is replaced by one
 // that interpolates frame x and crossfades to frame y by z.
@@ -50,17 +51,51 @@ finalWorld=finalWorld*vm;}
 const BASE = `${import.meta.env?.BASE_URL || '/'}assets/world/people/`;
 const lib = { scene: null, index: null, people: new Map(), loading: null };
 
+const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
 // Albedo alpha is a dye mask: 1 undyed .. 0.55 fully dyed (0 is cut away).
 class DyePlugin extends MaterialPluginBase {
-  constructor(m) { super(m, 'GaDye', 170, { GADYE: false }, true, true); this.dye = new Color3(1, 1, 1); }
+  constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; }
   getClassName() { return 'DyePlugin'; }
   isCompatible() { return true; }
-  prepareDefines(d) { d.GADYE = true; }
+  prepareDefines(d) { d.GADYE = true; d.GAFACE = !!this.face; }
+  getSamplers(l) { l.push('gaFaceTex'); }
   getUniforms(lang) {
-    return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }], fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;' };
+    return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }, { name: 'gaFace', size: 4, type: 'vec4' }], vertex: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;', fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;' };
   }
-  bindForSubMesh(ubo) { ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, 1); }
+  bindForSubMesh(ubo) {
+    ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, this.face?.count || 0); const w = this.weights; ubo.updateFloat4('gaFace', w[0], w[1], w[2], w[3]);
+    if (this.face) ubo.setTexture('gaFaceTex', this.face.tex);
+  }
   getCustomCode(type, lang) {
+    if (type === 'vertex') return lang === ShaderLanguage.WGSL ? { CUSTOM_VERTEX_DEFINITIONS: `
+#ifdef GAFACE
+var gaFaceTex: texture_2d<f32>;
+#endif
+`, CUSTOM_VERTEX_UPDATE_POSITION: `
+#ifdef GAFACE
+{var fw: vec4f=uniforms.gaFace;
+#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+let fp: u32=u32(vertexInputs.bakedVertexAnimationSettingsInstanced.w+0.5);fw=vec4f(f32(fp&63u),f32((fp>>6u)&63u),f32((fp>>12u)&63u),f32((fp>>18u)&63u))/63.0;
+#endif
+if (fw.x+fw.y+fw.z+fw.w>0.004) {let fc: i32=i32(uniforms.gaDye.w+0.5);
+for (var k: i32=0;k<4;k++) {let fi: i32=i32(vertexInputs.vertexIndex)+k*fc;
+positionUpdated+=(textureLoad(gaFaceTex,vec2i(fi&255,fi>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*fw[k];}}}
+#endif
+` } : { CUSTOM_VERTEX_DEFINITIONS: `
+#ifdef GAFACE
+uniform highp sampler2D gaFaceTex;
+#endif
+`, CUSTOM_VERTEX_UPDATE_POSITION: `
+#ifdef GAFACE
+{vec4 fw=gaFace;
+#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+int fp=int(bakedVertexAnimationSettingsInstanced.w+0.5);fw=vec4(float(fp&63),float((fp>>6)&63),float((fp>>12)&63),float((fp>>18)&63))/63.0;
+#endif
+if (fw.x+fw.y+fw.z+fw.w>0.004) {int fc=int(gaDye.w+0.5);
+for (int k=0;k<4;k++) {int fi=gl_VertexID+k*fc;
+positionUpdated+=(texelFetch(gaFaceTex,ivec2(fi&255,fi>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*fw[k];}}}
+#endif
+` };
     if (type !== 'fragment') return null;
     return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
       let dm: f32=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);var dc: vec3f=uniforms.gaDye.rgb;
@@ -97,10 +132,17 @@ export async function loadPeople(scene) {
   if (lib.scene === scene && lib.loading) return lib.loading;
   lib.scene = scene; lib.people.clear();
   lib.loading = (async () => {
-    lib.index = await (await fetch(`${BASE}index.json`)).json();
+    const [index, faces, shapes] = await Promise.all([fetch(`${BASE}index.json`).then((r) => r.json()), fetch(`${BASE}faces.json`).then((r) => r.json()).catch(() => null), fetch(`${BASE}faces.bin`).then((r) => r.arrayBuffer()).catch(() => null)]);
+    lib.index = index;
     await Promise.all(Object.entries(lib.index).map(async ([name, info]) => {
       const c = await LoadAssetContainerAsync(`${BASE}${name}.glb`, scene, { pluginExtension: '.glb' });
-      const mat = dress(c.materials[0]);
+      const mat = dress(c.materials[0]), fc = faces?.people[name], head = c.meshes.find((m) => m.name.startsWith('lod0'));
+      if (fc && shapes && head?.getTotalVertices() === fc.count) {
+        const rows = Math.ceil(fc.count * 4 / 256), px = new Uint8Array(rows * 1024).fill(128), src = new Int8Array(shapes, fc.offset, fc.count * 16);
+        for (let i = 0; i < src.length; i++) px[i] = src[i] + 128;
+        const tex = RawTexture.CreateRGBATexture(px, 256, rows, scene, false, false, Texture.NEAREST_NEAREST); tex.name = `face_${name}`; mat.dyePlugin.face = { tex, count: fc.count };
+        mat.dyePlugin.markAllDefinesAsDirty?.(); mat.markDirty?.(true);
+      }
       for (const t of c.textures) t.anisotropicFilteringLevel = 4;
       lib.people.set(name, { name, info, container: c, material: mat, vat: null });
     }));
@@ -143,13 +185,11 @@ export function instantiatePerson(scene, name, { id = name, dye = null } = {}) {
     if (m.getTotalVertices()) mesh = m;
   }
   mesh.isPickable = false; mesh.receiveShadows = true;
-  let material = p.material;
-  if (dye) {
-    material = p.material.clone(`${id}_mat`); material.dyePlugin = null;
-    material = dress(material); material.dyePlugin.dye = dyeColor(dye);
-    mesh.material = material;
-  }
-  return { root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
+  // Each live figure owns its material: the face is a uniform.
+  let material = p.material.clone(`${id}_mat`); material.dyePlugin = null;
+  material = dress(material); material.dyePlugin.face = p.material.dyePlugin.face; if (dye) material.dyePlugin.dye = dyeColor(dye);
+  mesh.material = material; const face = new Face(hashSeed(id)); material.dyePlugin.weights = face.w;
+  return { face, root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
 }
 
 // ------------------------------------------------------------------ baking
@@ -251,7 +291,9 @@ export class Crowd {
       const l = { mesh: m, cap: 0, n: 0 }; this._grow(l, 24); m.thinInstanceCount = 0; m.setEnabled(false);
       return l;
     });
-    g = { p, vat, lods, fix, unfix }; this.groups.set(name, g);
+    g = { p, vat, lods, fix, unfix, close: false }; this.groups.set(name, g);
+    // Nobody blinks out while the close-up version is still compiling.
+    const m0 = lods[0].mesh; Promise.resolve(p.material.forceCompilationAsync?.(m0, { useInstances: true })).catch(() => {}).then(() => { g.close = true; });
     return g;
   }
 
@@ -272,7 +314,7 @@ export class Crowd {
     const a = {
       root, kind, person: who, female: g.p.info.female, isRigged: true, animatedBy: 'baked-clips', group: g, size, dye,
       clip: T.idle || Object.values(T)[0], state: 'idle', baseState: 'idle', auto: true, t: (seed % 1000) / 97, speed: 0.92 + (seed % 17) / 100, from: 0, fade: 0, hold: null, distance: 0, frame: 0,
-      weaponNodes: {}, activeWeapons: { type: null, node: null },
+      weaponNodes: {}, activeWeapons: { type: null, node: null }, face: new Face(seed),
       setPosition(x, y, z) { root.position.set(x, y, z); }, setRotation(y) { root.rotation.y = y; }, setEnabled(v) { root.setEnabled(!!v); },
       _go(state, force) {
         const c = T[state] || T.idle || a.clip; if (a.state === state && !force) return;
@@ -281,6 +323,7 @@ export class Crowd {
       setBaseState(s) { a.auto = false; a.baseState = s; a._go(s); }, setState(s) { a._go(s); }, setIdleMode() { a.auto = true; a.baseState = 'idle'; a._go('idle'); },
       playAction(s) { a._go(s, true); return s; }, setAnimationActive() {}, get animationPaused() { return false; },
       update(dt, moving = 0, talking = 0) {
+        if (a.distance < NEAR) a.face.update(dt, a.state === 'talk' || a.state === 'sitTalk', a.state);
         a.t += dt * a.speed * (a.state === 'walk' ? 0.75 + moving * 0.5 : 1);
         if (!a.clip.loop && a.state !== 'death' && a.t * FPS >= a.clip.n - 1) a._go(a.baseState); // the dead stay down
         if (a.fade > 0) a.fade = Math.max(0, a.fade - dt / FADE);
@@ -317,10 +360,10 @@ export class Crowd {
       const w = a._matrix(tmpM), m = w.m, d = Math.hypot(m[12] - c.x, m[13] - c.y, m[14] - c.z); a.distance = d;
       if (d > range) continue;
       if (d > 22) { tmpP.set(m[12], m[13] + 1, m[14]); if (this.planes.some((p) => p.dotCoordinate(tmpP) < -2.2)) continue; }
-      const g = a.group, l = g.lods[d < this.near ? 0 : 1];
+      const g = a.group, l = g.lods[d < this.near && g.close ? 0 : 1];
       if (l.n >= l.cap) this._grow(l, l.cap * 2);
       g.fix.multiplyToRef(w, w).multiplyToRef(g.unfix, w); w.copyToArray(l.mats, l.n * 16);
-      const o = l.n * 4; l.anim[o] = a.frame; l.anim[o + 1] = a.from; l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = 0;
+      const o = l.n * 4; l.anim[o] = a.frame; l.anim[o + 1] = a.from; l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = l === g.lods[0] ? a.face.pack() : 0;
       l.dyes[o] = a.dye.r; l.dyes[o + 1] = a.dye.g; l.dyes[o + 2] = a.dye.b; l.dyes[o + 3] = 1;
       l.n++; drawn++;
     }

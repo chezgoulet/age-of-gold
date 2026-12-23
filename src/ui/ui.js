@@ -415,7 +415,7 @@ export class UI {
             <li><span><kbd>R</kbd> / <kbd>F</kbd></span><span>Raise / lower sails in battle</span></li>
             <li><span><kbd>E</kbd></span><span>Board a battered enemy when alongside</span></li>
             <li><span><kbd>G</kbd></span><span>Fleet hold / engage</span></li>
-            <li><span>Deck duel</span><span><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> strike · <kbd>H</kbd> parry · <kbd>N</kbd> feint · <kbd>P</kbd> pistol · <kbd>B</kbd> kick · <kbd>V</kbd> dodge · <kbd>WASD</kbd> guard high / left / low / right</span></li>
+            <li><span>Deck duel</span><span><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> strike · <kbd>H</kbd> parry · <kbd>N</kbd> feint · <kbd>P</kbd> pistol · <kbd>B</kbd> kick · <kbd>V</kbd> dodge · <kbd>G</kbd> throw a crate · <kbd>Y</kbd> swing on a line · <kbd>T</kbd> taunt · <kbd>WASD</kbd> guard high / left / low / right</span></li>
           </ul>
         </section>
         <section>
@@ -662,7 +662,7 @@ export class UI {
       </div>
       <div class="duel-keys">
         <span><kbd>I</kbd> high</span><span><kbd>J</kbd> mid</span><span><kbd>K</kbd> low</span><span><kbd>U</kbd> left</span><span><kbd>O</kbd> right</span>
-        <span><kbd>H</kbd> parry</span><span><kbd>N</kbd> feint</span><span><kbd>B</kbd> kick</span><span><kbd>V</kbd> dodge</span><span><kbd>P</kbd> pistol</span>
+        <span><kbd>H</kbd> parry</span><span><kbd>N</kbd> feint</span><span><kbd>B</kbd> kick</span><span><kbd>V</kbd> dodge</span><span><kbd>P</kbd> pistol</span>${duel.player.crate ? '<span><kbd>G</kbd> crate</span>' : ''}${duel.player.rope ? '<span><kbd>Y</kbd> swing</span>' : ''}<span><kbd>T</kbd> taunt</span>
       </div>`;
   }
   updateDuelUI(duel) {

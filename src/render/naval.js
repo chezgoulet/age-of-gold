@@ -63,6 +63,8 @@ export class NavalEffects {
   musket(at, dir) { this._put(this.spark, 2, at, dir.scale(2), 0.5, 0.05); this._put(this.haze, 5, at, dir.scale(3.4), 0.7, 0.1); }
   /** Round shot striking a wall or the street. */
   blast(at) { this._put(this.fire, 3, at, new Vector3(0, 2, 0), 2, 0.4); this._put(this.soot, 5, at, new Vector3(0, 3, 0), 1.6, 0.8); this._put(this.wood, 16, at, new Vector3(0, 7, 0), 5, 0.4); this._put(this.smoke, 5, at, new Vector3(0, 2, 0), 2, 0.8); }
+  /** A crate bursting on a man or the deck. */
+  crash(at) { this._put(this.wood, 14, at, new Vector3(0, 1.8, 0), 2.6, 0.2); }
   splash(at) { for (let i = 0; i < 20; i++) this._put(this.water, 1, at, new Vector3(0, R(4, 14), 0), 1.4, 0.35); }
   strike(at, out, grape = false) {
     this._put(this.wood, grape ? 4 : 13, at, out.scale(5).add(new Vector3(0, 4, 0)), 5, 0.3); this._put(this.fire, 1, at, out.scale(1), 0.5, 0.1);

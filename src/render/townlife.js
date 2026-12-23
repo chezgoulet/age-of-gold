@@ -122,7 +122,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
   const ctx = { hour: 10, storm: 0, night: false, player: null, armed: false, world: null };
   let paths = 0, clock = 0;
 
-  const say = (a, text, dur = 2.6 + text.length * 0.045) => { const o = speech.findIndex((s) => s.agent === a); if (o >= 0) speech.splice(o, 1); speech.push({ agent: a, text, left: dur }); a.quiet = 14 + rng.next() * 18; };
+  const say = (a, text, dur = 2.6 + text.length * 0.045) => { const o = speech.findIndex((s) => s.agent === a); if (o >= 0) speech.splice(o, 1); a.character.face?.say(text, dur); speech.push({ agent: a, text, left: dur }); a.quiet = 14 + rng.next() * 18; };
   const leave = (a) => { if (a.spot && a.spot.user === a) a.spot.user = null; a.spot = null; a.character.setState('idle'); };
 
   function choose(a) {

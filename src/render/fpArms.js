@@ -66,7 +66,7 @@ const blend = (a, b, t) => ({ at: Vector3.Lerp(a.at, b.at, t), to: Vector3.Lerp(
 
 export function createFirstPersonArms(scene, camera, { weaponId = 'cutlass' } = {}) {
   const root = new TransformNode('fpArms', scene); root.parent = camera;
-  const body = createCharacter(scene, { kind: 'captain', name: 'fpArms', minimalGear: true });
+  const body = createCharacter(scene, { kind: 'captain', name: 'fpArms', minimalGear: true }); if (body.face) body.face.off = true; // only the arms are left
   body.root.parent = root; body.root.position.set(0, -1.55, -0.1);
   let triangles = 0;
   for (const m of body.root.getChildMeshes()) { if (m.skeleton) triangles += cutToArms(m, m.skeleton); else if (m.getTotalVertices()) m.setEnabled(false); }
