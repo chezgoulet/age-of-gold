@@ -8,8 +8,9 @@ import { t } from '../core/i18n.js';
 import { fmt } from '../core/rng.js';
 import { WORLD, FAME, dateParts, fameTitle } from '../sim/config.js';
 import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, LEGENDS, CODEX, CITIES, TREASURES } from '../sim/content.js';
+import { musterHands } from '../sim/hands.js';
 import { quoteFor, cargoFree, bestSellPorts, sundriesStock, availabilityForShipyard } from '../sim/economy.js';
-import { SPECIALISTS, crewReport, SPECIALIST_BY_ID } from '../sim/crew.js';
+import { SPECIALISTS, crewReport, SPECIALIST_BY_ID, shareDue } from '../sim/crew.js';
 import { repairCost, damageReport, SHOT_TYPES } from '../sim/combat.js';
 import { questSummary } from '../sim/quests.js';
 import { HALL_OF_FAME, hallOfFame } from '../sim/player.js';
@@ -197,7 +198,7 @@ export class UI {
       $('#hud-date').textContent = `${d.day} ${d.month} ${d.year} · ${phase}`;
       $('#wind-arrow').style.transform = `rotate(${deg}deg)`;
       $('#hud-wind-text').textContent = `${dirName} ${Math.round(world.weather.windSpeed)}kn`;
-      $('#hud-weather').textContent = world.weather.force > 0.5 ? 'Hurricane' : world.weather.storm > 0.4 ? 'Storm' : world.weather.rain > 0.2 ? 'Rain' : world.weather.cloud > 0.6 ? 'Overcast' : 'Fair skies';
+      $('#hud-weather').textContent = world.weather.force > 0.5 ? 'Hurricane' : world.weather.storm > 0.4 ? 'Storm' : world.weather.rain > 0.2 ? 'Rain' : world.weather.calm > 0 ? 'Becalmed' : world.weather.cloud > 0.6 ? 'Overcast' : 'Fair skies';
       $('#hud-gold').textContent = `${fmt(world.player.gold)} 🪙`;
       $('#hud-fame').textContent = `Fame ${Math.round(world.player.fame)} · Age ${world.player.age}`;
       if (pos) {
@@ -497,6 +498,7 @@ export class UI {
             { action: 'hire-crew', value: '5', label: 'Hire 5 hands (150g)' },
             { action: 'hire-crew', value: '20', label: 'Hire 20 hands' },
             { action: 'buy-round', label: 'Buy a round (120g) · +10 morale' },
+            ...(shareDue(world.ship) > 0 ? [{ action: 'share-plunder', label: `Share out the plunder (${fmt(shareDue(world.ship))}g)` }] : []),
             { action: 'rest-tavern', label: 'Rest until dawn' },
           ])}
           <h3>Specialists</h3>
@@ -744,11 +746,12 @@ export class UI {
 
   logbook(world, tab = 'journal') {
     const p = world.player;
-    const tabs = ['journal', 'quests', 'skills', 'hold', 'relations', 'legacy'];
+    const tabs = ['journal', 'quests', 'crew', 'skills', 'hold', 'relations', 'legacy'];
     const content = {
       journal: `<div class="journal">${[...p.log].reverse().slice(0, 40).map((l) => `<p><span class="date">${l.day}/${l.year}</span> ${esc(l.text)}</p>`).join('') || '<p class="muted">Nothing yet worth writing down.</p>'}</div>`,
       quests: `<div class="quest-list">${world.quests.active.map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g · due day ${Math.round(q.deadlineDay)}</span></div>`).join('') || '<p class="muted">No active commissions.</p>'}
         <h3>Available</h3>${world.quests.available.slice(0, 8).map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p></div>`).join('')}</div>`,
+      crew: this.crewHTML(world),
       skills: this.skillTreeHTML(world),
       hold: this.holdHTML(world),
       relations: this.relationsHTML(world),
@@ -772,6 +775,14 @@ export class UI {
         return `<button class="skill ${learned ? 'learned' : ''}" data-action="learn-skill" data-value="${n.id}" ${can ? '' : 'disabled'} title="${esc(n.desc)}">
           <strong>${esc(n.name)}</strong><span>${esc(n.desc)}</span><em>${n.cost} pt${learned ? ' · learned' : ''}</em></button>`;
       }).join('')}</div>`).join('')}`;
+  }
+
+  crewHTML(world) {
+    const s = world.ship, hands = musterHands(s, world.rng), mood = (l) => (l < 25 ? 'sullen' : l < 45 ? 'grumbling' : l < 70 ? 'steady' : l < 88 ? 'loyal' : 'would follow you anywhere');
+    const line = (k, v) => `<div class="stat"><span>${k}</span><strong>${v}</strong></div>`;
+    return `<div class="market-top">${line('Hands', `${s.crew}/${s.crewMax}`)}${line('Sick berth', Math.round(s.wounded || 0))}${line('Morale', Math.round(s.morale))}${line('Weariness', `${Math.round(s.fatigue || 0)}%`)}${line('Plunder unshared', `${fmt(s.plunder || 0)}g`)}</div>
+      <p class="muted">Old hands add to the ship in their own trade, and learn when you win. The sullen do no more than they must. Pay shares in a tavern to keep them sweet.</p>
+      <div class="crew-roll">${hands.map((h) => `<div class="list-row"><div><strong>${esc(h.name)}</strong><span>${esc(h.trade)} ${'\u2605'.repeat(h.skill)} \u00b7 of ${esc(h.from)} \u00b7 ${esc(h.trait)}</span></div><em>${mood(h.loyalty)}</em></div>`).join('') || '<p class="muted">Nobody aboard but you.</p>'}</div>`;
   }
 
   holdHTML(world) {

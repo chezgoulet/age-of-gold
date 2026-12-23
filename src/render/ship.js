@@ -787,7 +787,13 @@ export class ShipBody {
     // Canvas takes time to make or hand; a drilled crew does it in half.
     const want = [0, 0.5, 1][this.sailState ?? 2], haul = 0.45 / Math.max(0.3, 1 - (modifiers.sailSpeed || 0)) * dt;
     this.canvas = this.canvas == null ? want : this.canvas + clamp(want - this.canvas, -haul, haul);
-    const sailPower = this.canvas, efficiency = pos.efficiency + (pos.deg < 80 ? (modifiers.windward || 0) * pos.deg / 80 : pos.deg > 140 ? (modifiers.running || 0) * pos.efficiency : 0);
+    // Yards follow the wind; the watch trims slowly, a captain who braces them trims fast.
+    let rel = (this.heading - windFrom) % (Math.PI * 2); if (rel > Math.PI) rel -= Math.PI * 2; if (rel < -Math.PI) rel += Math.PI * 2;
+    const ideal = -Math.sign(rel || 1) * (1 - Math.abs(rel) / Math.PI) * 1.1; if (this.trim == null) this.trim = ideal;
+    this.trim = clamp(this.trim + clamp(ideal - this.trim, -0.09 * dt, 0.09 * dt) + (this.brace || 0) * 0.8 * dt, -1.15, 1.15); this.trimError = ideal - this.trim;
+    const drawing = 0.7 + 0.3 * Math.cos(Math.min(Math.PI / 2, Math.abs(this.trimError)) * 2);
+    const rig = drawing * (0.3 + 0.7 * clamp(this.sailPct ?? 1, 0, 1)) * (this.mastDown ? 0.55 : 1) * (1 - 0.45 * (this.lee || 0));
+    const sailPower = this.canvas * rig, efficiency = pos.efficiency + (pos.deg < 80 ? (modifiers.windward || 0) * pos.deg / 80 : pos.deg > 140 ? (modifiers.running || 0) * pos.efficiency : 0);
     const windForce = clamp((wind?.speed ?? 12) / 16, 0.35, 1.7);
     const hullFactor = clamp((this.hullPct ?? 1) * 0.5 + 0.5, 0.35, 1);
     const targetSpeed = cls.speed * 0.95 * efficiency * sailPower * windForce * (1 + (modifiers.speed || 0)) * hullFactor;

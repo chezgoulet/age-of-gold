@@ -3,6 +3,22 @@
 // failure switch.
 import { clamp } from '../core/rng.js';
 import { CREW } from './config.js';
+import { musterHands, buryHands } from './hands.js';
+
+/** Tired and hungry people fight and work badly. */
+export function crewVigour(ship) { return (1 - Math.min(100, ship?.fatigue || 0) * 0.0035) * (ship && ship.food != null && ship.food <= 0.001 ? 0.8 : 1); }
+export function tire(ship, n) { if (ship) ship.fatigue = clamp((ship.fatigue || 0) + n, 0, 100); }
+
+/** Forty in the hundred of what was taken at sea goes to the people who took it. */
+export function shareDue(ship) { return Math.round((ship?.plunder || 0) * 0.4); }
+export function sharePlunder(world) {
+  const ship = world.ship, due = shareDue(ship); if (due <= 0) return { ok: false, reason: 'There is nothing to share out' };
+  if (world.player.gold < due) return { ok: false, reason: `Need ${due} gold` };
+  world.player.gold -= due; const each = due / Math.max(1, ship.crew), lift = clamp(6 + each * 0.35, 6, 35);
+  ship.plunder = 0; ship.unshared = 0; for (const h of ship.hands || []) h.loyalty = clamp(h.loyalty + lift * 0.7, 0, 100);
+  adjustMorale(world, lift, `Shares paid at the capstan: ${due} gold, about ${Math.max(1, Math.round(each))} a head.`);
+  return { ok: true, due, lift };
+}
 
 export const SPECIALISTS = [
   { id: 'cooper', name: 'Cooper', hire: 260, wage: 24, desc: 'Halves food spoilage.', effect: { spoilage: 0.5 } },
@@ -118,6 +134,15 @@ export function crewTick(world, days = 1) {
     }
   }
 
+  // Sleep, shore and shares.
+  tire(ship, (world.flags?.atPort ? -40 : -12) * days);
+  if (ship.plunder > 0) { ship.unshared = (ship.unshared || 0) + days; if (ship.unshared > 20) ship.morale = clamp(ship.morale - Math.min(1.2, ship.plunder / Math.max(1, crew) / 60) * days, 0, 100); }
+  for (const h of musterHands(ship, world.rng)) h.loyalty = clamp(h.loyalty + (ship.morale - 50) * 0.02 * days, 0, 100);
+  if (ship.fallen?.length) { const f = ship.fallen.splice(0); world.log(`Sewn into their hammocks and given to the sea: ${f.map((h) => `${h.name} of ${h.from}, ${h.trade.toLowerCase()}`).join('; ')}.`, 'crew'); }
+  if (world.flags?.atPort && ship.morale < 40) { const gone = (ship.hands || []).find((h) => h.loyalty < 15); if (gone && ship.crew > 4) { ship.hands = ship.hands.filter((h) => h !== gone); ship.crew--; world.log(`${gone.name} went ashore and did not come back.`, 'crew'); } }
+  if (ship.mastDown) { ship.jury = (ship.jury || 0) + days * (1 + (modifiers.repair || 0)); if (ship.jury >= 3) { ship.mastDown = false; ship.jury = 0; world.log('A jury mast is stepped. She will do until a yard can see to her.', 'crew'); } }
+  if ((ship.sails ?? 1) < 0.8) ship.sails = Math.min(0.8, ship.sails + 0.06 * days);
+
   // The sick berth: wounded and fevered hands mend a few at a time, more of them under a good surgeon.
   const heal = Math.max(0, modifiers.heal || 0);
   if (ship.wounded > 0) {
@@ -141,9 +166,9 @@ export function crewTick(world, days = 1) {
 }
 
 /** Of the hands struck down, some are dead and some are carried below to mend. */
-export function crewCasualties(ship, lost) {
+export function crewCasualties(ship, lost, rng) {
   const n = Math.min(ship?.crew || 0, Math.max(0, Math.round(lost))); if (!n) return 0;
-  ship.crew -= n; ship.wounded = (ship.wounded || 0) + n * 0.45; return n;
+  buryHands(ship, n, ship.crew, rng); ship.crew -= n; ship.wounded = (ship.wounded || 0) + n * 0.45; return n;
 }
 
 export function adjustMorale(world, delta, reason) {
@@ -177,7 +202,7 @@ export function setGoldCache(world, amount) {
 export function crewFightPower(ship, modifiers = {}) {
   const crew = ship?.crew || 0;
   const morale = ship?.morale ?? 50;
-  return crew * (0.5 + morale / 100) * (1 + (modifiers.crewFight || 0));
+  return crew * (0.5 + morale / 100) * (1 + (modifiers.crewFight || 0)) * crewVigour(ship);
 }
 
 export function crewReport(ship, modifiers = {}) {

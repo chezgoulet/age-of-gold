@@ -7,6 +7,7 @@ import { AI, NATIONS } from './config.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
 import { portPosition, islandReach, avoidIslands, toOpenWater } from './geography.js';
 import { factionsAtWar } from './politics.js';
+import { rigFactor } from './combat.js';
 
 const KIND_CLASS = {
   merchant: ['fluyt', 'merchantman', 'barque', 'pinnace', 'hoy'],
@@ -229,7 +230,8 @@ export class AIDirector {
     const turnRate = 0.35 + cls.turn * 0.2;
     e.heading += clamp(diff, -turnRate * dt, turnRate * dt);
     const stormPenalty = 1 - w.weather.storm * 0.4;
-    const speed = baseSpeed * speedMult * stormPenalty;
+    if ((e.sails ?? 1) < 1) e.sails = Math.min(1, e.sails + dt * 0.001);
+    const speed = baseSpeed * speedMult * stormPenalty * rigFactor(e) * (w.weather.calm > 0 ? 0.55 : 1);
     e.x += Math.sin(e.heading) * speed * dt;
     e.z += Math.cos(e.heading) * speed * dt;
     toOpenWater(e, 25);
@@ -295,7 +297,7 @@ export class AIDirector {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     e.heading += clamp(diff, -0.5 * dt, 0.5 * dt);
-    const speed = (SHIP_BY_ID.get(e.shipClass)?.speed || 8) * 0.85;
+    const speed = (SHIP_BY_ID.get(e.shipClass)?.speed || 8) * 0.85 * rigFactor(e);
     if (d > 70) {
       e.x += Math.sin(e.heading) * speed * dt;
       e.z += Math.cos(e.heading) * speed * dt;

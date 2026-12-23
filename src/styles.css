@@ -499,3 +499,5 @@ html[data-reduce-motion=true] *{transition-duration:.01ms!important}
 
 .sundries { max-height: 46vh; overflow-y: auto; }
 .sundries em { opacity: .75; }
+.crew-roll { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+.crew-roll em { opacity: .8; font-size: 12px; white-space: nowrap; }

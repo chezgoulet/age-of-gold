@@ -153,7 +153,9 @@ export class World {
     w.windDir += Math.sin(this.time.totalDays * 0.05 + w.windDir) * 0.004 * dt + r.gauss(0, 0.002) * dt;
     const seasonal = Math.sin((this.time.day / 360) * Math.PI * 2 + 1.2);
     const targetSpeed = clamp(12 + seasonal * 4 + Math.sin(this._simClock * 0.01) * 3, 2, 30);
-    w.windSpeed = lerp(w.windSpeed, targetSpeed, clamp(dt * 0.02, 0, 1));
+    w.calm = Math.max(0, (w.calm || 0) - dt);
+    w.windSpeed = lerp(w.windSpeed, w.calm > 0 && !(w.storm > 0.2) ? targetSpeed * 0.22 : targetSpeed, clamp(dt * 0.02, 0, 1));
+    const g = this._simClock || 0; w.gust = (Math.sin(g * 0.23) * 0.5 + Math.sin(g * 0.57 + 1.3) * 0.32 + Math.sin(g * 1.31 + 4) * 0.18) * (0.12 + (w.storm || 0) * 0.3);
     w.frontTimer -= dt;
     if (w.frontTimer <= 0) {
       const roll = r.next();
@@ -165,6 +167,8 @@ export class World {
         pushLog(this, 'A storm front gathers on the horizon.', 'weather');
       } else if (roll < 0.5) {
         w.cloud = clamp(r.float(0.4, 0.85), 0, 1);
+      } else if (roll < (w.season === 'hurricane' ? 0.66 : 0.58)) {
+        w.calm = r.float(120, 300); pushLog(this, 'The wind dies. The sails hang like washing.', 'weather'); this.events.emit('calm', {});
       }
     }
     if (w.storm > 0) {

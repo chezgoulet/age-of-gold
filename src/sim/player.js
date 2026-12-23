@@ -3,6 +3,7 @@
 import { FAME, PLAYER, startPoints, fameTitle } from './config.js';
 import { SKILL_NODES, ITEM_BY_ID, SHIP_BY_ID } from './content.js';
 import { SPECIALIST_BY_ID } from './crew.js';
+import { handEffects } from './hands.js';
 
 export function createPlayer({ name = 'Diego Valdez', specialty = 'Swordfighting', nation = 'England', era, seed }) {
   return {
@@ -79,6 +80,9 @@ export function derivedStats(player, ship) {
   for (const id of ship?.upgrades || []) apply(ITEM_BY_ID.get(id)?.effect);
   for (const id of Object.keys(ship?.specialists || {})) apply(SPECIALIST_BY_ID.get(id)?.effect); // the hired hands earn their wages
   apply(startPoints.specialty[player?.specialty]);
+  apply(handEffects(ship));
+  const years = agingPenalty(player || {}); // the body keeps its own accounts
+  out.stamina -= years.stamina; out.attackSpeed -= years.attackSpeed; out.heal -= years.heal; out.speed -= years.speed;
   out.charmBonus = (out.charmBonus || 0) + (player?.charm || 0) + (out.charm || 0);
   return out;
 }
@@ -154,7 +158,7 @@ export function ageTick(world, gameDays) {
 }
 
 export function agingPenalty(player) {
-  const over = Math.max(0, player.age - 35);
+  const over = Math.max(0, (player.age || 0) - 35);
   return {
     stamina: over * 0.025,
     attackSpeed: over * 0.02,

@@ -3,6 +3,7 @@
 // affection. Success yields court gossip that points at villains, cities and
 // treasure. Pure state, driven by the 3D ballroom scene.
 import { clamp } from '../core/rng.js';
+import { DAUGHTERS } from './content.js';
 
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
 const PATTERNS = [
@@ -336,6 +337,8 @@ export class DanceState {
 }
 
 // Romance progression is tracked on world.relations keyed by daughter id.
+const NATION_COURTS = new Set(['England', 'France', 'Spain', 'Netherlands']);
+
 export function applyDanceResult(world, daughterId, outcome) {
   const rel = world.relations[daughterId] || (world.relations[daughterId] = { affection: 0, met: false, danced: 0, gifted: [], married: false, info: [] });
   rel.met = true;
@@ -345,6 +348,14 @@ export function applyDanceResult(world, daughterId, outcome) {
   if (rel.affection >= 80 && !world.player.marriedTo) {
     rel.marriageReady = true;
   }
+  // A ballroom is a small place, and the governor is watching.
+  const d = world.daughterById?.(daughterId) || DAUGHTERS.find((q) => q.id === daughterId), nation = d && world.ports?.[d.port]?.owner;
+  const tongues = Object.entries(world.relations).filter(([id, r]) => id !== daughterId && !r.married && r.affection >= 45);
+  outcome.reputation = outcome.success ? 5 : outcome.grace < 35 ? -3 : 0; outcome.scandal = [];
+  if (world.player.marriedTo && outcome.success) { outcome.reputation -= 9; outcome.scandal.push('a married captain'); }
+  if (outcome.success) for (const [id, r] of tongues) { r.affection = Math.max(0, r.affection - 9); outcome.scandal.push(DAUGHTERS.find((q) => q.id === id)?.name || id); }
+  if (nation && NATION_COURTS.has(nation) && outcome.reputation) world.addReputation?.(nation, outcome.reputation);
+  if (outcome.scandal.length && !world.player.marriedTo) world.log?.(`Word reaches ${outcome.scandal.join(' and ')} that you danced with ${d?.name || 'another'}.`, 'romance');
   world.events?.emit?.('romance', { daughterId, affection: rel.affection, success: outcome.success });
   return rel;
 }

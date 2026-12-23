@@ -12,6 +12,9 @@ export const SHOT_TYPES = {
   grape: { id: 'grape', name: 'Grape Shot', desc: 'Sweeps the enemy deck.', hull: 0.06, sails: 0.15, crew: 1, powder: 0.7 },
 };
 
+/** What her rig can still do: torn canvas and lost masts cost way. */
+export function rigFactor(ship) { return (0.3 + 0.7 * clamp(ship?.sails ?? 1, 0, 1)) * (ship?.mastDown ? 0.55 : 1); }
+
 export function shipClassOf(ship) { return SHIP_BY_ID.get(ship?.classId) || SHIP_BY_ID.get('sloop'); }
 
 export function effectiveStats(ship, modifiers = {}, wind = null) {
@@ -73,7 +76,7 @@ export function resolveBroadside(world, shooter, target, shotType = 'round', opt
   return {
     hits, misses: count - hits, damage: Math.round(applied.total), sunk,
     hull: Math.round(applied.hull), sails: applied.sails, crew: Math.round(applied.crew),
-    destroyedGuns: applied.guns, alight,
+    destroyedGuns: applied.guns, alight, mast: !!applied.mast,
   };
 }
 
@@ -104,7 +107,7 @@ export function applyDamage(world, target, amount, shotType = 'round', opts = {}
     const sailDamage = clamp(amount * type.sails * 0.0016, 0, 0.12) * (shotType === 'chain' ? 1 + (opts.modifiers?.chain || 0) : 1);
     target.sails = clamp((target.sails ?? 1) - sailDamage, 0, 1);
     out.sails = sailDamage;
-    if ((opts.rng?.next?.() ?? Math.random()) < 0.08) target.mastDown = true;
+    if ((opts.rng?.next?.() ?? Math.random()) < (shotType === 'chain' ? 0.1 : 0.035) && !target.mastDown) { target.mastDown = true; out.mast = true; }
   }
   if (type.crew > 0) {
     const casualtyMod = 1 - (opts.casualtyReduction || 0);
@@ -142,7 +145,7 @@ export function resolveBoarding(world, attacker, defender, { duelVictory = null,
   const defLossRatio = clamp(atk / Math.max(1, atk + def), 0.08, 0.7);
   const atkLoss = Math.max(0, Math.round((attacker.crew || 0) * atkLossRatio * 0.55));
   const defLoss = Math.max(0, Math.round((defender.crew || 0) * defLossRatio * 0.6));
-  crewCasualties(attacker, atkLoss);
+  crewCasualties(attacker, atkLoss, r);
   defender.crew = Math.max(0, defender.crew - defLoss);
   let captured;
   if (duelVictory === true) captured = true;
@@ -160,7 +163,7 @@ export function salvageShip(world, enemy, { playerWon = true } = {}) {
   if (playerWon) {
     world.player.gold += gold;
     world.player.stats.goldEarned += gold;
-    const ship = world.ship;
+    const ship = world.ship; if (ship) ship.plunder = (ship.plunder || 0) + gold;
     for (const [id, qty] of Object.entries(cargo)) {
       const free = SHIP_BY_ID.get(ship.classId).cargo - Object.entries(ship.cargo).reduce((s, [, q]) => s + q, 0);
       const take = Math.min(qty, Math.max(0, free));

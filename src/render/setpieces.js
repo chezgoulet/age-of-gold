@@ -8,6 +8,7 @@ import { Mat } from './materials.js';
 import { createCharacter } from './character.js';
 import { Crowd, peopleReady } from './people.js';
 import { PropField, propsReady } from './dressing.js';
+import { dugout } from './commons.js';
 import { buildFoliage, plantIsland } from './foliage.js';
 import { rocksReady, scatterRocks } from './rocks.js';
 import { buildTerrain, gridHeight, paintTownMask, terrainParams, terrainReady, coastDistance } from './terrain.js';
@@ -27,6 +28,12 @@ function wildIsland(scene, id, origin, { plateau, plan, buildings = [], rocks = 
   const flora = buildFoliage(scene, plantIsland(layout, { density }).filter(keep), root); flora.freeze?.();
   if (rocksReady()) scatterRocks(scene, layout, root);
   return { root, layout, flora, heightAt: layout.heightAt };
+}
+
+// A material hears six lights at most, so a set piece sends every other lamp away while it is up.
+function claimLights(scene, mine) {
+  const away = scene.lights.filter((l) => l.getClassName() === 'PointLight' && !mine.includes(l) && l.isEnabled()); for (const l of away) l.setEnabled(false);
+  return () => { for (const l of away) if (!l.isDisposed?.()) l.setEnabled(true); };
 }
 
 // ---- The ballroom ----
@@ -90,16 +97,23 @@ k.poly('cloth', [[u - 0.61, 2.87, 0.125], [u + 0.61, 2.87, 0.125], [u + 0.61, 3.
   // Musicians' dais under the far windows, supper table by the wall.
   k.box('planks', 0, 0.17, 8.1, 8, 0.34, 3, mul(walnut, 1.3)); k.box('gilt', 0, 0.32, 6.58, 8, 0.04, 0.04);
   k.box('cloth', -11.6, 0.46, 0, 1.3, 0.92, 6, [0.86, 0.82, 0.74]);
+  // A harpsichord with its lid up, and music stands for the two who play on their feet.
+  k.box('planks', 0.2, 1.02, 7.35, 1.5, 0.26, 0.75, [0.5, 0.2, 0.13]); k.box('planks', 0.45, 1.02, 6.98, 1, 0.26, 0.3, [0.5, 0.2, 0.13]); k.box('gilt', 0.2, 1.16, 7.35, 1.54, 0.03, 0.79);
+  k.box('plaster', 0.2, 1.12, 7.78, 1.2, 0.05, 0.16, ivory); for (let i = 0; i < 14; i++) k.box('timber', -0.34 + i * 0.083, 1.15, 7.75, 0.035, 0.03, 0.09, [0.06, 0.05, 0.05]);
+  k.poly('planks', [[-0.55, 1.18, 7.0], [0.95, 1.18, 7.0], [0.95, 1.95, 6.72], [-0.55, 1.95, 6.72]], [0, 0.3, 1], [0.62, 0.44, 0.24]); k.poly('planks', [[-0.55, 1.18, 6.98], [0.95, 1.18, 6.98], [0.95, 1.95, 6.7], [-0.55, 1.95, 6.7]], [0, -0.3, -1], [0.5, 0.2, 0.13]);
+  for (const x of [-0.45, 0.85]) for (const z of [7.05, 7.65]) k.beam('gilt', [x, 0.34, z], [x, 0.9, z], 0.05);
+  for (const x of [-2, 2.4]) { k.beam('iron', [x, 0.34, 7.1], [x, 1.35, 7.1], 0.03); for (const a of [0, 2.1, 4.2]) k.beam('iron', [x, 0.5, 7.1], [x + Math.cos(a) * 0.25, 0.35, 7.1 + Math.sin(a) * 0.25], 0.025); k.poly('plaster', [[x - 0.24, 1.3, 7.16], [x + 0.24, 1.3, 7.16], [x + 0.24, 1.62, 7.04], [x - 0.24, 1.62, 7.04]], [0, 0.4, 1], ivory); k.poly('timber', [[x - 0.25, 1.29, 7.15], [x + 0.25, 1.29, 7.15], [x + 0.25, 1.63, 7.03], [x - 0.25, 1.63, 7.03]], [0, -0.4, -1], walnut); }
   const meshes = k.build(scene, root, `ball_${port.id}`);
   if (propsReady()) {
     const f = new PropField(); for (let i = 0; i < 9; i++) f.add(['bottles', 'bowl', 'pomegranate', 'jug', 'lime', 'apple'][i % 6], -11.6 + rng.float(-0.3, 0.3), 0.92, -2.5 + i * 0.62, rng.float(0, 6));
     for (const x of [-2, 0.2, 2.4]) f.add('stool', x, 0.34, 8.3, x); for (let i = 0; i < 3; i++) f.add('bench', 11.9, 0, -5 + i * 5, Math.PI / 2); meshes.push(...f.build(scene, root, 'ball'));
   }
   const lights = [-6.5, 6.5].map((x, i) => { const l = new PointLight(`ballLight${i}`, new Vector3(x, 4.5, 0), scene); l.parent = root; l.diffuse = new Color3(1, 0.74, 0.45); l.intensity = 95; l.range = 34; return l; });
+  const giveBack = claimLights(scene, lights);
 
   const throng = peopleReady() ? new Crowd(scene) : null, person = (o) => (throng ? throng.actor(o) : createCharacter(scene, { ...o, minimalGear: true }));
   const place = (c, x, y, z, yaw, state) => { c.root.parent = root; c.setPosition(x, y, z); c.setRotation(yaw); c.setBaseState?.(state); return c; };
-  const musicians = [-2, 0.2, 2.4].map((x, i) => place(person({ kind: 'musician', name: `mus${i}_${port.id}`, female: i === 1 }), x, 0.34, 7.7, Math.PI + (i - 1) * 0.25, 'talk'));
+  const musicians = [-2, 0.2, 2.4].map((x, i) => place(person({ kind: i === 1 ? 'courtier' : 'patrician', name: `mus${i}_${port.id}`, female: i === 1 }), x, 0.34, i === 1 ? 8.3 : 7.8, Math.PI + (i - 1) * 0.25, i === 1 ? 'sit' : 'talk'));
   const guests = [];
   for (let i = 0; i < 4; i++) for (const e of [0, 1]) guests.push({ c: place(person({ kind: e ? 'courtier' : 'patrician', name: `pair${i}${e}_${port.id}`, female: !!e }), 0, 0, 0, 0, 'dance'), pair: i, e });
   const spots = [[-10.2, -2.2, -1.57], [-10.3, 0.6, -1.3], [-9.6, 2.4, 2.6], [10.2, 3.4, -1.5], [10.6, 1.2, -1.9], [10, -3.6, -1.2], [-7.6, 7.6, 2.5], [-6.6, 8.2, 3.6], [7.4, 7.7, 3.7], [8.4, 7, 3.9], [6.4, 8.3, 2.9]];
@@ -115,8 +129,8 @@ k.poly('cloth', [[u - 0.61, 2.87, 0.125], [u + 0.61, 2.87, 0.125], [u + 0.61, 3.
     update(dt, dance) {
       t += dt; const on = !!dance && dance.phase !== 'done' && dance.phase !== 'dialogue';
       if (on !== was) { was = on; playerChar.setBaseState?.(on ? 'dance' : 'idle'); daughterChar.setBaseState?.(on ? 'dance' : dance?.phase === 'dialogue' ? 'talk' : 'idle'); }
-      // Couples keep to a wide circle and turn about each other within it.
-      for (const g of guests) { if (g.pair != null) { const a = t * 0.16 + g.pair * TAU / 4, s = t * 0.7 + g.pair, cx = Math.cos(a) * 7.6, cz = Math.sin(a) * 4.7 + 0.4, d = g.e ? 1 : -1; face(g.c, cx + Math.cos(s) * 0.62 * d, cz + Math.sin(s) * 0.62 * d, cx, cz); } g.c.update(dt, 0, 0); }
+      // Couples circle behind the captain, clear of the camera, turning about each other.
+      for (const g of guests) { if (g.pair != null) { const a = t * 0.16 + g.pair * TAU / 4, s = t * 0.7 + g.pair, cx = Math.cos(a) * 7.4, cz = Math.sin(a) * 2 + 4.1, d = g.e ? 1 : -1; face(g.c, cx + Math.cos(s) * 0.62 * d, cz + Math.sin(s) * 0.62 * d, cx, cz); } g.c.update(dt, 0, 0); }
       for (const m of musicians) m.update(dt, 0, 0);
       const a = (on ? dance.time || t : 0) * 0.55, R = 0.85, x = Math.sin(a) * R, z = Math.cos(a) * R; face(playerChar, x, z, 0, 0); face(daughterChar, -x, -z, 0, 0);
       playerChar.update(dt, 0, 0); daughterChar.update(dt, 0, 0);
@@ -125,7 +139,7 @@ k.poly('cloth', [[u - 0.61, 2.87, 0.125], [u + 0.61, 2.87, 0.125], [u + 0.61, 3.
     },
     dispose() {
       scene.environmentIntensity = envWas; if (throng) throng.dispose(); else for (const c of [...musicians, ...guests.map((g) => g.c)]) c.dispose?.();
-      daughterChar.dispose?.(); playerChar.dispose?.(); for (const l of lights) l.dispose(); root.dispose(false, false);
+      daughterChar.dispose?.(); playerChar.dispose?.(); for (const l of lights) l.dispose(); giveBack(); root.dispose(false, false);
     },
   };
 }
@@ -227,7 +241,13 @@ export function buildDigSite(scene, treasure) {
   for (let i = 0; i < N; i++) for (let j = 0; j < 5; j++) { const P = (n, q) => { const a = n / N * TAU, w = q > 1 && q < 4 ? bump[n % N] : 1; return [Math.cos(a) * ring[q][0] * (q > 2 ? 0.94 + w * 0.06 : 1), ring[q][1] * w, Math.sin(a) * ring[q][0]]; }; const m = (i + 0.5) / N * TAU, inn = j < 2 ? -1 : 1; pit.poly('coral', [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], [Math.cos(m) * 0.5 * inn, 1, Math.sin(m) * 0.5 * inn], sand[j]); }
   pit.build(scene, mound, 'pit'); mound.scaling.setAll(0.01);
   const hoard = new TransformNode('hoard', scene); hoard.parent = spot; hoard.setEnabled(false);
-  if (propsReady()) { new PropField().add('chest', 0, 0, 0, 0.5, 1).build(scene, hoard, 'hoard'); const f = new PropField(); f.add('barrel', 3.4, 0, -2.6, 1); f.add('lantern', 2.5, 0, -2.2, 0.4); f.build(scene, spot, 'camp'); }
+  if (propsReady()) { new PropField().add('chest', 0, 0, 0, 0.5, 1).build(scene, hoard, 'hoard'); const f = new PropField(); const at = (n, x, z, yaw, k = 1) => f.add(n, x, heightAt(SX + x, SZ + z) - Y - 0.03, z, yaw, k);
+    at('barrel', 3.4, -2.6, 1); at('lantern', 2.5, -2.2, 0.4); at('crate', 4.4, -2.1, 0.3); at('basket', 3.6, -1.5, 1); at('bucket', -2.6, -1.4, 0.7); at('bottles', 4.1, -3.2, 2); f.build(scene, spot, 'camp'); }
+  { // the longboat that brought them, run up above the tide
+    const boat = new TransformNode('longboat', scene), bx = SX - 6.5, bz = SZ + 5.5, b = new Kit(); boat.parent = root; boat.position.set(bx, heightAt(bx, bz) - 0.05, bz); boat.scaling.setAll(1.75);
+    dugout(b, 3.4); for (const z of [-0.8, 0, 0.8]) b.box('planks', 0, 0.42, z, 0.72, 0.03, 0.16, [0.9, 0.75, 0.55]); for (const e of [-1, 1]) { b.beam('timber', [e * 0.16, 0.47, -1.2], [e * 0.2, 0.47, 1.25], 0.028, [1.1, 0.92, 0.68]); b.box('timber', e * 0.21, 0.47, 1.4, 0.09, 0.015, 0.34, [1.1, 0.92, 0.68]); }
+    b.build(scene, boat, 'longboat'); boat.rotation.set(Math.atan2(heightAt(bx, bz - 2) - heightAt(bx, bz + 2), 4), 0.35, 0.09);
+  }
   let shown = 0;
   return {
     root, origin, mound, chest: hoard, flora: isle.flora, layout: isle.layout, heightAt,

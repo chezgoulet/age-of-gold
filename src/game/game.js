@@ -33,6 +33,8 @@ import { Stunts } from '../render/stunts.js';
 import { NavalEffects } from '../render/naval.js';
 import { createFirstPersonArms } from '../render/fpArms.js';
 import { hurricaneStrain } from '../sim/hurricane.js';
+import { Afloat } from './afloat.js';
+import { seasonHand, ringleader } from '../sim/hands.js';
 import { customsStop, customsChoice } from '../sim/customs.js';
 import { buildSimpleShip } from './scenes.js';
 import { buildBallroom, buildRuinScene, buildDigSite } from '../render/setpieces.js';
@@ -50,8 +52,8 @@ import {
 } from '../sim/content.js';
 import { addFame, derivedStats, learnSkill, retirementSummary, createHeir, pushLog } from '../sim/player.js';
 import { trade, priceFor, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, buyItem, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
-import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties } from '../sim/crew.js';
-import { resolveBroadside, resolveBoarding, hullTick, setAlight, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
+import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder } from '../sim/crew.js';
+import { resolveBroadside, resolveBoarding, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
 import { DanceState, applyDanceResult, marry, marryThreshold } from '../sim/dance.js';
 import { StealthState } from '../sim/stealth.js';
@@ -287,6 +289,7 @@ export class Game {
   }
 
   _prepareScene() {
+    this.afloat?.clear();
     this.disposePortGI();
     for (const pv of this.portVisuals.values()) { pv.gi?.dispose(); pv.dispose(); }
     this.portVisuals.clear();
@@ -485,7 +488,7 @@ export class Game {
       extras: {
         playerPos: this.world.playerPos,
         heading: this.mode === 'port' || this.mode === 'stealth' ? this.cameraYaw ?? 0 : this.body?.heading ?? 0,
-        pointOfSail: this.body ? pointOfSail(this.body.heading, this.world.weather.windDir) : null,
+        pointOfSail: this.body ? this.sailPoint() : null,
         questMarkers: questMarkers(this.world),
         controls: ['duel', 'land'].includes(this.mode) ? '' : this.controlsHint(), // those HUDs carry their own keys
         tutorial: this._tutorialHtml(),
@@ -543,6 +546,12 @@ export class Game {
   }
 
   // ---------- Sailing ----------
+  /** The point of sail, with a word from the mate when the yards want bracing or the wind is stolen. */
+  sailPoint() {
+    const b = this.body, p = pointOfSail(b.heading, this.world.weather.windDir), e = b.trimError || 0;
+    const note = b.lee > 0.35 ? 'in her lee' : Math.abs(e) > 0.3 && b.sailState ? `brace ${e > 0 ? 'Z' : 'Q'}` : this.world.weather.calm > 0 ? 'becalmed' : '';
+    return note ? { ...p, name: `${p.name} \u00b7 ${note}` } : p;
+  }
   updateSail(dt, paused) {
     const w = this.world;
     if (paused) return;
@@ -563,7 +572,8 @@ export class Game {
     this.body.rudder = clamp(rudder, -1, 1);
     if (this.body) this.body.hullPct = w.ship.hull / Math.max(1, w.ship.hullMax);
 
-    const result = this.body.update(dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed }, ocean: this.ocean, modifiers: w.modifiers });
+    const result = this.body.update(dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed * (1 + (w.weather.gust || 0)) }, ocean: this.ocean, modifiers: w.modifiers });
+    (this.afloat ||= new Afloat(this)).update(dt);
     this.body.x = clamp(this.body.x, WORLD.margin, WORLD.xMax - WORLD.margin);
     this.body.z = clamp(this.body.z, WORLD.margin, WORLD.zMax - WORLD.margin);
     this.collideWithIslands();
@@ -628,9 +638,9 @@ export class Game {
   }
 
   controlsHint() {
-    if (this.mode === 'sail') return '<kbd>R</kbd>/<kbd>F</kbd> raise/lower sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>E</kbd> interact · <kbd>M</kbd> chart · <kbd>L</kbd> log · <kbd>G</kbd> wheel · <kbd>Esc</kbd> pause';
+    if (this.mode === 'sail') return '<kbd>R</kbd>/<kbd>F</kbd> raise/lower sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd>/<kbd>Z</kbd> brace yards · <kbd>E</kbd> interact · <kbd>M</kbd> chart · <kbd>L</kbd> log · <kbd>G</kbd> wheel · <kbd>Esc</kbd> pause';
     if (this.mode === 'port') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>V</kbd> 1st/3rd person · <kbd>Q</kbd> sword · <kbd>F</kbd> shoot · <kbd>Space</kbd> strike/shoot · <kbd>R</kbd> reload · <kbd>E</kbd> interact · <kbd>M</kbd> chart · <kbd>Esc</kbd> pause';
-    if (this.mode === 'battle') return '<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> shot · <kbd>Space</kbd> broadside · <kbd>R</kbd>/<kbd>F</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>E</kbd> board · <kbd>G</kbd> fleet · <kbd>M</kbd> chart · <kbd>Esc</kbd> pause';
+    if (this.mode === 'battle') return '<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> shot · <kbd>Space</kbd> broadside · <kbd>R</kbd>/<kbd>F</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd>/<kbd>Z</kbd> brace · <kbd>E</kbd> board · <kbd>G</kbd> fleet · <kbd>M</kbd> chart · <kbd>Esc</kbd> pause';
     if (this.mode === 'duel') return '<kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>U</kbd><kbd>O</kbd> strike · <kbd>H</kbd> parry · <kbd>N</kbd> feint · <kbd>P</kbd> pistol · <kbd>B</kbd> kick · <kbd>V</kbd> dodge · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt · <kbd>WASD</kbd> guard · <kbd>Esc</kbd> pause';
     if (this.mode === 'dance') return '<kbd>WASD</kbd> in time with the music';
     if (this.mode === 'stealth') return '<kbd>WASD</kbd> move · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach the boat, then <kbd>E</kbd> to leave';
@@ -784,7 +794,7 @@ export class Game {
     const w = this.world;
     const enemy = w.entities.find((e) => e.id === this.combatTarget && e.alive);
     if (!enemy) { this.exitBattle(true); return; }
-    if (!paused) { hullTick(enemy, dt); hullTick(w.ship, dt); }
+    if (!paused) { hullTick(enemy, dt); hullTick(w.ship, dt); tire(w.ship, dt * 0.22); }
     const dist = Math.hypot(enemy.x - this.body.x, enemy.z - this.body.z);
     this.reloadTimer = Math.max(0, (this.reloadTimer || 0) - dt);
     if (!paused) {
@@ -810,14 +820,15 @@ export class Game {
         this.ui.toast({ hold: 'Fleet: hold fire.', engage: 'Fleet: engage.', fireship: `${w.fleet[0]?.name} is being rigged as a fire ship. Give another order to recall her.` }[this.fleetOrder], this.fleetOrder === 'fireship' ? 'bad' : 'info', this.fleetOrder === 'fireship' ? 5000 : 1800);
       }
       if (this.input.consume('interact')) {
-        if (dist < (SHIP.boardRange + 20) * (1 + (w.modifiers.board || 0)) && (enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5)) this.startBoarding(enemy);
+        if (dist < (SHIP.boardRange + 20) * (1 + (w.modifiers.board || 0)) && (enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5 || (this.afloat?.locked && enemy.hull / enemy.hullMax < 0.9))) this.startBoarding(enemy);
         else this.ui.toast('She is still too strong to board. Shatter her first.', 'bad');
       }
       if (this.body.sailState === 0 && this.input.isDown('braceLeft')) this.body.rudder = 0;
     }
     // Player ship physics continue.
     this.body.hullPct = w.ship.hull / Math.max(1, w.ship.hullMax);
-    this.body.update(dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed }, ocean: this.ocean, modifiers: w.modifiers });
+    this.body.update(dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed * (1 + (w.weather.gust || 0)) }, ocean: this.ocean, modifiers: w.modifiers });
+    (this.afloat ||= new Afloat(this)).update(dt);
     this.body.x = clamp(this.body.x, WORLD.margin, WORLD.xMax - WORLD.margin);
     this.body.z = clamp(this.body.z, WORLD.margin, WORLD.zMax - WORLD.margin);
     this.collideWithIslands();
@@ -858,7 +869,9 @@ export class Game {
       wind: { dir: this.world.weather.windDir },
     });
     // Enemy captain's ship data lives on the entity; resolveBroadside wrote to it.
-    this.reloadTimer = Math.max(1.2, SHIP.reloadSeconds * (1 - (this.world.modifiers.reload || 0)));
+    this.reloadTimer = Math.max(1.2, SHIP.reloadSeconds * (1 - (this.world.modifiers.reload || 0)) * (1 + (this.world.ship.fatigue || 0) * 0.004));
+    if (res.mast) this.ui.toast(`${enemy.name} loses a mast!`, 'gold', 2600);
+    if (res.hits >= Math.max(2, shots * 0.7) && this.world.rng.next() < 0.45) { this.afloat?.spill(enemy, 1); this.ui.toast('That one knocked something loose. There are things in the water.', 'good', 2600); }
     this.showBroadside(this.playerVisual, this.aiVisuals.get(enemy.id), res, { type: this.shotType || 'round', chase: !broadside });
     this.ui.toast(`Broadside: ${res.hits} hits, ${res.damage} damage${res.crew ? `, ${res.crew} crew down` : ''}`, res.hits ? 'good' : 'bad', 2200);
     if (res.alight) this.ui.toast(`${enemy.name} is alight!`, 'gold', 2600);
@@ -876,7 +889,7 @@ export class Game {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     enemy.heading = (enemy.heading || 0) + clamp(diff, -0.5 * dt, 0.5 * dt);
-    const speed = (cls?.speed || 8) * 0.75 * (enemy.hull / Math.max(1, enemy.hullMax) > 0.2 ? 1 : 0.5);
+    const speed = (cls?.speed || 8) * 0.75 * (enemy.hull / Math.max(1, enemy.hullMax) > 0.2 ? 1 : 0.5) * rigFactor(enemy) * (1 - 0.45 * (enemy.lee || 0)); enemy.speed = dist > 100 ? speed : speed * 0.3;
     if (dist > 100) {
       enemy.x += Math.sin(enemy.heading) * speed * dt;
       enemy.z += Math.cos(enemy.heading) * speed * dt;
@@ -897,7 +910,8 @@ export class Game {
         // Copy ship damage back from temporary object.
         this.world.ship.hull = Math.max(0, this.world.ship.hull - res.hull);
         this.world.ship.sails = Math.max(0, (this.world.ship.sails ?? 1) - res.sails);
-        this._battleLost = (this._battleLost || 0) + crewCasualties(this.world.ship, res.crew);
+        this._battleLost = (this._battleLost || 0) + crewCasualties(this.world.ship, res.crew, this.world.rng);
+        if (res.mast) { this.world.ship.mastDown = true; this.world.ship.jury = 0; this.ui.toast('A mast goes by the board! She will hardly steer.', 'bad', 4500); }
         // Shot between wind and water: she makes water until the pumps gain on it.
         this.world.ship.flooding = Math.min(1, (this.world.ship.flooding || 0) + res.hull / Math.max(1, this.world.ship.hullMax) * 0.6 * (1 - Math.min(0.8, this.world.modifiers.flooding || 0)));
         this.showBroadside(this.aiVisuals.get(enemy.id), this.playerVisual, res, { atPlayer: true });
@@ -921,10 +935,7 @@ export class Game {
       this._fleetClock = 0;
       const prize = fleet[0];
       if (this.fleetOrder === 'fireship') {
-        this.fleetOrder = 'engage'; fleet.shift(); setAlight(enemy, 25);
-        const blast = Math.round(enemy.hullMax * 0.3); enemy.hull = Math.max(0, enemy.hull - blast); enemy.crew = Math.max(0, Math.round(enemy.crew * 0.75));
-        this.audio.sfx('cannon'); this.naval.shake = 1; this.ui.banner(`${prize.name} drives alongside and goes up in flame!`);
-        if (enemy.hull <= 0) this.onEnemyDefeated(enemy, false);
+        this.fleetOrder = 'engage'; fleet.shift(); this.afloat.launch(prize, enemy);
         return;
       }
       const cls = SHIP_BY_ID.get(prize.classId);
@@ -962,7 +973,8 @@ export class Game {
     this.replay?.event('sunk', `${enemy.name} sinks`);
     enemy.alive = false;
     enemy.sunk = true;
-    const loot = salvageShip(this.world, enemy, { playerWon: true });
+    this.afloat?.spill(enemy, 3);
+    const loot = salvageShip(this.world, enemy, { playerWon: true }); this.praise();
     this.ui.toast(`${enemy.name} strikes her colours. ${loot.gold} gold recovered.`, 'gold', 5000);
     this.audio.sfx('treasure');
     notifyQuest(this.world, 'shipDefeated', { entityId: enemy.id });
@@ -1021,6 +1033,8 @@ export class Game {
     this.world.flags.atPort = nearest?.port.id || null;
     this.audio.setMode('tense', 0.3);
   }
+
+  praise() { const h = seasonHand(this.world.ship, this.world.rng); if (h) this.world.log(`${h.name}, ${h.trade.toLowerCase()}, did well today and is the better for it.`, 'crew'); }
 
   /** The Black Draught: some of the day's fallen open their eyes again. */
   reviveFallen() {
@@ -1081,7 +1095,7 @@ export class Game {
       this.audio.sfx('treasure');
       this.world.awardFame(3, `Boarded ${enemy.name}`);
       this.world.ship.crew = Math.max(1, this.world.ship.crew - Math.floor((ctx.boarding.atkLoss || 0) * 0.5));
-      const loot = salvageShip(this.world, enemy, { playerWon: true });
+      const loot = salvageShip(this.world, enemy, { playerWon: true }); this.praise();
       const prize = addPrizeToFleet(this.world, { ...enemy, hull: Math.max(1, enemy.hull) });
       this.lastBoarding = { ok: prize.ok, reason: prize.reason, fleet: this.world.fleet.length };
       this.ui.toast(prize.ok ? `Prize taken: ${loot.gold} gold and ${prize.prize?.name || enemy.name} joins your fleet.` : `Prize taken, but she cannot be kept: ${prize.reason}`, 'gold', 8000);
@@ -1851,7 +1865,7 @@ export class Game {
       if (deckVis?.floorAt) { pPos.y = deckVis.floorAt(pPos.x, pPos.z); ePos.y = deckVis.floorAt(ePos.x, ePos.z); }
     }
     if (!this.duelPlayerChar) this.duelPlayerChar = createCharacter(this.scene, { kind: 'captain', name: 'duelPlayer' });
-    const foeKind = deckOf?.kind === 'navy' ? 'guard' : this._guardianDuel ? 'native' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
+    const foeKind = deckOf?.kind === 'navy' || context === 'watch' ? 'guard' : this._guardianDuel ? 'native' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
     this.duelEnemyChar?.root.setEnabled(false);
     this.duelEnemyChar = (foes[foeKind] ||= createCharacter(this.scene, { kind: foeKind, name: `duelEnemy_${foeKind}` }));
     this.duelPlayerChar.root.setEnabled(true);
@@ -2306,7 +2320,7 @@ export class Game {
     const events = stealth.update(dt, player);
     for (const ev of events) {
       if (ev.type === 'spotted') { this.audio.sfx('error'); this.ui.toast('A guard shouts! Run!', 'bad', 3000); }
-      if (ev.type === 'caught') this.onStealthCaught();
+      if (ev.type === 'caught') { this.onStealthCaught(); return; }
       if (ev.type === 'escaped') { /* escape handled below */ }
     }
     if (!this.stealth) return; // caught: already marched off
@@ -2349,9 +2363,20 @@ export class Game {
   }
 
   onStealthCaught() {
+    const w = this.world, at = this.playerChar.root.position.clone(), yaw = this.playerChar.root.rotation.y;
+    this.ui.banner('Caught!'); this.ui.toast('The sergeant of the watch steps in front of you. Cut your way out!', 'bad', 4500);
+    const duel = new DuelState({ player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina }, modifiers: w.modifiers, loadout: effectiveLoadout(w.player, w.modifiers), crateAvailable: false, enemy: { skill: 6, hp: 85, name: 'the sergeant of the watch' }, rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy });
+    this.playerChar.root.setEnabled(false);
+    this.startDuelMode({ duel, context: 'watch', title: 'The Watch', stage: { player: at, enemy: new Vector3(at.x + Math.sin(yaw) * 2.3, at.y, at.z + Math.cos(yaw) * 2.3) }, onEnd: (res) => {
+      if (res.outcome !== 'win') { this.gaol(); return; }
+      this.ui.banner('Over the wall and away'); this.ui.toast(this.stealth?.prisonerFreed ? 'You both make the boat with the whole town awake behind you.' : 'You make the boat with the whole town awake behind you.', 'good', 6000);
+      const port = w.ports[this.stealthPortId]; if (port) port.suspicion = Math.min(1.5, (port.suspicion || 0) + 0.3); this.finishStealth(!!this.stealth?.prisonerFreed);
+    } });
+  }
+
+  gaol() {
     const w = this.world;
-    this.ui.banner('Caught!');
-    this.ui.toast('Guards drag you before the governor. You lose gold, cargo and dignity.', 'bad', 8000);
+    this.ui.toast('Two nights in the cells. The governor keeps your cargo, much of your gold and some of your dignity.', 'bad', 8000);
     w.player.gold = Math.floor(w.player.gold * 0.6);
     for (const k of Object.keys(w.ship.cargo)) delete w.ship.cargo[k];
     w.time.hour = 8;
@@ -3140,6 +3165,13 @@ export class Game {
         this.openTavern(w.flags.atPort);
         break;
       }
+      case 'share-plunder': {
+        const res = sharePlunder(w);
+        this.ui.toast(res.ok ? `Shares paid: ${fmt(res.due)} gold. The crew cheers you to the rafters.` : res.reason, res.ok ? 'gold' : 'bad', 4500);
+        if (res.ok) this.audio.sfx('coin');
+        this.openTavern(w.flags.atPort);
+        break;
+      }
       case 'buy-round': {
         const res = buyRound(w);
         this.ui.toast(res.ok ? 'The crew drinks your health.' : res.reason, res.ok ? 'good' : 'bad');
@@ -3444,8 +3476,9 @@ export class Game {
       adjustMorale(w, 25, 'You pay the crew and the knives go away.');
       this.ui.toast('The crew is paid. For now.', 'good');
     } else if (kind === 'duel') {
-      const duel = new DuelState({ player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina }, modifiers: w.modifiers, loadout: effectiveLoadout(w.player, w.modifiers), enemy: { skill: 6, name: 'the ringleader' }, rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy });
+      const duel = new DuelState({ player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina }, modifiers: w.modifiers, loadout: effectiveLoadout(w.player, w.modifiers), enemy: { skill: 6, name: ringleader(w.ship)?.name || 'the ringleader' }, rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy });
       this.startDuelMode({ duel, context: 'mutiny', title: 'The Ringleader', onEnd: (r) => {
+        const lead = ringleader(w.ship); if (r.outcome === 'win' && lead) { w.ship.hands = w.ship.hands.filter((h) => h !== lead); w.ship.crew = Math.max(1, w.ship.crew - 1); }
         if (r.outcome === 'win') { adjustMorale(w, 20, 'You beat the ringleader. The crew remembers why they fear you.'); }
         else { w.ship.crew = Math.max(1, Math.floor(w.ship.crew * 0.6)); w.player.gold = Math.floor(w.player.gold * 0.5); this.ui.toast('You lose the fight and half the crew rows for shore.', 'bad'); }
         this.mode = 'sail';

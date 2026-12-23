@@ -199,7 +199,10 @@ export function questTick(world, dt) {
     }
     if ((q.type === 'bounty' || q.type === 'intercept') && q.targetEntityId) {
       const t = world.entities.find((e) => e.id === q.targetEntityId);
-      if (!t) completeQuest(world, q.id);
+      if (!t) { // beaten ships are reported when they strike; this one only sailed out of sight
+        const p = world.playerPos || { x: 2000, z: 1400 }, a = world.rng.float(0, Math.PI * 2);
+        const e = world.ai.spawnShip({ kind: q.type === 'bounty' ? 'pirate' : 'merchant', nation: q.type === 'bounty' ? 'Pirate' : undefined, x: p.x + Math.cos(a) * 900, z: p.z + Math.sin(a) * 900, name: q.targetName }); q.targetEntityId = e?.id ?? null;
+      }
     }
     if (q.type === 'hunt' && q.targetNemesis && world.nemesisState[q.targetNemesis]?.defeated) {
       completeQuest(world, q.id);
