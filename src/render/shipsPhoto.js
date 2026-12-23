@@ -332,7 +332,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
 
   const deckAt = (z) => (profile(H.deck, z / sz) - 0.3) * sy, stern = -cls.length / 2;
   const lampY = deckAt(stern * 0.93) + 1.9 * sy;
-  const lamp = MeshBuilder.CreateSphere(`lantern_${nameKey}`, { diameter: 0.34, segments: 6 }, scene); lamp.material = sharedMats(scene).glow; lamp.parent = root; lamp.position.set(0, lampY, stern * 0.97); lamp.isPickable = false;
+  const lamp = MeshBuilder.CreateSphere(`lantern_${nameKey}`, { diameter: 0.34, segments: 6 }, scene); lamp.material = sharedMats(scene).glow; lamp.parent = root; lamp.position.set(0, lampY, stern * 0.97); lamp.isPickable = false; root.gaLamps = [[0, lampY + 0.5, stern * 1.16, 5.5], [0, deckAt(0) + 3.4 * sy, cls.length * 0.04, 3.2]];
   const fw = Math.max(1.8, cls.length * 0.115), topM = rig.plan.masts.includes('main') ? 'main' : rig.plan.masts[0];
   const mastZ = (m) => H.masts[['fore', 'main', 'mizzen'].indexOf(m)] * sz;
   const flag = createFlag(scene, nation, { width: fw, height: fw * 0.62 }); flag.parent = root; flag.position.set(0, lampY + fw * 0.5, stern * 1.02); flag.name = `flag_${nameKey}`;

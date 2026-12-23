@@ -11,7 +11,7 @@ import { createRenderer, QualityController } from '../render/scene.js';
 import { FFTOcean } from '../render/ocean.js';
 import { SkySystem } from '../render/sky.js';
 import { buildShipMesh, ShipBody, pointOfSail } from '../render/ship.js';
-import { buildPortVisuals, buildDistantIsland, generateTownLayout, islandHeightAt, walkHeightAt } from '../render/port.js';
+import { buildPortVisuals, buildDistantIsland, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, prewarmCharacters } from '../render/character.js';
 import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
@@ -434,6 +434,15 @@ export class Game {
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
   }
 
+  /** After dark the flagship carries real fire: one lamp over the stern, one amidships. */
+  lightShip() {
+    if (this.mode === 'treasure' && this.digScene && this.lampLit()) { shipLamps(this.scene, [Object.assign(this.digScene.lantern.clone(), { power: 5 + Math.sin(performance.now() * 0.013) * 0.25 }), Object.assign(this.digScene.lantern.clone(), { power: 0 })]); return; }
+    const at = this.playerVisual?.root, spots = at?.gaLamps;
+    if (!spots || !['sail', 'battle', 'duel'].includes(this.mode) || !at.isEnabled()) { shipLamps(this.scene, null); return; }
+    const lit = this.lampLit() ? 1 : 0, M = at.computeWorldMatrix(true), flick = 1 + Math.sin(performance.now() * 0.011) * 0.04 + Math.sin(performance.now() * 0.0273) * 0.03;
+    shipLamps(this.scene, spots.map(([x, y, z, power]) => Object.assign(Vector3.TransformCoordinates(new Vector3(x, y, z), M), { power: power * lit * flick })));
+  }
+
   setShipCrewAnimation(active) {
     for (const c of this.playerVisual?.crew || []) {
       try { c.setAnimationActive?.(active); } catch { /* ignore */ }
@@ -523,6 +532,7 @@ export class Game {
     if (!paused) this.updateAI(dt, paused);
     this.updateProjectiles(dt);
     this.updateEnvironmentVisuals(dt);
+    this.lightShip();
     this.updateRoom(dt);
     if (this.wildlife) {
       const atSea = ['sail', 'battle'].includes(this.mode) && !!this.body;

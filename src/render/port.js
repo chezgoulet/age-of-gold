@@ -42,6 +42,14 @@ function lampPool(scene, count) {
   }
   return pool;
 }
+/** The same lamps, lent to a ship's own lanterns while she is at sea after dark. Pass null to put them out. */
+const SHIP_LAMPS = {};
+export function shipLamps(scene, spots) {
+  const pool = LAMP_POOL.get(scene) || (spots ? lampPool(scene, 2) : null); if (!pool) return;
+  if (!spots) { if (pool.owner === SHIP_LAMPS) { pool.owner = null; for (const l of pool.lights) l.intensity = 0; } return; }
+  if (pool.owner !== SHIP_LAMPS) { pool.owner = SHIP_LAMPS; for (const l of pool.lights) { l.intensity = 0; l.diffuse = new Color3(1, 0.62, 0.30); } }
+  spots.forEach((p, i) => { const l = pool.lights[i]; if (l) { l.position.copyFrom(p); l.intensity = p.power; } });
+}
 const sharedMat = (key, make) => { if (!MAT_CACHE.has(key)) MAT_CACHE.set(key, make()); return MAT_CACHE.get(key); };
 
 const NATION_FLAG = { England: '#c9463f', France: '#4a6fbf', Spain: '#d8b13c', Netherlands: '#e08a3c', Pirate: '#333333', Native: '#5f8a4c' };

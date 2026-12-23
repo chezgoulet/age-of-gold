@@ -208,6 +208,9 @@ class TerrainPlugin extends MaterialPluginBase {
         float broadTint = 0.80 + 0.40 * tNoise(wp * 0.013 + 3.0) * (0.75 + 0.5 * n2);
         alb *= broadTint;
         alb = mix(alb, alb * vec3(1.16, 1.02, 0.62), (1.0 - sand) * (1.0 - rock) * soft * smoothstep(0.52, 0.85, n1) * 0.7);
+        // Turf is not a lawn: olive overall, straw where it dries, deep where it holds water.
+        float turf = (1.0 - sand) * (1.0 - rock) * soft * (1.0 - forest * 0.6), dry = tNoise(wp * 0.075 + 21.0);
+        alb = mix(alb, alb * mix(vec3(0.74, 0.80, 0.74), vec3(1.34, 1.06, 0.66), smoothstep(0.25, 0.8, dry)) * vec3(1.0, 0.92, 0.84), turf);
         float wet = 1.0 - smoothstep(0.10, 0.62, y + (n2 - 0.5) * 0.22);
         alb *= mix(1.0, 0.56, wet);
         if (terrOrigin.w > 0.0 && y < 0.2) { // caustics, seen from below the surface

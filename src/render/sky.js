@@ -235,8 +235,11 @@ export class SkySystem {
     const stormDim = (1 - w.storm * 0.72) * (1 - (w.force || 0) * 0.6);
     let zenith = mixC3(new Color3(0.075, 0.215, 0.56), new Color3(0.085, 0.13, 0.33), low);
     let horizon = mixC3(new Color3(0.50, 0.68, 0.86), new Color3(0.95, 0.46, 0.22), low * 0.92);
-    zenith = mixC3(zenith, new Color3(0.0035, 0.006, 0.017), night);
-    horizon = mixC3(horizon, new Color3(0.014, 0.024, 0.048), night);
+    zenith = mixC3(zenith, new Color3(0.0055, 0.011, 0.030), night);
+    horizon = mixC3(horizon, new Color3(0.022, 0.040, 0.078), night);
+    // Afterglow: the sun is gone but the sky has not heard yet.
+    const dusk = Math.exp(-(((sinElev + 0.07) / 0.13) ** 2)) * (1 - w.storm * 0.8);
+    zenith = zenith.add(new Color3(0.030, 0.040, 0.115).scale(dusk)); horizon = horizon.add(new Color3(0.42, 0.17, 0.10).scale(dusk * Math.min(1, night * 2.2)));
     // A hurricane shuts out the day: a low, slate-green lid with no horizon.
     const gale = Math.max(0, Math.min(1, ((w.force || 0) - 0.15) / 0.7)), lid = 1 - gale * 0.72;
     zenith = mixC3(zenith, new Color3(0.05, 0.075, 0.085), gale * 0.8).scale(lid); horizon = mixC3(horizon, new Color3(0.20, 0.245, 0.24), gale * 0.85).scale(lid);
@@ -269,16 +272,16 @@ export class SkySystem {
     const refreshLights = this._lightClock >= 0.2 || w.lightning > 0.05;
     if (refreshLights) this._lightClock = 0;
     const moon = new Vector3(0.45, 0.62, 0.55).normalize(), day = Math.max(0, elevation);
-    const lit = night > 0.6 ? moon : dir;
+    const lit = night > 0.45 ? moon : dir;
     if (this.sunLight && refreshLights) {
       this.sunLight.direction = new Vector3(lit.x, Math.max(lit.y, 0.09), lit.z).normalize().scale(-1);
-      this.sunLight.intensity = night > 0.6 ? 0.95 * (night - 0.6) / 0.4 * stormDim : (0.25 + Math.pow(day, 0.55) * 4.9) * stormDim * (1 - night / 0.6);
-      this.sunLight.diffuse = night > 0.6 ? new Color3(0.55, 0.68, 1.0) : mixC3(new Color3(1, 0.94, 0.84), new Color3(1.0, 0.55, 0.26), low);
+      this.sunLight.intensity = night > 0.45 ? 1.5 * (night - 0.45) / 0.55 * stormDim : (0.25 + Math.pow(day, 0.55) * 4.9) * stormDim * (1 - night / 0.45);
+      this.sunLight.diffuse = night > 0.45 ? new Color3(0.55, 0.68, 1.0) : mixC3(new Color3(1, 0.94, 0.84), new Color3(1.0, 0.55, 0.26), low);
     }
     if (this.sunLight) this.sunLight.position.copyFrom(camera.position).addInPlace(lit.scale(300));
     if (this.hemi && refreshLights) {
       // The afterglow: a low sun leaves the streets to the light of the whole sky.
-      this.hemi.intensity = (0.16 + low * 0.42 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * (0.22 + w.storm * 0.22);
+      this.hemi.intensity = (0.16 + low * 0.42 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * (0.30 + w.storm * 0.22) + dusk * 0.26;
       this.hemi.diffuse = mixC3(mixC3(new Color3(0.60, 0.77, 1.0), new Color3(0.78, 0.66, 0.72), low), new Color3(0.34, 0.46, 0.8), night);
       this.hemi.groundColor = mixC3(new Color3(0.40, 0.34, 0.25), new Color3(0.05, 0.08, 0.13), night);
     }

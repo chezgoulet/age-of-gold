@@ -59,7 +59,7 @@ class FoliagePlugin extends MaterialPluginBase {
       CUSTOM_FRAGMENT_MAIN_BEGIN: `{
         float gaNear = distance(vPositionW, vEyePosition.xyz);
         float gaDots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-        if (gaNear < 5.5 && gaDots > smoothstep(1.2, 5.5, gaNear)) discard;
+        if (gaNear < 5.5 && vPositionW.y > vEyePosition.y - 1.0 && gaDots > smoothstep(1.2, 5.5, gaNear)) discard;
       }`,
       // Sunlight through leaves: strongest looking towards the sun.
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `{
@@ -274,7 +274,7 @@ function grass(kind, l) {
   for (let i = 0; i < (l ? 3 : 0); i++) {
     const a = r.float(0, 6.28), w = r.float(0.26, 0.42), h = r.float(0.16, 0.27), cx = r.float(-0.3, 0.3), cz = r.float(-0.3, 0.3);
     const x = Math.cos(a) * w, z = Math.sin(a) * w, lx = r.float(-0.12, 0.12), lz = r.float(-0.12, 0.12), u = r.float(0, 0.45) * (uv.u1 - uv.u0);
-    const id = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, t]) => g.v(V(cx + x * s + lx * t, t * h - 0.04, cz + z * s + lz * t), up, uv.u0 + u + (s < 0 ? 0 : 0.55 * (uv.u1 - uv.u0)), t ? uv.v1 : uv.v0, 0.8 + 0.2 * t, 0, t * 0.12));
+    const id = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, t]) => g.v(V(cx + x * s + lx * t, t * h - 0.04, cz + z * s + lz * t), up, uv.u0 + u + (s < 0 ? 0 : 0.55 * (uv.u1 - uv.u0)), t ? uv.v1 : uv.v0, 1.0 + 0.2 * t, 0, t * 0.12));
     g.quad(id[0], id[1], id[2], id[3]);
   }
   if (l) return g.data();
@@ -288,7 +288,24 @@ function grass(kind, l) {
   return g.data();
 }
 
+// Wild flowers: a spray of stems, each with an open five-petalled head.
+function flower(hue, l) {
+  const g = new Geo(), r = new RNG(`flower${hue}`), B = ATLAS.banana, K = ATLAS.palmbark, up = V(0, 1, 0), gu = B.u0 + (B.u1 - B.u0) * 0.26, gv = (B.v0 + B.v1) / 2, pu = (K.u0 + K.u1) / 2, pv = K.v0 + (K.v1 - K.v0) * 0.8;
+  const petal = [[1.75, 1.7, 1.6], [1.9, 0.55, 0.16], [0.95, 0.5, 1.75]][hue], heart = [[1.9, 1.35, 0.2], [2.0, 1.5, 0.2], [1.9, 1.8, 1.1]][hue];
+  const vert = (p, n, u, v, c, sw) => { const i = g.v(p, n, u, v, 1, 0, sw); for (let k = 0; k < 3; k++) g.c[i * 4 + k] = c[k]; return i; };
+  for (let i = 0; i < (l ? 5 : 11); i++) {
+    const a = r.float(0, 6.28), d = 0.55 * Math.sqrt(r.next()), x = Math.cos(a) * d, z = Math.sin(a) * d, h = r.float(0.16, 0.38), w = 0.006, R = r.float(0.032, 0.052) * (l ? 1.6 : 1), lean = r.float(-0.05, 0.05), top = V(x + lean, h, z + lean), sg = [0.7, 0.8, 0.6];
+    if (!l) { const q = [V(x - w, 0, z), V(x + w, 0, z), V(x + lean + w, h, z + lean), V(x + lean - w, h, z + lean)].map((p, k) => vert(p, up, gu, gv, sg, k > 1 ? 0.1 : 0)); g.quad(q[0], q[1], q[2], q[3]); }
+    const tiltX = r.float(-0.5, 0.5), tiltZ = r.float(-0.5, 0.5), at = (ang, rad, y) => V(top.x + Math.cos(ang) * rad, top.y + y + Math.cos(ang) * rad * tiltX + Math.sin(ang) * rad * tiltZ, top.z + Math.sin(ang) * rad), n = V(-tiltX, 1, -tiltZ).normalize(), shade = r.float(0.8, 1.1), c = petal.map((v) => v * shade), mid = vert(at(0, 0, 0.004), n, pu, pv, heart, 0.1);
+    for (let k = 0; k < 5; k++) { const b = k / 5 * 6.283 + a, e = [at(b - 0.5, R * 0.62, 0.006), at(b, R, 0.014), at(b + 0.5, R * 0.62, 0.006)].map((p) => vert(p, n, pu, pv, c, 0.1)); g.i.push(mid, e[0], e[1], mid, e[1], e[2]); }
+  }
+  return g.data();
+}
+
 const SPECIES = {
+  flower0: { lod: [() => flower(0, 0), () => flower(0, 1)], swap: 14, far: 58 },
+  flower1: { lod: [() => flower(1, 0), () => flower(1, 1)], swap: 14, far: 58 },
+  flower2: { lod: [() => flower(2, 0), () => flower(2, 1)], swap: 14, far: 58 },
   palm0: { lod: [() => palm(1, 0), () => palm(1, 1)], swap: 48, far: 1e9, shadow: true },
   palm1: { lod: [() => palm(2, 0), () => palm(2, 1)], swap: 48, far: 1e9, shadow: true },
   tree0: { lod: [() => broadleaf(0, 0), () => broadleaf(0, 1)], swap: 44, far: 1e9, shadow: true },
@@ -324,6 +341,9 @@ function instanced(scene, sp, l, list, parent, live = false) {
 }
 
 const tint = (r, base = 1) => { const w = r.float(-0.12, 0.16), b = base * r.float(0.8, 1.14); return [b * (1 + w), b, b * (1 - w * 0.8), 1]; };
+
+// Grass goes over to straw in dry patches and stays deep green in the hollows.
+const turf = (r, x, z) => { const d = 0.5 + 0.28 * Math.sin(x * 0.11 + 2 * Math.sin(z * 0.05)) + 0.22 * Math.sin(z * 0.17 - x * 0.06), k = d + r.float(-0.22, 0.22), b = r.float(0.78, 1.08); return [b * (0.82 + 0.62 * k), b * (0.86 + 0.12 * k), b * (0.88 - 0.34 * k), 1]; };
 
 // Deterministic planting plan for an island in island-local space.
 export function plantIsland(layout, { distant = false, density = 1 } = {}) {
@@ -381,7 +401,10 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     if (f > 0.7 && k < 0.72) continue;
     if (road(x, z) > 0.12 || blocked(x, z, 0.5)) continue;
     const y = height(x, z); if (y < 1.35 || slopeAt(x, z) > 0.8) continue;
-    out.push({ sp: s < 34 || k > 0.8 ? 'grass1' : 'grass0', x, y, z, s: r.float(0.65, 1.35), yaw: r.float(0, 6.28), c: tint(r, 1.05) });
+    out.push({ sp: s < 34 || k > 0.8 ? 'grass1' : 'grass0', x, y, z, s: r.float(0.65, 1.35), yaw: r.float(0, 6.28), c: turf(r, x, z) });
+    // Flowers keep company: drifts of one kind, then none for a while.
+    const drift = Math.sin(x * 0.083 + 1.3) * Math.sin(z * 0.071 - 0.6) + 0.45 * Math.sin(x * 0.031 - z * 0.043);
+    if (s > 30 && f < 0.6 && drift > 0.35 && r.next() < 0.05 + (drift - 0.35) * 0.16) out.push({ sp: `flower${(Math.floor(x / 34) * 7 + Math.floor(z / 34) * 5 & 255) % 3}`, x: x + 0.2, y, z: z + 0.2, s: r.float(0.8, 1.35), yaw: r.float(0, 6.28), c: [1, 1, 1, 1] });
   }
   return out;
 }
@@ -390,7 +413,7 @@ export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
   const root = new TransformNode('flora', scene); root.parent = parent;
   const size = distant ? 4000 : 44, turf = 26, chunks = new Map();
   for (const p of plan) {
-    const small = p.sp === 'fern', k = distant ? size : p.sp.startsWith('grass') ? turf : small ? size : size * 1.7;
+    const small = p.sp === 'fern', k = distant ? size : p.sp.startsWith('grass') || p.sp.startsWith('flower') ? turf : small ? size : size * 1.7;
     const key = distant ? p.sp : `${p.sp}:${Math.floor(p.x / k)}:${Math.floor(p.z / k)}`;
     if (!chunks.has(key)) chunks.set(key, { sp: p.sp, list: [], x: 0, z: 0, k });
     const c = chunks.get(key); c.list.push(p); c.x += p.x; c.z += p.z;

@@ -244,12 +244,13 @@ export function buildDigSite(scene, treasure) {
   if (propsReady()) { new PropField().add('chest', 0, 0, 0, 0.5, 1).build(scene, hoard, 'hoard'); const f = new PropField(); const at = (n, x, z, yaw, k = 1) => f.add(n, x, heightAt(SX + x, SZ + z) - Y - 0.03, z, yaw, k);
     at('barrel', 3.4, -2.6, 1); at('lantern', 2.5, -2.2, 0.4); at('crate', 4.4, -2.1, 0.3); at('basket', 3.6, -1.5, 1); at('bucket', -2.6, -1.4, 0.7); at('bottles', 4.1, -3.2, 2); f.build(scene, spot, 'camp'); }
   { // the longboat that brought them, run up above the tide
-    const boat = new TransformNode('longboat', scene), bx = SX - 6.5, bz = SZ + 5.5, b = new Kit(); boat.parent = root; boat.position.set(bx, heightAt(bx, bz) - 0.05, bz); boat.scaling.setAll(1.75);
+    const boat = new TransformNode('longboat', scene), bx = SX - 6.5, bz = SZ + 5.5, b = new Kit(); boat.parent = root; boat.position.set(bx, Math.min(heightAt(bx, bz), (heightAt(bx + 0.9, bz + 2.6) + heightAt(bx - 0.9, bz - 2.6)) / 2) - 0.2, bz); boat.scaling.setAll(1.75);
     dugout(b, 3.4); for (const z of [-0.8, 0, 0.8]) b.box('planks', 0, 0.42, z, 0.72, 0.03, 0.16, [0.9, 0.75, 0.55]); for (const e of [-1, 1]) { b.beam('timber', [e * 0.16, 0.47, -1.2], [e * 0.2, 0.47, 1.25], 0.028, [1.1, 0.92, 0.68]); b.box('timber', e * 0.21, 0.47, 1.4, 0.09, 0.015, 0.34, [1.1, 0.92, 0.68]); }
     b.build(scene, boat, 'longboat'); boat.rotation.set(Math.atan2(heightAt(bx, bz - 2) - heightAt(bx, bz + 2), 4), 0.35, 0.09);
   }
   let shown = 0;
   return {
+    lantern: new Vector3(origin.x + 2.5, base.y + heightAt(SX + 2.5, SZ - 2.2) + 0.9, origin.z - 2.2),
     root, origin, mound, chest: hoard, flora: isle.flora, layout: isle.layout, heightAt,
     /** Where the digger stands, in world space, and which way they face. */
     stand: { x: origin.x + 1.7, y: base.y + heightAt(SX + 1.7, SZ - 0.6), z: origin.z - 0.6, yaw: Math.atan2(-1.7, 0.6) },
