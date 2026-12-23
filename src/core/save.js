@@ -150,7 +150,7 @@ export function migrate(data) {
     },
     4: (d) => {
       // v5: the sea grew, islands were separated and +z became north.
-      for (const p of [d.playerPos, d.body, ...(d.entities || []), ...(d.fleet || [])]) migrateLegacyPoint(p);
+      for (const p of [d.playerPos, d.body, d.view, ...(d.entities || []), ...(d.fleet || [])]) migrateLegacyPoint(p);
       v = 5;
       return d;
     },

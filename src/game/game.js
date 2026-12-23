@@ -27,7 +27,8 @@ import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
 import { townProfile, townMoodLine } from '../sim/towns.js';
 import { createTownGI, createGodRays } from '../render/gi.js';
-import { buildBallroom, buildRuinScene, buildDigSite, buildSimpleShip } from './scenes.js';
+import { buildSimpleShip } from './scenes.js';
+import { buildBallroom, buildRuinScene, buildDigSite } from '../render/setpieces.js';
 import { Input, DEFAULT_BINDINGS } from '../core/input.js';
 import { AudioEngine } from '../core/audio.js';
 import { Settings } from '../core/settings.js';
@@ -354,7 +355,7 @@ export class Game {
     const w = this.world.weather, cam = this.camera.globalPosition;
     setFoliageWind(w.windDir + Math.PI, w.windSpeed + (w.storm || 0) * 22, dt);
     const range = { low: 0.5, medium: 0.75, high: 1 }[this.renderer.quality] ?? 1;
-    const pv = this.portVisual?.root?.isEnabled() ? this.portVisual : null;
+    const pv = this.cityScene || this.digScene || this.danceScene || (this.portVisual?.root?.isEnabled() ? this.portVisual : null);
     for (const f of pv?.flags || []) f.updateFlag(performance.now() / 1000, w.windDir + Math.PI, Math.min(1, w.windSpeed / 18));
     const changed = pv?.flora?.update(cam.x, cam.z, range);
     if ((this._farClock = (this._farClock ?? 0) - dt) <= 0) {
@@ -431,6 +432,8 @@ export class Game {
     // Weather, sky, ocean every frame.
     this.ocean.update(dt, { wind: { dir: this.world.weather.windDir + Math.PI, speed: this.world.weather.windSpeed } });
     const skyState = this.sky.update(dt, this.world, this.camera, this.world.playerPos);
+    // Indoors, daylight stays outside and the candles do the work.
+    if (this.danceScene && this.mode === 'dance') { this.sky.sunLight.intensity = 0; this.sky.hemi.intensity = 0.34; }
     this.updateWorldDressing(dt);
     this.ocean.applySun({ ...skyState, direction: skyState.sunDir, storm: this.world.weather.storm });
     this.audio.setWeatherAmbient({ wind: this.world.weather.windSpeed, storm: this.world.weather.storm });
@@ -1653,12 +1656,6 @@ export class Game {
       }
     }
     for (const c of layout.clutter || []) { const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), r = c.r + 0.35; if (d < r && d > 1e-4) { x = c.x + (dx / d) * r; z = c.z + (dz / d) * r; } }
-    // Rich towns get a fountain at the plaza centre.
-    if (this.portVisual?.profile?.wealth >= 3 && layout.buildings?.some((b) => b.open)) {
-      const fx = 0, fz = 6, fr = 2.6;
-      const dx = x - fx, dz = z - fz, d = Math.hypot(dx, dz);
-      if (d < fr) { x = fx + (dx / (d || 1)) * fr; z = fz + (dz / (d || 1)) * fr; }
-    }
     return { x, z };
   }
 
@@ -2042,10 +2039,10 @@ export class Game {
     this.danceScene?.update(dt, dance);
     const cam = this.camera;
     const origin = this.danceScene.origin;
-    cam.target = new Vector3(origin.x, origin.y + 2, origin.z);
+    cam.target = new Vector3(origin.x, origin.y + 1.35, origin.z);
     cam.alpha = -Math.PI / 2 + Math.sin((performance.now() / 1000 - this.danceStart) * 0.12) * 0.22;
-    cam.beta = 1.14;
-    cam.radius = 9.2;
+    cam.beta = 1.33;
+    cam.radius = 7.2;
     if (paused) { this.ui.updateDanceUI(dance); return; }
     if (dance.phase === 'dancing') {
       if (this.input.consume('danceUp')) this.danceHit('up');
@@ -2477,7 +2474,7 @@ export class Game {
     this.digScene = buildDigSite(this.scene, treasure);
     if (!this.playerChar) this.playerChar = createCharacter(this.scene, { kind: 'captain', name: 'player' });
     this.playerChar.root.setEnabled(true);
-    this.playerChar.root.position.copyFrom(this.digScene.root.position).addInPlace(new Vector3(4, 1.4, 4));
+    { const p = this.digScene.stand; this.playerChar.setPosition(p.x, p.y, p.z); this.playerChar.setRotation(p.yaw); this.playerChar.setBaseState?.('workHarvest'); }
     this.digChar = this.playerChar;
     this.ui.banner(treasure.name, 2600);
     this.ui.prompt('<kbd>Space</kbd> dig');
@@ -2489,11 +2486,11 @@ export class Game {
   updateTreasure(dt, paused) {
     if (paused) return;
     if (this.input.consume('pause')) { this.finishTreasure(false); return; }
-    this.digScene.update(dt);
-    const cam = this.camera;
-    cam.target = this.digScene.origin.clone().add(new Vector3(0, 2, 0));
-    cam.alpha = -Math.PI / 2 + 0.4;
-    cam.beta = 1.25; cam.radius = 18;
+    this.digScene.update(dt, this.dig.status === 'found' ? 1 : this.dig.progress / this.dig.required);
+    this.playerChar.update(dt, 0);
+    const cam = this.camera, shot = this.digScene.camera;
+    cam.target = shot.target.clone(); cam.alpha = -Math.PI / 2 + 0.4; cam.beta = shot.beta; cam.radius = shot.radius;
+    this.ocean.follow({ x: this.digScene.origin.x, z: this.digScene.origin.z });
     if (this.dig.status === 'found' && !this._treasureClaimed) {
       this._treasureClaimed = true;
       const claim = claimTreasure(this.world, this.dig.treasure);
@@ -2506,7 +2503,6 @@ export class Game {
         this.ui.toast(`Buried with the hoard: ${relic.name} (${relic.rarity}).`, 'gold', 7000);
       }
       this.audio.sfx('treasure');
-      this.digScene.mound.scaling.y = 0.2;
       setTimeout(() => this.finishTreasure(true), 1200);
       return;
     }
@@ -2530,6 +2526,7 @@ export class Game {
     this.digScene?.dispose();
     this.digScene = null;
     this.dig = null;
+    this.playerChar?.setIdleMode?.();
     this.playerChar?.root.setEnabled(false);
     this.audio.setMode('sail', 0.4);
     if (!found) this.ui.toast('You leave the spade in the sand.', 'info');
@@ -2552,12 +2549,12 @@ export class Game {
     this.ui.hideScreen();
     if (!this.playerChar) this.playerChar = createCharacter(this.scene, { kind: 'captain', name: 'player' });
     this.playerChar.root.setEnabled(true);
-    this.cityCharPos = { x: 0, z: 34 };
+    this.cityCharPos = { ...this.cityScene.spawn };
     this.cameraYaw = Math.PI;
     this.cameraPitch = 0.05;
     this.cityVisitedZones = 0;
     this.lastCityHp = this.cityRun.hp;
-    this.playerChar.setPosition(this.cityScene.origin.x, 0.35, this.cityScene.origin.z + 34);
+    this.playerChar.setPosition(this.cityScene.origin.x + this.cityCharPos.x, this.cityScene.heightAt(this.cityCharPos.x, this.cityCharPos.z), this.cityScene.origin.z + this.cityCharPos.z);
     this.playerChar.setRotation(Math.PI);
     this.audio.setMode('tense', 0.4);
     this._cityGlyphUI = false;
@@ -2587,21 +2584,21 @@ export class Game {
       const right = { x: Math.cos(this.cameraYaw), z: -Math.sin(this.cameraYaw) };
       this.cityCharPos.x += (fwd.x * mz + right.x * mx) * speed * dt;
       this.cityCharPos.z += (fwd.z * mz + right.z * mx) * speed * dt;
-      const r = Math.hypot(this.cityCharPos.x, this.cityCharPos.z);
-      if (r > 40) { this.cityCharPos.x *= 40 / r; this.cityCharPos.z *= 40 / r; }
+      this.cityCharPos = this.cityScene.resolve(this.cityCharPos, this.cityRun?.status);
       this.playerChar.setRotation(Math.atan2(fwd.x * mz + right.x * mx, fwd.z * mz + right.z * mx));
       moving = 1;
     }
     const origin = this.cityScene.origin;
-    this.playerChar.setPosition(origin.x + this.cityCharPos.x, 0.35, origin.z + this.cityCharPos.z);
+    const ground = this.cityScene.heightAt(this.cityCharPos.x, this.cityCharPos.z);
+    this.playerChar.setPosition(origin.x + this.cityCharPos.x, ground, origin.z + this.cityCharPos.z);
     this.playerChar.update(dt, moving);
     const cam = this.camera;
-    const target = new Vector3(origin.x + this.cityCharPos.x, 2.4, origin.z + this.cityCharPos.z);
+    const target = new Vector3(origin.x + this.cityCharPos.x, ground + 1.5, origin.z + this.cityCharPos.z);
     if (!cam.target) cam.target = target.clone();
     cam.target.copyFrom(target);
     cam.alpha = -this.cameraYaw - Math.PI / 2;
-    cam.beta = 1.2 + this.cameraPitch;
-    cam.radius = 13;
+    cam.beta = clamp(1.42 + this.cameraPitch, 0.5, 1.62);
+    cam.radius = 5.4;
     this.ocean.follow({ x: origin.x + this.cityCharPos.x, z: origin.z + this.cityCharPos.z });
     return moving;
   }
@@ -2612,8 +2609,9 @@ export class Game {
     if (paused) return;
     if (this.input.consume('pause')) { this.finishCity(false); return; }
     const origin = this.cityScene.origin;
-    this.cityScene.update(dt, performance.now() / 1000);
+    this.cityScene.update(dt, performance.now() / 1000, run.status);
     if (run.status === 'cleared') {
+      this.updateRuinWalk(dt);
       // Walk to the altar and claim the treasury.
       const d = Math.hypot(this.cityCharPos.x - this.cityScene.points.altar.x, this.cityCharPos.z - this.cityScene.points.altar.z);
       this.ui.prompt(d < 9 ? '<b>The altar</b> — <kbd>E</kbd> take the treasury' : 'The guardian is broken. The treasury waits at the altar.');
@@ -2676,7 +2674,7 @@ export class Game {
           this.cityScene?.root.setEnabled(true);
           this.ui.modeHud?.classList.remove('hidden');
           this.cameraYaw = Math.PI;
-          this.playerChar.root.position.set(this.cityScene.origin.x, 0.35, this.cityScene.origin.z + 14);
+          this.updateRuinWalk(0);
         } });
       }
       return;
@@ -2951,7 +2949,7 @@ export class Game {
     this.world = world;
     if (!world.ship) world.giveStartingShip('sloop');
     this.mode = 'sail';
-    this.body = new ShipBody({ x: data.view?.x ?? 2000, z: data.view?.z ?? 1400, heading: data.view?.heading ?? 0, classId: world.ship.classId, ocean: this.ocean });
+    this.body = new ShipBody({ x: data.view?.x ?? world.playerPos?.x ?? 0, z: data.view?.z ?? world.playerPos?.z ?? 0, heading: data.view?.heading ?? 0, classId: world.ship.classId, ocean: this.ocean });
     this.ensurePlayerVisual();
     this.ui.setHudVisible(true);
     this.ui.hideScreen();
@@ -2962,7 +2960,9 @@ export class Game {
       this._keepPortView = data.view?.firstPerson ? 'first' : 'third';
       this._restoreCharPos = data.view?.charPos || null;
       this.enterPort(portId);
-      if (this._restoreCharPos) { this.charPos.x = this._restoreCharPos.x; this.charPos.z = this._restoreCharPos.z; this._restoreCharPos = null; }
+      if (this._restoreCharPos) { this.charPos.x = this._restoreCharPos.x; this.charPos.z = this._restoreCharPos.z; this._restoreCharPos = null;
+        // Towns get rebuilt between versions: step out of any wall now standing there.
+        for (let i = 0; i < 4; i++) Object.assign(this.charPos, this.resolveWalkCollision(this.charPos)); }
       if (data.view?.cameraYaw != null) this.cameraYaw = data.view.cameraYaw;
       if (data.view?.weaponDrawn && data.view.weaponDrawn !== 'none') this.drawPortWeapon(data.view.weaponDrawn);
     } else {

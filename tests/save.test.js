@@ -79,3 +79,16 @@ describe('SaveManager fallback storage', () => {
     expect(restored.player.name).toBe('Save Test');
   });
 });
+
+describe('v5 chart migration', () => {
+  it('moves the ship view with the rest of the old chart', () => {
+    const d = migrate({ ...baseState(4), playerPos: { x: 2000, z: 1400 }, view: { x: 2000, z: 1400, heading: 1 } });
+    expect({ x: d.view.x, z: d.view.z }).toEqual({ x: d.playerPos.x, z: d.playerPos.z });
+    expect(d.view.x).not.toBe(2000);
+    expect(d.view.heading).toBe(1);
+  });
+  it('leaves current saves where they are', () => {
+    const d = migrate({ ...baseState(SAVE_VERSION), view: { x: 2000, z: 1400 } });
+    expect(d.view).toEqual({ x: 2000, z: 1400 });
+  });
+});

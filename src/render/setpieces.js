@@ -1,0 +1,244 @@
+// Interiors and wild places away from the ports: the governor's ballroom, the
+// lost cities and the treasure beaches. Lost cities and beaches are real
+// islands made by the same terrain, forest and rock systems as the towns.
+import { Vector3, TransformNode, PointLight, Color3, DynamicTexture, MeshBuilder } from '@babylonjs/core';
+import { RNG } from '../core/rng.js';
+import { Kit } from './architecture.js';
+import { Mat } from './materials.js';
+import { createCharacter } from './character.js';
+import { Crowd, peopleReady } from './people.js';
+import { PropField, propsReady } from './dressing.js';
+import { buildFoliage, plantIsland } from './foliage.js';
+import { rocksReady, scatterRocks } from './rocks.js';
+import { buildTerrain, gridHeight, paintTownMask, terrainParams, terrainReady, coastDistance } from './terrain.js';
+
+const TAU = Math.PI * 2, lin = (hex) => { const c = Color3.FromHexString(hex).toLinearSpace(); return [c.r, c.g, c.b]; };
+const mul = (c, k) => c.map((v) => v * k);
+// Off the western edge of the chart, where no ship can sail.
+const FAR = -4000;
+
+/** An uninhabited island. `plan` and `buildings` keep the forest off clearings. */
+function wildIsland(scene, id, origin, { plateau, plan, buildings = [], rocks = [], density = 1, keep = () => true }) {
+  const root = new TransformNode(`wild_${id}`, scene); root.position.copyFrom(origin);
+  const terra = { ...terrainParams({ id, size: 1, lat: 17, lon: -85 }), plateau };
+  const layout = { portId: id, terra, islandRadius: terra.islandRadius, plateau, buildings, rocks, seaStacks: [], paths: [], plan: { squares: [], streets: [], trees: [], dirt: true, ...plan } };
+  const mask = paintTownMask(scene, layout), terrain = buildTerrain(scene, layout, { mask }); terrain.parent = root;
+  layout.heightAt = (x, z) => gridHeight(layout.grid, x, z);
+  const flora = buildFoliage(scene, plantIsland(layout, { density }).filter(keep), root); flora.freeze?.();
+  if (rocksReady()) scatterRocks(scene, layout, root);
+  return { root, layout, flora, heightAt: layout.heightAt };
+}
+
+// ---- The ballroom ----
+const WALL = { Spain: '#c9a57c', France: '#9fb0ac', England: '#8f9f86', Netherlands: '#a8875f', Pirate: '#8a5a48' };
+const DRAPE = { Spain: '#7a1f22', France: '#23406e', England: '#6e1a24', Netherlands: '#8a4a1c', Pirate: '#3d2430' };
+
+export function buildBallroom(scene, port, daughter) {
+  const root = new TransformNode(`ballroom_${port.id}`, scene), origin = new Vector3(FAR, 120, 2200); root.position.copyFrom(origin);
+  const rng = new RNG(port.id, 'ball'), k = new Kit(), W = 26, D = 20, H = 7.4, hw = W / 2, hd = D / 2;
+  const wall = lin(WALL[port.owner] || WALL.Spain), drape = lin(DRAPE[port.owner] || DRAPE.Spain), walnut = [0.42, 0.27, 0.17], ivory = [1.1, 1.04, 0.92];
+  // Marble chequer floor with a plain border.
+  for (let i = 0; i < W; i++) for (let j = 0; j < D; j++) {
+    const x = i - hw, z = j - hd, edge = i === 0 || j === 0 || i === W - 1 || j === D - 1, t = edge ? [0.5, 0.3, 0.22] : (i + j) % 2 ? [0.13, 0.12, 0.12] : [1, 0.98, 0.94], v = 0.9 + rng.next() * 0.16;
+    k.poly('marble', [[x + 0.01, 0, z + 0.01], [x + 0.99, 0, z + 0.01], [x + 0.99, 0, z + 0.99], [x + 0.01, 0, z + 0.99]], [0, 1, 0], mul(t, v));
+  }
+  k.box('marble', 0, -0.08, 0, W, 0.12, D, [0.1, 0.09, 0.08]);
+  // Each wall is dressed in its own frame: u along the wall, `o` metres into the room.
+  const walls = [[0, hd, W, 2], [0, -hd, W, 0], [-hw, 0, D, 1], [hw, 0, D, 3]];
+  for (const [x, z, L, q] of walls) {
+    k.place(x, 0, z, q); const n = [0, 0, 1], h = L / 2, bays = Math.round(L / 4.4), bay = L / bays;
+    k.poly('plaster', [[-h, 1.2, 0], [h, 1.2, 0], [h, H, 0], [-h, H, 0]], n, wall);
+    k.box('planks', 0, 0.6, 0.03, L, 1.2, 0.06, walnut, 'b'); k.box('timber', 0, 1.24, 0.07, L, 0.09, 0.14, mul(walnut, 1.2)); k.box('timber', 0, 0.11, 0.06, L, 0.22, 0.12, walnut);
+    k.box('plaster', 0, H - 0.2, 0.16, L, 0.4, 0.32, ivory); k.box('plaster', 0, H - 0.55, 0.1, L, 0.16, 0.2, ivory); k.box('gilt', 0, H - 0.44, 0.2, L, 0.05, 0.04);
+    for (let b = 0; b <= bays; b++) { // fluted pilasters
+      const u = Math.max(-h + 0.3, Math.min(h - 0.3, -h + b * bay)); k.box('plaster', u, 3.9, 0.09, 0.56, 5.3, 0.18, ivory);
+      for (const e of [-0.15, 0, 0.15]) k.box('plaster', u + e, 3.85, 0.19, 0.07, 4.7, 0.03, mul(ivory, 0.82));
+      k.box('gilt', u, 6.5, 0.12, 0.68, 0.14, 0.26); k.box('plaster', u, 1.42, 0.12, 0.68, 0.24, 0.24, ivory);
+    }
+    for (let b = 0; b < bays; b++) {
+      const u = -h + (b + 0.5) * bay, window = q % 2 ? b % 2 === 0 : b % 2 === 1 || bays < 4;
+      if (window) {
+        k.poly('glass', [[u - 0.8, 1.5, 0.02], [u + 0.8, 1.5, 0.02], [u + 0.8, 5.4, 0.02], [u - 0.8, 5.4, 0.02]], n);
+        for (const e of [-0.8, 0, 0.8]) k.box('timber', u + e, 3.45, 0.05, 0.07, 3.9, 0.07, ivory); for (let r = 0; r < 6; r++) k.box('timber', u, 1.5 + r * 0.78, 0.05, 1.6, 0.05, 0.06, ivory);
+        for (const e of [-1, 1]) for (let f = 0; f < 6; f++) { // hanging folds, gathered at the tie
+          const at = (g, y) => { const pinch = y < 2.4 ? 0.8 : 1; return [u + e * (0.66 + 0.5 * pinch * (g / 6)) + (y < 2.4 ? e * 0.12 : 0), y, 0.14 + (g % 2) * 0.11]; };
+          for (const [y0, y1] of [[1.3, 2.4], [2.4, 5.75]]) k.poly('cloth', [at(f, y0), at(f + 1, y0), at(f + 1, y1), at(f, y1)], [f % 2 ? 0.4 : -0.4, 0, 1], mul(drape, f % 2 ? 0.75 : 1.05));
+        }
+        for (let s = 0; s < 6; s++) { const a = u - 1.3 + s * 0.433, d = 0.2 + Math.sin((s + 0.5) / 6 * Math.PI) * 0.28; k.poly('cloth', [[a, 5.9, 0.3], [a + 0.433, 5.9, 0.3], [a + 0.433, 5.75 - d, 0.3], [a, 5.75 - d, 0.3]], n, mul(drape, 0.9)); }
+        k.box('gilt', u, 5.94, 0.2, 2.75, 0.1, 0.26);
+      } else { // a dark portrait between sconces
+        const c = [[0.16, 0.1, 0.06], [0.08, 0.1, 0.09], [0.14, 0.07, 0.06]][b % 3];
+        k.box('gilt', u, 3.7, 0.05, 1.5, 1.95, 0.1); k.box('cloth', u, 3.7, 0.09, 1.22, 1.66, 0.06, c);
+k.poly('cloth', [[u - 0.61, 2.87, 0.125], [u + 0.61, 2.87, 0.125], [u + 0.61, 3.35, 0.125], [u - 0.61, 3.35, 0.125]], n, [0.05, 0.1, 0.12]); // a ship at sea
+        k.poly('cloth', [[u - 0.3, 3.3, 0.13], [u + 0.26, 3.3, 0.13], [u + 0.36, 3.42, 0.13], [u - 0.34, 3.4, 0.13]], n, [0.05, 0.03, 0.02]); for (const [e, w, h] of [[-0.2, 0.13, 0.5], [0.02, 0.17, 0.66], [0.22, 0.11, 0.44]]) k.poly('cloth', [[u + e - w * 0.7, 3.46, 0.13], [u + e + w * 0.7, 3.46, 0.13], [u + e + w * 0.4, 3.46 + h, 0.13], [u + e - w * 0.4, 3.46 + h, 0.13]], n, [0.5, 0.42, 0.28]);
+        for (const e of [-1.2, 1.2]) { k.box('gilt', u + e, 2.9, 0.06, 0.12, 0.42, 0.12); k.beam('gilt', [u + e, 2.85, 0.08], [u + e, 2.98, 0.3], 0.035); k.cyl('cloth', u + e, 2.98, 0.3, 0.028, 0.028, 0.18, 6, [0.9, 0.85, 0.7]); k.cyl('flame', u + e, 3.17, 0.3, 0.022, 0.004, 0.09, 6); }
+      }
+    }
+  }
+  // Coffered ceiling.
+  k.place(0, 0, 0); k.poly('plaster', [[-hw, H, -hd], [hw, H, -hd], [hw, H, hd], [-hw, H, hd]], [0, -1, 0], mul(ivory, 0.8));
+  for (let i = 1; i < 6; i++) k.box('timber', -hw + i * W / 6, H - 0.14, 0, 0.3, 0.28, D, walnut); for (let i = 1; i < 5; i++) k.box('timber', 0, H - 0.12, -hd + i * D / 5, W, 0.24, 0.3, walnut);
+  // Two-tier chandeliers.
+  for (const cx of [-6.5, 6.5]) {
+    k.beam('iron', [cx, H, 0], [cx, 5.6, 0], 0.035); k.cyl('gilt', cx, 4.75, 0, 0.07, 0.16, 0.5, 10); k.cyl('gilt', cx, 5.25, 0, 0.16, 0.05, 0.4, 10);
+    for (const [n, R, y] of [[12, 1.05, 4.95], [6, 0.55, 5.4]]) for (let c = 0; c < n; c++) {
+      const a = c / n * TAU, x = cx + Math.cos(a) * R, z = Math.sin(a) * R, b = a + TAU / n;
+      k.beam('gilt', [cx, y - 0.1, 0], [x, y - 0.04, z], 0.03); k.beam('gilt', [x, y - 0.04, z], [cx + Math.cos(b) * R, y - 0.04, Math.sin(b) * R], 0.03);
+      k.cyl('gilt', x, y - 0.04, z, 0.03, 0.065, 0.05, 8); k.cyl('cloth', x, y, z, 0.024, 0.024, 0.2, 6, [0.95, 0.9, 0.76]); k.cyl('flame', x, y + 0.21, z, 0.022, 0.004, 0.1, 6);
+    }
+  }
+  // Musicians' dais under the far windows, supper table by the wall.
+  k.box('planks', 0, 0.17, 8.1, 8, 0.34, 3, mul(walnut, 1.3)); k.box('gilt', 0, 0.32, 6.58, 8, 0.04, 0.04);
+  k.box('cloth', -11.6, 0.46, 0, 1.3, 0.92, 6, [0.86, 0.82, 0.74]);
+  const meshes = k.build(scene, root, `ball_${port.id}`);
+  if (propsReady()) {
+    const f = new PropField(); for (let i = 0; i < 9; i++) f.add(['bottles', 'bowl', 'pomegranate', 'jug', 'lime', 'apple'][i % 6], -11.6 + rng.float(-0.3, 0.3), 0.92, -2.5 + i * 0.62, rng.float(0, 6));
+    for (const x of [-2, 0.2, 2.4]) f.add('stool', x, 0.34, 8.3, x); for (let i = 0; i < 3; i++) f.add('bench', 11.9, 0, -5 + i * 5, Math.PI / 2); meshes.push(...f.build(scene, root, 'ball'));
+  }
+  const lights = [-6.5, 6.5].map((x, i) => { const l = new PointLight(`ballLight${i}`, new Vector3(x, 4.5, 0), scene); l.parent = root; l.diffuse = new Color3(1, 0.74, 0.45); l.intensity = 95; l.range = 34; return l; });
+
+  const throng = peopleReady() ? new Crowd(scene) : null, person = (o) => (throng ? throng.actor(o) : createCharacter(scene, { ...o, minimalGear: true }));
+  const place = (c, x, y, z, yaw, state) => { c.root.parent = root; c.setPosition(x, y, z); c.setRotation(yaw); c.setBaseState?.(state); return c; };
+  const musicians = [-2, 0.2, 2.4].map((x, i) => place(person({ kind: 'musician', name: `mus${i}_${port.id}`, female: i === 1 }), x, 0.34, 7.7, Math.PI + (i - 1) * 0.25, 'talk'));
+  const guests = [];
+  for (let i = 0; i < 4; i++) for (const e of [0, 1]) guests.push({ c: place(person({ kind: e ? 'courtier' : 'patrician', name: `pair${i}${e}_${port.id}`, female: !!e }), 0, 0, 0, 0, 'dance'), pair: i, e });
+  const spots = [[-10.2, -2.2, -1.57], [-10.3, 0.6, -1.3], [-9.6, 2.4, 2.6], [10.2, 3.4, -1.5], [10.6, 1.2, -1.9], [10, -3.6, -1.2], [-7.6, 7.6, 2.5], [-6.6, 8.2, 3.6], [7.4, 7.7, 3.7], [8.4, 7, 3.9], [6.4, 8.3, 2.9]];
+  spots.forEach(([x, z, yaw], i) => guests.push({ c: place(person({ kind: ['governor', 'courtier', 'merchant', 'patrician', 'courtier'][i % 5], name: `guest${i}_${port.id}`, female: i % 5 === 1 || i % 5 === 4 }), x, 0, z, yaw, i % 3 === 0 ? 'armsFolded' : 'talk') }));
+  const daughterChar = place(createCharacter(scene, { kind: 'daughter', name: `dance_${port.id}`, female: true, minimalGear: false }), 0, 0, -1, 0, 'idle');
+  const playerChar = place(createCharacter(scene, { kind: 'captain', name: 'dancePlayer' }), 0, 0, 1, Math.PI, 'idle');
+  const face = (c, x, z, X, Z) => { c.setPosition(x, 0, z); c.setRotation(Math.atan2(X - x, Z - z)); };
+  const envWas = scene.environmentIntensity; scene.environmentIntensity = envWas * 0.45;
+  let t = 0, was = null;
+  return {
+    root, origin, floor: meshes[0], daughterChar, playerChar, musicians, guests, throng, interior: true,
+    camera: { alpha: -Math.PI / 2, beta: 1.18, radius: 9.5, target: origin.add(new Vector3(0, 1.6, 0)) },
+    update(dt, dance) {
+      t += dt; const on = !!dance && dance.phase !== 'done' && dance.phase !== 'dialogue';
+      if (on !== was) { was = on; playerChar.setBaseState?.(on ? 'dance' : 'idle'); daughterChar.setBaseState?.(on ? 'dance' : dance?.phase === 'dialogue' ? 'talk' : 'idle'); }
+      // Couples keep to a wide circle and turn about each other within it.
+      for (const g of guests) { if (g.pair != null) { const a = t * 0.16 + g.pair * TAU / 4, s = t * 0.7 + g.pair, cx = Math.cos(a) * 7.6, cz = Math.sin(a) * 4.7 + 0.4, d = g.e ? 1 : -1; face(g.c, cx + Math.cos(s) * 0.62 * d, cz + Math.sin(s) * 0.62 * d, cx, cz); } g.c.update(dt, 0, 0); }
+      for (const m of musicians) m.update(dt, 0, 0);
+      const a = (on ? dance.time || t : 0) * 0.55, R = 0.85, x = Math.sin(a) * R, z = Math.cos(a) * R; face(playerChar, x, z, 0, 0); face(daughterChar, -x, -z, 0, 0);
+      playerChar.update(dt, 0, 0); daughterChar.update(dt, 0, 0);
+      lights.forEach((l, i) => { l.intensity = 95 * (1 + Math.sin(t * 9 + i * 2) * 0.02 + Math.sin(t * 23 + i) * 0.015); });
+      throng?.render(scene.activeCamera, 60);
+    },
+    dispose() {
+      scene.environmentIntensity = envWas; if (throng) throng.dispose(); else for (const c of [...musicians, ...guests.map((g) => g.c)]) c.dispose?.();
+      daughterChar.dispose?.(); playerChar.dispose?.(); for (const l of lights) l.dispose(); root.dispose(false, false);
+    },
+  };
+}
+
+// ---- Lost cities ----
+// The ashlar scan is a warm brown; these lift it to limestone, basalt and granite.
+const STONE = { Maya: [1.35, 1.62, 2.0], Aztec: [0.6, 0.72, 0.88], Inca: [1.05, 1.32, 1.75] };
+const GLYPHS = ['jaguar', 'serpent', 'sun', 'moon', 'rain', 'maize'];
+
+// Each glyph is drawn as itself, so the carvings can be told apart in play.
+function carveGlyph(c, name) {
+  c.fillStyle = '#8d8570'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(${i % 2 ? '40,44,30' : '190,182,158'},.12)`; c.fillRect((i * 73) % 256, (i * 151) % 256, 5, 4); }
+  const cut = (draw) => { for (const [o, col, w] of [[3, 'rgba(225,215,190,.55)', 13], [0, '#2d2a20', 12]]) { c.save(); c.translate(o, o); c.strokeStyle = c.fillStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); draw(); c.restore(); } };
+  cut(() => { c.roundRect(20, 20, 216, 216, 34); c.stroke(); });
+  cut({
+    sun: () => { c.arc(128, 128, 36, 0, TAU); c.stroke(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8; c.moveTo(128 + Math.cos(a) * 56, 128 + Math.sin(a) * 56); c.lineTo(128 + Math.cos(a) * 82, 128 + Math.sin(a) * 82); } c.stroke(); },
+    moon: () => { c.arc(120, 128, 68, 0.9, TAU - 0.9); c.quadraticCurveTo(108, 128, 162, 181); c.stroke(); },
+    rain: () => { c.moveTo(60, 86); c.bezierCurveTo(60, 48, 196, 48, 196, 86); c.closePath(); c.stroke(); c.beginPath(); for (let i = 0; i < 4; i++) { c.moveTo(74 + i * 36, 116); c.lineTo(74 + i * 36, 146); c.moveTo(74 + i * 36, 172); c.lineTo(74 + i * 36, 196); } c.stroke(); },
+    maize: () => { c.ellipse(128, 116, 30, 66, 0, 0, TAU); c.stroke(); c.beginPath(); for (let i = 0; i < 4; i++) { c.moveTo(108, 78 + i * 26); c.lineTo(148, 78 + i * 26); } c.moveTo(128, 200); c.quadraticCurveTo(70, 190, 62, 126); c.moveTo(128, 200); c.quadraticCurveTo(186, 190, 194, 126); c.stroke(); },
+    serpent: () => { c.moveTo(62, 192); c.bezierCurveTo(200, 206, 200, 134, 128, 130); c.bezierCurveTo(56, 126, 60, 54, 150, 62); c.lineTo(192, 78); c.lineTo(158, 94); c.stroke(); },
+    jaguar: () => { c.arc(128, 136, 62, 0, TAU); c.moveTo(74, 100); c.lineTo(70, 58); c.lineTo(106, 78); c.moveTo(182, 100); c.lineTo(186, 58); c.lineTo(150, 78); c.moveTo(104, 164); c.lineTo(152, 164); c.moveTo(112, 164); c.lineTo(112, 180); c.moveTo(144, 164); c.lineTo(144, 180); c.stroke(); c.beginPath(); c.arc(104, 124, 7, 0, TAU); c.arc(152, 124, 7, 0, TAU); c.fill(); },
+  }[name]);
+}
+
+export function buildRuinScene(scene, city) {
+  const r = new RNG(city.id, 'ruin'), S = STONE[city.culture] || STONE.Maya, inca = city.culture === 'Inca';
+  const PZ = -30, B = 36, walls = [], solid = (x, z, w, d) => walls.push({ x, z, w, d });
+  solid(0, PZ, B, B); solid(0, PZ + B / 2 + 1.6, 9, 4.6); solid(0, -6, 3, 1.6); for (const e of [-1, 1]) solid(e * 11, 4.6, 17, 2.2);
+  const columns = []; for (let i = 0; i < 5; i++) for (const e of [-1, 1]) { const c = { x: e * 7.4, z: 11 + i * 6, h: r.next() < 0.4 ? r.float(0.9, 2.6) : 5.2 }; columns.push(c); solid(c.x, c.z, 1.3, 1.3); }
+  const stelae = GLYPHS.map((g, i) => { const e = i % 2 ? 1 : -1, s = { g, x: e * 11.4, z: 13 + (i >> 1) * 8, yaw: -e * Math.PI / 2 }; solid(s.x, s.z, 1.2, 2.2); return s; });
+  const trees = []; for (let i = 0; i < 400 && trees.length < 46; i++) { const a = r.float(0, TAU), d = r.float(16, 60), x = Math.cos(a) * d, z = Math.sin(a) * d; if (z > 47 || (Math.abs(x) < 15 && z > -12) || walls.some((o) => Math.abs(x - o.x) < o.w / 2 + 3 && Math.abs(z - o.z) < o.d / 2 + 3) || trees.some((q) => Math.hypot(q.x - x, q.z - z) < 4.6)) continue; trees.push({ x, z, bed: false }); }
+  const rocks = []; for (let i = 0; i < 26; i++) { const a = r.float(0, TAU), d = r.float(17, 52); const x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(x) > 14 && z < 46) rocks.push({ x, z, s: r.float(0.4, 1.5), yaw: r.float(0, 6), kind: r.int(0, 5) }); }
+  const origin = new Vector3(FAR, 0, 3400), isle = wildIsland(scene, `city_${city.id}`, origin, { plateau: 62, rocks, buildings: walls, plan: { trees, squares: [{ x: 0, z: -5, w: 20, d: 14 }], streets: [{ x0: 0, z0: 48, x1: 0, z1: 6, w: 7 }], dirt: false } });
+  const { root, heightAt } = isle, Y = heightAt(0, 0), k = new Kit(), tone = () => mul(S, r.float(0.72, 1.06)), mossy = () => mul([S[0] * 0.62, S[1] * 0.78, S[2] * 0.5], r.float(0.75, 1.1));
+  // Terraced pyramid, each course battered and faced with separate blocks.
+  k.place(0, Y - 0.3, PZ); const tiers = 7, th = 2.5;
+  for (let i = 0; i < tiers; i++) {
+    const s0 = B / 2 - i * 2.05, s1 = s0 - 0.55, y0 = i * th, y1 = y0 + th, n = Math.max(6, Math.round(s0 * 1.1));
+    for (let q = 0; q < 4; q++) { k.place(0, Y - 0.3, PZ, q); for (let c = 0; c < n; c++) for (let h = 0; h < 2; h++) {
+      const u0 = -1 + 2 * c / n, u1 = u0 + 2 / n - 0.004, a = h / 2, b = a + 0.49, A = s0 + (s1 - s0) * a, C = s0 + (s1 - s0) * b, j = r.float(-0.09, 0.05), t = r.next() < 0.2 + i * 0.03 ? mossy() : tone();
+      k.poly(r.next() < 0.12 ? 'rubble' : 'ashlar', [[u0 * A, y0 + a * th, A + j], [u1 * A, y0 + a * th, A + j], [u1 * C, y0 + b * th, C + j], [u0 * C, y0 + b * th, C + j]], [0, 0.2, 1], t);
+    } k.poly('rubble', [[-s1, y1, s1], [s1, y1, s1], [s1 - 1.7, y1 + 0.02, s1 - 1.7], [-s1 + 1.7, y1 + 0.02, s1 - 1.7]], [0, 1, 0], mossy()); }
+  }
+  k.place(0, Y - 0.3, PZ); const top = tiers * th, steps = 44, run = B / 2 + 3.6 - (B / 2 - tiers * 2.05);
+  for (let i = 0; i < steps; i++) { const z = B / 2 + 3.6 - (i + 0.5) * run / steps, y = (i + 1) * top / steps; k.box('ashlar', r.float(-0.05, 0.05), y / 2, z, 6.4, y, run / steps + 0.02, r.next() < 0.25 ? mossy() : tone(), 'ub'); }
+  for (const e of [-1, 1]) for (let i = 0; i < 11; i++) { const z = B / 2 + 3.6 - (i + 0.5) * run / 11, y = (i + 1) * top / 11 + 0.35; k.box('ashlar', e * 3.7, y / 2, z, 1, y, run / 11, tone(), 'u'); }
+  // Temple on the summit: three doorways and a roof comb.
+  const tw = 9.5, td = 5.4, tz = -0.6; for (const [x, w] of [[-4.2, 1.5], [-1.5, 1.3], [1.5, 1.3], [4.2, 1.5]]) k.box('ashlar', x, top + 1.6, tz + td / 2, w, 3.2, 0.9, tone());
+  k.box('ashlar', 0, top + 1.6, tz - td / 2, tw, 3.2, 0.9, tone()); for (const e of [-1, 1]) k.box('ashlar', e * tw / 2, top + 1.6, tz, 0.9, 3.2, td, tone());
+  k.box('coral', 0, top + 3.7, tz, tw + 1.3, 1, td + 1.5, tone()); k.box('ashlar', 0, top + 4.3, tz, tw + 1.8, 0.25, td + 2, mossy()); k.box('ashlar', 0, top + 0.05, tz, tw, 0.1, td, [0.08, 0.08, 0.07]);
+  if (!inca) for (let i = 0; i < 7; i++) k.box('coral', -3.9 + i * 1.3, top + 5.3 + (3 - Math.abs(i - 3)) * 0.3, tz, 0.95, 1.9 + (3 - Math.abs(i - 3)) * 0.6, 0.7, i % 2 ? mossy() : tone());
+  // The glyph wall and its gate across the avenue.
+  k.place(0, Y, 0); for (const e of [-1, 1]) for (let i = 0; i < 9; i++) { const w = 1.88, H = i > 6 ? r.float(1.4, 3) : r.float(4.1, 4.7), x = e * (3.4 + i * w); for (let y = 0; y < H; y += 0.75) k.box(r.next() < 0.2 ? 'rubble' : 'ashlar', x, y + 0.37, 4.6 + r.float(-0.05, 0.05), w - 0.02, 0.74, 1.7, r.next() < 0.3 ? mossy() : tone(), 'u'); }
+  for (const e of [-1, 1]) k.box('ashlar', e * 2.15, 2.4, 4.6, 1, 4.8, 2.3, tone(), 'u'); k.box('ashlar', 0, 5.15, 4.6, 6.2, 0.8, 2.4, tone()); k.box('coral', 0, 5.85, 4.6, 5, 0.6, 1.9, mossy());
+  for (const c of columns) { k.box('ashlar', c.x, 0.2, c.z, 1.7, 0.4, 1.7, mossy()); for (let y = 0.4; y < c.h; y += 0.8) k.cyl('ashlar', c.x + r.float(-0.05, 0.05), y, c.z, 0.56, 0.55, 0.78, 12, tone()); if (c.h > 5) k.box('coral', c.x, c.h + 0.5, c.z, 1.6, 0.45, 1.6, tone()); else for (let i = 0; i < 2; i++) { const x = c.x + Math.sign(c.x) * (1.6 + i * 0.9); k.beam('ashlar', [x, 0.42, c.z - 0.6 + i], [x + 0.3, 0.42, c.z + 0.3 + i], 0.95, mossy()); } }
+  k.box('ashlar', 0, 0.2, -6, 3.8, 0.4, 2.2, mossy()); k.box('coral', 0, 0.75, -6, 2.9, 0.75, 1.5, tone()); k.box('ashlar', 0, 1.2, -6, 3.3, 0.18, 1.9, tone());
+  for (const s of stelae) k.box('ashlar', s.x, 0.25, s.z, 1.5, 0.5, 2.6, mossy());
+  const fires = [[-4.6, 7.4], [4.6, 7.4], [-3.4, -6], [3.4, -6]]; for (const [x, z] of fires) { k.cyl('ashlar', x, 0, z, 0.34, 0.26, 1, 10, tone()); k.cyl('coral', x, 1, z, 0.3, 0.55, 0.3, 12, tone()); }
+  k.build(scene, root, `ruin_${city.id}`);
+  const gate = new TransformNode('gate', scene); gate.parent = root; const g = new Kit(); g.box('coral', 0, 2.35, 0, 3.4, 4.7, 0.55, mul(S, 0.72)); for (let i = 0; i < 3; i++) g.box('gilt', 0, 1.2 + i * 1.3, 0.3, 0.75, 0.75, 0.06); g.build(scene, gate, 'gate'); gate.position.set(0, Y, 4.6);
+  const glyphs = stelae.map((s, i) => {
+    const m = MeshBuilder.CreateBox(`glyph${i}`, { width: 1.9, height: 2.9, depth: 0.5 }, scene), tex = new DynamicTexture(`glyphTex_${s.g}`, 256, scene, true), mat = new Mat(`glyphMat_${s.g}`, scene);
+    carveGlyph(tex.getContext(), s.g); tex.update(); mat.diffuseTexture = tex; mat.roughness = 0.95; m.material = mat; m.parent = root; m.position.set(s.x, Y + 1.9, s.z); m.rotation.y = s.yaw; m.rotation.z = r.float(-0.04, 0.04); m.receiveShadows = true;
+    return { mesh: m, glyph: s.g, material: mat };
+  });
+  const fk = new Kit(); for (const [x, z] of fires) for (let i = 0; i < 5; i++) { const a = i * 1.26; fk.cyl('flame', x + Math.cos(a) * 0.16 * (i > 0), 1.2, z + Math.sin(a) * 0.16 * (i > 0), 0.1, 0.01, i ? 0.4 : 0.75, 6); } const flames = new TransformNode('flames', scene); flames.parent = root; flames.position.y = Y; fk.build(scene, flames, 'flames');
+  if (propsReady()) { const f = new PropField(); f.add('chest', 0, Y + 1.29, -6, 0, 1); f.add('pot', 1.1, Y + 1.29, -5.8, 1, 0.8); f.add('bowl', -1.1, Y + 1.29, -5.8, 0, 1); f.build(scene, root, 'altar'); }
+  const light = new PointLight('ruinLight', new Vector3(0, Y + 2.6, 1), scene); light.parent = root; light.intensity = 40; light.range = 26; light.diffuse = new Color3(1, 0.55, 0.22);
+  const guardian = createCharacter(scene, { kind: 'guardian', name: 'guardian', scale: 1.35, color: '#3a4a3a' }); guardian.root.parent = root; guardian.setPosition(0, Y, 1.6); guardian.setRotation(0); guardian.setBaseState?.('swordIdle');
+  let open = 0;
+  return {
+    root, origin, glyphs, guardian, light, flora: isle.flora, heightAt, layout: isle.layout, spawn: { x: 0, z: 38 },
+    points: { entrance: { x: 0, z: 38 }, hall: { x: 0, z: 18 }, door: { x: 0, z: 6.4 }, guardian: { x: 0, z: 4 }, altar: { x: 0, z: -4 } },
+    /** Keep a walker out of the masonry, the forest and (until solved) the gate. */
+    resolve(p, status) {
+      const shut = status === 'exploring' || status === 'puzzle', all = shut ? [...walls, { x: 0, z: 4.6, w: 5, d: 2.2 }] : walls; let { x, z } = p;
+      for (const o of all) { const a = o.w / 2 + 0.4, b = o.d / 2 + 0.4, dx = x - o.x, dz = z - o.z; if (Math.abs(dx) < a && Math.abs(dz) < b) { if (a - Math.abs(dx) < b - Math.abs(dz)) x = o.x + Math.sign(dx || 1) * a; else z = o.z + Math.sign(dz || 1) * b; } }
+      const d = Math.hypot(x, z); return d > 46 ? { x: x * 46 / d, z: z * 46 / d } : { x, z };
+    },
+    update(dt, time, status) {
+      const want = status === 'exploring' || status === 'puzzle' ? 0 : 1; open += Math.sign(want - open) * Math.min(Math.abs(want - open), dt * 0.4); gate.position.y = Y - open * 4.75;
+      guardian.root.setEnabled(status !== 'cleared' && (open > 0.02)); flames.scaling.y = 1 + Math.sin(time * 11) * 0.07 + Math.sin(time * 17) * 0.05; light.intensity = 40 * (1 + Math.sin(time * 9) * 0.06); guardian.update(dt, 0);
+    },
+    dispose() { guardian.dispose?.(); light.dispose(); for (const q of glyphs) { q.material.diffuseTexture?.dispose(); q.material.dispose(); } root.dispose(false, false); },
+  };
+}
+
+// ---- Treasure beaches ----
+export function buildDigSite(scene, treasure) {
+  const r = new RNG(treasure.id, 'dig'), SX = r.float(-9, 9), SZ = 40, trees = [], rocks = [];
+  for (let i = 0; i < 80 && trees.length < 9; i++) { const x = SX + r.float(-22, 22), z = r.float(8, 32); if (Math.hypot(x - SX, z - SZ) > 9 && !(x > SX - 4 && x < SX + 12 && z > 24) && !trees.some((t) => Math.hypot(t.x - x, t.z - z) < 5)) trees.push({ x, z, bed: false }); }
+  for (let i = 0; i < 16; i++) { const x = SX + r.float(-34, 34), z = r.float(20, 54); if (Math.hypot(x - SX, z - SZ) > 7) rocks.push({ x, z, s: r.float(0.3, 1.5), yaw: r.float(0, 6), kind: r.int(0, 5) }); }
+  const base = new Vector3(FAR, 0, 4600), isle = wildIsland(scene, `dig_${treasure.id}`, base, { plateau: 30, rocks, buildings: [{ x: SX, z: SZ, w: 9, d: 9 }], plan: { trees },
+    keep: (p) => !(/palm|tree|banana/.test(p.sp) && p.x > SX - 5 && p.x < SX + 13 && p.z > SZ - 18 && p.z < SZ + 3) }); // clear of the camera
+  const { root, heightAt } = isle, Y = heightAt(SX, SZ), origin = base.add(new Vector3(SX, Y, SZ)), spot = new TransformNode('digSpot', scene); spot.parent = root; spot.position.set(SX, Y, SZ);
+  // The marker, and a pit whose rim of spoil grows as the captain digs.
+  const mark = new TransformNode('mark', scene); mark.parent = spot; const mk = new Kit(); for (const e of [-1, 1]) mk.beam('timber', [-0.95, 0.07, -0.95 * e], [0.95, 0.09, 0.95 * e], 0.13, [0.75, 0.66, 0.55]); mk.build(scene, mark, 'mark');
+  const mound = new TransformNode('mound', scene); mound.parent = spot; const pit = new Kit(), N = 22, ring = [[0, 0.05], [0.75, 0.07], [1.15, 0.42], [1.55, 0.5], [2.3, 0.02], [2.7, -0.15]], sand = [[0.2, 0.15, 0.1], [0.3, 0.23, 0.15], [0.62, 0.49, 0.33], [0.8, 0.66, 0.46], [0.86, 0.72, 0.52]], bump = Array.from({ length: N }, () => r.float(0.75, 1.3));
+  for (let i = 0; i < N; i++) for (let j = 0; j < 5; j++) { const P = (n, q) => { const a = n / N * TAU, w = q > 1 && q < 4 ? bump[n % N] : 1; return [Math.cos(a) * ring[q][0] * (q > 2 ? 0.94 + w * 0.06 : 1), ring[q][1] * w, Math.sin(a) * ring[q][0]]; }; const m = (i + 0.5) / N * TAU, inn = j < 2 ? -1 : 1; pit.poly('coral', [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], [Math.cos(m) * 0.5 * inn, 1, Math.sin(m) * 0.5 * inn], sand[j]); }
+  pit.build(scene, mound, 'pit'); mound.scaling.setAll(0.01);
+  const hoard = new TransformNode('hoard', scene); hoard.parent = spot; hoard.setEnabled(false);
+  if (propsReady()) { new PropField().add('chest', 0, 0, 0, 0.5, 1).build(scene, hoard, 'hoard'); const f = new PropField(); f.add('barrel', 3.4, 0, -2.6, 1); f.add('lantern', 2.5, 0, -2.2, 0.4); f.build(scene, spot, 'camp'); }
+  let shown = 0;
+  return {
+    root, origin, mound, chest: hoard, flora: isle.flora, layout: isle.layout, heightAt,
+    /** Where the digger stands, in world space, and which way they face. */
+    stand: { x: origin.x + 1.7, y: base.y + heightAt(SX + 1.7, SZ - 0.6), z: origin.z - 0.6, yaw: Math.atan2(-1.7, 0.6) },
+    camera: { alpha: -Math.PI / 2, beta: 1.3, radius: 9, target: origin.add(new Vector3(0, 0.9, 0)) },
+    update(dt, progress = 0) {
+      shown += (Math.min(1, progress) - shown) * Math.min(1, dt * 5); const s = 0.01 + 0.99 * Math.sqrt(shown); mound.scaling.set(s, Math.max(0.01, shown), s); mark.setEnabled(shown < 0.12);
+      hoard.setEnabled(shown > 0.55); hoard.position.y = -0.55 + Math.max(0, shown - 0.55) * 1.4;
+    },
+    dispose() { root.dispose(false, false); },
+  };
+}
+export const wildReady = () => terrainReady();

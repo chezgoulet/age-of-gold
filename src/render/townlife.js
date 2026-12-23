@@ -71,7 +71,7 @@ export function townSpots(layout, prof, seats, nav, rng) {
   for (const x of [-17, -11.5, -7.5, 8, 12, 16]) add('sea', x, 60.1, rng.float(-0.3, 0.3), 'armsFolded');
   for (const [x, z] of [[-2.5, 79], [2.6, 73], [-2.4, 64], [2.5, 60]]) add('cargo', x, z, x < 0 ? -1.57 : 1.57, 'workFix', { load: true });
   for (const [t, lx] of [['market', 6], ['tavern', -6], ['shipwright', 5], ['warehouse', 0], ['merchant', 0]]) { const b = by(t); if (b) { const [x, z, q] = front(b, lx, 2.2); add('store', x, z, q + Math.PI, 'interact', { unload: true }); } }
-  const w = layout.plan.well; if (w) { add('well', w.x + 2, w.z, -Math.PI / 2, 'interact'); add('well', w.x, w.z + 2.1, Math.PI, 'talk'); }
+  const w = layout.plan.well; if (w) { const R = ((layout.clutter || []).find((c) => c.x === w.x && c.z === w.z)?.r || 1.2) + 0.85; add('well', w.x + R, w.z, -Math.PI / 2, 'interact'); add('well', w.x, w.z + R, Math.PI, 'talk'); }
   // Knots of people talking, all facing inwards.
   layout.plan.chats.forEach(([x, z], k) => {
     const n = 2 + (k % 2), a0 = rng.float(0, 6.28), group = { id: k, slots: [], turn: 0, t: 0, lines: null };

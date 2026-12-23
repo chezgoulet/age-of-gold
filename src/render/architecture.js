@@ -21,6 +21,9 @@ export function surfaceMaterial(scene, slot) {
   if (slot === 'glass') { m.albedoColor = new Color3(0.012, 0.016, 0.02); m.roughness = 0.14; m.emissiveColor = new Color3(0, 0, 0); m.environmentIntensity = 0.9; }
   else if (slot === 'iron') { m.albedoColor = new Color3(0.035, 0.035, 0.038); m.metallic = 0.7; m.roughness = 0.5; }
   else if (slot === 'cloth') { m.albedoColor = Color3.White(); m.backFaceCulling = false; m.roughness = 0.95; }
+  else if (slot === 'gilt') { m.albedoColor = new Color3(0.78, 0.5, 0.16); m.metallic = 0.85; m.roughness = 0.38; m.environmentIntensity = 0.9; }
+  else if (slot === 'flame') { m.albedoColor = Color3.Black(); m.emissiveColor = new Color3(3.2, 1.7, 0.55); }
+  else if (slot === 'marble') { m.albedoColor = new Color3(0.72, 0.69, 0.63); m.roughness = 0.22; m.environmentIntensity = 0.7; }
   else if (slot === 'lamp') { m.albedoColor = new Color3(0.8, 0.55, 0.25); m.emissiveColor = new Color3(0.4, 0.24, 0.08); }
   else {
     const base = `${import.meta.env?.BASE_URL || './'}assets/world/tex/${slot}`;

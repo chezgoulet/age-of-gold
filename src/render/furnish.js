@@ -75,6 +75,23 @@ function well(k) {
   for (const s of [-1, 1]) k.poly('planks', [[s * 1.2, 2.4, -0.9], [s * 1.2, 2.4, 0.9], [s * 1.2, 3.08, 0]], [s, 0, 0], PLANK);
 }
 
+// A public fountain: stepped octagonal basin, turned pedestal, two bowls.
+function fountain(k) {
+  const S = [1.05, 1.0, 0.92], WET = [0.62, 0.62, 0.58], WATER = [0.3, 0.42, 0.46];
+  k.cyl('ashlar', 0, 0, 0, 2.6, 2.6, 0.16, 8, S);
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * TAU, b = (i + 1) / 8 * TAU, m = (a + b) / 2, Q = (t, q, y) => [Math.cos(t) * q, y, Math.sin(t) * q], n = [Math.cos(m), 0, Math.sin(m)], v = n.map((e) => -e);
+    k.poly('ashlar', [Q(a, 2.15, 0.16), Q(b, 2.15, 0.16), Q(b, 2.05, 0.72), Q(a, 2.05, 0.72)], n, S);
+    k.poly('ashlar', [Q(a, 2.2, 0.72), Q(b, 2.2, 0.72), Q(b, 2.2, 0.84), Q(a, 2.2, 0.84)], n, S);
+    k.poly('ashlar', [Q(a, 1.78, 0.84), Q(b, 1.78, 0.84), Q(b, 2.2, 0.84), Q(a, 2.2, 0.84)], [0, 1, 0], [1.15, 1.12, 1.05]);
+    k.poly('ashlar', [Q(a, 1.78, 0.2), Q(b, 1.78, 0.2), Q(b, 1.78, 0.84), Q(a, 1.78, 0.84)], v, WET);
+  }
+  k.cyl('iron', 0, 0.58, 0, 1.8, 1.8, 0.02, 8, WATER);
+  k.cyl('ashlar', 0, 0.2, 0, 0.42, 0.24, 0.75, 12, S); k.cyl('ashlar', 0, 0.95, 0, 0.24, 0.2, 0.55, 12, S);
+  k.cyl('ashlar', 0, 1.5, 0, 0.24, 0.98, 0.24, 16, S); k.cyl('iron', 0, 1.735, 0, 0.88, 0.88, 0.015, 16, WATER);
+  k.cyl('ashlar', 0, 1.74, 0, 0.16, 0.13, 0.55, 10, S); k.cyl('ashlar', 0, 2.29, 0, 0.13, 0.46, 0.15, 14, S); k.cyl('ashlar', 0, 2.44, 0, 0.12, 0.02, 0.4, 10, S);
+}
+
 function sag(k, a, b, drop, n, t, tint) { let o = a; const at = (u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - drop * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u]; for (let i = 1; i <= n; i++) { const p = at(i / n); k.beam('timber', o, p, t, tint); o = p; } return at; }
 
 function washing(k, a, b, r) {
@@ -119,7 +136,7 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
     put(t.x, t.z, 0, () => bed(k, 1.55), 0, Y); clutter.push({ x: t.x, z: t.z, r: 1.55 });
     for (let i = 0; i < 3; i++) { const a = 0.6 + i * 2.1 + r.float(-0.3, 0.3); seats.push({ x: t.x + Math.sin(a) * 1.5, z: t.z + Math.cos(a) * 1.5, yaw: a, bench: true }); }
   }
-  const plan = layout.plan; if (plan.well) { put(plan.well.x, plan.well.z, 0.3, () => well(k), 0, Y); clutter.push({ ...plan.well, r: 1.2 }); }
+  const plan = layout.plan; if (plan.well) { const grand = !layout.isVillage && !layout.isMission && prof.wealth >= 3; put(plan.well.x, plan.well.z, 0.3, () => (grand ? fountain : well)(k), 0, Y); clutter.push({ x: plan.well.x, z: plan.well.z, r: grand ? 2.65 : 1.2 }); }
   const by = (t) => layout.buildings.find((b) => b.type === t), town = !layout.isVillage && !layout.isMission;
   for (const [x, z, yaw] of plan.carts.slice(0, 2 + Math.min(3, prof.wealth || 2))) put(x, z, yaw, () => cart(k, 0.2), 1.3);
   if (town && plan.stocks) put(plan.stocks.x, plan.stocks.z, 0.5, () => stocks(k), 1.1);
