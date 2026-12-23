@@ -154,6 +154,9 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     return p;
   };
 
+  // Particles would otherwise be drawn before the (blended) sea and vanish under it.
+  scene.setRenderingAutoClearDepthStencil(1, false);
+  scene.onNewParticleSystemAddedObservable?.add((p) => { p.renderingGroupId = 1; });
   scene.__gaSun = sun; // foliage translucency reads the live sun
   // Scenery materials never change from frame to frame, so their uniforms are
   // left alone; one is thawed each frame to pick up lamps, fog and window glow.

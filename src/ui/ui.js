@@ -427,7 +427,7 @@ export class UI {
             <li><span><kbd>Q</kbd> · <kbd>Space</kbd> · <kbd>F</kbd> · <kbd>R</kbd></span><span>Draw sword / firearm · strike or shoot · shoot firearm · reload firearm</span></li>
             <li><span><kbd>E</kbd></span><span>Talk / trade / enter / dig / takedown / free prisoner</span></li>
             <li><span>Stealth</span><span><kbd>Ctrl</kbd> / <kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach your boat, then <kbd>E</kbd> to leave</span></li>
-            <li><span>Land battle</span><span><kbd>1</kbd>–<kbd>4</kbd> select squad · click ground to move · <kbd>Ctrl</kbd> / <kbd>C</kbd> hold · <kbd>Shift</kbd> charge · <kbd>E</kbd> bombard</span></li>
+            <li><span>Land battle</span><span><kbd>1</kbd>–<kbd>4</kbd> select squad · click sends it · <kbd>F</kbd> follow me · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd> / <kbd>C</kbd> hold · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike</span></li>
             <li><span>Dance</span><span><kbd>WASD</kbd> in time with the music</span></li>
           </ul>
         </section>
@@ -729,11 +729,13 @@ export class UI {
         <div class="land-left" id="land-squads"></div>
         <div class="land-right">
           <div>Fort <div class="bar"><div id="fort-hp" class="fill hull" style="width:100%"></div></div></div>
-          <div class="land-keys"><kbd>1-4</kbd> select · <kbd>click</kbd> move · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>Shift</kbd> charge · <kbd>E</kbd> bombard</div>
+          <div>You <div class="bar"><div id="land-hp" class="fill" style="width:100%;background:#7fc78c"></div></div></div>
+          <div class="land-keys"><kbd>1-4</kbd> squad · <kbd>click</kbd> send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike</div>
         </div>
       </div>`;
   }
-  updateLandUI(battle) {
+  updateLandUI(battle, hp = 100) {
+    const me = document.getElementById('land-hp'); if (me) me.style.width = `${hp}%`;
     const list = document.getElementById('land-squads');
     if (list) list.innerHTML = battle.playerSquads.map((s, i) => `<div class="squad ${i === battle.selected ? 'active' : ''} ${s.status}"><strong>${s.name}</strong><span>${s.soldiers} men · morale ${Math.round(s.morale)}</span></div>`).join('');
     const f = document.getElementById('fort-hp'); if (f) f.style.width = `${100 * battle.fort.hp / battle.fort.maxHp}%`;

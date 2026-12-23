@@ -67,7 +67,7 @@ export function resolveBroadside(world, shooter, target, shotType = 'round', opt
   const sunk = (target.hull ?? 1) <= 0;
   return {
     hits, misses: count - hits, damage: Math.round(applied.total), sunk,
-    hull: Math.round(applied.hull), sails: Math.round(applied.sails), crew: Math.round(applied.crew),
+    hull: Math.round(applied.hull), sails: applied.sails, crew: Math.round(applied.crew),
     destroyedGuns: applied.guns,
   };
 }

@@ -6,7 +6,7 @@ import { clamp } from '../core/rng.js';
 export class StealthState {
   constructor({
     world = null, guards = [], obstacles = [], prison = { x: 0, z: -20 },
-    exit = { x: 0, z: 30 }, difficulty = 1, disguise = 0, night = true, rng = Math.random,
+    exit = { x: 0, z: 30 }, difficulty = 1, disguise = 0, night = true, rng = Math.random, nav = null, lights = null, start = null,
   } = {}) {
     this.world = world;
     this.rng = typeof rng === 'function' ? { next: rng, float: (a, b) => a + rng() * (b - a) } : rng;
@@ -32,6 +32,31 @@ export class StealthState {
     }));
     this.lastEvent = null;
     this.events = [];
+    this.nav = nav; this.lights = lights;
+    // Watchmen begin at the far end of their beats, not on top of the landing.
+    if (start) for (const g of this.guards) {
+      g.patrol.forEach((p, k) => { if (Math.hypot(p.x - start.x, p.z - start.z) > Math.hypot(g.x - start.x, g.z - start.z) + 1) { g.x = p.x; g.z = p.z; g.patrolIndex = (k + 1) % g.patrol.length; } });
+      const p = g.patrol[g.patrolIndex]; if (p) g.heading = Math.atan2(p.x - g.x, p.z - g.z);
+    }
+  }
+
+  sightRange(g) { return g.visionRange * (this.night ? 0.8 : 1.2) * (0.7 + g.lantern * 0.3); }
+  /** How well lit a spot is: 1 under a lamp, 0.35 in the dark. Full light if lamps are unknown. */
+  exposure(x, z) {
+    if (!this.lights || !this.night) return 1;
+    let e = 0.35; for (const l of this.lights) e = Math.max(e, 1 - Math.max(0, Math.hypot(l.x - x, l.z - z) - 3) / 9); return Math.min(1, e);
+  }
+  /** Step a guard toward a point, around buildings when the ground is known. */
+  walk(g, tx, tz, speed, dt, agility = 2.5) {
+    let to = { x: tx, z: tz };
+    if (this.nav) {
+      if (!g.route || !g.goal || Math.hypot(g.goal.x - tx, g.goal.z - tz) > 2 || this.time > (g.routeUntil || 0)) { g.route = this.nav.path(g, { x: tx, z: tz }) || [to]; g.goal = { x: tx, z: tz }; g.routeUntil = this.time + 4; }
+      while (g.route.length > 1 && Math.hypot(g.route[0].x - g.x, g.route[0].z - g.z) < 0.9) g.route.shift();
+      to = g.route[0] || to;
+    }
+    const dx = to.x - g.x, dz = to.z - g.z, d = Math.hypot(dx, dz); if (d < 1e-3) return;
+    g.heading = turnToward(g.heading, Math.atan2(dx, dz), agility * (this.nav ? 2 : 1) * dt);
+    if (this.nav) { const s = Math.min(d, speed * dt); g.x += dx / d * s; g.z += dz / d * s; } else { g.x += Math.sin(g.heading) * speed * dt; g.z += Math.cos(g.heading) * speed * dt; }
   }
 
   emit(type, data = {}) { this.lastEvent = { type, ...data }; this.events.push(this.lastEvent); if (this.events.length > 30) this.events.shift(); return this.lastEvent; }
@@ -87,20 +112,14 @@ export class StealthState {
       const tx = player.x, tz = player.z;
       const d = Math.hypot(tx - g.x, tz - g.z);
       if (d > 2) {
-        const a = Math.atan2(tx - g.x, tz - g.z);
-        g.heading = turnToward(g.heading, a, 2.5 * dt);
-        g.x += Math.sin(g.heading) * g.speed * 1.5 * dt;
-        g.z += Math.cos(g.heading) * g.speed * 1.5 * dt;
+        this.walk(g, tx, tz, g.speed * 1.5, dt);
       }
       return;
     }
     if (g.state === 'suspicious' && g.investigate) {
       const d = Math.hypot(g.investigate.x - g.x, g.investigate.z - g.z);
       if (d < 2) { g.investigate = null; g.state = 'patrol'; g.alertness = Math.min(g.alertness, 0.3); return; }
-      const a = Math.atan2(g.investigate.x - g.x, g.investigate.z - g.z);
-      g.heading = turnToward(g.heading, a, 2.5 * dt);
-      g.x += Math.sin(g.heading) * g.speed * dt;
-      g.z += Math.cos(g.heading) * g.speed * dt;
+      this.walk(g, g.investigate.x, g.investigate.z, g.speed, dt);
       return;
     }
     // Patrol.
@@ -112,17 +131,14 @@ export class StealthState {
       if (g.pause > 1.6) { g.pause = 0; g.patrolIndex = (g.patrolIndex + 1) % g.patrol.length; }
       return;
     }
-    const a = Math.atan2(target.x - g.x, target.z - g.z);
-    g.heading = turnToward(g.heading, a, 3 * dt);
-    g.x += Math.sin(g.heading) * g.speed * dt;
-    g.z += Math.cos(g.heading) * g.speed * dt;
+    this.walk(g, target.x, target.z, g.speed * (this.nav ? 0.62 : 1), dt, 3);
   }
 
   perceive(g, player) {
     if (player.hidden) return 0;
     const dx = player.x - g.x, dz = player.z - g.z;
     const dist = Math.hypot(dx, dz);
-    const range = g.visionRange * (this.night ? 0.8 : 1.2) * (0.7 + g.lantern * 0.3);
+    const range = this.sightRange(g);
     if (dist > range) return 0;
     const angle = Math.atan2(dx, dz);
     let diff = Math.abs(angle - g.heading);
@@ -132,7 +148,7 @@ export class StealthState {
     const crouch = player.crouch ? 0.45 : 1;
     const moving = player.moving ? 1 : 0.75;
     const proximity = clamp(1 - dist / range, 0.15, 1);
-    return proximity * crouch * moving;
+    return proximity * crouch * moving * this.exposure(player.x, player.z);
   }
 
   // Segment vs axis-aligned rectangle obstacles.
@@ -175,8 +191,7 @@ export class StealthState {
       this.suspicion = Math.min(1, this.suspicion + 0.2);
       return { ok: false, reason: 'The guards are alert' };
     }
-    this.prisonerFreed = true;
-    this.status = 'escaped';
+    this.prisonerFreed = true; // the watch is still out: you have to get him to the boat
     this.emit('prisonerFreed');
     return { ok: true };
   }

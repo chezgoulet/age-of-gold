@@ -508,6 +508,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       return m;
     }),
   };
+  let curfew = false;
   const timings = {}; let _t = performance.now();
   const nightLights = [];
   const townMask = paintTownMask(scene, layout);
@@ -911,6 +912,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     },
     setNight(night) { applyNight(night); },
     populatePeople: makePeople,
+    /** Streets cleared for a raid or a landing. */
+    get curfew() { return curfew; }, set curfew(v) { curfew = v; },
     update(dt, time, night) {
       t += dt;
       if (night != null && night !== lastNight) { lastNight = night; applyNight(night); }
@@ -967,8 +970,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         }
       }
       // Ambient crowd.
-      life?.update(dt);
-      if (!life) for (const person of crowd) {
+      if (!curfew) life?.update(dt);
+      if (!life && !curfew) for (const person of crowd) {
         if (person._animActive === false) continue; // frozen until near the camera
         const c = person.character;
         if (person.stationary) {
@@ -997,7 +1000,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         if (person._animActive !== false) c.update(dt, person.moving, 0);
       }
       // Guards: patrol points, or stand at a wartime checkpoint.
-      for (const g of guards) {
+      if (!curfew) for (const g of guards) {
         if (g._animActive === false) continue; // frozen until near the camera
         const c = g.character;
         if (g.stationary) { c.update(dt, 0, 0); continue; }

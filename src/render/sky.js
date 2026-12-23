@@ -173,7 +173,7 @@ export class SkySystem {
     ps.direction2 = new Vector3(3, -30, 3);
     ps.minAngularSpeed = 0; ps.maxAngularSpeed = 0;
     ps.blendMode = ParticleSystem.BLENDMODE_ADD;
-    ps.start();
+    ps.renderingGroupId = 1; ps.start();
     ps.stop();
     return { ps, dt };
   }
@@ -200,7 +200,7 @@ export class SkySystem {
     ps.direction1 = new Vector3(-2, 1, -2);
     ps.direction2 = new Vector3(2, 5, 2);
     ps.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-    ps.start();
+    ps.renderingGroupId = 1; ps.start();
     return { ps, dt };
   }
 

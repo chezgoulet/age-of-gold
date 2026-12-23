@@ -27,6 +27,8 @@ import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
 import { townProfile, townMoodLine } from '../sim/towns.js';
 import { createTownGI, createGodRays } from '../render/gi.js';
+import { NightWatch, Companies } from '../render/fieldops.js';
+import { NavalEffects } from '../render/naval.js';
 import { createFirstPersonArms } from '../render/fpArms.js';
 import { hurricaneStrain } from '../sim/hurricane.js';
 import { customsStop, customsChoice } from '../sim/customs.js';
@@ -77,7 +79,6 @@ export class Game {
     this.portVisuals = new Map();
     this.aiVisuals = new Map();
     this.islandVisuals = new Map();
-    this.projectiles = [];
     this.paused = false;
     this.uiPaused = false;
     this._lastMutiny = 0;
@@ -91,6 +92,7 @@ export class Game {
     // drawn weapon and delayed reload/muzzle effects.
     this.portView = 'third';
     this.fpRig = null;
+    this.cameraYaw = Math.PI; this.cameraPitch = 0.12; // a raid from the sea may be the first time ashore
     this.charHeading = Math.PI;
     this.cameraCollision = null;
     this.portCombat = { drawn: 'none', ammo: 1, reload: 0, reloadMax: 1, cooldown: 0, combo: 0, log: [], lastShot: null };
@@ -103,6 +105,7 @@ export class Game {
     this.camera = this.renderer.camera;
     this.ocean = new FFTOcean(this.scene, { quality: this.renderer.quality });
     this.sky = new SkySystem(this.scene, { renderer: this.renderer });
+    this.naval = new NavalEffects(this.scene);
     if (this.renderer.hdr) this.godRays = createGodRays(this.scene, this.camera, this.renderer.engine);
     // Quaternius CC0 library: rigged outfits, Universal Animation clips and the
     // selected flora/fauna/prop models. Boot waits for it so the first frame
@@ -478,7 +481,7 @@ export class Game {
         heading: this.mode === 'port' || this.mode === 'stealth' ? this.cameraYaw ?? 0 : this.body?.heading ?? 0,
         pointOfSail: this.body ? pointOfSail(this.body.heading, this.world.weather.windDir) : null,
         questMarkers: questMarkers(this.world),
-        controls: this.controlsHint(),
+        controls: ['duel', 'land'].includes(this.mode) ? '' : this.controlsHint(), // those HUDs carry their own keys
         tutorial: this._tutorialHtml(),
         onFoot: this.mode === 'port' && this.world.player ? {
           view: this.portView, drawn: this.portCombat?.drawn || 'none', ammo: this.portCombat?.ammo ?? 0, reload: this.portCombat?.reload || 0,
@@ -525,8 +528,7 @@ export class Game {
     this.danceScene?.dispose(); this.danceScene = null;
     this.digScene?.dispose(); this.digScene = null;
     this.cityScene?.dispose(); this.cityScene = null;
-    if (this.visionCones) { for (const c of this.visionCones) { c.mesh.dispose(); c.mesh.material?.dispose(); } this.visionCones = null; }
-    if (this.landMarkers) { for (const m of this.landMarkers) { for (const c of m.characters || []) { try { c.dispose(); } catch { /* ignore */ } } m.root.dispose(false, false); } this.landMarkers = []; }
+    this.watch?.dispose(); this.watch = null; this.companies?.dispose(); this.companies = null;
     this.cleanupDuel?.();
   }
 
@@ -627,7 +629,7 @@ export class Game {
     if (this.mode === 'duel') return '<kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>U</kbd><kbd>O</kbd> strike · <kbd>H</kbd> parry · <kbd>N</kbd> feint · <kbd>P</kbd> pistol · <kbd>B</kbd> kick · <kbd>V</kbd> dodge · <kbd>WASD</kbd> guard · <kbd>Esc</kbd> pause';
     if (this.mode === 'dance') return '<kbd>WASD</kbd> in time with the music';
     if (this.mode === 'stealth') return '<kbd>WASD</kbd> move · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach the boat, then <kbd>E</kbd> to leave';
-    if (this.mode === 'land') return '<kbd>1</kbd>-<kbd>4</kbd> squad · click move · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>Shift</kbd> charge · <kbd>E</kbd> bombard · <kbd>Esc</kbd> pause';
+    if (this.mode === 'land') return '<kbd>1</kbd>-<kbd>4</kbd> squad · click send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike';
     if (this.mode === 'treasure') return '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
     if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>E</kbd> advance · <kbd>Esc</kbd> leave';
     return '';
@@ -658,6 +660,7 @@ export class Game {
     const desired = cls.length * 1.55 + 13;
     cam.radius = cam.radius + (desired - cam.radius) * Math.min(1, dt * 2);
     cam.radius = clamp(cam.radius, 18, 220);
+    const q = this.naval.shake ** 2 * 0.7; if (q > 0.001) cam.target.addInPlaceFromFloats((Math.random() - 0.5) * q, (Math.random() - 0.5) * q, (Math.random() - 0.5) * q);
   }
 
   ensureIslandVisuals() {
@@ -755,6 +758,7 @@ export class Game {
     this.ui.hideScreen();
     this.ui.hideDialogue();
     this.mode = 'battle';
+    this.ui.prompt(null);
     this.combatTarget = entity.id;
     this.reloadTimer = 0;
     this.world.flags.inBattle = true;
@@ -848,8 +852,7 @@ export class Game {
     });
     // Enemy captain's ship data lives on the entity; resolveBroadside wrote to it.
     this.reloadTimer = Math.max(1.2, SHIP.reloadSeconds * (1 - (this.world.modifiers.reload || 0)));
-    this.audio.sfx('cannon', { pos: { x: this.body.x, y: 2, z: this.body.z } });
-    this.spawnTracers(this.body, enemy, shots);
+    this.showBroadside(this.playerVisual, this.aiVisuals.get(enemy.id), res, { type: this.shotType || 'round', chase: !broadside });
     this.ui.toast(`Broadside: ${res.hits} hits, ${res.damage} damage${res.crew ? `, ${res.crew} crew down` : ''}`, res.hits ? 'good' : 'bad', 2200);
     if (!broadside) this.ui.toast('Poor angle — only the chase guns bear.', 'bad', 1400);
     this.replay?.event('broadside', `${this.shotType || 'round'} broadside: ${res.hits} hits, ${res.damage} damage`);
@@ -886,8 +889,7 @@ export class Game {
         this.world.ship.hull = Math.max(0, this.world.ship.hull - res.hull);
         this.world.ship.sails = Math.max(0, (this.world.ship.sails ?? 1) - res.sails);
         this.world.ship.crew = Math.max(0, this.world.ship.crew - res.crew);
-        this.audio.sfx('cannon', { pos: { x: enemy.x, y: 2, z: enemy.z } });
-        this.spawnTracers(enemy, this.body, guns);
+        this.showBroadside(this.aiVisuals.get(enemy.id), this.playerVisual, res, { atPlayer: true });
         this.ui.toast(`${enemy.name} fires: ${res.hits} hits, ${res.damage} damage to you.`, 'bad', 2200);
         this.replay?.event('enemyFire', `${enemy.name} fires: ${res.damage} damage`);
         if (this.world.ship.hull <= 0) this.onPlayerShipLost('battle');
@@ -915,37 +917,26 @@ export class Game {
     }
   }
 
-  spawnTracers(from, to, shots) {
-    const origin = new Vector3(from.x, 2, from.z);
-    const target = new Vector3(to.x, 2, to.z);
-    for (let i = 0; i < Math.min(6, shots); i++) {
-      const sphere = MeshBuilder.CreateSphere('ball', { diameter: 0.5, segments: 4 }, this.scene);
-      const m = new Mat('ballMat', this.scene);
-      m.emissiveColor = new Color3(0.1, 0.08, 0.06); m.diffuseColor = new Color3(0.1, 0.1, 0.1);
-      sphere.material = m;
-      sphere.position.copyFrom(origin);
-      this.projectiles.push({
-        mesh: sphere, t: 0, dur: 0.55 + Math.random() * 0.3,
-        from: origin.clone(), to: target.clone().add(new Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 12)),
-        arc: 8 + Math.random() * 8,
-      });
-    }
-    this.audio.sfx('splash', { pos: { x: to.x, y: 0, z: to.z } });
+  /** Show a broadside the way the simulation resolved it. */
+  showBroadside(fromVis, toVis, res, { type = 'round', chase = false, atPlayer = false } = {}) {
+    if (!fromVis || !toVis) return;
+    let heard = 0;
+    this.naval.broadside(fromVis, toVis, {
+      shots: res.hits + (res.misses || 0), hits: res.hits, type, chase,
+      onShot: (at, i) => { if (i % 3 === 0) this.audio.sfx('cannon', { pos: at }); if (!atPlayer) this.naval.shake = Math.min(1, this.naval.shake + 0.22); },
+      onHit: (at) => { if (heard++ < 3) this.audio.sfx('hit', { pos: at }); if (atPlayer) this.naval.shake = Math.min(1.3, this.naval.shake + 0.5); },
+    });
+    if (res.misses) this.audio.sfx('splash', { pos: toVis.root.position });
   }
 
   updateProjectiles(dt) {
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const p = this.projectiles[i];
-      p.t += dt;
-      const t = Math.min(1, p.t / p.dur);
-      p.mesh.position.x = p.from.x + (p.to.x - p.from.x) * t;
-      p.mesh.position.z = p.from.z + (p.to.z - p.from.z) * t;
-      p.mesh.position.y = p.from.y + (p.to.y - p.from.y) * t + Math.sin(t * Math.PI) * p.arc;
-      if (t >= 1) {
-        p.mesh.dispose();
-        this.projectiles.splice(i, 1);
-      }
+    const w = this.world; if (!w || !this.naval) return;
+    const sea = ['sail', 'battle', 'duel'].includes(this.mode) && this.body && !this.duelStage;
+    if (sea && !this.duel) {
+      this.naval.wounds(this.playerVisual, w.ship.hull / Math.max(1, w.ship.hullMax), dt); this.playerVisual?.setSailDamage?.(w.ship.sails ?? 1);
+      for (const e of w.entities) { const v = this.aiVisuals.get(e.id); if (!v || !e.hullMax) continue; this.naval.wounds(v, e.hull / e.hullMax, dt); v.setSailDamage?.(e.sails ?? 1); }
     }
+    this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, daylight: clamp((this.sky?.sunLight?.intensity ?? 2) / 2.5, 0, 1) });
   }
 
   onEnemyDefeated(enemy, boarded) {
@@ -1123,15 +1114,15 @@ export class Game {
       vis.root.position.set(e.x, y, e.z);
       vis.root.rotation.set(Math.sin(now * 0.8 + e.id) * 0.03, e.heading || 0, Math.sin(now * 0.6 + e.id) * 0.04, 'YXZ');
       vis.update?.(dt, { time: now + e.id, sailState: 2, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
-      if (vis.sinking) {
-        vis.sinkT = (vis.sinkT || 0) + dt;
-        vis.root.position.y -= dt * 0.9;
-        vis.root.rotation.z += dt * 0.12;
-        if (vis.sinkT > 8) { vis.dispose?.(); this.aiVisuals.delete(e.id); }
-      }
     }
     for (const [id, vis] of this.aiVisuals) {
-      if (!entities.find((e) => e.id === id) && !vis.sinking) {
+      if (vis.sinking) { // beaten ships leave the sim at once; the wreck takes its time
+        const t = vis.sinkT = (vis.sinkT || 0) + dt, r = vis.root, k = Math.min(1, t / 14);
+        r.position.y -= dt * (0.25 + k * 1.5); r.rotation.z += dt * 0.035 * (id % 2 ? 1 : -1); r.rotation.x -= dt * 0.022;
+        vis.update?.(dt, { time: now, sailState: 1, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
+        this.naval.wounds(vis, Math.min(0.12, 0.02 + k), dt); this.naval.founder(vis, dt);
+        if (t > 20) { vis.dispose?.(); this.aiVisuals.delete(id); }
+      } else if (!entities.find((e) => e.id === id)) {
         vis.dispose?.();
         this.aiVisuals.delete(id);
       }
@@ -1549,7 +1540,7 @@ export class Game {
     return { radius: +maxR.toFixed(2), desired, clamped: maxR < desired - 0.05, hitCount: hits.length };
   }
 
-  updateCharacterWalk(dt, { speed = 5.2, bounds = false } = {}) {
+  updateCharacterWalk(dt, { speed = 5.2, bounds = false, crouch = false, command = false } = {}) {
     const input = this.input;
     input.invertY = !!this.settings.data.invertY;
     const look = input.lookDelta(dt);
@@ -1563,7 +1554,7 @@ export class Game {
     if (input.isDown('right')) mx += 1;
     if (Math.abs(input.axis.y) > 0.1) mz -= input.axis.y;
     if (Math.abs(input.axis.x) > 0.1) mx += input.axis.x;
-    const sprint = !!input.isDown('sprint');
+    const sprint = !crouch && !!input.isDown('sprint');
     this._portSprint = sprint;
     const weaponSlow = this.portCombat?.drawn === 'firearm' ? 0.86 : this.portCombat?.drawn === 'sword' ? 0.94 : 1;
     const spd = speed * (sprint ? 1.65 : 1) * weaponSlow;
@@ -1615,6 +1606,10 @@ export class Game {
     const wz = (this.portOrigin?.z || 0) + this.charPos.z;
     this.playerChar.setRotation(this.charHeading);
     this.playerChar.setPosition(wx, groundY, wz);
+    if (crouch || this._low) {
+      const pose = crouch ? (moving ? 'crouchWalk' : 'crouch') : null;
+      if (pose !== this._low) { if (pose) this.playerChar.setBaseState?.(pose); else this.playerChar.setIdleMode?.(); this._low = pose; }
+    }
     this.playerChar.update(dt, moving, 0);
     this.portPlayerMoving = moving;
     const cam = this.camera;
@@ -1632,8 +1627,8 @@ export class Game {
     } else {
       const target = new Vector3(wx, groundY + 1.45, wz);
       const alpha = -this.cameraYaw - Math.PI / 2;
-      const beta = clamp(1.34 + this.cameraPitch, 0.32, 1.47);
-      const desired = this.portCombat?.drawn === 'firearm' ? 8.0 : 9.2;
+      const beta = clamp((command ? 1.06 : 1.34) + this.cameraPitch, 0.32, 1.47);
+      const desired = command ? 19 : this.portCombat?.drawn === 'firearm' ? 8.0 : 9.2;
       // Building footprints are in town-local space; test against the local target.
       const localTarget = new Vector3(this.charPos.x, groundY + 1.45, this.charPos.z);
       const cc = this.cameraCollisionRadius(layout || { buildings: [] }, localTarget, alpha, beta, desired);
@@ -1799,7 +1794,7 @@ export class Game {
   }
 
   // ---------- Duel ----------
-  startDuelMode({ duel, context, title, onEnd, deckOf = null, enemyChar = null }) {
+  startDuelMode({ duel, context, title, onEnd, deckOf = null, stage = null }) {
     if (this.world?.player && this.world?.ship && !duel.loadout) {
       duel.loadout = effectiveLoadout(this.world.player, this.world.modifiers);
       if (!duel.player.sword) duel.player.sword = duel.loadout.sword;
@@ -1814,24 +1809,22 @@ export class Game {
     this.duelContext = { context, onEnd, deckOf };
     this.ui.clearModeHud();
     this.ui.duelUI(duel, deckOf?.name ? `Captain of the ${deckOf.name}` : 'Your enemy');
-    this.ui.setControls(this.controlsHint());
+    this.ui.setControls('');
     this.ui.prompt(null);
     this.audio.setMode('combat', 1);
-    // Build the two duelists on the nearest deck.
-    const onEnemyDeck = !!(deckOf && this.aiVisuals.has(deckOf.id));
-    const base = onEnemyDeck
-      ? this.aiVisuals.get(deckOf.id).root.position.clone()
-      : new Vector3(this.body.x, this.body.y, this.body.z);
-    const shipCls = SHIP_BY_ID.get((onEnemyDeck ? deckOf?.shipClass : this.world?.ship?.classId) || 'sloop') || { length: 24 };
-    const heading = onEnemyDeck ? (this.aiVisuals.get(deckOf.id)?.root.rotation.y || deckOf.heading || 0) : (this.body?.heading || 0);
-    const deckVis = onEnemyDeck ? this.aiVisuals.get(deckOf.id) : this.playerVisual;
-    const deckY = base.y + (deckVis?.deckAt?.(shipCls.length * 0.08) ?? 2.08 + (shipCls.length / 20 - 1) * 0.45);
-    const fwdX = Math.sin(heading), fwdZ = Math.cos(heading);
-    const duelOff = Math.max(1.25, Math.min(2.3, shipCls.length * 0.07));
-    const pPos = new Vector3(base.x + fwdX * duelOff, deckY, base.z + fwdZ * duelOff);
-    const ePos = new Vector3(base.x - fwdX * duelOff, deckY, base.z - fwdZ * duelOff);
+    // Two marks to fight on: given (ashore), or a clear stretch of the nearest deck.
+    const deckVis = (deckOf && this.aiVisuals.get(deckOf.id)) || this.playerVisual;
+    this.duelStage = stage;
+    let pPos, ePos;
+    if (stage) { pPos = stage.player.clone(); ePos = stage.enemy.clone(); } else {
+      const L = deckVis?.cls?.length || 24, spot = deckVis?.clearings?.(3.6, 1)[0] || [0, L * 0.04, deckVis?.deckAt?.(L * 0.04) ?? 2.1];
+      pPos = new Vector3(spot[0], spot[2], spot[1] + 1.15); ePos = new Vector3(spot[0], spot[2], spot[1] - 1.15);
+      if (deckVis?.floorAt) { pPos.y = deckVis.floorAt(pPos.x, pPos.z); ePos.y = deckVis.floorAt(ePos.x, ePos.z); }
+    }
     if (!this.duelPlayerChar) this.duelPlayerChar = createCharacter(this.scene, { kind: 'captain', name: 'duelPlayer' });
-    if (!this.duelEnemyChar) this.duelEnemyChar = createCharacter(this.scene, { kind: deckOf?.kind === 'navy' ? 'guard' : 'pirate', name: 'duelEnemy' });
+    const foeKind = deckOf?.kind === 'navy' ? 'guard' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
+    this.duelEnemyChar?.root.setEnabled(false);
+    this.duelEnemyChar = (foes[foeKind] ||= createCharacter(this.scene, { kind: foeKind, name: `duelEnemy_${foeKind}` }));
     this.duelPlayerChar.root.setEnabled(true);
     this.duelEnemyChar.root.setEnabled(true);
     this.duelPlayerChar.setAnimationActive?.(true);
@@ -1845,14 +1838,19 @@ export class Game {
     this.duelEnemyChar.equipWeapon?.('firearm', enemyWeapons[1]);
     this.duelEnemyChar.drawWeapon?.('sword');
     // Give the duel a clear stage: deckhands step back to the rails while blades are out.
-    if (!onEnemyDeck && this.playerVisual) this.playerVisual.root.setEnabled(true);
+    if (!stage && this.playerVisual) this.playerVisual.root.setEnabled(true);
     if (this.playerVisual?.crew) for (const c of this.playerVisual.crew) { c.root.setEnabled(false); c.setAnimationActive?.(false); }
+    // Fighters ride the deck they stand on.
+    this.duelPlayerChar.root.parent = this.duelEnemyChar.root.parent = stage ? null : deckVis?.root || null;
     this.duelPlayerChar.setPosition(pPos.x, pPos.y, pPos.z);
     this.duelPlayerChar.setRotation(Math.atan2(ePos.x - pPos.x, ePos.z - pPos.z));
     this.duelEnemyChar.setPosition(ePos.x, ePos.y, ePos.z);
     this.duelEnemyChar.setRotation(Math.atan2(pPos.x - ePos.x, pPos.z - ePos.z));
     this.duelEnemyChar.setBaseState?.('swordIdle');
-    this.duelCenter = new Vector3(base.x, deckY + 1.05, base.z);
+    this.duelMarks = [pPos, ePos]; this.duelCenter = Vector3.Center(pPos, ePos).add(new Vector3(0, 1.05, 0));
+    if (!stage && deckVis) this.duelCenter = Vector3.TransformCoordinates(this.duelCenter, deckVis.root.computeWorldMatrix(true));
+    this.duelRoot = stage ? null : deckVis?.root || null;
+    if (context === 'boarding') this.boardingMelee(deckOf, deckVis);
     this.duelStart = performance.now() / 1000;
     this.playerChar?.root.setEnabled(false);
   }
@@ -1884,10 +1882,14 @@ export class Game {
     // Camera circles the pair, leaning in.
     const t = performance.now() / 1000 - (this.duelStart || 0);
     const cam = this.camera;
-    cam.target = this.duelCenter.clone();
-    cam.alpha = -Math.PI / 2 + Math.sin(t * 0.25) * 0.55;
-    cam.beta = 1.28;
-    cam.radius = 5.4;
+    // Over the captain's shoulder, easing side to side with the fight.
+    if (this.duelMarks && !this.freeCamera) {
+      const M = this.duelRoot?.computeWorldMatrix(true), at = (v) => (M ? Vector3.TransformCoordinates(v, M) : v.clone()), a = at(this.duelMarks[0]), b = at(this.duelMarks[1]);
+      const f = b.subtract(a).normalize(), r = new Vector3(f.z, 0, -f.x).scaleInPlace(this.duelRoot && this.duelMarks[0].x < -0.2 ? -1 : 1), sway = Math.sin(t * 0.3) * 0.22;
+      const eye = a.subtract(f.scale(2.15)).add(r.scale(1.0 + sway)).add(new Vector3(0, 2.05, 0)), look = Vector3.Lerp(a, b, 0.72).add(new Vector3(0, 1.18, 0));
+      cam.lowerRadiusLimit = 1; cam.target = look; const d = eye.subtract(look); cam.radius = d.length(); cam.alpha = Math.atan2(d.z, d.x); cam.beta = Math.acos(d.y / d.length());
+    }
+    this.updateMelee(dt);
     this.duelPlayerChar?.update(dt, 0.4);
     this.duelEnemyChar?.update(dt, 0.4);
     this.ui.updateDuelUI(duel);
@@ -1952,7 +1954,60 @@ export class Game {
     if (ev.type === 'dodged') this.ui.toast('Dodged.', 'good', 900);
   }
 
+  /** Lay the ships side by side and let both crews at each other. */
+  boardingMelee(enemy, deckVis) {
+    if (!deckVis || !enemy) return;
+    const own = this.playerVisual, gap = ((own?.cls?.beam || 6) + (deckVis.cls?.beam || 6)) / 2 + 0.7, h = enemy.heading || 0;
+    Object.assign(this.body, { x: enemy.x + Math.cos(h) * gap, z: enemy.z - Math.sin(h) * gap, heading: h, speed: 0, sailState: 0 });
+    this.grappled = { enemy, gap }; enemy.speed = 0;
+    const foe = enemy.kind === 'navy' ? 'soldier' : 'pirate', pool = (this._boarders ||= []), low = this.renderer.quality === 'low';
+    // Pairs fight wherever there is room: on her deck first, then on ours.
+    const mid = Vector3.Center(this.duelMarks[0], this.duelMarks[1]), room = (vis) => (vis?.clearings?.(1.9, 7) || []).map((c) => ({ vis, c }));
+    const spots = [...room(deckVis).filter(({ c }) => c[1] - mid.z < -3.1 || c[1] - mid.z > 5.2), ...room(own)].slice(0, low ? 1 : 4);
+    this.melee = spots.map(({ vis, c }, i) => {
+      const pair = pool[i] ||= [0, 1].map((k) => { const ch = createCharacter(this.scene, { kind: k ? foe : 'crew', name: `boarder${i}${k}` }); ch.equipWeapon?.('sword', ['cutlass', 'boarding_axe', 'cutlass'][(i + k) % 3]); return ch; });
+      pair.forEach((ch, k) => {
+        const z = c[1] + (k ? -0.7 : 0.7); ch.root.parent = vis.root; ch.setPosition(c[0], vis.floorAt?.(c[0], z) ?? c[2], z); ch.setRotation(k ? 0 : Math.PI);
+        ch.root.setEnabled(true); ch.setAnimationActive?.(true); ch.drawWeapon?.('sword');
+      });
+      return { pair, next: Math.random() * 0.8, turn: i % 2 };
+    });
+    // Grapnels hold her alongside.
+    const L = Math.min(own?.cls?.length || 24, deckVis.cls?.length || 24) * 0.32;
+    this.grapnels = [-L, -L * 0.3, L * 0.4, L].map((z, i) => {
+      const eb = (deckVis.cls?.beam || 6) * 0.4, y = (deckVis.deckAt?.(z) ?? 2) + 0.9, path = Array.from({ length: 9 }, (_, k) => new Vector3(eb + (gap - eb * 1.0 - 1) * (k / 8), y - Math.sin((k / 8) * Math.PI) * 0.35 + (i % 2) * 0.2 * (k / 8), z + (i % 2 ? 0.5 : -0.4) * (k / 8)));
+      const m = MeshBuilder.CreateTube('grapnel', { path, radius: 0.022, tessellation: 5 }, this.scene); const rope = (this._ropeMat ||= (() => { const r = new Mat('grapnelRope', this.scene); r.diffuseColor = new Color3(0.3, 0.23, 0.14); return r; })());
+      m.material = rope; m.parent = deckVis.root; m.isPickable = false; return m;
+    });
+  }
+
+  updateMelee(dt) {
+    const g = this.grappled;
+    if (g && this.playerVisual) {
+      const h = g.enemy.heading || 0, x = g.enemy.x + Math.cos(h) * g.gap, z = g.enemy.z - Math.sin(h) * g.gap, r = this.playerVisual.root;
+      Object.assign(this.body, { x, z, heading: h }); r.position.set(x, this.ocean.sampleHeight(x, z), z); r.rotation.set(0, h, 0, 'YXZ');
+      this.playerVisual.update(dt, { sailState: 0, time: performance.now() / 1000, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
+    }
+    for (const m of this.melee || []) {
+      if ((m.next -= dt) <= 0) {
+        m.next = 0.75 + Math.random() * 0.9; const a = m.pair[m.turn], b = m.pair[1 - m.turn]; a.playAction?.('swordAttack'); const r = Math.random(); b.playAction?.(r < 0.65 ? 'parry' : r < 0.85 ? 'dodge' : 'hit');
+        if (Math.random() < 0.6) m.turn = 1 - m.turn; if (r < 0.65 && Math.random() < 0.4) this.audio.sfx('clash', { pos: a.root.getAbsolutePosition() });
+      }
+      for (const ch of m.pair) ch.update(dt, 0);
+    }
+  }
+
+  endMelee() {
+    for (const m of this.melee || []) for (const ch of m.pair) { ch.root.parent = null; ch.root.setEnabled(false); ch.setAnimationActive?.(false); }
+    for (const m of this.grapnels || []) m.dispose();
+    // Cast off with sea room between the hulls.
+    if (this.grappled) { const h = this.body.heading; this.body.x += Math.cos(h) * 9; this.body.z -= Math.sin(h) * 9; this.body.sailState = 1; }
+    this.melee = this.grapnels = this.grappled = null;
+  }
+
   cleanupDuel() {
+    this.endMelee(); this.duelStage = null; this.camera.lowerRadiusLimit = 6;
+    for (const ch of [this.duelPlayerChar, this.duelEnemyChar]) if (ch) ch.root.parent = null;
     this.duelPlayerChar?.setAnimationActive?.(false);
     this.duelEnemyChar?.setAnimationActive?.(false);
     this.duelPlayerChar?.root.setEnabled(false);
@@ -2136,8 +2191,10 @@ export class Game {
     const w = this.world;
     const port = w.ports[portId];
     const layout = this.layoutFor(portId);
+    this.portVisual = this.getPortVisual(port, { full: true });
+    const lamps = [...layout.lanterns, ...layout.buildings.filter((b) => ['tavern', 'governor', 'prison'].includes(b.type)).map((b) => layout.points[b.type])].filter(Boolean);
     const stealth = new StealthState({
-      world: w, guards: layout.guards, obstacles: layout.obstacles,
+      world: w, guards: layout.guards, obstacles: layout.obstacles, nav: this.portVisual.life?.nav || null, lights: lamps, start: { x: layout.points.dock.x, z: layout.points.dock.z },
       prison: layout.points.prison || layout.points.chief || { x: 0, z: -30 },
       exit: layout.points.dock, difficulty: w.difficulty === 'hard' ? 1.4 : 1,
       disguise: (w.player.items.disguise_moustache ? 0.2 : 0) + (w.player.items.disguise_monk ? 0.35 : 0),
@@ -2146,6 +2203,7 @@ export class Game {
     this.stealth = stealth;
     this.stealthPortId = portId;
     this.mode = 'stealth';
+    this.cameraYaw = Math.PI; this.cameraPitch = 0.12;
     this.ui.hideScreen();
     this.ui.clearModeHud();
     this.ui.stealthUI();
@@ -2153,7 +2211,6 @@ export class Game {
     this.audio.setMode('tense', 0.8);
     w.time.hour = 22;
     const _t0 = performance.now();
-    if (this.portVisual) this.portVisual.root.setEnabled(false);
     // The docked flagship is not drawn while exploring ashore (it returns on
     // leaving port); keeps the town view clear and saves draw calls. Its crew
     // animations pause too so hidden rigs don't tick 65 bones every frame.
@@ -2162,7 +2219,6 @@ export class Game {
     const cached = this.portVisuals.has(port.id);
     const townProf = townProfile(port, w);
     for (const [pid, pv] of this.portVisuals) if (pid !== port.id) pv.root.setEnabled(false);
-    this.portVisual = this.getPortVisual(port, { full: true });
     this.portVisual.root.setEnabled(true);
     const _t1 = performance.now();
     this.portVisual.populatePeople?.();
@@ -2171,28 +2227,14 @@ export class Game {
     this.disposePortGI();
     this.portGI = createTownGI(this.scene, this.portVisual, { night: true });
     this.setAllDistantIslandsVisible(false);
-    this.portVisual.crowd.forEach((c) => c.character.root.setEnabled(false));
     this.portOrigin = portPosition(port);
     if (!this.playerChar) this.playerChar = createCharacter(this.scene, { kind: 'captain', name: 'player' });
     this.playerChar.root.setEnabled(true);
     this.charPos = { x: layout.points.dock.x, z: layout.points.dock.z - 10 };
     this.cameraYaw = Math.PI;
     this.ui.banner('A hostile town at night');
-    this.buildVisionCones();
+    this.watch = new NightWatch(this.scene, this.portVisual, stealth, { heightAt: (x, z) => walkHeightAt(layout, x, z), color: layout.isVillage ? null : townProf.ownerColors?.coat });
     this.ui.toast('Keep out of the lantern light. Reach the prison at the far side of town.', 'info', 7000);
-  }
-
-  buildVisionCones() {
-    this.visionCones = [];
-    for (const g of this.stealth.guards) {
-      const cone = MeshBuilder.CreateCylinder(`cone_${g.id}`, { height: 28, diameterTop: 0.2, diameterBottom: 22, tessellation: 8, sideOrientation: 1 }, this.scene);
-      const m = new Mat(`coneMat_${g.id}`, this.scene);
-      m.diffuseColor = new Color3(1, 0.85, 0.4); m.emissiveColor = new Color3(0.9, 0.7, 0.25);
-      m.alpha = 0.09; m.backFaceCulling = false;
-      cone.material = m;
-      cone.isPickable = false;
-      this.visionCones.push({ mesh: cone, guard: g });
-    }
   }
 
   updateStealth(dt, paused) {
@@ -2200,7 +2242,8 @@ export class Game {
     if (!stealth) { this.mode = 'sail'; return; }
     if (paused) return;
     if (this.input.consume('pause')) { this.openPause(); return; }
-    this.updateCharacterWalk(dt, { speed: 5, bounds: true });
+    const low = this.input.isDown('crouch');
+    this.updateCharacterWalk(dt, { speed: low ? 2.6 : 5, bounds: true, crouch: low });
     const player = { x: this.charPos.x, z: this.charPos.z, heading: this.playerChar.root.rotation.y, crouch: this.input.isDown('crouch'), moving: !!this.portPlayerMoving };
     if (this.input.consume('interact')) {
       const nearGuard = stealth.guards.find((g) => !g.knockedOut && Math.hypot(g.x - this.charPos.x, g.z - this.charPos.z) < 4);
@@ -2226,22 +2269,14 @@ export class Game {
       if (ev.type === 'caught') this.onStealthCaught();
       if (ev.type === 'escaped') { /* escape handled below */ }
     }
-    // Update cones.
-    for (const c of this.visionCones) {
-      const g = c.guard;
-      const origin = this.portVisual?.root.position || new Vector3();
-      c.mesh.position.set(origin.x + g.x, 2.2 + 14, origin.z + g.z);
-      c.mesh.rotation.set(Math.PI / 2, 0, 0);
-      c.mesh.rotation.y = g.heading;
-      c.mesh.setEnabled(!g.knockedOut);
-      c.mesh.material.alpha = g.knockedOut ? 0 : 0.06 + stealth.suspicion * 0.1;
-    }
+    if (!this.stealth) return; // caught: already marched off
+    this.watch?.update(dt, player);
     this.ui.updateStealthUI(stealth);
     // Escape by returning to the dock.
     const distExit = Math.hypot(this.charPos.x - stealth.exit.x, this.charPos.z - stealth.exit.z);
-    if (distExit < 12) {
-      this.ui.prompt('<kbd>E</kbd> Leave by boat');
-      if (this.input.consume('interact')) this.finishStealth(true);
+    if (distExit < 9) {
+      this.ui.prompt(stealth.prisonerFreed ? '<kbd>E</kbd> Away in the boat with him' : '<kbd>E</kbd> Give it up and leave by boat');
+      if (this.input.consume('interact')) this.finishStealth(stealth.prisonerFreed);
     } else if (stealth.prisonerFreed) {
       this.ui.prompt(`Prisoner freed — reach the boat. Suspicion ${Math.round(stealth.suspicion * 100)}%`);
     } else {
@@ -2255,8 +2290,7 @@ export class Game {
     this.mode = 'sail';
     this.ui.clearModeHud();
     this.ui.prompt(null);
-    for (const c of this.visionCones || []) { c.mesh.dispose(); c.mesh.material.dispose(); }
-    this.visionCones = null;
+    this.watch?.dispose(); this.watch = null; this.playerChar?.setIdleMode?.(); this._low = false;
     this.stealth = null;
     this.audio.setMode('sail', 0.4);
     // Place back at sea near the port.
@@ -2293,13 +2327,12 @@ export class Game {
     const port = w.ports[portId];
     if (!port) return;
     if (!this.landStartedFromPort) { /* noop */ }
-    this.landBattle = new LandBattle({ world: w, port, difficulty: w.difficulty === 'hard' ? 1.3 : 1, rng: w.rng.next.bind(w.rng) });
     this.landPortId = portId;
     this.mode = 'land';
     this.ui.hideScreen();
     this.ui.clearModeHud();
-    this.ui.landUI(this.landBattle);
-    this.ui.setControls(this.controlsHint());
+    this.ui.prompt(null);
+    this.ui.setControls('');
     this.audio.setMode('combat', 0.9);
     if (!this.portVisual) {
       for (const [pid, pv] of this.portVisuals) if (pid !== portId) pv.root.setEnabled(false);
@@ -2312,48 +2345,33 @@ export class Game {
       this.setAllDistantIslandsVisible(false);
     }
     this.portOrigin = portPosition(port);
-    this.landMarkers = [];
-    this.buildLandMarkers();
-    // A controllable rigged captain on foot during the landing.
-    const layout = this.portVisual.layout;
-    this.landCaptainPos = { x: layout.points.dock?.x || 0, z: (layout.points.dock?.z || 58) - 12 };
+    // Companies form on the quay; the garrison musters where the town is open.
+    const layout = this.portVisual.layout, nav = this.portVisual.life?.nav || null, near = (x, z) => { const c = nav ? nav.nearest(x, z) : -1; return c >= 0 ? nav.pos(c) : { x, z }; };
+    const fort = layout.points.fort || layout.points.governor || layout.points.chief || { x: 0, z: -40 }, posts = [];
+    for (const p of [layout.points.plaza, fort, ...layout.plan.squares, ...layout.plan.beats.flatMap((b) => b.patrol), layout.points.governor, layout.points.church]) {
+      if (!p || p.z > 22) continue; const q = near(p.x, p.z); if (posts.every((o) => Math.hypot(o.x - q.x, o.z - q.z) > 13)) posts.push(q);
+    }
+    this.landBattle = new LandBattle({
+      world: w, port, difficulty: w.difficulty === 'hard' ? 1.3 : 1, rng: w.rng.next.bind(w.rng), nav, obstacles: layout.obstacles,
+      spawns: { player: [[-9, 47], [9, 47], [-14, 54], [14, 54]].map(([x, z]) => near(x, z)), enemy: posts.length ? posts : [{ x: 0, z: -10 }] },
+    });
+    for (const sq of this.landBattle.playerSquads) { sq.follow = true; sq.order = { type: 'follow' }; }
+    this.landFort = fort; this.ui.landUI(this.landBattle);
+    const prof = townProfile(port, w);
+    this.companies = new Companies(this.scene, this.portVisual, this.landBattle, {
+      heightAt: (x, z) => walkHeightAt(layout, x, z), fx: this.naval, audio: this.audio, quality: this.renderer.quality,
+      colors: { enemy: layout.isVillage ? null : prof.ownerColors?.coat }, nations: { player: w.player.nation, enemy: port.owner },
+    });
+    // The captain leads on foot.
+    this.charPos = { x: 0, z: 50 }; this.charHeading = Math.PI; this.cameraYaw = Math.PI; this.cameraPitch = 0; this.portView = 'third'; this.landHp = 100;
     if (!this.playerChar) this.playerChar = createCharacter(this.scene, { kind: 'captain', name: 'player' });
     this.playerChar.root.setEnabled(true);
     const lo = effectiveLoadout(w.player, w.modifiers);
     this.playerChar.equipWeapon?.('sword', lo.sword.id);
     this.playerChar.equipWeapon?.('firearm', lo.firearm.id);
     this.playerChar.drawWeapon?.('sword');
-    this.playerChar.setPosition(this.portOrigin.x + this.landCaptainPos.x, walkHeightAt(layout, this.landCaptainPos.x, this.landCaptainPos.z), this.portOrigin.z + this.landCaptainPos.z);
-    this.playerChar.setRotation(Math.PI);
     this.ui.banner(`The landing at ${port.name}`, 2600);
-    this.ui.toast('WASD moves your captain on foot. 1-4 select a squad, click the ground to order it, hold Ctrl/C to hold, Shift to charge, E to bombard.', 'info', 8000);
-  }
-
-  buildLandMarkers() {
-    for (const m of this.landMarkers || []) { for (const c of m.characters || []) { try { c.dispose(); } catch { /* ignore */ } } m.root.dispose(false, false); }
-    this.landMarkers = [];
-    const build = (squad) => {
-      const root = new TransformNode(`squad_${squad.id}`, this.scene);
-      const color = squad.side === 'player' ? '#33589a' : '#a3362f';
-      const men = Math.max(3, Math.min(5, Math.ceil(squad.soldiers / 8)));
-      const characters = [];
-      for (let i = 0; i < men; i++) {
-        const c = createCharacter(this.scene, {
-          kind: squad.side === 'player' ? 'soldier' : (squad.kind === 'fort' ? 'guard' : 'soldier'),
-          name: `squad_${squad.id}_${i}`, color, scale: 1, quality: this.renderer.quality, minimalGear: true,
-        });
-        const a = (i / men) * Math.PI * 2;
-        c.setPosition(Math.cos(a) * 2.2, 0.02, Math.sin(a) * 2.2);
-        c.setRotation(Math.PI + a * 0.3);
-        c.root.parent = root;
-        c.setBaseState?.('armsFolded');
-        characters.push(c);
-      }
-      root.metadata = { noMerge: true };
-      this.landMarkers.push({ root, squad, characters });
-    };
-    this.landBattle.playerSquads.forEach(build);
-    this.landBattle.enemySquads.forEach(build);
+    this.ui.toast('Your men follow you. 1-4 picks a squad, click sends it, Q charges, C holds, F falls in again, E calls on the ship\u2019s guns, Space strikes.', 'info', 8000);
   }
 
   updateLand(dt, paused) {
@@ -2361,71 +2379,47 @@ export class Game {
     if (!battle) { this.mode = 'sail'; return; }
     if (paused) return;
     if (this.input.consume('pause')) { this.openPause(); return; }
-    if (this.input.down.has('Digit1')) battle.select(0);
-    if (this.input.down.has('Digit2')) battle.select(1);
-    if (this.input.down.has('Digit3')) battle.select(2);
-    if (this.input.down.has('Digit4')) battle.select(3);
+    const co = this.companies, key = this.input.down;
+    [1, 2, 3, 4].forEach((n) => { if (key.has(`Digit${n}`)) battle.select(n - 1); });
     if (this.input.consume('crouch')) battle.order('hold');
-    if (this.input.consume('sprint')) battle.order('charge');
-    if (this.input.consume('interact')) { const r = battle.bombard(); this.ui.toast(r.ok ? `The fort takes ${r.damage} damage.` : r.reason, r.ok ? 'good' : 'bad'); this.audio.sfx('cannon'); }
-    // Click to move the selected squad.
+    if (this.input.consume('drawWeapon')) { battle.order('charge'); this.audio.sfx('clash'); }
+    if (this.input.consume('fireWeapon')) battle.order('follow');
+    if (this.input.consume('interact')) { const r = battle.bombard(); this.ui.toast(r.ok ? `The ship\u2019s guns speak. The fort takes ${r.damage}.` : r.reason, r.ok ? 'good' : 'bad'); }
     if (this.input.mousePressed(0)) {
       const p = this.pointerGround();
-      if (p) { battle.order('move', { x: p.x, z: p.z }); this.audio.sfx('ui'); }
+      if (p) { battle.order('move', { x: p.x, z: p.z }); co?.flagOrder(p); this.audio.sfx('ui'); }
     }
-    battle.update(dt);
-    // Captain on foot: camera-relative WASD/arrows, collision against the town.
-    if (this.landCaptainPos && this.playerChar) {
-      let ix = 0, iz = 0;
-      if (this.input.isDown('forward')) iz += 1;
-      if (this.input.isDown('back')) iz -= 1;
-      if (this.input.isDown('left')) ix -= 1;
-      if (this.input.isDown('right')) ix += 1;
-      if (Math.abs(this.input.axis.y) > 0.1) iz -= this.input.axis.y;
-      if (Math.abs(this.input.axis.x) > 0.1) ix += this.input.axis.x;
-      const len = Math.hypot(ix, iz);
-      let moving = 0;
-      if (len > 0.01) {
-        ix /= len; iz /= len;
-        const speed = 7.2 * (this.input.isDown('sprint') ? 1.55 : 1);
-        // W walks up-screen toward the town (-Z), D toward +X.
-        const next = this.resolveWalkCollision({ x: this.landCaptainPos.x + ix * speed * dt, z: this.landCaptainPos.z - iz * speed * dt });
-        const layout = this.portVisual?.layout;
-        const h = layout ? islandHeightAt(layout, next.x, next.z) : 2.2;
-        const onPier = Math.abs(next.x) < 5.4 && next.z > 38 && next.z < 84;
-        if ((h > 0.2 || onPier) && Math.hypot(next.x, next.z) < (layout?.islandRadius || 200) * 0.9) {
-          this.landCaptainPos.x = next.x; this.landCaptainPos.z = next.z;
-        }
-        this.playerChar.setRotation(Math.atan2(ix, -iz));
-        moving = this.input.isDown('sprint') ? 0.5 : 0.45;
-      }
-      const ground = this.portVisual ? walkHeightAt(this.portVisual.layout, this.landCaptainPos.x, this.landCaptainPos.z) : 2.2;
-      this.playerChar.setPosition(this.portOrigin.x + this.landCaptainPos.x, ground, this.portOrigin.z + this.landCaptainPos.z);
-      this.playerChar.update(dt, moving, 0);
+    // Squads told to follow form up behind the captain.
+    const h = this.charHeading, fall = battle.playerSquads.filter((q) => q.follow && q.status === 'active');
+    fall.forEach((q, i) => { const a = (i - (fall.length - 1) / 2) * 8.5, b = -4.5; q.order = { type: 'follow', x: this.charPos.x + Math.cos(h) * a + Math.sin(h) * b, z: this.charPos.z - Math.sin(h) * a + Math.cos(h) * b }; });
+    const at = (p, y = 1) => new Vector3(this.portOrigin.x + p.x, walkHeightAt(this.portVisual.layout, p.x, p.z) + y, this.portOrigin.z + p.z);
+    for (const ev of battle.update(dt)) {
+      if (ev.type === 'volley') co?.volley(ev.squad, ev.target);
+      if (ev.type === 'fort') { const f = this.landFort, p = { x: ev.target.x + (Math.random() - 0.5) * 5, z: ev.target.z + (Math.random() - 0.5) * 5 }, from = at(f, 8); this.naval.muzzle(from, at(p).subtract(from).normalize()); this.audio.sfx('cannon', { pos: from }); this.naval.later.push({ at: this.naval.t + 0.5, run: () => { this.naval.blast(at(p, 0.3)); this.naval.shake = Math.min(1, this.naval.shake + 0.35); } }); }
+      if (ev.type === 'bombard') for (let i = 0; i < 7; i++) this.naval.later.push({ at: this.naval.t + 0.3 + i * 0.22, run: () => { const p = { x: this.landFort.x + (Math.random() - 0.5) * 16, z: this.landFort.z - 4 + (Math.random() - 0.5) * 12 }; this.naval.blast(at(p, 1 + Math.random() * 5)); this.audio.sfx('cannon', { pos: at(p) }); this.naval.shake = Math.min(1, this.naval.shake + 0.3); } });
     }
-    for (const m of this.landMarkers) {
-      m.root.position.set(this.portOrigin.x + m.squad.x, 2.2, this.portOrigin.z + m.squad.z);
-      m.root.setEnabled(m.squad.status === 'active');
-      const alive = Math.max(0, Math.min(m.characters.length, Math.ceil(m.characters.length * Math.max(0.15, m.squad.morale / 100) * Math.min(1, m.squad.soldiers / 8))));
-      m.characters.forEach((c, i) => { c.root.setEnabled(i < alive); c.update(dt, 0, 0); });
-      // Soldiers face the enemy side and raise their guard when charging.
-      m.root.rotation.y = m.squad.side === 'player' ? 0 : Math.PI;
+    this.landSwing = Math.max(0, (this.landSwing || 0) - dt);
+    if (this.input.consume('fire') && this.landSwing <= 0) {
+      this.landSwing = 0.5; this.playerChar.playAction?.('swordAttack'); this.audio.sfx('sword');
+      const hit = co?.foeNear(this.charPos.x, this.charPos.z, 2.8);
+      if (hit) { hit.v.s.soldiers = Math.max(0, hit.v.s.soldiers - 1); battle.applyCasualties(hit.v.s, 0); hit.v.s.morale = Math.max(0, hit.v.s.morale - 2); co.fall(hit.v, hit.m); this.audio.sfx('hit'); }
     }
-    this.ui.updateLandUI(battle);
-    const cam = this.camera;
-    cam.target = new Vector3(this.portOrigin.x, 6, this.portOrigin.z - 14);
-    cam.alpha = -Math.PI / 2 + 0.1;
-    cam.beta = 0.74;
-    cam.radius = 82;
-    this.ocean.follow({ x: this.portOrigin.x, z: this.portOrigin.z });
+    // A captain in the thick of it takes his share.
+    const foe = co?.foeNear(this.charPos.x, this.charPos.z, 3.4);
+    this.landHp = clamp(this.landHp + (foe ? -9 : 2.5) * dt, 0, 100);
+    if (this.landHp <= 0) { this.landHp = 45; for (const q of battle.playerSquads) battle.applyCasualties(q, 1, 9); this.playerChar.playAction?.('hit'); this.ui.toast('You go down. Your men drag you clear, and their hearts sink.', 'bad', 4000); const back = battle.alive('player')[0]; if (back) this.charPos = { x: back.x, z: back.z }; }
+    this.updateCharacterWalk(dt, { speed: 5.6, bounds: true, command: true });
+    co?.update(dt);
+    this.ui.updateLandUI(battle, this.landHp);
     if (battle.status !== 'active' && !this._landEnded) {
-      this._landEnded = true;
-      setTimeout(() => this.finishLandBattle(), 1600);
+      this._landEnded = true; co?.cheer(battle.status === 'victory' ? 'player' : 'enemy');
+      setTimeout(() => this.finishLandBattle(), 2600);
     }
   }
 
   pointerGround() {
-    const ray = this.scene.createPickingRay(this.scene.pointerX, this.scene.pointerY, Matrix.Identity(), this.camera);
+    const e = this.scene.getEngine(), mid = this.input.pointerLocked;
+    const ray = this.scene.createPickingRay(mid ? e.getRenderWidth() / 2 : this.scene.pointerX, mid ? e.getRenderHeight() / 2 : this.scene.pointerY, Matrix.Identity(), this.camera);
     const plane = Plane.FromPositionAndNormal(new Vector3(0, 2.2, 0), new Vector3(0, 1, 0));
     const d = ray.intersectsPlane(plane);
     if (d == null) return null;
@@ -2439,8 +2433,10 @@ export class Game {
     this.mode = 'sail';
     this.ui.clearModeHud();
     this.audio.setMode('sail', 0.4);
-    for (const m of this.landMarkers || []) { for (const c of m.characters || []) { try { c.dispose(); } catch { /* ignore */ } } m.root.dispose(false, false); }
-    this.landMarkers = [];
+    if (!battle) return;
+    // Half of those who fell will be back on their feet; the rest are buried here.
+    const lost = battle.playerSquads.reduce((n, q) => n + q.maxSoldiers - q.soldiers, 0); if (battle.status === 'victory') this.world.ship.crew = Math.max(1, this.world.ship.crew - Math.round(lost * 0.5));
+    this.companies?.dispose(); this.companies = null; this.landBattle = null;
     this.playerChar?.holsterWeapon?.();
     this.playerChar?.root.setEnabled(false);
     if (battle.status === 'victory') {
@@ -2661,7 +2657,8 @@ export class Game {
           enemy: { skill: 8 + run.city.danger * 0.3, hp: run.guardian.maxHp, name: 'The Guardian' },
           rng: this.world.rng.next.bind(this.world.rng), difficulty: 1.1, crateAvailable: false,
         });
-        this.startDuelMode({ duel, context: 'city', title: 'The Guardian', onEnd: (r) => {
+        const at = this.playerChar.root.position, floor = at.y;
+        this.startDuelMode({ duel, context: 'city', title: 'The Guardian', stage: { player: at.clone(), enemy: new Vector3(at.x, floor, at.z - 2.3) }, onEnd: (r) => {
           this.playerChar.root.setEnabled(true);
           if (r.outcome === 'win') {
             run.defeatGuardian();
@@ -2900,7 +2897,6 @@ export class Game {
         snapshot: this.duel.serialize(),
         title: this.duelTitle || 'Duel',
         context: this.duelContext?.context || 'test',
-        center: this.duelCenter ? { x: this.duelCenter.x, y: this.duelCenter.y, z: this.duelCenter.z } : null,
         board: this.boardContext ? {
           enemy: JSON.parse(JSON.stringify(this.boardContext.enemy)),
           boarding: JSON.parse(JSON.stringify(this.boardContext.boarding)),
@@ -2992,7 +2988,6 @@ export class Game {
     };
     this.mode = 'sail';
     this.startDuelMode({ duel, context, title: saved.title || 'Duel', onEnd });
-    if (saved.center) this.duelCenter = new Vector3(saved.center.x, saved.center.y, saved.center.z);
     this.ui.toast('Duel restored from save.', 'info', 3000);
   }
 

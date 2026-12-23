@@ -107,7 +107,7 @@ tutorial overlays.
 | Duel | `I` `J` `K` `U` `O` strike · `H` parry · `N` feint · `B` kick · `V` dodge · `P` pistol |
 | Dance | arrow keys / `WASD` in time |
 | Stealth | `Ctrl` crouch, `E` takedown/free prisoner |
-| Land battle | `1`–`4` squad, click to move, `C` charge, `H` hold, `B` bombard |
+| Land battle | `1`–`4` squad, click to send it, `F` follow, `Q` charge, `C` hold, `E` bombard, `Space` strike |
 | Photo mode | `F2` |
 | Battle theatre | Pause menu / radial → Battle Theatre |
 

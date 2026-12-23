@@ -1,7 +1,7 @@
 // Period sword and firearm meshes, close enough to stand a first-person view.
 // Weapon space: +Z runs down the blade or barrel and the origin is the middle of
 // the palm. On swords +X is the cutting edge; on guns +Y is up, lock on +X.
-import { MeshBuilder, Mesh, VertexData, Color3, Vector3, TransformNode } from '@babylonjs/core';
+import { MeshBuilder, Mesh, VertexData, Color3, Vector3, TransformNode, Matrix } from '@babylonjs/core';
 import { Mat } from './materials.js';
 
 const MATS = new Map();
@@ -193,9 +193,29 @@ export function buildWeaponMesh(scene, itemId = 'cutlass', { namePrefix = 'wpn' 
   const g = GUNS[itemId];
   if (g) { gun(scene, put, g); if (g.pair) gun(scene, put, { ...g, pair: false }, -0.062); } else (SWORDS[itemId] || SWORDS.cutlass)(scene, put);
   for (const [key, list] of parts) {
+    if (list.length === 1) list[0].bakeCurrentTransformIntoVertices();
     const mesh = list.length > 1 ? Mesh.MergeMeshes(list, true, true) : list[0], [hex, metal, rough, glow] = PALETTE[key];
     mesh.name = `${itemId}_${key}`; mesh.material = wMat(scene, key, hex, metal, rough, glow); mesh.isPickable = false; mesh.parent = root;
   }
   root.metadata = { itemId, weapon: true };
   return root;
+}
+
+/**
+ * World frame of a closed hand, read from the knuckles so it fits any rig.
+ * `at(bone)` gives world positions of hand, middle_01, index_01 and pinky_01.
+ * 'sword': +Z out past the thumb, +X (the edge) along the knuckles.
+ * 'gun': +Z along the knuckles, +Y toward the thumb.
+ * 'cradle' (off hand under a barrel): +Z toward the thumb, +Y out of the palm.
+ */
+export function gripFrameFrom(at, kind = 'sword', side = 'r') {
+  const wrist = at('hand'), mid = at('middle_01'), knuckles = mid.subtract(wrist).normalize();
+  const thumb = at('index_01').subtract(at('pinky_01')); thumb.subtractInPlace(knuckles.scale(Vector3.Dot(thumb, knuckles))).normalize();
+  // Out of the palm: to the left of a right hand held thumb up, and mirrored.
+  const palm = Vector3.Cross(knuckles, thumb).scaleInPlace(side === 'r' ? 1 : -1), o = Vector3.Lerp(wrist, mid, 0.86).addInPlace(palm.scale(0.026));
+  let X, Y, Z;
+  if (kind === 'gun') { Z = knuckles.add(thumb.scale(0.14)).normalize(); X = palm.scale(-1); Y = Vector3.Cross(Z, X); }
+  else if (kind === 'cradle') { Z = thumb; Y = palm; X = Vector3.Cross(Y, Z); }
+  else { Z = thumb.add(knuckles.scale(0.32)).normalize(); Y = palm.scale(-1); X = Vector3.Cross(Y, Z); }
+  return Matrix.FromValues(X.x, X.y, X.z, 0, Y.x, Y.y, Y.z, 0, Z.x, Z.y, Z.z, 0, o.x, o.y, o.z, 1);
 }

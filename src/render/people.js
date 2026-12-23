@@ -4,6 +4,7 @@
 //  - Crowd: baked skinning matrices in a texture plus thin instances, so a
 //    whole town of animated people costs a couple of draws per archetype.
 import '@babylonjs/loaders/glTF/index.js';
+import { gripFrameFrom } from './weapons.js';
 import {
   LoadAssetContainerAsync, TransformNode, Matrix, Quaternion, Vector3, Color3, RawTexture, Texture, Engine,
   MaterialPluginBase, PBRMaterial, BakedVertexAnimationManager, Frustum, Plane, ShaderStore, ShaderLanguage,
@@ -157,8 +158,9 @@ export const CROWD_CLIPS = {
   idle: 'Idle_Loop', walk: 'Walk_Loop', stroll: 'Walk_Formal_Loop', run: 'Jog_Fwd_Loop', talk: 'Idle_Talking_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop',
   armsFolded: 'Idle_FoldArms_Loop', railLean: 'Idle_Rail_Loop', workLantern: 'Idle_Lantern_Loop', workTorch: 'Idle_Torch_Loop', workChop: 'TreeChopping_Loop', workHarvest: 'Farm_Harvest', workPlant: 'Farm_PlantSeed',
   workFix: 'Fixing_Kneeling', workCarry: 'Walk_Carry_Loop', workPush: 'Push_Loop', dance: 'Dance_Loop', drink: 'Consume', cheer: 'Yes', interact: 'Interact',
+  aim: 'Pistol_Aim_Neutral', fire: 'Pistol_Shoot', guardUp: 'Sword_Idle', attack: 'Sword_Regular_A', death: 'Death01',
 };
-const ONCE = new Set(['drink', 'cheer', 'interact']);
+const ONCE = new Set(['drink', 'cheer', 'interact', 'fire', 'attack', 'death']);
 let sampled = null;
 
 function sampleClips() {
@@ -215,6 +217,14 @@ function bakePerson(scene, p) {
 }
 
 // ------------------------------------------------------------------- crowd
+/** Grip frame relative to the hand bone; rigid, so once per person will do. */
+function gripRest(g, kind) {
+  const c = (g.grips ||= {}); if (c[kind]) return c[kind];
+  const node = (n) => { const t = g.p.container.meshes.find((m) => m.name.startsWith('lod0')).skeleton.bones.find((b) => b.name === `${n}_r`).getTransformNode(); t.computeWorldMatrix(true); return t; };
+  let top = node('hand'); const chain = []; while (top) { chain.push(top); top = top.parent; } for (const t of chain.reverse()) t.computeWorldMatrix(true);
+  const at = (n) => node(n).getAbsolutePosition().clone();
+  return (c[kind] = gripFrameFrom(at, kind).multiply(Matrix.Invert(node('hand').getWorldMatrix())));
+}
 const NEAR = 15, FADE = 0.22;
 const tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
 
@@ -272,7 +282,7 @@ export class Crowd {
       playAction(s) { a._go(s, true); return s; }, setAnimationActive() {}, get animationPaused() { return false; },
       update(dt, moving = 0, talking = 0) {
         a.t += dt * a.speed * (a.state === 'walk' ? 0.75 + moving * 0.5 : 1);
-        if (!a.clip.loop && a.t * FPS >= a.clip.n - 1) a._go(a.baseState);
+        if (!a.clip.loop && a.state !== 'death' && a.t * FPS >= a.clip.n - 1) a._go(a.baseState); // the dead stay down
         if (a.fade > 0) a.fade = Math.max(0, a.fade - dt / FADE);
         if (a.auto && a.clip.loop) a._go(talking > 0.5 ? 'talk' : moving > 0.7 ? 'run' : moving > 0.08 ? 'walk' : a.baseState);
         const n = a.clip.n; a.frame = a.clip.start + (a.clip.loop ? (a.t * FPS) % n : Math.min(n - 1, a.t * FPS));
@@ -282,6 +292,8 @@ export class Crowd {
         Matrix.FromArrayToRef(g.vat.hands[side], Math.floor(a.frame) * 16, out);
         return out.multiplyToRef(g.fix, out).multiplyToRef(a._matrix(tmpM), out);
       },
+      /** Where a weapon lies in the closed right hand this frame. */
+      gripMatrix(kind, out) { const r = gripRest(g, kind); a.handMatrix('r', out); return r.multiplyToRef(out, out); },
       _matrix(out) {
         const w = root.parent ? root.parent.getAbsolutePosition() : Vector3.ZeroReadOnly;
         tmpP.set(root.position.x + w.x, root.position.y + w.y, root.position.z + w.z); tmpS.setAll(size); Quaternion.RotationYawPitchRollToRef(root.rotation.y, root.rotation.x, root.rotation.z, tmpQ);

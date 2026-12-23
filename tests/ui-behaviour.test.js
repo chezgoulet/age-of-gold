@@ -142,7 +142,7 @@ describe('controls help tells the truth', () => {
     expect(html).toContain('Raise / lower sails');
     expect(html).toContain('<kbd>R</kbd> / <kbd>F</kbd>');
     expect(html).not.toContain('More / less sail');
-    expect(html).toMatch(/Land battle<\/span><span>.*<kbd>Ctrl<\/kbd> \/ <kbd>C<\/kbd> hold.*<kbd>Shift<\/kbd> charge.*<kbd>E<\/kbd> bombard/);
+    expect(html).toMatch(/Land battle<\/span><span>.*<kbd>Q<\/kbd> charge.*<kbd>Ctrl<\/kbd> \/ <kbd>C<\/kbd> hold.*<kbd>E<\/kbd> bombard/);
     expect(html).not.toContain('<kbd>C</kbd> charge');
     expect(html).not.toContain('<kbd>H</kbd> hold');
     expect(html).not.toContain('<kbd>B</kbd> bombard');
@@ -167,7 +167,7 @@ describe('controls help tells the truth', () => {
 
     ui.landUI({});
     expect(ui.modeHud.innerHTML).toContain('<kbd>Ctrl</kbd>/<kbd>C</kbd> hold');
-    expect(ui.modeHud.innerHTML).toContain('<kbd>Shift</kbd> charge');
+    expect(ui.modeHud.innerHTML).toContain('<kbd>Q</kbd> charge');
     expect(ui.modeHud.innerHTML).toContain('<kbd>E</kbd> bombard');
     expect(ui.modeHud.innerHTML).not.toContain('<kbd>H</kbd> hold');
     expect(ui.modeHud.innerHTML).not.toContain('<kbd>B</kbd> bombard');
@@ -193,7 +193,7 @@ describe('controls help tells the truth', () => {
     expect(hint('dance')).toBe('<kbd>WASD</kbd> in time with the music');
     expect(hint('stealth')).toContain('<kbd>Ctrl</kbd>/<kbd>C</kbd> crouch');
     expect(hint('land')).toContain('<kbd>Ctrl</kbd>/<kbd>C</kbd> hold');
-    expect(hint('land')).toContain('<kbd>Shift</kbd> charge');
+    expect(hint('land')).toContain('<kbd>Q</kbd> charge');
     expect(hint('land')).toContain('<kbd>E</kbd> bombard');
     expect(hint('land')).not.toContain('<kbd>H</kbd> hold');
   });

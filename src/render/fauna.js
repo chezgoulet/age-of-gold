@@ -149,7 +149,7 @@ export function createTownFauna(scene, root, layout, profile, { quality = 'high'
 // Vapour from a surfacing whale.
 function spout(scene) {
   const tex = new DynamicTexture('spoutTex', 64, scene, false), g = tex.getContext(), r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,0.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); tex.hasAlpha = true; tex.update();
-  const p = new ParticleSystem('spout', 160, scene); p.particleTexture = tex; p.emitter = new Vector3(0, -50, 0); p.minSize = 0.5; p.maxSize = 1.9; p.minLifeTime = 0.7; p.maxLifeTime = 1.7; p.direction1 = new Vector3(-0.7, 6, -0.7); p.direction2 = new Vector3(0.7, 9, 0.7); p.gravity = new Vector3(0, -7, 0); p.color1 = p.color2 = new Color4(0.95, 0.98, 1, 0.42); p.colorDead = new Color4(1, 1, 1, 0); p.emitRate = 0; p.start(); return p;
+  const p = new ParticleSystem('spout', 160, scene); p.particleTexture = tex; p.emitter = new Vector3(0, -50, 0); p.minSize = 0.5; p.maxSize = 1.9; p.minLifeTime = 0.7; p.maxLifeTime = 1.7; p.direction1 = new Vector3(-0.7, 6, -0.7); p.direction2 = new Vector3(0.7, 9, 0.7); p.gravity = new Vector3(0, -7, 0); p.color1 = p.color2 = new Color4(0.95, 0.98, 1, 0.42); p.colorDead = new Color4(1, 1, 1, 0); p.renderingGroupId = 1; p.blendMode = ParticleSystem.BLENDMODE_STANDARD; p.emitRate = 0; p.start(); return p;
 }
 
 // Open-sea company: a pod riding the bow wave, gulls over the masts, a shark

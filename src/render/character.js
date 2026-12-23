@@ -14,7 +14,7 @@ import {
 import { peopleReady, personFor, hashSeed, instantiatePerson } from './people.js';
 import charStyles from '../data/character_styles.json';
 import garmentRecipes from '../data/garment_recipes.json';
-import { buildWeaponMesh } from './weapons.js';
+import { buildWeaponMesh, gripFrameFrom } from './weapons.js';
 import { ITEM_BY_ID } from '../sim/content.js';
 
 // Role palettes and native-part recipes come from a single data table shared
@@ -176,24 +176,7 @@ function createRiggedCharacter(scene, opts, cfg) {
     if (node.getTotalVertices && !node.metadata?.weapon) node.metadata = { ...(node.metadata || {}), gear: true };
     return true;
   }
-  /**
-   * World frame of a closed hand, read from the knuckles so it fits any rig.
-   * 'sword': +Z out past the thumb, +X (the edge) along the knuckles.
-   * 'gun': +Z along the knuckles, +Y toward the thumb.
-   * 'cradle' (off hand under a barrel): +Z toward the thumb, +Y out of the palm.
-   */
-  function gripFrame(kind = 'sword', side = 'r') {
-    const at = (n) => { const b = boneNode(`${n}_${side}`); b.computeWorldMatrix(true); return b.getAbsolutePosition().clone(); };
-    const wrist = at('hand'), mid = at('middle_01'), knuckles = mid.subtract(wrist).normalize();
-    const thumb = at('index_01').subtract(at('pinky_01')); thumb.subtractInPlace(knuckles.scale(Vector3.Dot(thumb, knuckles))).normalize();
-    // Out of the palm: to the left of a right hand held thumb up, and mirrored.
-    const palm = Vector3.Cross(knuckles, thumb).scaleInPlace(side === 'r' ? 1 : -1), o = Vector3.Lerp(wrist, mid, 0.86).addInPlace(palm.scale(0.026));
-    let X, Y, Z;
-    if (kind === 'gun') { Z = knuckles.add(thumb.scale(0.14)).normalize(); X = palm.scale(-1); Y = Vector3.Cross(Z, X); }
-    else if (kind === 'cradle') { Z = thumb; Y = palm; X = Vector3.Cross(Y, Z); }
-    else { Z = thumb.add(knuckles.scale(0.32)).normalize(); Y = palm.scale(-1); X = Vector3.Cross(Y, Z); }
-    return Matrix.FromValues(X.x, X.y, X.z, 0, Y.x, Y.y, Y.z, 0, Z.x, Z.y, Z.z, 0, o.x, o.y, o.z, 1);
-  }
+  const gripFrame = (kind = 'sword', side = 'r') => gripFrameFrom((n) => { const b = boneNode(`${n}_${side}`); b.computeWorldMatrix(true); return b.getAbsolutePosition().clone(); }, kind, side);
   /** Lay a weapon in the right palm; it then follows the hand through every clip. */
   function holdInHand(node, slot) {
     const hand = boneNode('hand_r'); if (!hand || !node) return;

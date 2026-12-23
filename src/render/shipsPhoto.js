@@ -100,9 +100,9 @@ function sharedMats(scene) {
   s = { spar, glow, sail: new Map() }; mats.set(scene, s); return s;
 }
 // Hand-sewn canvas. Left half plain, right half carries the emblem if any.
-function sailMaterial(scene, nation) {
-  const S = sharedMats(scene), hit = S.sail.get(nation); if (hit) return hit;
-  const t = new DynamicTexture(`sail_${nation}`, { width: 1024, height: 512 }, scene, true), c = t.getContext();
+function sailMaterial(scene, nation, torn = 0) {
+  const S = sharedMats(scene), key = torn ? `${nation}_torn${torn}` : nation, hit = S.sail.get(key); if (hit) return hit;
+  const t = new DynamicTexture(`sail_${key}`, { width: 1024, height: 512 }, scene, true), c = t.getContext();
   const old = nation === 'Pirate', base = old ? [150, 136, 114] : nation === 'Spain' ? [218, 200, 166] : [214, 203, 178];
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (const ox of [0, 512]) {
@@ -115,14 +115,21 @@ function sailMaterial(scene, nation) {
     c.fillStyle = 'rgba(82,62,38,.28)'; for (const y of [92, 168]) { c.fillRect(ox, y, 512, 9); for (let i = 0; i < 20; i++) c.fillRect(ox + 12 + i * 25.6, y - 7, 2, 24); }
     c.strokeStyle = 'rgba(58,42,24,.6)'; c.lineWidth = 9; c.strokeRect(ox + 2, 2, 508, 508);
     if (old) for (let i = 0; i < 5; i++) { c.fillStyle = `rgba(${90 + rnd() * 60},${80 + rnd() * 40},60,.8)`; c.fillRect(ox + 40 + rnd() * 400, 200 + rnd() * 240, 30 + rnd() * 40, 26 + rnd() * 40); }
+    // Shot holes and split seams, scorched at the edges.
+    for (let i = 0; i < [0, 9, 20][torn]; i++) {
+      const x = ox + 30 + rnd() * 452, y = 40 + rnd() * 440, r = 7 + rnd() * 17, split = rnd() < 0.35 ? 45 + rnd() * 110 : 0, n = 11, pts = [];
+      for (let k = 0; k < n; k++) { const a = (k / n) * 6.283, q = r * (0.6 + rnd() * 0.7); pts.push([x + Math.cos(a) * q, y + Math.sin(a) * q * 1.2 + (Math.sin(a) > 0.5 ? split : 0)]); }
+      const path = (g) => { c.beginPath(); pts.forEach(([px, py], k) => (k ? c.lineTo : c.moveTo).call(c, x + (px - x) * g, y + (py - y) * g)); c.closePath(); };
+      c.fillStyle = 'rgba(52,36,20,.55)'; path(1.35); c.fill(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; path(1); c.fill(); c.globalCompositeOperation = 'source-over';
+    }
     c.restore();
   }
   t.update();
-  const m = new PBRMaterial(`sailMat_${nation}`, scene);
+  const m = new PBRMaterial(`sailMat_${key}`, scene); if (torn) { t.hasAlpha = true; m.transparencyMode = 1; m.alphaCutOff = 0.45; }
   m.albedoTexture = t; m.metallic = 0; m.roughness = 0.95; m.backFaceCulling = false; m.twoSidedLighting = true; m.environmentIntensity = 0.7;
   // Sun glows through the weave when the canvas is between it and the eye.
   m.subSurface.isTranslucencyEnabled = true; m.subSurface.translucencyIntensity = 0.55; m.subSurface.tintColor = new Color3(1, 0.88, 0.68);
-  S.sail.set(nation, m); return m;
+  S.sail.set(key, m); return m;
 }
 
 const NU = 9, NV = 7;
@@ -183,6 +190,7 @@ class LiveRig {
       const u = (row > 1 ? i / (row - 1) - 0.5 : 0) * span - H.length * 0.03, w = profile(H.side, u), y = H.gunZ + r * 1.55;
       for (const s of [-1, 1]) this.tubes.push({ a: [s * (w - 0.5), y, u], b: [s * (w + 0.55), y + 0.03, u], r: 0.13, col: IRON });
     }
+    this.ports = []; for (let r = 0; r < rows; r++) for (let i = 0; i < Math.min(row, 12); i++) { const u = (row > 1 ? i / (row - 1) - 0.5 : 0) * span - H.length * 0.03; this.ports.push([profile(H.side, u) + 0.6, H.gunZ + r * 1.55, u]); }
     this.furl = this.sails.map(() => 0); this.brace = 0; this.swing = 0.3; this.lee = 1;
     this.sailMesh = this._sailMesh(scene, sailMaterial(scene, nation), parent);
     this.sparMesh = this._sparMesh(scene, parent);
@@ -267,6 +275,29 @@ class LiveRig {
   }
 }
 
+/**
+ * What stands on a hull's deck, as a grid of the highest thing below head height.
+ * Read once per hull from its own triangles, so nobody fights in the ship's boat.
+ */
+const CELL = 0.25;
+function deckFloor(H) {
+  if (H.floor) return H.floor;
+  const nz = Math.ceil(H.length / CELL), nx = Math.ceil((H.beam * 1.1) / CELL), top = new Float32Array(nz * nx).fill(-99), x0 = -nx * CELL / 2, z0 = -nz * CELL / 2;
+  for (const [name, { data }] of Object.entries(H.parts)) {
+    if (/_lod$/.test(name)) continue;
+    const P = data.positions, I = data.indices;
+    for (let i = 0; i < I.length; i += 3) {
+      const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, m = Math.min(24, 1 + Math.ceil(Math.max(Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]), Math.hypot(P[a] - P[c], P[a + 1] - P[c + 1], P[a + 2] - P[c + 2]), Math.hypot(P[c] - P[b], P[c + 1] - P[b + 1], P[c + 2] - P[b + 2])) / 0.2));
+      for (let u = 0; u <= m; u++) for (let v = 0; v <= m - u; v++) {
+        const s = u / m, t = v / m, q = 1 - s - t, x = P[a] * q + P[b] * s + P[c] * t, y = P[a + 1] * q + P[b + 1] * s + P[c + 1] * t, z = P[a + 2] * q + P[b + 2] * s + P[c + 2] * t;
+        const gx = Math.floor((x - x0) / CELL), gz = Math.floor((z - z0) / CELL); if (gx < 0 || gz < 0 || gx >= nx || gz >= nz || y > profile(H.deck, z) + 2.4) continue;
+        const k = gz * nx + gx; if (y > top[k]) top[k] = y;
+      }
+    }
+  }
+  return (H.floor = { at: (x, z) => { const gx = Math.floor((x - x0) / CELL), gz = Math.floor((z - z0) / CELL); return gx < 0 || gz < 0 || gx >= nx || gz >= nz ? -99 : top[gz * nx + gx]; } });
+}
+
 export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = 'a', quality = 'high', hero = false } = {}) {
   const cls = SHIP_BY_ID.get(classId) || SHIP_BY_ID.get('sloop'), H = lib.get(hullOf(cls));
   const root = new TransformNode(`ship_${classId}_${nameKey}`, scene), body = new TransformNode(`shipBody_${nameKey}`, scene);
@@ -314,14 +345,34 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
     }
   }
 
+  const floorAt = (x, z) => (deckFloor(H).at(x / sx, z / sz) - 0.3) * sy;
+  /** Clear stretches of deck, best first: [x, z, floor] centres with room for `len` metres along the keel. */
+  function clearings(len = 3.2, count = 4) {
+    const found = [], L = cls.length;
+    for (let z = -L * 0.44; z <= L * 0.36; z += 0.3) for (let x = -cls.beam * 0.28; x <= cls.beam * 0.28; x += 0.25) {
+      let lo = 99, hi = -99; for (let a = -len / 2; a <= len / 2; a += 0.28) for (const o of [-0.4, 0, 0.4]) { const y = floorAt(x + o, z + a); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      if (hi - lo > 0.4 || lo < 0 || Math.abs(lo - deckAt(z)) > 1.4) continue;
+      found.push([x, z, hi, (hi - lo) * 3 + Math.abs(x) * 0.12 + Math.abs(z / L) * 0.8]);
+    }
+    found.sort((a, b) => a[3] - b[3]); const out = [];
+    for (const f of found) { if (out.length >= count) break; if (out.every((o) => Math.abs(o[1] - f[1]) > len * 0.8 || Math.abs(o[0] - f[0]) > 1.5)) out.push(f); }
+    return out;
+  }
+  let torn = 0;
   let tick = Math.floor(Math.random() * 6);
   return {
+    floorAt, clearings,
+    /** Muzzles down one side, in ship space (+1 starboard, -1 larboard). */
+    gunPorts: (side) => rig.ports.map(([x, y, z]) => [side * x * sx, (y - 0.3) * sy, z * sz]),
+    /** Canvas shows the shot that has gone through it. */
+    setSailDamage(left) { const t = left < 0.4 ? 2 : left < 0.78 ? 1 : 0; if (t !== torn) { torn = t; rig.sailMesh.material = sailMaterial(scene, nation, torn); } },
     root, body, hull: near[0] || far[0], sails: rig.sails, masts: rig.plan.masts, flag, pennant: pennants[0], pennants, crew, cls, rig: cls.rig || 'Square', deckAt,
     // Canvas furled at once, for ships already at rest.
     stow() { rig.furl.fill(1); rig.apply(0, 0); },
     setNation(n) {
+      nation = n;
       for (const m of [...near, ...far]) m.material = tinted(H, H.templates.get([...H.templates.keys()].find((k) => m.name === `${k.startsWith('hull') ? 'hull' : 'rigging'}_${k}_${nameKey}`)).metadata.src, n);
-      rig.sailMesh.material = sailMaterial(scene, n);
+      rig.sailMesh.material = sailMaterial(scene, n, torn);
       for (const f of [flag, ...pennants]) f.material = flagMaterial(scene, n);
     },
     update(dt, { sailState = 2, sinking = false, time = 0, windDir = 0, windSpeed = 12 } = {}) {
