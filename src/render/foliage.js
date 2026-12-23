@@ -62,7 +62,8 @@ class FoliagePlugin extends MaterialPluginBase {
       CUSTOM_FRAGMENT_MAIN_BEGIN: `{
         float gaNear = distance(vPositionW, vEyePosition.xyz);
         float gaDots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-        if (gaNear < 5.5 && vPositionW.y > vEyePosition.y - 1.0 && gaDots > smoothstep(1.2, 5.5, gaNear)) discard;
+        // Eased in over a few metres of height, so a trunk thins away instead of ending in a saw cut.
+        if (gaNear < 5.5 && gaDots > mix(1.0, smoothstep(1.2, 5.5, gaNear), smoothstep(-3.2, 0.2, vPositionW.y - vEyePosition.y))) discard;
         // Whatever stands between the lens and the captain parts around them.
         if (gaWho.w > 0.5) {
           vec3 gaRay = gaWho.xyz - vEyePosition.xyz; float gaLen = length(gaRay); gaRay /= gaLen;
@@ -80,6 +81,19 @@ class FoliagePlugin extends MaterialPluginBase {
         finalEmissive += surfaceAlbedo * vec3(0.95, 1.12, 0.42) * gaSun.w * (0.05 + 0.34 * back) * max(gaSun.y, 0.0);
       }`,
     };
+  }
+}
+
+/** Cloth hung overhead thins to nothing as the lens passes through it. The material must be made with forceGLSL. */
+export class NearFade extends MaterialPluginBase {
+  constructor(material) { super(material, 'GaNearFade', 170, { GANEARFADE: false }, true, true); }
+  getClassName() { return 'NearFade'; }
+  prepareDefines(d) { d.GANEARFADE = true; }
+  getCustomCode(type) {
+    return type === 'vertex' ? null : { CUSTOM_FRAGMENT_MAIN_BEGIN: `{
+      float gaDots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+      if (gaDots > smoothstep(1.4, 4.2, distance(vPositionW, vEyePosition.xyz))) discard;
+    }` };
   }
 }
 
@@ -199,8 +213,8 @@ function broadleaf(kind, lod) {
   const sw = (p) => 0.4 * Math.pow(Math.max(0, p.y) / K.h, 2);
   const fork = K.h * (K.fork || 0.42);
   const crownFoot = Math.max(K.h * 0.72, fork + 0.6);
-  tube(g, [V(0, -0.5, 0), V(0.05 + LN * 0.2, fork * 0.5, 0.04), V(0.1 + LN * 0.55, fork, 0), V(LN, crownFoot, 0.1)], [K.trunk * 1.5, K.trunk, K.trunk * 0.8, K.trunk * 0.35], lod ? 3 : 7, ATLAS.bark, sw);
-  if (K.stems) tube(g, [V(-0.25, -0.5, 0.1), V(-0.5, fork * 0.6, 0.35), V(-1.1, fork * 1.25, 0.9), V(-0.9, crownFoot, 1.1)], [K.trunk * 1.1, K.trunk * 0.75, K.trunk * 0.6, K.trunk * 0.25], lod ? 3 : 6, ATLAS.bark, sw);
+  tube(g, [V(0, -0.5, 0), V(0.05 + LN * 0.2, fork * 0.5, 0.04), V(0.1 + LN * 0.55, fork, 0), V(LN, crownFoot, 0.1), V(LN + 0.25, Math.max(K.h * 0.93, crownFoot + 0.8), -0.1)], [K.trunk * 1.4, K.trunk, K.trunk * 0.78, K.trunk * 0.3, 0.015], lod ? 3 : 7, ATLAS.bark, sw);
+  if (K.stems) tube(g, [V(-0.25, -0.5, 0.1), V(-0.5, fork * 0.6, 0.35), V(-1.1, fork * 1.25, 0.9), V(-0.9, crownFoot, 1.1), V(-1.1, crownFoot + 1.1, 1.3)], [K.trunk * 1.1, K.trunk * 0.75, K.trunk * 0.6, K.trunk * 0.25, 0.015], lod ? 3 : 6, ATLAS.bark, sw);
   if (!lod) for (let i = 0; i < 5; i++) {
     const a = i * 1.257 + r.float(-0.3, 0.3), e = V(LN + Math.cos(a) * K.crown[0] * 0.62, C.y + r.float(-0.4, 0.8), Math.sin(a) * K.crown[2] * 0.62);
     const m = V(LN * 0.55 + (e.x - LN * 0.55) * 0.4, fork + (e.y - fork) * 0.55, e.z * 0.4);

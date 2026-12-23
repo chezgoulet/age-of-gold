@@ -6,7 +6,7 @@
 // used by stealth (obstacles, guard posts) and by interactions.
 import {
   MeshBuilder, Mesh, VertexData, VertexBuffer, Color3, Vector3, TransformNode, Matrix, Quaternion,
-  DynamicTexture, Texture, PointLight, Light, Color4,
+  DynamicTexture, Texture, PointLight, Light, Color4, PBRMaterial,
 } from '@babylonjs/core';
 import {
   Mat, plasterTexture, stoneTexture, roofTileTexture, thatchTexture, woodPlankTexture,
@@ -16,7 +16,7 @@ import { RNG, hashString, clamp } from '../core/rng.js';
 import { createCharacter, createCrowd } from './character.js';
 import { createTownFauna } from './fauna.js';
 import { terrainParams, rawHeight, gridHeight, coastDistance, buildTerrain, paintTownMask, TOWN_Y } from './terrain.js';
-import { plantIsland, buildFoliage } from './foliage.js';
+import { plantIsland, buildFoliage, NearFade } from './foliage.js';
 import { Kit, buildArchitecture, buildHarbour, surfaceMaterial } from './architecture.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
@@ -620,26 +620,23 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     k.build(scene, root, `townwall_${port.id}`);
   }
   // Bunting strings across the plaza / market for rich or wartime towns.
-  const pennantMeshes = [];
+  const pennantMeshes = [], clothMats = [];
   if (lightsCfg.bunting) {
     const flagCols = [prof.ownerColors.coat, prof.ownerColors.trim, '#f3e7cf', '#7b2f35'];
     const spans = layout.plan.lines;
+    const [cord, ...cloths] = ['#2a2119', ...flagCols].map((hex, i) => { const m = new PBRMaterial(`pennant_${i}`, scene, true); m.albedoColor = Color3.FromHexString(hex).toLinearSpace(); m.metallic = 0; m.roughness = 0.85; m.environmentIntensity = 0.4; m.nearFade = new NearFade(m); clothMats.push(m); return m; });
     let pi = 0;
     for (const [a, b] of spans) {
       const ax = a[0], ay = a[1], az = a[2], bx = b[0], by = b[1], bz = b[2];
-      const rope = MeshBuilder.CreateCylinder('buntingRope', { height: Math.hypot(bx - ax, by - ay, bz - az), diameter: 0.018, tessellation: 5 }, scene);
-      rope.material = mats.iron;
-      rope.position.set((ax + bx) / 2, (ay + by) / 2 - 0.35, (az + bz) / 2);
-      // Orient rope along span via quaternion from +Y.
+      const hang = Array.from({ length: 13 }, (_, k) => { const t = k / 12; return new Vector3(ax + (bx - ax) * t, ay + (by - ay) * t - Math.sin(t * Math.PI) * 1.15 + 0.1, az + (bz - az) * t); });
+      const rope = MeshBuilder.CreateTube('buntingRope', { path: hang, radius: 0.011, tessellation: 4 }, scene); rope.material = cord;
       const dir = new Vector3(bx - ax, by - ay, bz - az).normalize();
-      const axis = Vector3.Cross(new Vector3(0, 1, 0), dir);
-      if (axis.lengthSquared() > 1e-5) rope.rotationQuaternion = Quaternion.RotationAxis(axis.normalize(), Math.acos(clamp(dir.y, -1, 1)));
       rope.parent = root;
       for (let k = 1; k <= 8; k++) {
         const t = k / 9;
         const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
         const y = ay + (by - ay) * t - Math.sin(t * Math.PI) * 1.15;
-        const fm = mat(scene, `pennant_${flagCols[pi % flagCols.length]}`, flagCols[pi % flagCols.length], 0.05);
+        const fm = cloths[pi % cloths.length];
         const p = new Mesh(`pennant${pi}`, scene), vd = new VertexData(), ux = dir.x * 0.17, uz = dir.z * 0.17;
         vd.positions = [-ux, 0, -uz, ux, 0, uz, 0, -0.46, 0, -ux, 0, -uz, ux, 0, uz, 0, -0.46, 0]; vd.indices = [0, 1, 2, 3, 5, 4]; vd.normals = [-uz, 0, ux, -uz, 0, ux, -uz, 0, ux, uz, 0, -ux, uz, 0, -ux, uz, 0, -ux].map((v) => v * 5.88); vd.uvs = new Array(12).fill(0); vd.applyToMesh(p);
         p.material = fm; p.position.set(x, y + 0.1, z); p.parent = root;
@@ -663,7 +660,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
 
   // Merge static town geometry by material (characters/fauna/banners/island
   // opt out via metadata.noMerge). Cuts draw calls dramatically.
-  const townMadeMats = [];
+  const townMadeMats = [...clothMats];
   const mergedStatic = mergeStaticTown(root, port.id, townMadeMats);
   timings.merge = performance.now() - _t; _t = performance.now();
 
