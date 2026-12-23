@@ -76,7 +76,7 @@ for (const name of want) {
       const e = f(v.eye), a = f(v.at);
       window.__viewHook = g.renderer.scene.onBeforeRenderObservable.add(() => {
         cam.lowerRadiusLimit = 0.1; cam.upperRadiusLimit = 4000; cam.upperBetaLimit = 3.1;
-        cam.target.set(a.x, a.y, a.z); cam.setPosition(cam.position.set(e.x, e.y, e.z) && cam.position.clone());
+        cam.target.set(a.x, a.y, a.z); const at = cam.position.clone(); at.set(e.x, e.y, e.z); cam.setPosition(at);
         cam.computeWorldMatrix(true);
       });
     } else if (v.cam && v.mode === 'sea') { [cam.alpha, cam.beta, cam.radius] = v.cam; }

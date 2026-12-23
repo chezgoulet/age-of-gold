@@ -10,6 +10,7 @@ import { createCharacter } from '../render/character.js';
 import { instantiateModel, assetsLoaded } from '../render/assets.js';
 import { RNG } from '../core/rng.js';
 import { SHIP_BY_ID } from '../sim/content.js';
+import { buildPhotoShip, shipsReady } from '../render/shipsPhoto.js';
 
 function mat(scene, name, hex, gloss = 0.1) {
   const m = new Mat(name, scene);
@@ -377,7 +378,8 @@ export function buildDigSite(scene, treasure) {
 // Lightweight but detailed AI-traffic ship: lofted textured hull, nation stripe,
 // stern castle, bowsprit, curved billowing sails, masthead flags, lanterns and
 // deck clutter. Still cheap enough for every visible AI sail on the horizon.
-export function buildSimpleShip(scene, classId, { nation = 'Spain', key = 0 } = {}) {
+export function buildSimpleShip(scene, classId, { nation = 'Spain', key = 0, quality = 'high' } = {}) {
+  if (shipsReady() && classId !== 'war_canoe') return buildPhotoShip(scene, classId, { nation, nameKey: `ai${key}`, quality });
   const root = new TransformNode(`simpleShip_${key}`, scene);
   const cls = SHIP_BY_ID.get(classId) || { length: 24, beam: 6, masts: 2, draft: 1.8, maxGuns: 10 };
   const L = cls.length, B = cls.beam, D = cls.draft || 1.8;

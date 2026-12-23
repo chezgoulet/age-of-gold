@@ -13,7 +13,7 @@ export async function loadRocks(scene) {
     return VertexData.ExtractFromMesh(m, true, true);
   });
   const material = meshes[0].material;
-  material.environmentIntensity = 0.5; material.metallic = 0; material.backFaceCulling = false;
+  material.environmentIntensity = 0.5; material.metallic = 0; material.backFaceCulling = false; material.twoSidedLighting = false; material.albedoColor.set(1.5, 1.45, 1.35);
   scene.addMaterial(material);
   src = { data, material };
 }

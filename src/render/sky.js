@@ -55,8 +55,8 @@ void main() {
   vec3 disc = sunColor * (smoothstep(0.99986, 0.99994, sd) * 26.0 + pow(sd, 900.0) * 1.6) * sunVis;
   if (night > 0.02 && dir.y > 0.0) {
     vec2 sp = vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0))) * 90.0;
-    vec2 c = floor(sp); vec2 r = texture2DLodEXT(noiseTex, (c + 0.5) / 256.0, 0.0).rb;
-    float star = step(0.86, r.x) * smoothstep(0.28, 0.0, length(fract(sp) - 0.25 - 0.5 * r.yx)) * (0.6 + 0.4 * sin(time * 2.0 + r.y * 40.0));
+    vec2 c = floor(sp); vec2 r = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453);
+    float star = step(0.90, r.x) * smoothstep(0.05 + 0.16 * fract(r.x * 57.0), 0.0, length(fract(sp) - 0.25 - 0.5 * r.yx)) * (0.6 + 0.4 * sin(time * 2.0 + r.y * 40.0));
     float band = exp(-abs(dir.y - 0.45 + dir.x * 0.5) * 6.0) * (0.4 + 0.6 * texture2DLodEXT(noiseTex, sp * 0.0012, 0.0).r);
     col += (vec3(0.75, 0.85, 1.0) * star * 0.7 + vec3(0.30, 0.34, 0.5) * band * 0.035) * night * smoothstep(0.0, 0.2, dir.y);
     // The moon rides opposite the sun.
@@ -79,9 +79,9 @@ void main() {
       float d = cloudDensity(p, 1.0);
       if (d > 0.01) {
         float s = cloudDensity(p + L * 130.0, 0.0) * 0.9 + cloudDensity(p + L * 380.0, 0.0) * 1.3;
-        float lit = exp(-s * 1.7) * 0.88 + 0.12, powder = 0.45 + 0.55 * (1.0 - exp(-d * 4.0));
+        float lit = exp(-s * 1.15) * 0.70 + exp(-s * 0.32) * 0.30, powder = 0.62 + 0.38 * (1.0 - exp(-d * 4.0));
         float hh = (p.y - LO) / (HI - LO);
-        vec3 c = lightC * lit * powder * 1.25 + amb * (0.42 + 0.75 * hh);
+        vec3 c = lightC * lit * powder * 1.25 + amb * (0.75 + 0.75 * hh);
         float a = 1.0 - exp(-d * dt * 0.0075);
         sum += c * a * trans; trans *= 1.0 - a; seen += t * a * trans;
       }
@@ -234,7 +234,7 @@ export class SkySystem {
     this.mat.setFloat('storm', w.storm);
     this.mat.setFloat('uLdr', ldr);
     this.mat.setFloat('uSteps', { low: 0, medium: 9, high: 16 }[quality] ?? 14);
-    this.mat.setFloat('cloudCover', Math.min(1, 0.22 + w.cloud * 0.62 + w.storm * 0.4));
+    this.mat.setFloat('cloudCover', Math.min(1, 0.05 + w.cloud * 0.72 + w.storm * 0.5));
     this.mat.setFloat('time', this.time);
     this.mat.setColor3('cloudColor', mixC3(new Color3(0.9, 0.92, 0.95), new Color3(1.0, 0.7, 0.5), low).scale(1 - night * 0.96));
     Object.assign(this.state, { sunColor, zenith, horizon, ldr });
@@ -254,12 +254,12 @@ export class SkySystem {
     const lit = night > 0.6 ? moon : dir;
     if (this.sunLight && refreshLights) {
       this.sunLight.direction = new Vector3(lit.x, Math.max(lit.y, 0.09), lit.z).normalize().scale(-1);
-      this.sunLight.intensity = night > 0.6 ? 0.34 * (night - 0.6) / 0.4 * stormDim : (0.25 + Math.pow(day, 0.55) * 4.1) * stormDim * (1 - night / 0.6);
+      this.sunLight.intensity = night > 0.6 ? 0.95 * (night - 0.6) / 0.4 * stormDim : (0.25 + Math.pow(day, 0.55) * 4.9) * stormDim * (1 - night / 0.6);
       this.sunLight.diffuse = night > 0.6 ? new Color3(0.55, 0.68, 1.0) : mixC3(new Color3(1, 0.94, 0.84), new Color3(1.0, 0.55, 0.26), low);
     }
     if (this.sunLight) this.sunLight.position.copyFrom(camera.position).addInPlace(lit.scale(300));
     if (this.hemi && refreshLights) {
-      this.hemi.intensity = (0.30 + Math.pow(day, 0.6) * 0.86) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * 0.06;
+      this.hemi.intensity = (0.16 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * 0.16;
       this.hemi.diffuse = mixC3(mixC3(new Color3(0.60, 0.77, 1.0), new Color3(0.78, 0.66, 0.72), low), new Color3(0.34, 0.46, 0.8), night);
       this.hemi.groundColor = mixC3(new Color3(0.40, 0.34, 0.25), new Color3(0.05, 0.08, 0.13), night);
     }

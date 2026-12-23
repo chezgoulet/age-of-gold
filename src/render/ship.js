@@ -10,6 +10,7 @@ import {
 } from '@babylonjs/core';
 import { Mat, woodPlankTexture, woodGrainTexture, sailTexture, proceduralTexture } from './materials.js';
 import { SHIP_BY_ID } from '../sim/content.js';
+import { buildPhotoShip, shipsReady } from './shipsPhoto.js';
 import { clamp, damp } from '../core/rng.js';
 import { assetsLoaded, instantiateModel } from './assets.js';
 import { createCharacter } from './character.js';
@@ -263,6 +264,7 @@ function enhancedFlagTexture(scene, nation, key) {
 }
 
 export function buildShipMesh(scene, classId, { nation = 'England', nameKey = 'a', quality = 'high' } = {}) {
+  if (shipsReady() && classId !== 'war_canoe') return buildPhotoShip(scene, classId, { nation, nameKey, quality, hero: true });
   const cls = SHIP_BY_ID.get(classId) || SHIP_BY_ID.get('sloop');
   const rig = cls.rig || 'Square';
   const isCanoe = classId === 'war_canoe';

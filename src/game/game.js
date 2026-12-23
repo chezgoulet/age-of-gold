@@ -16,6 +16,8 @@ import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, createFirstPersonRig, prewarmCharacters } from '../render/character.js';
 import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
 import { loadRocks } from '../render/rocks.js';
+import { moorShips } from './harbour.js';
+import { loadShips } from '../render/shipsPhoto.js';
 import { setFoliageWind } from '../render/foliage.js';
 import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.js';
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
@@ -114,6 +116,7 @@ export class Game {
     await Promise.all([
       loadTerrainTextures(this.scene, { size: this.renderer.quality === 'low' ? 512 : 1024 }),
       loadRocks(this.scene),
+      loadShips(this.scene),
     ]).catch((err) => console.warn('[world] scanned materials unavailable:', err?.message || err));
     try {
       this.fpRig = createFirstPersonRig(this.scene, this.camera, { name: 'captain', weaponId: 'cutlass', coatColor: '#23406a', trimColor: '#e6bd55' });
@@ -341,10 +344,10 @@ export class Game {
   // Foliage LOD, wind and the shadow-caster set, all keyed to the camera.
   updateWorldDressing(dt) {
     const w = this.world.weather, cam = this.camera.globalPosition;
-    setFoliageWind(w.windDir, w.windSpeed + (w.storm || 0) * 22, dt);
+    setFoliageWind(w.windDir + Math.PI, w.windSpeed + (w.storm || 0) * 22, dt);
     const range = { low: 0.5, medium: 0.75, high: 1 }[this.renderer.quality] ?? 1;
     const pv = this.portVisual?.root?.isEnabled() ? this.portVisual : null;
-    for (const f of pv?.flags || []) f.updateFlag(performance.now() / 1000, w.windDir, Math.min(1, w.windSpeed / 18));
+    for (const f of pv?.flags || []) f.updateFlag(performance.now() / 1000, w.windDir + Math.PI, Math.min(1, w.windSpeed / 18));
     const changed = pv?.flora?.update(cam.x, cam.z, range);
     this._casterClock = (this._casterClock ?? 1) + dt;
     if (!changed && this._casterClock < 0.7) return;
@@ -377,6 +380,7 @@ export class Game {
   ensurePlayerVisual() {
     if (this.playerVisual) this.playerVisual.dispose();
     this.playerVisual = buildShipMesh(this.scene, this.world.ship.classId, { nation: this.world.player.nation, nameKey: 'player', quality: this.renderer.quality });
+    this.ocean.setShipSize(this.playerVisual.cls.length, this.playerVisual.cls.beam);
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
   }
 
@@ -411,7 +415,7 @@ export class Game {
       if (simModes.has(this.mode)) this.world.advance(dt, { paused: false });
     }
     // Weather, sky, ocean every frame.
-    this.ocean.update(dt, { wind: { dir: this.world.weather.windDir, speed: this.world.weather.windSpeed } });
+    this.ocean.update(dt, { wind: { dir: this.world.weather.windDir + Math.PI, speed: this.world.weather.windSpeed } });
     const skyState = this.sky.update(dt, this.world, this.camera, this.world.playerPos);
     this.updateWorldDressing(dt);
     this.ocean.applySun({ ...skyState, direction: skyState.sunDir, storm: this.world.weather.storm });
@@ -530,10 +534,10 @@ export class Game {
     this.collideWithIslands();
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
     this.playerVisual.root.rotation.set(this.body.pitch, this.body.heading, this.body.heel, 'YXZ');
-    this.playerVisual.update(dt, { sailState: this.body.sailState, time: performance.now() / 1000, windDir: w.weather.windDir, heel: this.body.heel });
+    this.playerVisual.update(dt, { sailState: this.body.sailState, time: performance.now() / 1000, windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, heel: this.body.heel });
     if (this.playerVisual.root.position.y < -2) this.damagePlayer(2 * dt, 'shoal');
     this.cameraFollowShip(dt);
-    this.ocean.follow({ x: this.body.x, z: this.body.z });
+    this.ocean.follow({ x: this.body.x, z: this.body.z, heading: this.body.heading });
     this.ensureIslandVisuals();
     this.collideWithIslands();
 
@@ -611,13 +615,18 @@ export class Game {
     const cam = this.camera;
     const ship = this.playerVisual;
     const cls = ship.cls || SHIP_BY_ID.get('sloop');
-    const tx = this.body.x, ty = this.body.y + cls.length * 0.45, tz = this.body.z;
+    const tx = this.body.x, ty = this.body.y + cls.length * 0.36, tz = this.body.z;
     const target = new Vector3(tx, ty, tz);
     if (!cam.target) cam.target = target.clone();
     cam.target.copyFrom(target);
-    cam.alpha = -this.body.heading - Math.PI / 2;
-    cam.beta = cam.beta + (1.22 - cam.beta) * Math.min(1, dt * 2);
-    const desired = cls.length * 2.3 + 26;
+    // Free look around the ship; it drifts back astern once the hand is off it.
+    const orbit = (this.sailOrbit ||= { yaw: 0, pitch: 0, idle: 9 }), look = this.input.lookDelta?.(dt) || {};
+    const lx = look.dx || 0, ly = look.dy || 0;
+    if (Math.abs(lx) + Math.abs(ly) > 1e-4) { orbit.yaw += lx; orbit.pitch = clamp(orbit.pitch - ly, -0.95, 0.32); orbit.idle = 0; } else orbit.idle += dt;
+    if (orbit.idle > 5) { const k = Math.exp(-dt * 0.9); orbit.yaw = Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * k; orbit.pitch *= k; }
+    cam.alpha = -(this.body.heading + orbit.yaw) - Math.PI / 2;
+    cam.beta = clamp(1.33 + orbit.pitch, 0.35, 1.52);
+    const desired = cls.length * 1.55 + 13;
     cam.radius = cam.radius + (desired - cam.radius) * Math.min(1, dt * 2);
     cam.radius = clamp(cam.radius, 18, 220);
   }
@@ -761,9 +770,9 @@ export class Game {
     this.collideWithIslands();
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
     this.playerVisual.root.rotation.set(this.body.pitch, this.body.heading, this.body.heel, 'YXZ');
-    this.playerVisual.update(dt, { sailState: this.body.sailState, time: performance.now() / 1000, windDir: w.weather.windDir, heel: this.body.heel });
+    this.playerVisual.update(dt, { sailState: this.body.sailState, time: performance.now() / 1000, windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, heel: this.body.heel });
     this.cameraFollowShip(dt);
-    this.ocean.follow({ x: this.body.x, z: this.body.z });
+    this.ocean.follow({ x: this.body.x, z: this.body.z, heading: this.body.heading });
     this.ensureIslandVisuals();
 
     // Enemy AI: steer for a broadside and fire.
@@ -1056,12 +1065,14 @@ export class Game {
     if (!this.world) return;
     const entities = this.world.entities.filter((e) => e.alive);
     const now = performance.now() / 1000;
+    this.ocean.setTraffic(entities.map((e) => ({ e, d: Math.hypot(e.x - (this.body?.x ?? 0), e.z - (this.body?.z ?? 0)) })).filter((q) => q.d < 700).sort((a, b) => a.d - b.d).slice(0, 7)
+      .map(({ e }) => { const c = SHIP_BY_ID.get(e.shipClass) || {}; return { x: e.x, z: e.z, heading: e.heading || 0, length: c.length || 24, beam: c.beam || 6, speed: e.speed ?? 5 }; }));
     for (const e of entities) {
       const dist = Math.hypot(e.x - (this.body?.x ?? 0), e.z - (this.body?.z ?? 0));
       if (dist > 2200) continue;
       let vis = this.aiVisuals.get(e.id);
       if (!vis) {
-        vis = buildSimpleShip(this.scene, e.shipClass, { nation: e.nation, key: e.id });
+        vis = buildSimpleShip(this.scene, e.shipClass, { nation: e.nation, key: e.id, quality: this.renderer.quality });
         vis.entity = e;
         this.aiVisuals.set(e.id, vis);
       }
@@ -1069,7 +1080,7 @@ export class Game {
       const y = this.ocean.sampleHeight(e.x, e.z) - (cls.draft || 1) * 0.1;
       vis.root.position.set(e.x, y, e.z);
       vis.root.rotation.set(Math.sin(now * 0.8 + e.id) * 0.03, e.heading || 0, Math.sin(now * 0.6 + e.id) * 0.04, 'YXZ');
-      vis.update?.(dt, { time: now + e.id, sailState: 2, windDir: this.world.weather.windDir });
+      vis.update?.(dt, { time: now + e.id, sailState: 2, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
       if (vis.sinking) {
         vis.sinkT = (vis.sinkT || 0) + dt;
         vis.root.position.y -= dt * 0.9;
@@ -1114,10 +1125,7 @@ export class Game {
     this.audio.setMode('port', 0.45);
     const _t0 = performance.now();
     if (this.portVisual) this.portVisual.root.setEnabled(false);
-    // The docked flagship is not drawn while exploring ashore (it returns on
-    // leaving port); keeps the town view clear and saves draw calls. Its crew
-    // animations pause too so hidden rigs don't tick 65 bones every frame.
-    if (this.playerVisual) this.playerVisual.root.setEnabled(false);
+    // Crew animation pauses while ashore so distant rigs don't tick 65 bones.
     this.setShipCrewAnimation(false);
     const cached = this.portVisuals.has(port.id);
     const townProf = townProfile(port, w);
@@ -1137,6 +1145,8 @@ export class Game {
     this.enterTimings = { buildMs: +(_t1 - _t0).toFixed(1), giMs: +(_t2 - _t1).toFixed(1) };
     this.setAllDistantIslandsVisible(false);
     this.portOrigin = portPosition(port);
+    this.roads?.dispose();
+    this.roads = moorShips({ scene: this.scene, port, layout: this.portVisual.layout, origin: this.portOrigin, flagship: this.playerVisual, ocean: this.ocean, quality: this.renderer.quality, detail: { low: 1, medium: 2 }[this.renderer.quality] ?? 3 });
     this.landingPoint = this.portVisual.layout.points.dock;
     if (!this.playerChar) this.playerChar = createCharacter(this.scene, { kind: 'captain', name: 'player' });
     this.playerChar.root.setEnabled(true);
@@ -1178,6 +1188,7 @@ export class Game {
   }
 
   leavePort() {
+    this.roads?.dispose(); this.roads = null; this.ocean.setShipPose(null);
     const port = this.world.ports[this.world.flags.atPort];
     this.ui.hideScreen();
     this.ui.hideDialogue();
@@ -1228,6 +1239,7 @@ export class Game {
     if (this.input.consume('fire')) this.primaryPortAction();
     this.updateCharacterWalk(dt, { bounds: true });
     this.updatePortCombat(dt);
+    this.roads?.update(dt, performance.now() / 1000, w.weather);
     this.updateInteractions(port);
     this.audio.setMode('port', 0.4 + Math.max(0, 1 - Math.hypot(this.charPos.x, this.charPos.z) / 100) * 0.2);
   }
@@ -1770,7 +1782,8 @@ export class Game {
       : new Vector3(this.body.x, this.body.y, this.body.z);
     const shipCls = SHIP_BY_ID.get((onEnemyDeck ? deckOf?.shipClass : this.world?.ship?.classId) || 'sloop') || { length: 24 };
     const heading = onEnemyDeck ? (this.aiVisuals.get(deckOf.id)?.root.rotation.y || deckOf.heading || 0) : (this.body?.heading || 0);
-    const deckY = base.y + (2.12 + (shipCls.length / 20 - 1) * 0.45) - 0.04;
+    const deckVis = onEnemyDeck ? this.aiVisuals.get(deckOf.id) : this.playerVisual;
+    const deckY = base.y + (deckVis?.deckAt?.(shipCls.length * 0.08) ?? 2.08 + (shipCls.length / 20 - 1) * 0.45);
     const fwdX = Math.sin(heading), fwdZ = Math.cos(heading);
     const duelOff = Math.max(1.25, Math.min(2.3, shipCls.length * 0.07));
     const pPos = new Vector3(base.x + fwdX * duelOff, deckY, base.z + fwdZ * duelOff);
