@@ -231,6 +231,8 @@ export class SkySystem {
     // A hurricane shuts out the day: a low, slate-green lid with no horizon.
     const gale = Math.max(0, Math.min(1, ((w.force || 0) - 0.15) / 0.7)), lid = 1 - gale * 0.72;
     zenith = mixC3(zenith, new Color3(0.05, 0.075, 0.085), gale * 0.8).scale(lid); horizon = mixC3(horizon, new Color3(0.20, 0.245, 0.24), gale * 0.85).scale(lid);
+    // By day a storm is a slate ceiling over a paler, dirty horizon.
+    { const k = w.storm * (1 - night) * (1 - gale) * 0.85; zenith = mixC3(zenith, new Color3(0.085, 0.105, 0.125), k); horizon = mixC3(horizon, new Color3(0.30, 0.34, 0.35), k); }
     // Storm cloud holds a sullen grey light of its own, even at night.
     zenith = mixC3(zenith, new Color3(0.034, 0.042, 0.056), night * w.storm * 0.8); horizon = mixC3(horizon, new Color3(0.075, 0.092, 0.112), night * w.storm * 0.8);
     this.mat.setVector3('sunDir', dir);
