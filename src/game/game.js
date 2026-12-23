@@ -18,6 +18,7 @@ import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
 import { loadPeople } from '../render/people.js';
+import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
 import { moorShips } from './harbour.js';
 import { loadShips } from '../render/shipsPhoto.js';
@@ -122,6 +123,7 @@ export class Game {
       loadShips(this.scene),
       loadProps(this.scene),
       loadPeople(this.scene),
+      loadAnimals(this.scene),
     ]);
     for (const r of scans) if (r.status === 'rejected') console.warn('[world] scanned asset unavailable:', r.reason?.message || r.reason);
     try {
@@ -370,6 +372,7 @@ export class Game {
         if (Math.hypot(b.centerWorld.x - cam.x, b.centerWorld.z - cam.z) - b.radiusWorld < 62) list.push(m);
       }
       if (pv.throng) list.push(...pv.throng.casters());
+      if (pv.fauna) list.push(...pv.fauna.casters());
       list.push(...(pv.flora?.shadowCasters(cam.x, cam.z, 62 * range) || []));
       if (this.playerChar?.root.isEnabled()) list.push(...this.playerChar.root.getChildMeshes().filter(solid));
     }

@@ -1,430 +1,193 @@
-// Living fauna: Quaternius CC0 rigged animals plus lightweight procedural
-// goats, iguanas and gulls. Used for town streets/beaches/harbour and for the
-// open-sea escort (dolphins, mantas, sharks, gulls, distant whales).
-import {
-  MeshBuilder, Mesh, Color3, Vector3, TransformNode,
-} from '@babylonjs/core';
-import { Mat } from './materials.js';
-import { instantiateModel, playModelClip } from './assets.js';
+// Living fauna. Bodies and gaits live in herd.js; this decides what each animal
+// is doing: hens scratch and scatter, pigeons and gulls burst into flight when
+// walked at, goats keep together, crabs bolt sideways, turtles haul out after
+// dark, pelicans hold the pier piles, macaws cross the square in pairs.
+import { TransformNode, Vector3, ParticleSystem, DynamicTexture, Color4 } from '@babylonjs/core';
+import { Herd, animalsReady } from './herd.js';
 import { RNG, clamp } from '../core/rng.js';
 
-const ANIM_MATS = new Map();
-function fmat(scene, key, hex, gloss = 0.08) {
-  const k = `${key}_${hex}_${gloss}`;
-  if (ANIM_MATS.has(k)) return ANIM_MATS.get(k);
-  const m = new Mat(`fauna_${key}`, scene);
-  m.diffuseColor = Color3.FromHexString(hex);
-  m.specularColor = new Color3(gloss, gloss, gloss);
-  m.roughness = 0.8;
-  m.environmentIntensity = 0.45;
-  ANIM_MATS.set(k, m);
-  return m;
-}
+const TAU = Math.PI * 2;
+// speed walk/run (m/s), how far it strays, how near you can get, how it bolts
+const WAYS = {
+  hen: { walk: 0.45, run: 2.6, range: 5, shy: 1.6, feed: 0.55 }, rooster: { walk: 0.5, run: 2.4, range: 5, shy: 1.2, feed: 0.3 }, pig: { walk: 0.55, run: 2.4, range: 7, shy: 1.1, feed: 0.55 },
+  goat: { walk: 0.65, run: 3.2, range: 9, shy: 1.6, feed: 0.55 }, dog: { walk: 1.0, run: 3.6, range: 16, shy: 0, feed: 0.12 }, cat: { walk: 0.6, run: 4, range: 8, shy: 2.2, feed: 0.05 },
+  donkey: { walk: 0.7, run: 2.5, range: 4, shy: 0, feed: 0.45 }, cow: { walk: 0.5, run: 1.6, range: 9, shy: 0.8, feed: 0.65 }, monkey: { walk: 0.9, run: 3.6, range: 7, shy: 4.5, feed: 0.35 },
+  iguana: { walk: 0.35, run: 0.8, range: 3, shy: 3, feed: 0 }, crab: { walk: 0.3, run: 1.5, range: 3, shy: 3.2, feed: 0, sideways: true }, turtle: { walk: 0.11, run: 0.16, range: 4, shy: 0, feed: 0 },
+  pigeon: { walk: 0.32, range: 4, shy: 2.6, feed: 0.6, wing: 'gull_fly', wingScale: 0.42, tint: 0.55 }, gull: { walk: 0.35, range: 5, shy: 4, feed: 0.25, wing: 'gull_fly' }, pelican: { walk: 0.3, range: 0.4, shy: 3.6, feed: 0, wing: 'pelican_fly' },
+  egret: { walk: 0.32, range: 7, shy: 7, feed: 0.4 }, flamingo: { walk: 0.35, range: 6, shy: 0, feed: 0.55 }, macaw: { walk: 0.15, range: 0.3, shy: 3, feed: 0.1, wing: 'macaw_fly' },
+};
+const turn = (a, to, k) => { let d = (to - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return a + clamp(d, -k, k); };
 
-function edgeRadius(layout, a) {
-  return layout.islandRadius * (1 + Math.sin(a * 3 + 1) * 0.06 + Math.sin(a * 5) * 0.04);
-}
-
-function groundY(layout, x, z) {
-  return typeof layout._heightAt === 'function' ? layout._heightAt(x, z) : (layout.heightAt ? layout.heightAt(x, z) : 2.2);
-}
-
-function makeGoat(scene, name, color = '#d8cdb8') {
-  const root = new TransformNode(`goat_${name}`, scene);
-  const body = fmat(scene, 'goatBody', color, 0.04);
-  const dark = fmat(scene, 'goatDark', '#56483a', 0.05);
-  const horn = fmat(scene, 'goatHorn', '#c9b78c', 0.2);
-  const torso = MeshBuilder.CreateCapsule('goatTorso', { height: 0.76, radius: 0.2, tessellation: 8 }, scene);
-  torso.rotation.x = Math.PI / 2; torso.material = body; torso.parent = root; torso.position.y = 0.62;
-  const neck = MeshBuilder.CreateCapsule('goatNeck', { height: 0.36, radius: 0.085, tessellation: 6 }, scene);
-  neck.material = body; neck.parent = root; neck.position.set(0, 0.82, 0.32); neck.rotation.x = 0.55;
-  const head = MeshBuilder.CreateBox('goatHead', { width: 0.16, height: 0.17, depth: 0.28 }, scene);
-  head.material = body; head.parent = root; head.position.set(0, 0.95, 0.45);
-  const snout = MeshBuilder.CreateBox('goatSnout', { width: 0.11, height: 0.1, depth: 0.13 }, scene);
-  snout.material = dark; snout.parent = root; snout.position.set(0, 0.91, 0.6);
-  for (const s of [-1, 1]) {
-    const h = MeshBuilder.CreateCylinder('goatHorn', { height: 0.24, diameterTop: 0.025, diameterBottom: 0.055, tessellation: 5 }, scene);
-    h.material = horn; h.parent = root; h.position.set(s * 0.055, 1.08, 0.38); h.rotation.x = -0.45; h.rotation.z = -s * 0.25;
-    const ear = MeshBuilder.CreateBox('goatEar', { width: 0.12, height: 0.04, depth: 0.07 }, scene);
-    ear.material = dark; ear.parent = root; ear.position.set(s * 0.12, 0.99, 0.41); ear.rotation.z = -s * 0.35;
-  }
-  const beard = MeshBuilder.CreateCylinder('goatBeard', { height: 0.16, diameterTop: 0.01, diameterBottom: 0.07, tessellation: 5 }, scene);
-  beard.material = dark; beard.parent = root; beard.position.set(0, 0.82, 0.55); beard.rotation.x = Math.PI;
-  const legs = [];
-  for (const [lx, lz] of [[-0.12, 0.25], [0.12, 0.25], [-0.12, -0.25], [0.12, -0.25]]) {
-    const leg = MeshBuilder.CreateCylinder('goatLeg', { height: 0.48, diameterTop: 0.065, diameterBottom: 0.045, tessellation: 5 }, scene);
-    leg.material = dark; leg.parent = root; leg.position.set(lx, 0.26, lz); legs.push(leg);
-  }
-  const tail = MeshBuilder.CreateCylinder('goatTail', { height: 0.18, diameterTop: 0.02, diameterBottom: 0.06, tessellation: 5 }, scene);
-  tail.material = body; tail.parent = root; tail.position.set(0, 0.72, -0.42); tail.rotation.x = -0.8;
-  root.metadata = { faunaKind: 'goat', legs, head, phase: Math.random() * 6 };
-  return { root, kind: 'goat', legs, head, procedural: true };
-}
-
-function makeIguana(scene, name) {
-  const root = new TransformNode(`iguana_${name}`, scene);
-  const bodyM = fmat(scene, 'iguanaBody', '#4c6a3a', 0.18);
-  const bandM = fmat(scene, 'iguanaBand', '#7d8a48', 0.14);
-  const crestM = fmat(scene, 'iguanaCrest', '#a86a3a', 0.1);
-  const body = MeshBuilder.CreateCapsule('iguanaBody', { height: 0.9, radius: 0.11, tessellation: 7 }, scene);
-  body.rotation.x = Math.PI / 2; body.material = bodyM; body.parent = root; body.position.y = 0.15;
-  for (let i = 0; i < 4; i++) {
-    const band = MeshBuilder.CreateTorus('iguanaBand', { diameter: 0.23, thickness: 0.02, tessellation: 8 }, scene);
-    band.material = bandM; band.parent = root; band.position.set(0, 0.15, -0.28 + i * 0.17);
-  }
-  const tailParts = [];
-  for (let i = 0; i < 4; i++) {
-    const t = MeshBuilder.CreateCylinder('iguanaTail', { height: 0.43 - i * 0.07, diameterTop: 0.04, diameterBottom: 0.16 - i * 0.03, tessellation: 5 }, scene);
-    t.rotation.x = Math.PI / 2; t.material = bodyM; t.parent = root; t.position.set(0, 0.12, -0.6 - i * 0.26); tailParts.push(t);
-  }
-  const head = MeshBuilder.CreateBox('iguanaHead', { width: 0.16, height: 0.13, depth: 0.26 }, scene);
-  head.material = bodyM; head.parent = root; head.position.set(0, 0.17, 0.5);
-  for (let i = 0; i < 7; i++) {
-    const spike = MeshBuilder.CreateCylinder('iguanaCrest', { height: 0.11 - Math.abs(i - 3) * 0.012, diameterTop: 0.008, diameterBottom: 0.045, tessellation: 4 }, scene);
-    spike.material = crestM; spike.parent = root; spike.position.set(0, 0.29, -0.3 + i * 0.14);
-  }
-  const legs = [];
-  for (const s of [-1, 1]) for (const z of [0.26, -0.26]) {
-    const leg = MeshBuilder.CreateCylinder('iguanaLeg', { height: 0.26, diameter: 0.045, tessellation: 5 }, scene);
-    leg.material = bodyM; leg.parent = root; leg.position.set(s * 0.16, 0.11, z); leg.rotation.z = s * 1.05; legs.push(leg);
-  }
-  root.metadata = { faunaKind: 'iguana', legs, head, tailParts, phase: Math.random() * 6 };
-  return { root, kind: 'iguana', legs, head, tailParts, procedural: true };
-}
-
-function makeGull(s, name, color = '#f2f0e8') {
-  const root = new TransformNode(`gull_${name}`, s);
-  const white = fmat(s, 'gullWhite', color, 0.05);
-  const grey = fmat(s, 'gullGrey', '#a8b0b6', 0.05);
-  const yellow = fmat(s, 'gullBeak', '#e7b440', 0.2);
-  const body = MeshBuilder.CreateSphere('gullBody', { diameter: 0.3, segments: 7 }, s);
-  body.material = white; body.parent = root; body.scaling.set(0.8, 0.75, 1.6);
-  const head = MeshBuilder.CreateSphere('gullHead', { diameter: 0.15, segments: 6 }, s);
-  head.material = white; head.parent = root; head.position.set(0, 0.08, 0.24);
-  const beak = MeshBuilder.CreateCylinder('gullBeak', { height: 0.11, diameterTop: 0.008, diameterBottom: 0.045, tessellation: 5 }, s);
-  beak.material = yellow; beak.parent = root; beak.position.set(0, 0.07, 0.35); beak.rotation.x = Math.PI / 2;
-  const wings = [];
-  for (const side of [-1, 1]) {
-    const pivot = new TransformNode(`gullWingPivot${side}`, s); pivot.parent = root; pivot.position.set(side * 0.09, 0.05, 0);
-    const wing = MeshBuilder.CreateBox('gullWing', { width: 0.58, height: 0.025, depth: 0.22 }, s);
-    wing.material = grey; wing.parent = pivot; wing.position.x = side * 0.29;
-    const tip = MeshBuilder.CreateBox('gullTip', { width: 0.2, height: 0.024, depth: 0.13 }, s);
-    tip.material = fmat(s, 'gullTip', '#34383c', 0.05); tip.parent = pivot; tip.position.set(side * 0.66, 0, -0.03);
-    wings.push({ pivot, side });
-  }
-  root.metadata = { faunaKind: 'gull', wings };
-  return { root, kind: 'gull', wings, procedural: true };
-}
-
-function placeCatalogAnimal(scene, key, name, parent, x, y, z, { yaw = 0, scale = 1, clipSpeed = 0.8, clip = null } = {}) {
-  const inst = instantiateModel(scene, key, { name, scale, yaw });
-  if (!inst) return null;
-  inst.root.parent = parent;
-  inst.root.position.set(x, y, z);
-  const meta = inst.meta;
-  const g = playModelClip(inst, clip || meta.clip || /Idle/i, { loop: true, speed: clipSpeed });
-  if (g) { try { g.start(true, clipSpeed, g.from, g.to, false); } catch { /* ignore */ } }
-  return { inst, kind: key, animationGroup: g, root: inst.root };
-}
-
-// Town fauna rooted inside the port root (already positioned at portOrigin).
 export function createTownFauna(scene, root, layout, profile, { quality = 'high' } = {}) {
-  const faunaRoot = new TransformNode(`fauna_${layout.portId}`, scene);
-  faunaRoot.metadata = { noMerge: true, fauna: true };
-  faunaRoot.parent = root;
-  const rng = new RNG(layout.portId, `fauna-${profile.wealth}-${profile.defense}`);
-  const animals = [];
-  const hAt = (x, z) => (layout.heightAt ? layout.heightAt(x, z) : 2.2);
-  const islandR = layout.islandRadius;
-  const edge = edgeRadius(layout, 1.5);
-  const cap = quality === 'high' ? 1 : quality === 'medium' ? 0.6 : 0.38;
+  const base = new TransformNode(`fauna_${layout.portId}`, scene); base.metadata = { noMerge: true, fauna: true }; base.parent = root;
+  const rng = new RNG(layout.portId, `fauna-${profile.wealth}-${profile.defense}`), counts = profile.animalsCount || {}, cap = quality === 'high' ? 1 : quality === 'medium' ? 0.65 : 0.4;
+  const herd = animalsReady() ? new Herd(scene) : null, animals = [], seaLife = [], town = !layout.isVillage && !layout.isMission, H = (x, z) => layout.heightAt(x, z);
+  const inside = (x, z, pad) => layout.buildings.some((b) => !b.open && Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad) || (layout.clutter || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + pad * 0.5);
+  const ground = (x, z) => (Math.abs(x) < 5.4 && z > 38 && z < 84 ? 1.62 : Math.abs(x) <= 19.4 && Math.abs(x) >= 5.4 && z >= 44 && z <= 61 ? 2.26 : H(x, z));
+  const P = layout.plateau || 78;
 
-  // ---- Land animals inside town & pastures ----
-  const landSpots = (count, rMin, rMax, pred = null) => {
-    const out = [];
-    for (let i = 0; i < count * 4 && out.length < count; i++) {
-      const a = rng.float(0, Math.PI * 2);
-      const r = rng.float(rMin, rMax);
-      const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9;
-      if (pred && !pred(x, z)) continue;
-      if (layout.buildings?.some((b) => !b.open && Math.abs(x - b.x) < b.w / 2 + 1.8 && Math.abs(z - b.z) < b.d / 2 + 1.8)) continue;
-      out.push({ x, z, a });
-    }
-    return out;
+  const add = (kind, x, z, { y = null, name = animals.length, ...o } = {}) => {
+    if (!herd) return null;
+    const w = WAYS[kind] || {}, c = herd.animal(kind, `${layout.portId}_${kind}_${name}`, { tint: w.tint || 1, ...o }); c.root.parent = base;
+    const a = { kind, c, way: w, x, z, y: y ?? ground(x, z), perch: y != null, hx: x, hz: z, tx: x, tz: z, yaw: rng.float(0, TAU), rootNode: c.root, state: 'idle', timer: rng.float(0, 4), speed: 0 };
+    c.setPosition(x, a.y, z); c.setRotation(a.yaw); animals.push(a); return a;
   };
-  const addWalker = (entry, x, z, { range = 2.5, speed = 0.5, fly = null, baseY = null } = {}) => {
-    if (!entry) return;
-    // Procedural fauna (goats, iguanas, gulls) are built at scene root; parent
-    // them to the port's fauna node so they live in town space like the
-    // catalogued animals.
-    if (entry.root.parent !== faunaRoot) entry.root.parent = faunaRoot;
-    entry.root.position.set(x, (baseY ?? hAt(x, z)) + 0.02, z);
-    animals.push({
-      ...entry, x, z, homeX: x, homeZ: z, tx: x, tz: z, range, speed, state: 'idle', timer: rng.float(0.5, 3),
-      y: baseY ?? hAt(x, z), fly, yaw: rng.float(0, Math.PI * 2), phase: rng.float(0, 10), baseY: baseY ?? hAt(x, z), rootNode: entry.root,
-    });
+  const fly = (kind, cx, cz, y, r, speed, { scale = 1, flap = 0.4, name = animals.length } = {}) => {
+    if (!herd) return null;
+    const c = herd.animal(kind, `${layout.portId}_${kind}_${name}`, { scale }); c.root.parent = base;
+    const a = { kind, c, x: cx, z: cz, y, rootNode: c.root, fly: { cx, cz, y, r, speed, phase: rng.float(0, TAU), flap, clock: rng.float(0, 6) } }; animals.push(a); return a;
   };
-  const counts = profile.animalsCount || {};
-  // Village / town pasture ring.
-  const pasture = (r0, r1) => (x, z) => {
-    const r = Math.hypot(x, z);
-    return r > r0 && r < r1 && Math.abs(x) > 6;
+  // Somewhere on land in a ring, clear of walls and off the harbour road.
+  const spot = (r0, r1, { near = null, open = 1.4, min = 1.3, max = 9 } = {}) => {
+    for (let i = 0; i < 60; i++) {
+      const a = rng.float(0, TAU), r = near ? rng.float(0, r1) : rng.float(r0, r1), x = (near?.x || 0) + Math.cos(a) * r, z = (near?.z || 0) + Math.sin(a) * r, y = H(x, z);
+      if (y > min && y < max && !inside(x, z, open) && !(Math.abs(x) < 6 && z > 0)) return { x, z };
+    }
+    return null;
   };
-  const prMin = (layout.plateau || 78) * 0.45, prMax = (layout.plateau || 78) * 0.92;
+  const flock = (kind, n, r0, r1, spread, o) => { const c = spot(r0, r1, o); if (!c) return; for (let i = 0; i < n; i++) { const s = i ? spot(0, spread, { ...o, near: c }) || c : c, a = add(kind, s.x, s.z); if (a) { a.hx = c.x; a.hz = c.z; a.herd = c; } } };
+  const N = (n) => Math.ceil((n || 0) * cap);
 
-  if (counts.chickens) {
-    const spots = landSpots(Math.ceil(counts.chickens * cap), 12, prMax, (x, z) => !(Math.abs(x) < 8 && z > 0));
-    spots.forEach((s, i) => addWalker(placeCatalogAnimal(scene, 'chicken', `${layout.portId}_chick${i}`, faunaRoot, s.x, hAt(s.x, s.z) + 0.02, s.z, { scale: 0.95, clipSpeed: 0.5 }), s.x, s.z, { range: 1.4, speed: 0.35, baseY: hAt(s.x, s.z) + 0.02 }));
-  }
-  if (counts.pigs) {
-    const spots = landSpots(Math.ceil(counts.pigs * cap), 20, prMax, (x, z) => !(Math.abs(x) < 9 && z > 10));
-    spots.forEach((s, i) => addWalker(placeCatalogAnimal(scene, 'pig', `${layout.portId}_pig${i}`, faunaRoot, s.x, hAt(s.x, s.z) + 0.02, s.z, { scale: 0.9, clipSpeed: 0.5 }), s.x, s.z, { range: 2, speed: 0.32, baseY: hAt(s.x, s.z) + 0.02 }));
-  }
-  if (counts.goats) {
-    const spots = landSpots(Math.ceil(counts.goats * cap), 18, prMax, (x, z) => !(Math.abs(x) < 8 && z > 20));
-    spots.forEach((s, i) => {
-      const g = makeGoat(scene, `${layout.portId}_goat${i}`, profile.poor ? '#b8ac98' : '#d9cfbc');
-      addWalker(g, s.x, s.z, { range: 2.8, speed: 0.45, baseY: hAt(s.x, s.z) });
-    });
-  }
-  if (counts.dogs) {
-    const spots = landSpots(Math.ceil(counts.dogs * cap), 10, prMax * 0.8, (x, z) => !(Math.abs(x) < 6 && z > 0));
-    spots.forEach((s, i) => addWalker(placeCatalogAnimal(scene, 'dog', `${layout.portId}_dog${i}`, faunaRoot, s.x, hAt(s.x, s.z) + 0.02, s.z, { scale: 1.0, clipSpeed: 0.7 }), s.x, s.z, { range: 3.4, speed: 0.7, baseY: hAt(s.x, s.z) + 0.02 }));
-  }
-  if (counts.cats) {
-    const spots = landSpots(Math.ceil(counts.cats * cap), 12, 50, (x, z) => true);
-    spots.forEach((s, i) => addWalker(placeCatalogAnimal(scene, 'cat', `${layout.portId}_cat${i}`, faunaRoot, s.x, hAt(s.x, s.z) + 0.02, s.z, { scale: 1.0, clipSpeed: 0.6 }), s.x, s.z, { range: 1.8, speed: 0.45, baseY: hAt(s.x, s.z) + 0.02 }));
-  }
-  if (counts.horses) {
-    const spots = landSpots(Math.ceil(counts.horses * cap), prMin, prMax, pasture(prMin, prMax));
-    spots.forEach((s, i) => addWalker(placeCatalogAnimal(scene, 'horse', `${layout.portId}_horse${i}`, faunaRoot, s.x, hAt(s.x, s.z) + 0.02, s.z, { scale: 1.0, clipSpeed: 0.5, clip: /Idle/i }), s.x, s.z, { range: 2.2, speed: 0.28, baseY: hAt(s.x, s.z) + 0.02 }));
-  }
-  if (counts.iguanas) {
-    const spots = landSpots(Math.ceil(counts.iguanas * cap), prMin, prMax, (x, z) => Math.hypot(x, z) > 26);
-    spots.forEach((s, i) => {
-      const ig = makeIguana(scene, `${layout.portId}_iguana${i}`);
-      addWalker(ig, s.x, s.z, { range: 1.8, speed: 0.55, baseY: hAt(s.x, s.z) });
-    });
-  }
+  if (counts.chickens) { flock('hen', N(counts.chickens * 2 + 2), 14, P * 0.8, 3.2); flock('rooster', 1, 14, P * 0.8, 1); if (!town) flock('hen', N(4), 14, P * 0.8, 3); }
+  if (counts.pigs) flock('pig', N(counts.pigs + 1), P * 0.4, P * 0.95, 4);
+  if (counts.goats) flock('goat', N(counts.goats * 2 + 1), P * 0.5, P * 1.02, 6);
+  for (let i = 0; i < N(counts.dogs); i++) flock('dog', 1, 10, P * 0.6, 1);
+  for (let i = 0; i < N(counts.cats); i++) flock('cat', 1, 14, P * 0.7, 1);
+  if (counts.horses || town) flock('donkey', N((counts.horses || 0) + 1), 16, P * 0.7, 3);
+  if (!town || profile.wealth <= 2) flock('cow', N(layout.isMission ? 3 : 2), P * 0.6, P * 1.05, 7);
+  for (let i = 0; i < N(counts.iguanas); i++) flock('iguana', 1, 26, P * 1.05, 1, { min: 0.9 });
+  if (rng.next() < 0.75) flock('monkey', N(3), P * 0.85, P * 1.1, 4, { max: 16 });
+  if (town) { flock('pigeon', N(9), 6, 24, 3.4, { open: 0.8 }); flock('pigeon', N(5), 10, P * 0.6, 3, { open: 0.8 }); }
 
-  // ---- Shoreline: crabs, wading birds, gulls ----
-  const shoreR = layout.islandRadius * 0.76;
-  if (counts.crabs) {
-    for (let i = 0; i < Math.ceil(counts.crabs * cap); i++) {
-      const a = rng.float(0.15, Math.PI - 0.15) + (i % 2 ? Math.PI : 0); // mostly seaward/south beaches
-      const dirX = Math.sin(a), dirZ = Math.abs(Math.cos(a)) * 0.75 + 0.25;
-      // Find beach radius where height ~0.8 along angle.
-      let rr = shoreR;
-      for (let k = 0; k < 12; k++) { const y = hAt(dirX * rr, dirZ * rr); if (y < 0.9) break; rr *= 0.97; }
-      const x = dirX * (rr + rng.float(-2, 4)), z = dirZ * (rr + rng.float(-2, 4));
-      const y = Math.max(0.15, hAt(x, z));
-      addWalker(placeCatalogAnimal(scene, 'crab', `${layout.portId}_crab${i}`, faunaRoot, x, y + 0.02, z, { scale: 1.0, clipSpeed: 1.2 }), x, z, { range: 1.5, speed: 0.5, baseY: y + 0.02 });
-    }
-  }
-  if (counts.gulls) {
-    for (let i = 0; i < Math.min(quality === 'high' ? 5 : 3, Math.ceil(counts.gulls * cap)); i++) {
-      const g = makeGull(scene, `${layout.portId}_gull${i}`, i % 2 ? '#f2f0e8' : '#e3e6e8');
-      const x = rng.float(-40, 40), z = rng.float(10, 78), y = 11 + i * 2.2 + rng.float(0, 3);
-      addWalker(g, x, z, { range: 1, speed: 0, baseY: y, fly: { cx: x, cz: z, r: 12 + i * 3.5, y: y, speed: 0.22 + i * 0.03, phase: i * 1.9 } });
-    }
-  }
-  // Pigeons in the plaza (a couple, near the market).
-  if (profile.wealth >= 2 && !profile.isVillage) {
-    for (let i = 0; i < 2; i++) {
-      const x = rng.float(-16, 16), z = rng.float(-4, 26);
-      addWalker(placeCatalogAnimal(scene, 'pigeon', `${layout.portId}_pigeon${i}`, faunaRoot, x, hAt(x, z) + 0.02, z, { scale: 0.95, clipSpeed: 0.9 }), x, z, { range: 1.2, speed: 0.35, baseY: hAt(x, z) + 0.02 });
-    }
-  }
+  // The strand: walk bearings out to the tide line for things that live there.
+  const shore = (level) => { for (let i = 0; i < 30; i++) { const a = rng.float(-1.45, 1.45), sx = Math.sin(a), sz = Math.cos(a); if (Math.abs(sx) < 0.4) continue; let d = 30; while (d < 300 && H(sx * d, sz * d) > level) d += 0.8; if (d < 300 && !(Math.abs(sx * d) < 21 && sz * d > 42)) return { x: sx * d, z: sz * d, a }; } return null; };
+  for (let i = 0; i < N((counts.crabs || 1) * 2 + 1); i++) { const s = shore(rng.float(0.35, 0.9)); if (s) add('crab', s.x, s.z); }
+  for (let g = 0; g < (quality === 'low' ? 1 : 2); g++) { const s = shore(0.75); if (s) for (let i = 0; i < N(4); i++) { const a = add('gull', s.x + rng.float(-3, 3), s.z + rng.float(-2, 1)); if (a) a.wet = true; } }
+  { const s = shore(0.02); if (s && rng.next() < 0.8) for (let i = 0; i < N(2); i++) { const a = add('egret', s.x + rng.float(-5, 5), s.z + rng.float(-1, 1)); if (a) a.wet = true; } }
+  if (rng.next() < (town ? 0.3 : 0.55)) { const s = shore(-0.12); if (s) for (let i = 0; i < N(7); i++) { const a = add('flamingo', s.x + rng.float(-6, 6), s.z + rng.float(-2, 2)); if (a) a.wet = true; } }
+  for (let i = 0; i < N(2); i++) { const s = shore(0.95); if (s) { const a = add('turtle', s.x, s.z); if (a) { a.night = true; a.yaw = s.a + Math.PI; } } }
+  if (!layout.isVillage) [[4.55, 74.6], [-4.55, 65], [4.55, 55.4]].slice(0, N(3)).forEach(([x, z], i) => { const a = add('pelican', x, z, { y: 2.42 - (i % 2 ? 0.35 : 0) * 0 }); if (a) a.yaw = x > 0 ? 1.6 : -1.6; });
+  // Aloft.
+  for (let i = 0; i < N(Math.min(6, counts.gulls || 3)); i++) fly('gull_fly', rng.float(-40, 40), rng.float(20, 90), 11 + i * 2.6, 12 + i * 4, 0.24 + i * 0.02, { flap: 0.35 });
+  for (let i = 0; i < N(2); i++) fly('frigate_fly', rng.float(-60, 60), rng.float(-20, 80), 55 + i * 14, 45 + i * 18, 0.07, { flap: 0.04 });
+  for (let i = 0; i < N(3); i++) { const a = fly('pelican_fly', 0, 120, 3.2, 95, 0.055, { flap: 0.3, name: `v${i}` }); if (a) { a.fly.phase = 0.4 - i * 0.032; a.fly.r += i * 1.5; } }
+  if (layout.isVillage || rng.next() < 0.7) for (let i = 0; i < N(2); i++) { const a = fly('macaw_fly', 0, -20, 21, P * 0.8, 0.1, { flap: 0.85, name: `m${i}` }); if (a) { a.fly.phase = 2 - i * 0.035; a.fly.y += i * 0.7; } }
+  { const s = spot(12, 40); if (s && (profile.wealth >= 3 || layout.isVillage)) { const t = layout.clutter?.find((c) => c.r === 1.55); const a = t ? add('macaw', t.x + 1.35, t.z, { y: H(t.x, t.z) + 0.44 }) : add('macaw', s.x, s.z); if (a) a.tame = true; } }
 
-  // ---- Sea life around the island (visible from dock / harbour) ----
-  const seaLife = [];
-  const waterR = edgeRadius(layout, 2.3) + 26;
-  const seaKeys = ['dolphin', 'dolphin', 'manta', 'shark'];
-  if (quality === 'high') seaKeys.push('whale', 'dolphin');
-  else if (quality === 'medium') seaKeys.push('dolphin');
-  seaKeys.forEach((key, i) => {
-    const ang0 = Math.PI * 0.26 + i * 0.42 + rng.float(-0.1, 0.1);
-    const rad = waterR * (0.88 + (i % 3) * 0.07);
-    const cx = Math.cos(ang0) * rad, cz = Math.sin(ang0) * rad;
-    const entry = placeCatalogAnimal(scene, key, `${layout.portId}_${key}${i}`, faunaRoot, cx, -1.2, cz, { scale: key === 'whale' ? 1.15 : 1.0, clipSpeed: 1.0, clip: /Swim/i });
-    if (!entry) return;
-    entry.root.rotation.y = ang0 + Math.PI / 2;
-    seaLife.push({ ...entry, cx, cz, r: key === 'whale' ? 10 : 16 + i * 4, speed: (key === 'shark' ? 0.32 : 0.22) * (i % 2 ? -1 : 1), phase: i * 1.7, key, leap: key === 'dolphin' });
-  });
+  // Offshore.
+  const R = (layout.islandRadius || 120), swim = (kind, r, y, speed, o = {}) => { if (!herd) return; const c = herd.animal(kind, `${layout.portId}_${kind}_s${seaLife.length}`, o); c.root.parent = base; seaLife.push({ key: kind, kind, c, root: c.root, r, y, speed, phase: o.phase ?? rng.float(-0.6, 0.6), clock: rng.float(0, 9), leap: kind === 'dolphin' }); };
+  const pod = rng.float(-0.5, 0.5); for (let i = 0; i < N(4); i++) swim('dolphin', R + 46 + i * 4, -0.8, 0.034, { phase: pod - i * 0.022 });
+  swim('shark', R + 24, -0.75, -0.025); swim('manta', R + 18, -1.0, 0.018); swim('turtle', R + 9, -0.55, 0.012); if (quality !== 'low') swim('whale', R + 150, -1.9, 0.007);
+
+  // A startled bird leaves on the wing, circles, and comes down again.
+  const takeOff = (a, px, pz) => {
+    if (!a.wings) { a.wings = herd.animal(a.way.wing, `${a.c.root.name}_w`, { scale: a.way.wingScale || 1, tint: a.way.tint || 1 }); a.wings.root.parent = base; }
+    a.state = 'air'; a.air = 0; a.dir = Math.atan2(a.x - px, a.z - pz) + rng.float(-0.6, 0.6); a.yaw = a.dir; a.c.setEnabled(false); a.wings.setEnabled(true); a.wings.play('flap'); a.long = rng.float(7, 12);
+  };
+  const airborne = (a, dt) => {
+    a.air += dt; const k = a.air / a.long, back = k > 0.45, dx = a.hx - a.x, dz = a.hz - a.z, d = Math.hypot(dx, dz), v = 6.5; if (back) a.dir = turn(a.dir, Math.atan2(dx, dz), dt * 1.6); else a.dir += dt * 0.25;
+    const roll = clamp((a.dir - (a.pd ?? a.dir)) / Math.max(dt, 1e-3) * -0.4, -0.6, 0.6); a.pd = a.dir; const sp = back ? Math.min(v, 1.5 + d * 0.8) : v; a.x += Math.sin(a.dir) * sp * dt; a.z += Math.cos(a.dir) * sp * dt;
+    const g = a.perch ? a.y0 : Math.max(0, ground(a.x, a.z)), top = g + 9; a.y += clamp((back ? g + Math.min(9, d * 0.35) : top) - a.y, -2.6 * dt, 3.4 * dt); a.wings.setPosition(a.x, a.y, a.z); a.wings.root.rotation.set(back ? 0.12 : -0.3, a.dir, a.roll = (a.roll || 0) * 0.9 + roll * 0.1); a.wings.play(back && d > 6 ? 'glide' : 'flap'); a.wings.update(dt);
+    if ((back && d < 0.7) || k > 3) { if (a.perch) { a.x = a.hx; a.z = a.hz; a.y = a.y0; } else a.y = ground(a.x, a.z); a.state = 'idle'; a.timer = 2; a.yaw = a.dir; a.wings.setEnabled(false); a.c.setEnabled(true); }
+  };
+  for (const a of animals) a.y0 = a.y;
 
   let t = 0;
-  const info = {
-    land: animals.length,
-    sea: seaLife.length,
-    kinds: [...new Set([...animals.map((a) => a.kind), ...seaLife.map((a) => a.key)])],
-    counts,
-  };
   const api = {
-    root: faunaRoot, info, animals, seaLife, profile,
-    update(dt, time = 0) {
-      t += dt;
+    root: base, animals, seaLife, profile, herd,
+    info: { land: animals.filter((a) => !a.fly).length, air: animals.filter((a) => a.fly).length, sea: seaLife.length, kinds: [...new Set([...animals, ...seaLife].map((a) => a.kind))], counts },
+    casters: () => herd?.casters() || [],
+    update(dt, time = 0, ctx = null, camera = null) {
+      if (!herd) return;
+      t += dt; const p = ctx?.player, night = ctx?.night, storm = ctx?.storm || 0;
       for (const a of animals) {
-        a.timer -= dt;
         if (a.fly) {
-          a.fly.phase += dt * a.fly.speed;
-          const x = a.fly.cx + Math.cos(a.fly.phase) * a.fly.r;
-          const z = a.fly.cz + Math.sin(a.fly.phase) * a.fly.r * 0.7;
-          const y = a.fly.y + Math.sin(a.fly.phase * 2.3) * 1.4;
-          a.rootNode.position.set(x, y, z);
-          a.rootNode.rotation.y = -a.fly.phase + Math.PI / 2;
-          a.rootNode.rotation.z = Math.sin(a.fly.phase * 2.3) * 0.16;
-          if (a.wings) {
-            const flap = Math.sin(t * 5.2 + a.phase) * 0.55;
-            for (const w of a.wings) w.pivot.rotation.z = w.side * flap;
+          const f = a.fly; f.phase += dt * f.speed; f.clock += dt; const x = f.cx + Math.cos(f.phase) * f.r, z = f.cz + Math.sin(f.phase) * f.r * 0.75, y = f.y + Math.sin(f.phase * 2.3) * 1.3; a.x = x; a.z = z; a.y = y;
+          const hide = storm > 0.6 || (night && a.kind !== 'frigate_fly'); a.c.setEnabled(!hide); if (hide) continue;
+          a.c.setPosition(x, y, z); a.c.root.rotation.set(0, -f.phase, 0.12 + 1.1 * f.speed); a.c.play((f.clock % 7) / 7 < f.flap ? 'flap' : 'glide'); a.c.update(dt); continue;
+        }
+        if (a.state === 'air') { airborne(a, dt); continue; }
+        if (a.night) { const on = !!night; a.c.setEnabled(on); if (!on) continue; }
+        const w = a.way, dx = p ? a.x - p.x : 99, dz = p ? a.z - p.z : 99, pd = Math.hypot(dx, dz); a.timer -= dt;
+        const scare = w.shy * (a.tame ? 0.5 : 1) * (ctx?.armed ? 1.8 : 1);
+        if (pd < scare && a.state !== 'bolt') {
+          if (w.wing) { takeOff(a, p.x, p.z); continue; }
+          const ang = Math.atan2(dx, dz) + rng.float(-0.5, 0.5), d = scare + 2.5; a.tx = a.x + Math.sin(ang) * d; a.tz = a.z + Math.cos(ang) * d; a.state = 'bolt'; a.timer = 2.4;
+        } else if (a.timer <= 0) {
+          const k = rng.next(); a.timer = rng.float(2.5, 8);
+          if (a.perch || k > 0.62) a.state = !a.perch && rng.next() < 0.75 ? (w.feed > rng.next() ? 'feed' : 'idle') : 'idle';
+          else if (a.kind === 'dog' && p && pd < 14 && rng.next() < 0.5) { a.state = 'walk'; const q = rng.float(0, TAU); a.tx = p.x + Math.sin(q) * 1.8; a.tz = p.z + Math.cos(q) * 1.8; } // comes to see who you are
+          else { const q = rng.float(0, TAU), d = rng.float(0.2, 1) * w.range; a.tx = a.hx + Math.sin(q) * d; a.tz = a.hz + Math.cos(q) * d; a.state = 'walk'; }
+          if (a.state === 'feed' && night) a.state = 'idle';
+        }
+        if (a.state === 'walk' || a.state === 'bolt') {
+          const ex = a.tx - a.x, ez = a.tz - a.z, d = Math.hypot(ex, ez), v = a.state === 'bolt' ? w.run || w.walk : w.walk;
+          if (d < 0.2) { a.state = w.feed > rng.next() && !night ? 'feed' : 'idle'; a.timer = rng.float(2, 7); } else {
+            a.yaw = turn(a.yaw, Math.atan2(ex, ez) + (w.sideways ? Math.PI / 2 : 0), dt * (a.state === 'bolt' ? 9 : 3.2));
+            const go = w.sideways ? Math.atan2(ex, ez) : a.yaw, nx = a.x + Math.sin(go) * v * dt, nz = a.z + Math.cos(go) * v * dt, y = ground(nx, nz), floor = a.wet ? -0.35 : 0.3;
+            if (y < floor || inside(nx, nz, 0.35) || Math.abs(y - a.y) > 0.6) { a.state = 'idle'; a.timer = rng.float(0.3, 1.5); } else { a.x = nx; a.z = nz; a.y = y; }
           }
-          continue;
         }
-        if (a.timer <= 0) {
-          a.timer = rng.float(1.8, 5.5);
-          a.state = rng.next() < 0.55 ? 'walk' : 'idle';
-          if (a.state === 'walk') {
-            const ang = rng.float(0, Math.PI * 2), d = rng.float(0.3, a.range);
-            a.tx = clamp(a.homeX + Math.cos(ang) * d, -a.range - 2 + a.homeX, a.homeX + a.range + 2);
-            a.tz = clamp(a.homeZ + Math.sin(ang) * d, a.homeZ - a.range, a.homeZ + a.range);
-          }
-        }
-        if (a.state === 'walk' && a.speed > 0) {
-          const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
-          if (d > 0.15) {
-            const step = Math.min(d, a.speed * dt);
-            a.x += (dx / d) * step; a.z += (dz / d) * step;
-            a.yaw = Math.atan2(dx, dz);
-            if (a.procedural) {
-              const sw = Math.sin(t * 6 + a.phase) * 0.35;
-              if (a.legs) a.legs.forEach((l, i) => { l.rotation.x = (i % 2 ? 1 : -1) * sw; });
-              if (a.tailParts) a.tailParts.forEach((tp, i) => { tp.rotation.y = Math.sin(t * 4 + i * 0.7) * 0.25; });
-            }
-            a.rootNode.position.set(a.x, (a.baseY ?? hAt(a.x, a.z)) + Math.abs(Math.sin(t * 6 + a.phase)) * (a.kind === 'goat' || a.kind === 'iguana' ? 0.025 : 0.008), a.z);
-            a.rootNode.rotation.y = a.yaw;
-          } else a.state = 'idle';
-        } else {
-          if (a.rootNode.position.y !== a.baseY) a.rootNode.position.y = (a.baseY ?? hAt(a.x, a.z));
-          if (a.head) a.head.rotation.x = Math.sin(t * 1.3 + a.phase) * 0.12;
-          if (a.procedural && a.legs) a.legs.forEach((l) => { l.rotation.x *= 0.9; });
-        }
-        if (a.inst?.animationGroups?.length && a.state === 'idle') {
-          // Let the rigged idle clip play; no extra work needed here.
-        }
+        const c = a.c; c.play(a.state === 'bolt' ? 'run' : a.state === 'walk' ? 'walk' : a.state === 'feed' ? 'feed' : 'idle'); if (a.state === 'bolt' && c.state !== 'run') c.play('walk');
+        // Feet keep to the slope.
+        const n = c.length * 0.3, s = Math.sin(a.yaw), q = Math.cos(a.yaw), pitch = a.perch || a.wet ? 0 : clamp(Math.atan2(ground(a.x - s * n, a.z - q * n) - ground(a.x + s * n, a.z + q * n), n * 2), -0.5, 0.5);
+        c.setPosition(a.x, Math.max(a.y, a.wet ? -0.35 : a.y), a.z); c.root.rotation.set(c.root.rotation.x + (pitch - c.root.rotation.x) * Math.min(1, dt * 6), a.yaw, 0); if (c.distance < 90) c.update(dt * (a.state === 'bolt' ? 1.4 : 1));
       }
       for (const s of seaLife) {
-        s.phase += dt * s.speed;
-        const x = s.cx + Math.cos(s.phase) * s.r;
-        const z = s.cz + Math.sin(s.phase) * s.r * 0.85;
-        let y = -1.05;
-        if (s.key === 'dolphin') {
-          // Periodic leap arcs: mostly submerged, bursting out in a clean arc.
-          const cycle = (Math.sin(s.phase * 1.7 + s.cx) + 1) / 2;
-          const leap = cycle > 0.62 ? Math.sin(((cycle - 0.62) / 0.38) * Math.PI) : 0;
-          y = -0.7 + leap * 2.6;
-          s.root.rotation.x = leap > 0.02 ? -0.5 + Math.cos(((cycle - 0.62) / 0.38) * Math.PI) * 0.65 : 0.05;
-        } else if (s.key === 'shark') {
-          y = -0.35 + Math.sin(s.phase * 3) * 0.12;
-        } else if (s.key === 'manta') {
-          y = -0.65 + Math.sin(s.phase * 1.2) * 0.45;
-        } else {
-          y = -2.4 + Math.sin(s.phase * 0.7) * 0.8;
-        }
-        s.root.position.set(x, y, z);
-        s.root.rotation.y = s.speed > 0 ? s.phase + Math.PI / 2 : s.phase - Math.PI / 2;
-        if (s.key === 'manta') s.root.rotation.z = Math.sin(s.phase * 2.2) * 0.3;
+        s.phase += dt * s.speed; s.clock += dt; const x = Math.sin(s.phase) * s.r, z = Math.cos(s.phase) * s.r; let y = s.y, pitch = 0;
+        if (s.leap) { const q = (s.clock % 7) / 7; if (q < 0.26) { const u = q / 0.26; y = s.y + Math.sin(u * Math.PI) * 2.5; pitch = -Math.cos(u * Math.PI) * 0.8; } }
+        else if (s.key === 'whale') { const q = (s.clock % 26) / 26; y = s.y + (q < 0.3 ? Math.sin(q / 0.3 * Math.PI) * 1.5 : 0); pitch = q < 0.3 ? -Math.cos(q / 0.3 * Math.PI) * 0.12 : 0; } else y += Math.sin(s.clock * 0.5) * 0.15;
+        s.x = x; s.z = z; s.c.setPosition(x, y, z); s.c.root.rotation.set(pitch, s.phase + (s.speed > 0 ? Math.PI / 2 : -Math.PI / 2), 0); s.c.play('swim'); s.c.update(dt);
       }
+      if (camera) herd.render(camera, quality === 'low' ? 120 : 320);
     },
-    dispose() {
-      for (const a of animals) { try { a.inst?.dispose?.(); } catch { /* ignore */ } if (!a.inst) { try { a.rootNode?.dispose?.(false, false); } catch { /* ignore */ } } }
-      for (const s of seaLife) { try { s.inst?.dispose?.(); } catch { /* ignore */ } }
-      try { faunaRoot.dispose(false, false); } catch { /* ignore */ }
-    },
+    dispose() { herd?.dispose(); base.dispose(false, false); },
   };
   return api;
 }
 
-// Open-sea escort: gulls, leaping dolphins, a patrolling shark and the odd
-// whale/manta that keep pace with the player's ship. Lives in world space.
+// Vapour from a surfacing whale.
+function spout(scene) {
+  const tex = new DynamicTexture('spoutTex', 64, scene, false), g = tex.getContext(), r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,0.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); tex.hasAlpha = true; tex.update();
+  const p = new ParticleSystem('spout', 160, scene); p.particleTexture = tex; p.emitter = new Vector3(0, -50, 0); p.minSize = 0.5; p.maxSize = 1.9; p.minLifeTime = 0.7; p.maxLifeTime = 1.7; p.direction1 = new Vector3(-0.7, 6, -0.7); p.direction2 = new Vector3(0.7, 9, 0.7); p.gravity = new Vector3(0, -7, 0); p.color1 = p.color2 = new Color4(0.95, 0.98, 1, 0.42); p.colorDead = new Color4(1, 1, 1, 0); p.emitRate = 0; p.start(); return p;
+}
+
+// Open-sea company: a pod riding the bow wave, gulls over the masts, a shark
+// astern, rays and turtles near the surface, and now and then a whale.
 export function createOceanWildlife(scene, ocean, { quality = 'high' } = {}) {
-  const root = new TransformNode('oceanWildlife', scene);
-  const entries = [];
-  const specs = [
-    { key: 'dolphin', off: [-10, 0, 14], leap: 1.0 },
-    { key: 'dolphin', off: [12, 0, 10], leap: 1.45 },
-    { key: 'dolphin', off: [-16, 0, 6], leap: 0.8 },
-    { key: 'shark', off: [18, 0, -8], leap: 0, r: 14 },
-    { key: 'manta', off: [-20, 0, -6], leap: 0, r: 10 },
-  ];
-  if (quality !== 'low') specs.push({ key: 'whale', off: [34, 0, -28], leap: 0, r: 12 });
-  for (const sp of specs) {
-    const inst = instantiateModel(scene, sp.key, { name: `ocean_${sp.key}_${entries.length}`, scale: sp.key === 'whale' ? 1.3 : 1.0 });
-    if (!inst) continue;
-    inst.root.parent = root;
-    inst.root.setEnabled(false);
-    const g = playModelClip(inst, /Swim/i, { loop: true, speed: 1.05 });
-    if (g) { try { g.start(true, 1.05, g.from, g.to, false); } catch { /* ignore */ } }
-    entries.push({ ...sp, inst, phase: entries.length * 1.37 });
-  }
-  // Gulls winging above the masts.
-  const gulls = [];
-  for (let i = 0; i < (quality === 'low' ? 2 : 4); i++) {
-    const g = makeGull(scene, `ocean_gull_${i}`, i % 2 ? '#f3f1e9' : '#dfe4e6');
-    g.root.parent = root;
-    gulls.push({ ...g, phase: i * 1.7, r: 16 + i * 6, h: 14 + i * 2.5, speed: 0.55 + i * 0.09 });
-  }
-  let t = 0;
-  let shown = false;
+  const root = new TransformNode('oceanWildlife', scene), herd = animalsReady() ? new Herd(scene) : null, pod = [], birds = [], rng = new RNG('sea', 'life');
+  const add = (kind, o) => { if (!herd) return; const c = herd.animal(kind, `sea_${kind}_${pod.length}`); pod.push({ key: kind, c, phase: rng.float(0, 9), ...o }); };
+  for (let i = 0; i < (quality === 'low' ? 2 : 5); i++) add('dolphin', { off: [(i % 2 ? 1 : -1) * (9 + i * 2.2), 14 - i * 4.5] });
+  add('shark', { off: [22, -20], r: 9 }); add('manta', { off: [-26, -4], r: 10 }); add('turtle', { off: [17, 26], r: 6 }); if (quality !== 'low') { add('whale', { off: [70, 40], r: 26 }); add('whale', { off: [82, 26], r: 24, scale: 0.6 }); }
+  const kinds = ['gull_fly', 'gull_fly', 'gull_fly', 'frigate_fly', 'gull_fly', 'pelican_fly'].slice(0, quality === 'low' ? 3 : 6);
+  if (herd) kinds.forEach((k, i) => birds.push({ c: herd.animal(k, `sea_bird_${i}`), kind: k, phase: i * 1.7, r: k === 'frigate_fly' ? 48 : 15 + i * 6, h: k === 'frigate_fly' ? 46 : k === 'pelican_fly' ? 3.5 : 17 + i * 2.5, speed: k === 'frigate_fly' ? 0.1 : 0.32 + i * 0.03 }));
+  const blow = herd && quality !== 'low' ? spout(scene) : null;
+  let shown = true;
+  const show = (on) => { if (on === shown) return; shown = on; for (const e of [...pod, ...birds]) e.c.setEnabled(on); if (!on) { herd?.render(scene.activeCamera, 0); if (blow) blow.emitRate = 0; } };
+  show(false);
   return {
-    root,
+    root, herd, pod, birds,
     update(dt, { x = 0, z = 0, heading = 0, speed = 0, visible = true } = {}) {
-      t += dt;
-      const on = visible;
-      if (on !== shown) { shown = on; root.setEnabled(on); for (const e of entries) e.inst.root.setEnabled(on); for (const g of gulls) g.root.setEnabled(on); }
-      if (!on) return;
-      const sin = Math.sin(heading), cos = Math.cos(heading);
-      for (const e of entries) {
-        e.phase += dt * (0.55 + (e.key === 'whale' ? 0.05 : 0.18));
-        // Local offset rotates with the ship so the pod escorts alongside.
-        let ox = e.off[0], oz = e.off[2];
-        if (e.r) { ox += Math.cos(e.phase * 0.35) * e.r; oz += Math.sin(e.phase * 0.35) * e.r * 0.6; }
-        const wx = x + sin * oz + cos * ox;
-        const wz = z + cos * oz - sin * ox;
-        const wave = ocean?.sampleHeight ? ocean.sampleHeight(wx, wz) : 0;
-        let y = wave - 0.9;
-        if (e.key === 'dolphin') {
-          const cycle = (Math.sin(e.phase * 1.6 + e.off[2]) + 1) / 2;
-          const leap = cycle > 0.58 ? Math.sin(((cycle - 0.58) / 0.42) * Math.PI) : 0;
-          y = wave - 0.65 + leap * 2.9;
-          e.inst.root.rotation.x = leap > 0.02 ? -0.45 + Math.cos(((cycle - 0.58) / 0.42) * Math.PI) * 0.7 : 0.05;
-          e.inst.root.rotation.y = heading + (e.off[0] > 0 ? 0.25 : -0.25);
-        } else if (e.key === 'shark') {
-          y = wave - 0.4 + Math.sin(e.phase * 2.5) * 0.1;
-          e.inst.root.rotation.y = heading + 0.4;
-        } else if (e.key === 'manta') {
-          y = wave - 0.6 + Math.sin(e.phase * 1.2) * 0.4;
-          e.inst.root.rotation.y = heading - 0.2; e.inst.root.rotation.z = Math.sin(e.phase * 2) * 0.25;
-        } else {
-          y = wave - 2.5 + Math.sin(e.phase * 0.7) * 0.9;
-          e.inst.root.rotation.y = heading - 0.5;
-        }
-        e.inst.root.position.set(wx, y, wz);
+      if (!herd) return; show(visible); if (!visible) return;
+      const s = Math.sin(heading), c = Math.cos(heading), wave = (a, b) => ocean?.sampleHeight?.(a, b) ?? 0; let spray = 0;
+      for (const e of pod) {
+        e.phase += dt; let ox = e.off[0], oz = e.off[1], yaw = heading, y, pitch = 0;
+        if (e.r) { const q = e.phase * (e.key === 'whale' ? 0.045 : 0.12); ox += Math.cos(q) * e.r; oz += Math.sin(q) * e.r; } else oz += Math.sin(e.phase * 0.3) * 6;
+        const wx = x + s * oz + c * ox, wz = z + c * oz - s * ox, w = wave(wx, wz);
+        if (e.px != null && Math.hypot(wx - e.px, wz - e.pz) > 0.002) yaw = Math.atan2(wx - e.px, wz - e.pz); e.yaw = turn(e.yaw ?? yaw, yaw, dt * 2); e.px = wx; e.pz = wz;
+        if (e.key === 'dolphin') { const q = (e.phase % 5.4) / 5.4; y = w - 0.75; if (q < 0.3) { const u = q / 0.3; y = w - 0.75 + Math.sin(u * Math.PI) * 2.7; pitch = -Math.cos(u * Math.PI) * 0.85; } }
+        else if (e.key === 'whale') { const q = (e.phase % 30) / 30, u = clamp(q / 0.35, 0, 1); y = w - 2.4 + Math.sin(u * Math.PI) * 2.1; pitch = -Math.cos(u * Math.PI) * 0.12; if (blow && u > 0.4 && u < 0.52 && e.off[0] === 70) { spray = 130; blow.emitter.set(wx + Math.sin(e.yaw) * 3.6, w + 0.7, wz + Math.cos(e.yaw) * 3.6); } }
+        else y = w - (e.key === 'shark' ? 0.55 : 0.8) + Math.sin(e.phase * 0.6) * 0.2;
+        e.c.setPosition(wx, y, wz); e.c.root.rotation.set(pitch, e.yaw, 0); e.c.play('swim'); e.c.update(dt);
       }
-      for (const g of gulls) {
-        g.phase += dt * g.speed;
-        const ox = Math.cos(g.phase) * g.r, oz = Math.sin(g.phase) * g.r * 0.8 - 6;
-        const wx = x + sin * oz + cos * ox, wz = z + cos * oz - sin * ox;
-        const gy = (ocean?.sampleHeight ? ocean.sampleHeight(wx, wz) : 0) + g.h + Math.sin(g.phase * 1.7) * 1.2;
-        g.root.position.set(wx, gy, wz);
-        g.root.rotation.y = -g.phase + Math.PI / 2;
-        const flap = Math.sin(t * 5 + g.phase) * 0.55;
-        for (const w of g.wings) w.pivot.rotation.z = w.side * flap;
+      if (blow) blow.emitRate = spray;
+      for (const b of birds) {
+        b.phase += dt * b.speed; const ox = Math.cos(b.phase) * b.r, oz = Math.sin(b.phase) * b.r * 0.8 - 4, wx = x + s * oz + c * ox, wz = z + c * oz - s * ox;
+        b.c.setPosition(wx, b.h + Math.sin(b.phase * 1.7) * 1.4 + (b.kind === 'pelican_fly' ? wave(wx, wz) * 0.5 : 0), wz); b.c.root.rotation.set(0, heading - b.phase, 0.2); b.c.play((b.phase * 3) % 6 < (b.kind === 'frigate_fly' ? 0.3 : 2.4) ? 'flap' : 'glide'); b.c.update(dt);
       }
+      if (scene.activeCamera) herd.render(scene.activeCamera, 420);
     },
-    info() { return { entries: entries.map((e) => e.key), gulls: gulls.length, enabled: shown }; },
-    dispose() {
-      for (const e of entries) { try { e.inst.dispose(); } catch { /* ignore */ } }
-      for (const g of gulls) { try { g.root.dispose(false, false); } catch { /* ignore */ } }
-      try { root.dispose(false, false); } catch { /* ignore */ }
-    },
+    info() { return { entries: pod.map((e) => e.key), gulls: birds.length, enabled: shown }; },
+    dispose() { herd?.dispose(); blow?.dispose(); root.dispose(false, false); },
   };
 }

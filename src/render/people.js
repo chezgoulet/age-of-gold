@@ -218,10 +218,13 @@ const tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP =
 export class Crowd {
   constructor(scene) { this.scene = scene; this.groups = new Map(); this.actors = new Set(); this.planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0)); this.stats = { drawn: 0 }; }
 
+  _lookup(name) { const p = lib.people.get(name); return [p, bakePerson(this.scene, p)]; }
+  get near() { return NEAR; }
+
   _group(name) {
     let g = this.groups.get(name);
     if (g) return g;
-    const p = lib.people.get(name), vat = bakePerson(this.scene, p);
+    const [p, vat] = this._lookup(name);
     const base = p.container.rootNodes[0]; base.computeWorldMatrix(true);
     const fix = base.getWorldMatrix().clone(), unfix = Matrix.Invert(fix);
     const lods = [0, 1].map((k) => {
@@ -255,11 +258,11 @@ export class Crowd {
     const dye = color ? dyeColor(color) : new Color3(1, 1, 1);
     const a = {
       root, kind, person: who, female: g.p.info.female, isRigged: true, animatedBy: 'baked-clips', group: g, size, dye,
-      clip: T.idle, state: 'idle', baseState: 'idle', auto: true, t: (seed % 1000) / 97, speed: 0.92 + (seed % 17) / 100, from: 0, fade: 0, hold: null, distance: 0, frame: 0,
+      clip: T.idle || Object.values(T)[0], state: 'idle', baseState: 'idle', auto: true, t: (seed % 1000) / 97, speed: 0.92 + (seed % 17) / 100, from: 0, fade: 0, hold: null, distance: 0, frame: 0,
       weaponNodes: {}, activeWeapons: { type: null, node: null },
       setPosition(x, y, z) { root.position.set(x, y, z); }, setRotation(y) { root.rotation.y = y; }, setEnabled(v) { root.setEnabled(!!v); },
       _go(state, force) {
-        const c = T[state] || T.idle; if (a.state === state && !force) return;
+        const c = T[state] || T.idle || a.clip; if (a.state === state && !force) return;
         a.from = a.frame; a.fade = 1; a.state = state; if (c !== a.clip || !c.loop) a.t = c.loop ? (seed % 7) / 7 : 0; a.clip = c;
       },
       setBaseState(s) { a.auto = false; a.baseState = s; a._go(s); }, setState(s) { a._go(s); }, setIdleMode() { a.auto = true; a.baseState = 'idle'; a._go('idle'); },
@@ -278,10 +281,10 @@ export class Crowd {
       },
       _matrix(out) {
         const w = root.parent ? root.parent.getAbsolutePosition() : Vector3.ZeroReadOnly;
-        tmpP.set(root.position.x + w.x, root.position.y + w.y, root.position.z + w.z); tmpS.setAll(size); Quaternion.RotationYawPitchRollToRef(root.rotation.y, 0, 0, tmpQ);
+        tmpP.set(root.position.x + w.x, root.position.y + w.y, root.position.z + w.z); tmpS.setAll(size); Quaternion.RotationYawPitchRollToRef(root.rotation.y, root.rotation.x, root.rotation.z, tmpQ);
         return Matrix.ComposeToRef(tmpS, tmpQ, tmpP, out);
       },
-      debugInfo() { return { rigged: true, mode: 'baked-clips', outfit: who, state: a.state, clip: CROWD_CLIPS[a.state], animating: true, frame: a.frame, boneCount: 65, weapon: null, position: root.position.asArray(), scale: size }; },
+      debugInfo() { return { rigged: true, mode: 'baked-clips', outfit: who, state: a.state, clip: CROWD_CLIPS[a.state], animating: true, frame: a.frame, boneCount: g.p.container.skeletons[0]?.bones.length ?? 65, weapon: null, position: root.position.asArray(), scale: size }; },
       animationSnapshot() { return { state: a.state, clip: CROWD_CLIPS[a.state], group: true, frame: a.frame, boneQuat: null, bonePos: null }; },
       dispose() { crowd.actors.delete(a); root.dispose(); },
     };
@@ -299,7 +302,7 @@ export class Crowd {
       const w = a._matrix(tmpM), m = w.m, d = Math.hypot(m[12] - c.x, m[13] - c.y, m[14] - c.z); a.distance = d;
       if (d > range) continue;
       if (d > 22) { tmpP.set(m[12], m[13] + 1, m[14]); if (this.planes.some((p) => p.dotCoordinate(tmpP) < -2.2)) continue; }
-      const g = a.group, l = g.lods[d < NEAR ? 0 : 1];
+      const g = a.group, l = g.lods[d < this.near ? 0 : 1];
       if (l.n >= l.cap) this._grow(l, l.cap * 2);
       g.fix.multiplyToRef(w, w).multiplyToRef(g.unfix, w); w.copyToArray(l.mats, l.n * 16);
       const o = l.n * 4; l.anim[o] = a.frame; l.anim[o + 1] = a.from; l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = 0;

@@ -1076,7 +1076,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       for (const n of npcDefs) if (n._animActive !== false) n.character.update(dt, 0, 0);
       if (throng && camera) throng.render(camera, quality === 'low' ? 90 : 170);
       // Ambient life: fauna, pennants and banners.
-      fauna?.update(dt, t);
+      fauna?.update(dt, t, life?.ctx, camera);
       for (const b of furniture.afloat) for (const m of b.meshes) { m.position.set(b.x, -0.12 + Math.sin(t * 0.9 + b.x) * 0.07, b.z); m.rotation.set(Math.sin(t * 0.8 + b.z) * 0.025, b.yaw + Math.sin(t * 0.23 + b.x) * 0.06, Math.sin(t * 1.1 + b.x * 2) * 0.045); }
       for (const b of bannerMeshes) { b.mesh.rotation.y = 0.12 + Math.sin(t * 1.4 + b.phase) * 0.16; b.mesh.rotation.z = Math.sin(t * 2.1 + b.phase) * 0.025; }
     },
