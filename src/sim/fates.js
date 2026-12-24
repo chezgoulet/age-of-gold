@@ -5,6 +5,7 @@ import { NEMESES, NEMESIS_BY_ID } from './content.js';
 import { declareWar, factionsAtWar, spawnSpecial, randomPort } from './politics.js';
 import { portPosition } from './geography.js';
 import { adjustMorale } from './crew.js';
+import { debtTick } from './economy.js';
 
 const EMPIRES = ['England', 'France', 'Spain', 'Netherlands'];
 export const isLoose = (st) => !!st && (!st.defeated || !!st.atLarge);
@@ -42,6 +43,7 @@ export function decideFate(world, id, fate) {
 
 /** Prisoners pick at their irons, and men who were let go come back stronger. */
 export function fateTick(world, days = 1) {
+  debtTick(world);
   const s = world.ship;
   for (const n of NEMESES) {
     const st = world.nemesisState[n.id]; if (!st) continue;
@@ -96,9 +98,9 @@ export function petition(world, port, kind) {
 /** The player has stopped a special ship: the news it carried dies with it. */
 export function intercepted(world, e) {
   if (!e?.special) return null; const goal = world.ports[e.goalPort];
-  if (e.kind === 'war_declaration') { world.politics.tension = Math.max(0, world.politics.tension - 0.1); world.awardFame(2, 'Stopped a war'); const t = `The dispatch bag goes overboard. ${e.nation} and ${e.foe || 'its rival'} stay at peace, and never learn why.`; world.log(t, 'politics'); return t; }
+  if (e.kind === 'war_declaration') { world.politics.tension = Math.max(0, world.politics.tension - 0.1); world.awardFame(2, 'Stopped a war', 'fate'); const t = `The dispatch bag goes overboard. ${e.nation} and ${e.foe || 'its rival'} stay at peace, and never learn why.`; world.log(t, 'politics'); return t; }
   const t = { pirate: `The raid on ${goal?.name} is broken before it began.`, troops: `${goal?.name} will wait a long time for its garrison.`, immigrant: `${goal?.name} will not see its settlers.`, governor: `${goal?.name} has no new governor, and a good many questions.` }[e.kind];
-  if (e.kind === 'pirate' && goal) { world.addReputation(goal.owner, 6); world.awardFame(1, `Saved ${goal.name}`); } if (t) world.log(t, 'politics'); return t || null;
+  if (e.kind === 'pirate' && goal) { world.addReputation(goal.owner, 6); world.awardFame(1, `Saved ${goal.name}`, 'fate'); } if (t) world.log(t, 'politics'); return t || null;
 }
 
 /** The flagship is gone: take over the soundest ship left, with whoever can swim to her. Null when there is none. */

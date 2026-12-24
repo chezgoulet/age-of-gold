@@ -2,6 +2,7 @@
 // Squads move, engage, take casualties and break; siege guns batter the walls.
 // The player can bombard from the ship or lead the landing party ashore.
 import { clamp } from '../core/rng.js';
+import { SHIP_BY_ID } from './content.js';
 
 let squadSeq = 0;
 
@@ -73,7 +74,7 @@ export class LandBattle {
 
   bombard() {
     if (this.bombardCooldown > 0) return { ok: false, reason: 'The guns are reloading' };
-    const shipGuns = this.world?.ship ? (this.world.ship.classId === 'ship_of_the_line' ? 40 : 12) : 0;
+    const shipGuns = this.world?.ship ? Math.max(4, SHIP_BY_ID.get(this.world.ship.classId)?.maxGuns || 0) : 0;
     if (!shipGuns) return { ok: false, reason: 'No ship in range' };
     this.bombardCooldown = 12;
     const dmg = Math.round((30 + shipGuns * 2) * (0.8 + this.rng.next() * 0.4));

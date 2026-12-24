@@ -54,10 +54,11 @@ export function hireCrew(world, n = 5, portId = world.flags.atPort) {
   n = Math.min(n, cap - ship.crew);
   if (n <= 0) return { ok: false, reason: 'The ship is already full' };
   const port = world.ports[portId];
+  if (port && port.recruits != null) { n = Math.min(n, Math.floor(port.recruits)); if (n <= 0) return { ok: false, reason: 'Nobody else will sign on here this week' }; }
   const cost = n * (30 + (port?.wealth ?? 2) * 12);
   if (world.player.gold < cost) return { ok: false, reason: `Need ${cost} gold` };
   world.player.gold -= cost;
-  ship.crew += n;
+  ship.crew += n; if (port?.recruits != null) port.recruits -= n;
   ship.morale = clamp(ship.morale + 2, 0, 100);
   world.log(`${n} hands signed the articles at ${port?.name ?? 'sea'} for ${cost} gold.`, 'crew');
   world.events.emit('crew', { hired: n, cost });
@@ -84,6 +85,12 @@ export function dismissSpecialist(world, id) {
 
 // Called once per simulated day; returns a list of notable events.
 /** `days` are nights at sea; `span` is how many calendar days each one stands for in food and wages. */
+/** Calendar days the stores will last, with what the cook can draw from the hold. */
+export function storesDays(ship, modifiers = {}) {
+  const eat = Math.max(0.001, (ship?.crew || 1) * CREW.foodPerCrewPerDay * (1 - clamp(modifiers.food || 0, 0, 0.5)));
+  return Math.floor(((ship?.food || 0) + (ship?.cargo?.food || 0)) / eat);
+}
+
 export function crewTick(world, days = 1, span = 1) {
   const ship = world.ship;
   if (!ship) return [];
@@ -92,11 +99,21 @@ export function crewTick(world, days = 1, span = 1) {
   const modifiers = world.modifiers;
   const thrift = clamp(modifiers.food || 0, 0, 0.5);
   const spoilageRate = CREW.spoilagePerDay * (1 - clamp(modifiers.spoilage || 0, 0, 0.85));
-  const food = ship.food || 0;
   const eat = crew * CREW.foodPerCrewPerDay * (1 - thrift) * days * span;
+  // Provisions in the hold are provisions: the cook broaches a cask when the stores run low.
+  if ((ship.food || 0) < eat * 2 && ship.cargo?.food > 0) {
+    const draw = Math.min(ship.cargo.food, Math.max(1, Math.ceil(eat * 4))), basis = ship.costBasis?.food;
+    if (basis) ship.costBasis.food = basis * (1 - draw / ship.cargo.food);
+    ship.cargo.food -= draw; if (ship.cargo.food <= 0) delete ship.cargo.food; ship.food = (ship.food || 0) + draw;
+  }
+  const food = ship.food || 0;
   ship.food = Math.max(0, food - eat);
   if (ship.food > 0) ship.food = Math.max(0, ship.food - ship.food * spoilageRate * days);
   const hungry = ship.food <= 0.001 && crew > 0;
+
+  const left = storesDays(ship, modifiers);
+  if (left > 60) ship.shortWarned = false;
+  else if (!ship.shortWarned && crew > 0) { ship.shortWarned = true; world.log(`The cook reports stores for ${left} days.`, 'crew'); world.events.emit('stores', { days: left }); }
 
   // Wages are paid in arrears, monthly.
   world._wageClock = (world._wageClock || 0) + days * span;
@@ -104,10 +121,10 @@ export function crewTick(world, days = 1, span = 1) {
     world._wageClock -= 30;
     const wage = Math.round(crew * CREW.wagesPerCrewPerMonth + Object.keys(ship.specialists || {}).reduce((s, id) => s + (SPECIALIST_BY_ID.get(id)?.wage || 0), 0));
     if (world.player.gold >= wage) {
-      world.player.gold -= wage;
+      world.player.gold -= wage; ship.owed = 0;
       events.push({ type: 'wages', gold: wage });
     } else {
-      ship.morale = clamp(ship.morale - 12, 0, 100);
+      ship.morale = clamp(ship.morale - 12, 0, 100); ship.owed = (ship.owed || 0) + 1;
       events.push({ type: 'unpaid', gold: wage });
       world.log('The crew went unpaid this month. They are not pleased.', 'crew');
     }
@@ -121,6 +138,7 @@ export function crewTick(world, days = 1, span = 1) {
   if (ship.goldCache && ship.goldCache >= crew * CREW.cacheGoldPerCrew) moraleDelta += 0.25 * days;
   const musician = ship.specialists?.musician;
   if (musician) moraleDelta += 0.15 * days;
+  if (!hungry && ship.morale < 60 && !(ship.owed > 0) && !(ship.unshared > 20)) moraleDelta += 0.7 * days; // fed and paid, men get over most things
   ship.morale = clamp(ship.morale + moraleDelta + (modifiers.morale || 0) * 0.02 * days, 0, 100);
 
   // Mutiny: gradual. Warning at low morale, then a real attempt.
@@ -213,7 +231,7 @@ export function crewReport(ship, modifiers = {}) {
     max: maxCrew(ship, modifiers),
     morale: Math.round(ship?.morale ?? 0),
     food: +(ship?.food ?? 0).toFixed(1),
-    foodDays: Math.floor((ship?.food ?? 0) / Math.max(0.001, (ship?.crew || 1) * CREW.foodPerCrewPerDay)),
+    foodDays: storesDays(ship, modifiers),
     specialists: spec,
     mutinyRisk: ship && ship.morale < CREW.mutinyThreshold ? 'high' : ship && ship.morale < 45 ? 'brewing' : 'low',
     wages: Math.round((ship?.crew || 0) * CREW.wagesPerCrewPerMonth),

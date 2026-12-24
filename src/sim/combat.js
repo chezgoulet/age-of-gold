@@ -171,6 +171,9 @@ export function resolveBoarding(world, attacker, defender, { duelVictory = null,
   return { captured, atkLoss, defLoss, atkStrength: Math.round(atk), defStrength: Math.round(def) };
 }
 
+/** What taking or sinking her is worth in talk, against the size of the ship that did it. */
+export function deedWorth(world, enemy) { const a = SHIP_BY_ID.get(enemy.classId || enemy.shipClass)?.maxGuns || 4, b = SHIP_BY_ID.get(world.ship?.classId)?.maxGuns || 4; return clamp(Math.sqrt(a / b), 0.5, 1.6); }
+
 export function salvageShip(world, enemy, { playerWon = true } = {}) {
   const cls = SHIP_BY_ID.get(enemy.classId || enemy.shipClass);
   const gold = Math.round((enemy.valuable ?? (cls?.price ?? 1000) * 0.12) * (playerWon ? 1 : 0));
@@ -187,7 +190,7 @@ export function salvageShip(world, enemy, { playerWon = true } = {}) {
     }
     if (enemy.kind === 'pirate' || enemy.kind === 'navy' || enemy.kind === 'nemesis') {
       world.player.stats.shipsSunk++;
-      world.awardFame(1, `Sank ${enemy.name || 'an enemy ship'}`);
+      world.awardFame(1.5 * deedWorth(world, enemy), `Sank ${enemy.name || 'an enemy ship'}`, 'sunk');
     }
     if (enemy.special === 'immigrant') world.events.emit('worldEvent', { text: 'The immigrant ship is lost. A colony will feel it.' });
   }
@@ -214,7 +217,7 @@ export function addPrizeToFleet(world, enemy) {
   };
   world.fleet.push(prize);
   world.player.stats.shipsCaptured++;
-  world.awardFame(3, `Took ${prize.name} as a prize`);
+  world.awardFame(3 * deedWorth(world, enemy), `Took ${prize.name} as a prize`, 'prize');
   world.log(`${prize.name} joins your fleet as a prize.`, 'navy');
   return { ok: true, prize };
 }
@@ -223,7 +226,7 @@ export function sellPrize(world, index) {
   const prize = world.fleet[index];
   if (!prize) return { ok: false };
   const cls = SHIP_BY_ID.get(prize.classId);
-  const value = Math.round((cls?.price ?? 1000) * 0.45 * (prize.hull / Math.max(1, prize.hullMax)));
+  const value = Math.round((cls?.price ?? 1000) * 0.32 * (prize.hull / Math.max(1, prize.hullMax)));
   world.player.gold += value;
   world.fleet.splice(index, 1);
   world.log(`Sold ${prize.name} for ${value} gold.`, 'navy');

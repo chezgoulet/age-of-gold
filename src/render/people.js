@@ -224,7 +224,7 @@ finalDiffuse+=hairy*face1*litH*light1.vLightDiffuse.rgb*(pow(across,90.0)*0.014*
 {${f('nl')}=dot(normalW,-light1.vLightData.xyz);${f('nv')}=clamp(dot(normalW,viewDirectionW),0.0,1.0);
 ${f('band')}=smoothstep(-0.42,0.04,nl)*(1.0-smoothstep(0.04,0.58,nl));${v3('sun')}=light1.vLightDiffuse.rgb;
 ${f('lit')}=clamp(dot(finalDiffuse,${V3}(0.333))/(dot(surfaceAlbedo*sun,${V3}(0.333))*0.08+0.001),0.0,1.0);
-finalDiffuse+=sk*band*(0.3+0.7*lit)*surfaceAlbedo*sun*${V3}(0.058,0.017,0.009);
+finalDiffuse+=sk*band*(0.08+0.92*lit)*surfaceAlbedo*sun*${V3}(0.054,0.021,0.012);
 finalDiffuse+=(sk*0.05+cloth*0.035)*pow(1.0-nv,3.0)*surfaceAlbedo*sun*(0.4+0.6*lit);}
 #endif
 {${v3('h')}=normalize(viewDirectionW*1.15+${V3}(0.22,0.9,0.12));finalDiffuse+=${V3}(0.9,0.95,1.0)*wet*pow(max(dot(normalW,h),0.0),420.0)*(dot(finalDiffuse+finalAmbient,${V3}(0.6))+0.05)*5.0;}}
@@ -405,6 +405,8 @@ function gripRest(g, kind) {
   const at = (n) => node(n).getAbsolutePosition().clone();
   return (c[kind] = gripFrameFrom(at, kind).multiply(Matrix.Invert(node('hand').getWorldMatrix())));
 }
+/** Somebody the camera has all but walked into: drawn, they would fill the view with the inside of a hat. */
+export const inLens = (m, c) => Math.hypot(m[12] - c.x, m[14] - c.z) < 0.6 && c.y > m[13] - 0.2 && c.y < m[13] + 2.1;
 const CLOSE = 16; // close-up bodies on screen at once
 const NEAR = 15, FADE = 0.22;
 const tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
@@ -504,7 +506,7 @@ export class Crowd {
     for (const a of this.actors) {
       if (!a.root.isEnabled()) continue;
       const w = a._matrix(tmpM), m = w.m, d = Math.hypot(m[12] - c.x, m[13] - c.y, m[14] - c.z); a.distance = d;
-      if (d > range) continue;
+      if (d > range || inLens(m, c)) continue;
       if (d > 22) { tmpP.set(m[12], m[13] + 1, m[14]); if (this.planes.some((p) => p.dotCoordinate(tmpP) < -2.2)) continue; }
       const g = a.group, l = g.lods[d < this.near && g.close ? 0 : 1];
       if (l.n >= l.cap) this._grow(l, l.cap * 2);

@@ -4,6 +4,8 @@
 import { clamp } from '../core/rng.js';
 import { QUEST_TEMPLATES, PORTS, PORT_BY_ID, GOODS, NEMESES, LEGENDS, CITIES } from './content.js';
 import { portPosition } from './geography.js';
+import { unfoundTreasures } from './treasure.js';
+import { TRAIL, giveChart, noteLead } from './clues.js';
 
 let seq = 0;
 
@@ -19,9 +21,14 @@ export function createQuestLog(world) {
 
 export function generateQuest(world, template, opts = {}) {
   const rng = world.rng;
+  // A hoard or a fragment that somebody is paid to fetch has to be there to find.
+  const hoards = template.type === 'treasure' && world.treasureState ? unfoundTreasures(world) : null, parts = template.type === 'explore' ? TRAIL.filter((f) => f.part < 3 && !world.fragmentState?.[f.id]?.found) : null;
+  if (hoards?.length === 0 || parts?.length === 0) return generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'bounty_pirate'), opts);
+  const hoard = hoards && rng.pick(hoards), part = parts && rng.pick(parts);
+  if (hoard) opts = { ...opts, dest: PORT_BY_ID.get(hoard.nearPort) }; if (part) opts = { ...opts, origin: PORT_BY_ID.get(part.port) };
   const originPort = opts.origin || PORT_BY_ID.get(rng.pick(PORTS).id);
   let destPort = opts.dest || PORT_BY_ID.get(rng.pick(PORTS).id);
-  if (destPort.id === originPort.id) destPort = PORT_BY_ID.get(rng.pick(PORTS.filter((p) => p.id !== originPort.id)).id);
+  if (destPort.id === originPort.id && !hoard) destPort = PORT_BY_ID.get(rng.pick(PORTS.filter((p) => p.id !== originPort.id)).id);
   const good = rng.pick(GOODS.filter((g) => g.id !== 'food'));
   const qty = rng.int(6, 24);
   const targetNames = ['The Greyhound', 'La Paloma', 'The Widow\u2019s Son', 'Black Nell', 'Santa Rosa', 'The Cormorant'];
@@ -56,6 +63,7 @@ export function generateQuest(world, template, opts = {}) {
     escortEntityId: null,
     contraband: !!template.contraband,
     turnInPort: originPort.id,
+    treasureId: hoard?.id || null, fragmentId: part?.id || null,
   };
   return q;
 }
@@ -93,12 +101,18 @@ export function governorMissions(world, portId) {
   return picked;
 }
 
+/** Somebody has already been: usually you. */
+const spoiled = (world, q) => !!(world.treasureState[q.treasureId]?.found || world.fragmentState[q.fragmentId]?.found);
+
 export function acceptQuest(world, questId, { fromGovernor = false } = {}) {
   const log = world.quests;
   const idx = log.available.findIndex((q) => q.id === questId);
   if (idx < 0) return { ok: false, reason: 'No such contract' };
   if (log.active.length >= 6) return { ok: false, reason: 'You already carry six commissions' };
+  if (spoiled(world, log.available[idx])) { log.available.splice(idx, 1); return { ok: false, reason: 'You have already found what they are after' }; }
   const q = log.available.splice(idx, 1)[0];
+  if (q.treasureId) giveChart(world, q.treasureId);
+  if (q.fragmentId) noteLead(world, q.fragmentId);
   q.status = 'active';
   if (world.modifiers?.missions) q.reward.gold = Math.round(q.reward.gold * (1 + 0.25 * world.modifiers.missions)); // a favourite is paid as one
   q.acceptedDay = world.time.totalDays;
@@ -109,7 +123,7 @@ export function acceptQuest(world, questId, { fromGovernor = false } = {}) {
   // Spawn whatever the contract needs to exist in the world.
   if (q.type === 'bounty' || q.type === 'hunt') {
     if (q.type === 'hunt' && NEMESES.length) {
-      const n = world.rng.pick(NEMESES.filter((x) => !world.nemesisState[x.id]?.defeated)) || NEMESES[0];
+      const n = NEMESES.filter((x) => !world.nemesisState[x.id]?.defeated).sort((a, b) => a.fame - b.fame)[0] || NEMESES[0]; // the least of them first
       q.targetNemesis = n.id;
       world.nemesisState[n.id].hunting = true;
       q.targetEntityId = null;
@@ -165,7 +179,7 @@ export function completeQuest(world, questId, { silent = false } = {}) {
   world.player.gold += q.reward.gold;
   world.player.stats.goldEarned += q.reward.gold;
   world.player.stats.questsDone++;
-  world.awardFame(q.reward.fame || 2, `Completed: ${q.title}`);
+  world.awardFame(q.reward.fame || 2, `Completed: ${q.title}`, 'quest');
   if (q.reward.item) {
     world.player.items[q.reward.item] = (world.player.items[q.reward.item] || 0) + 1;
   }
@@ -216,8 +230,7 @@ export function questTick(world, dt) {
       const held = world.ship?.cargo?.[q.goodId] || 0;
       if (held >= q.qty) completeQuest(world, q.id);
     }
-    if (q.type === 'treasure' && world.flags.treasureFound) completeQuest(world, q.id);
-    if (q.type === 'explore' && world.flags.fragmentFoundAt === q.origin) completeQuest(world, q.id);
+    if (spoiled(world, q)) completeQuest(world, q.id);
     if (q.type === 'conquest' && world.ports[q.dest]?.owner === world.player.nation) completeQuest(world, q.id);
   }
 }
@@ -227,14 +240,22 @@ export function notifyQuest(world, type, data = {}) {
   if (!world.quests) return;
   for (const q of [...world.quests.active]) {
     if (type === 'shipDefeated' && q.targetEntityId === data.entityId) completeQuest(world, q.id);
-    if (type === 'treasureFound' && q.type === 'treasure') completeQuest(world, q.id);
+    if (type === 'treasureFound' && q.type === 'treasure' && (!q.treasureId || q.treasureId === data.treasure?.id)) completeQuest(world, q.id);
     if (type === 'portCaptured' && q.type === 'conquest' && q.dest === data.portId) completeQuest(world, q.id);
     if (type === 'prisonerFreed' && q.type === 'rescue' && q.dest === data.portId) completeQuest(world, q.id);
     if (type === 'docked' && (q.type === 'delivery') && q.dest === data.portId) completeQuest(world, q.id);
-    if (type === 'fragmentFound' && q.type === 'explore') completeQuest(world, q.id);
+    if (type === 'fragmentFound' && q.type === 'explore' && (!q.fragmentId || q.fragmentId === data.fragment?.id)) completeQuest(world, q.id);
     if (type === 'nemesisDefeated' && q.targetNemesis === data.nemesisId) completeQuest(world, q.id);
   }
-  if (type === 'treasureFound') world.flags.treasureFound = true;
+}
+
+/** There is always somebody in a harbour with a letter or a cousin to send. */
+export function localErrand(world, portId) {
+  const log = world.quests, port = world.ports[portId], mine = (q) => q.type === 'delivery' && q.origin === portId && !world.shunned(world.ports[q.dest].owner); if (!port || port.type !== 'port') return null;
+  const had = [...log.available, ...log.active].find(mine); if (had) return had;
+  const here = portPosition(port), near = PORTS.filter((p) => p.type === 'port' && p.id !== portId && !world.shunned(world.ports[p.id].owner)).sort((a, b) => Math.hypot(portPosition(a).x - here.x, portPosition(a).z - here.z) - Math.hypot(portPosition(b).x - here.x, portPosition(b).z - here.z)).slice(0, 5);
+  if (!near.length) return null;
+  const q = generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: PORT_BY_ID.get(portId), dest: world.rng.pick(near) }); q.reward.gold = Math.round(q.reward.gold * 0.6); log.available.unshift(q); return q;
 }
 
 export function refreshBoard(world) {
@@ -242,6 +263,7 @@ export function refreshBoard(world) {
   const log = world.quests;
   if (world.time.totalDays - log.boardDay < 5) return;
   log.boardDay = world.time.totalDays;
+  log.available = log.available.filter((q) => !spoiled(world, q));
   const template = world.rng.pick(QUEST_TEMPLATES);
   log.available.push(generateQuest(world, template));
   if (log.available.length > 48) log.available.splice(0, log.available.length - 48);

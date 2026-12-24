@@ -58,20 +58,21 @@ import {
   ITEM_BY_ID, GOODS, CITIES, TREASURES,
 } from '../sim/content.js';
 import { addFame, derivedStats, learnSkill, retirementSummary, createHeir, pushLog } from '../sim/player.js';
-import { trade, priceFor, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, buyItem, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
+import { trade, priceFor, victual, borrow, repay, deposit, withdraw, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, buyItem, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
 import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder } from '../sim/crew.js';
 import { strikeAngle } from '../sim/combat.js';
 import { Consorts } from './consorts.js';
 import { lightWindows } from '../render/architecture.js';
 import { sailFoe, captainSkill, bears, reloadTime, ESCAPE_RANGE } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
-import { resolveBroadside, resolveBoarding, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
+import { resolveBroadside, resolveBoarding, deedWorth, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
 import { DanceState, applyDanceResult, marry, marryThreshold } from '../sim/dance.js';
 import { StealthState } from '../sim/stealth.js';
 import { LandBattle } from '../sim/landbattle.js';
-import { DigState, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, buyTreasureMap, findFragment } from '../sim/treasure.js';
-import { governorMissions, acceptQuest, questMarkers, notifyQuest } from '../sim/quests.js';
+import { DigState, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, cityChainStatus } from '../sim/treasure.js';
+import { fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFragment, noteLead, doorOf, doorNotes, buyChart, chartAmongPapers, giveChart, hoardDirections, cityDirections } from '../sim/clues.js';
+import { governorMissions, acceptQuest, questMarkers, notifyQuest, localErrand } from '../sim/quests.js';
 import { capturePort, factionsAtWar } from '../sim/politics.js';
 import { spawnEncounter, nearbyShips, spawnNemesisAt } from '../sim/ai.js';
 import { BattleReplay } from '../sim/replay.js';
@@ -249,6 +250,7 @@ export class Game {
     bus.on('lightning', () => { if (this.world?.weather.storm > 0.4) this.audio.sfx('thunder'); });
     bus.on('mutiny', () => this.onMutiny());
     bus.on('shipSunk', ({ ship }) => this.onShipSunk(ship));
+    bus.on('stores', ({ days }) => this.ui?.toast(days > 0 ? `The cook reports stores for ${days} days. Victual at the next port.` : 'The bread room is empty. The crew are on short commons.', 'bad', 7000));
     bus.on('treasureFound', () => { this.audio.sfx('treasure'); });
     bus.on('questComplete', ({ quest }) => this.ui?.toast(`Commission complete: ${quest.title} (+${quest.reward.gold}g)`, 'gold', 7000));
     bus.on('fragmentFound', ({ fragment, complete }) => this.ui?.toast(`Map fragment recovered: ${fragment.name}${complete ? ' — a city is charted!' : ''}`, 'gold', 7000));
@@ -1118,13 +1120,13 @@ export class Game {
     if (!n) return;
     if (!captureNemesis(this.world, enemy.nemesisId)) return;
     const again = !this.world.nemesisState[enemy.nemesisId].first;
-    this.world.awardFame(again ? 4 : 10, `Defeated ${n.name}`);
+    this.world.awardFame(again ? 3 : 8, `Defeated ${n.name}`);
     notifyQuest(this.world, 'nemesisDefeated', { nemesisId: enemy.nemesisId });
     if (n.family && this.world.player.family[n.family] && !this.world.player.family[n.family].rescued) {
       this.world.player.family[n.family].rescued = true;
       this.world.player.story.rescuedCount++;
       this.world.player.stats.familyRescued = this.world.player.story.rescuedCount;
-      this.world.awardFame(12, `Rescued ${n.family}`);
+      this.world.awardFame(10, `Rescued ${n.family}`);
       this.ui.banner(`${n.name} is beaten. Your ${n.family} is free.`);
       this.ui.toast(`${n.defeat} Your ${n.family} is rescued.`, 'gold', 9000);
     } else {
@@ -1233,12 +1235,13 @@ export class Game {
     if (result.outcome === 'win') {
       this.ui.banner(`${enemy.name} is taken!`);
       this.audio.sfx('treasure');
-      this.world.awardFame(3, `Boarded ${enemy.name}`);
+      this.world.awardFame(3 * deedWorth(this.world, enemy), `Boarded ${enemy.name}`, 'boarded');
       this.world.ship.crew = Math.max(1, this.world.ship.crew - Math.floor((ctx.boarding.atkLoss || 0) * 0.5));
       const loot = salvageShip(this.world, enemy, { playerWon: true }); this.praise();
       const prize = addPrizeToFleet(this.world, { ...enemy, hull: Math.max(1, enemy.hull) });
       this.lastBoarding = { ok: prize.ok, reason: prize.reason, fleet: this.world.fleet.length };
       this.ui.toast(prize.ok ? `Prize taken: ${loot.gold} gold and ${prize.prize?.name || enemy.name} joins your fleet.` : `Prize taken, but she cannot be kept: ${prize.reason}`, 'gold', 8000);
+      const papers = chartAmongPapers(this.world, enemy); if (papers) this.ui.toast(`Among the captain's papers: a chart to ${papers.name}, ${hoardDirections(papers).text}.`, 'gold', 8000);
       const found = rollWeaponDiscovery(this.world, { source: 'boarding', chance: 0.72 });
       if (found) {
         this.world.player.weaponsFound = (this.world.player.weaponsFound || 0) + 1;
@@ -1868,6 +1871,9 @@ export class Game {
       if (!p || p.hidden || (id === 'plaza' && (!taleOf(port.id) || hasHeard(this.world, port.id)))) continue; // the square has its story to give, once
       candidates.push({ id, label: p.label || id, x: p.x, z: p.z, r: id === 'dock' ? 12 : 10 });
     }
+    // A mark on the quay, or a harbour master with something in his strongbox.
+    const part = points.dock && fragmentsAt(this.world, port.id, 'quay')[0];
+    if (part) candidates.push({ id: 'mark', label: part.holder === 'wall' ? 'The harbour wall' : 'The harbour master', x: points.dock.x - 11, z: points.dock.z - 7, r: 6 });
     // Daughter, and the governor's door.
     const daughter = DAUGHTER_BY_ID.get(port.daughterId);
     if (daughter) candidates.push({ id: 'daughter', label: daughter.name, x: points.daughter?.x || 0, z: points.daughter?.z || 0, r: 3.5 });
@@ -1896,6 +1902,7 @@ export class Game {
         market: `Visit the market`, tavern: `Enter ${port.tavern || 'the tavern'}`, shipwright: 'Speak to the shipwright',
         governor: 'Call at the governor\u2019s house', church: 'Visit the church', prison: 'The prison',
         dock: 'Return to your ship', daughter: `Speak to ${daughter?.name || 'the governor\u2019s daughter'}`,
+        mark: part ? `${termsFor(this.world, part).ask}${termsFor(this.world, part).cost ? ` (${termsFor(this.world, part).cost}g)` : ''}` : '',
         plaza: 'ask an old hand for the story of the place', chief: 'Speak to the cacique', mission: 'Visit the mission', shaman: 'Speak to the shaman',
       };
       this.ui.prompt(`<b>${best.label}</b> — ${labels[best.id] || 'interact'} <kbd>E</kbd>`);
@@ -1911,12 +1918,23 @@ export class Game {
       case 'shipwright': this.openShipyard(port.id); break;
       case 'governor': case 'chief': case 'mission': this.openGovernor(port.id); break;
       case 'plaza': this.tellTale(port, port.type === 'village' ? 'An elder' : port.type === 'mission' ? 'A lay brother' : 'An old hand in the square'); break;
+      case 'mark': this.askFragment(fragmentsAt(w, port.id, 'quay')[0]?.id); break;
       case 'church': this.openChurch(port.id); break;
       case 'prison': this.openPrison(port.id); break;
       case 'daughter': this.cross('The Governor\u2019s Ball', port.name, () => this.startDance(port.id)); break;
       case 'dock': this.cross(this.world.ship.name, 'Back aboard.', () => this.leavePort()); break;
       default: this.ui.toast('Nothing here but gulls and gossip.', 'info'); break;
     }
+  }
+
+  /** Be shown a part of a map, and told who has the next. */
+  askFragment(id) {
+    const w = this.world, res = recoverFragment(w, id);
+    if (!res.ok) { this.ui.toast(res.reason, 'bad'); return; }
+    this.audio.sfx('discover'); notifyQuest(w, 'fragmentFound', { fragment: res.fragment });
+    const city = CITIES.find((c) => c.id === res.fragment.city);
+    this.ui.dialogue({ speaker: res.fragment.name, text: `${res.told} The glyph is the ${res.glyph}. ${res.charted ? `The three parts make one map: ${city.name}, ${cityDirections(city).text}.` : res.next ? res.next.clue : ''}`, choices: [{ text: 'Put it in the log.' }] });
+    this.autosave?.();
   }
 
   // ---------- Panels ----------
@@ -1928,6 +1946,7 @@ export class Game {
   openTavern(portId) {
     if (!portId) { this.ui.toast('You must be ashore for the tavern.', 'bad'); return; }
     const port = this.world.ports[portId];
+    localErrand(this.world, portId);
     this.ui.tavernPanel(this, this.world, port);
   }
   openShipyard(portId) {
@@ -1955,6 +1974,7 @@ export class Game {
       <div class="actions">
         <button class="btn" data-action="church-bless" data-value="${portId}" ${w.player.gold < cost ? 'disabled' : ''}>Make an offering (${cost}g) · +crew morale</button>
         <button class="btn" data-action="church-gossip" data-value="${portId}">Ask about the town</button>
+        ${this.ui.askHTML(w, port, 'church')}
         <button class="btn ghost" data-action="close-panel">Leave</button>
       </div>`, { id: 'church', className: 'church-screen', closeable: true });
   }
@@ -1983,7 +2003,10 @@ export class Game {
     if (nemesis) lines.push(`${nemesis.name} was seen near ${w.ports[nemesis.port]?.name || 'the Main'}. ${nemesis.taunt}`);
     const city = CITIES.find((c) => w.cityState[c.id]?.discovered && !w.cityState[c.id]?.cleared);
     if (city) lines.push(`A diver swears the ${city.culture} ruins at ${city.name.split(',')[0]} are full of gold and snakes.`);
-    else lines.push('A drunk claims he has seen a city in the jungle with steps that go down into water.');
+    else { // the talk that starts a trail goes into the log
+      const lead = rumourLead(w, port.id); if (lead && noteLead(w, lead.id)) this.ui.toast('A rumour worth writing down. See Trails in your log.', 'info', 5000);
+      lines.push(lead ? `There is a city in the jungle with steps that go down into water. The way was cut in pieces. ${lead.clue}` : 'A drunk claims he has seen a city in the jungle with steps that go down into water.');
+    }
     const poor = Object.values(w.ports).filter((p) => p.wealth <= 1).slice(0, 1)[0];
     if (poor) lines.push(`${poor.name} is starving. A cargo of food would make a man a hero there.`);
     const rich = Object.values(w.ports).sort((a, b) => b.wealth - a.wealth)[0];
@@ -2272,6 +2295,7 @@ export class Game {
     const port = w.ports[portId];
     const daughter = DAUGHTER_BY_ID.get(port.daughterId);
     if (!daughter) { this.ui.toast('This governor has no daughter. Only ledgers.', 'info'); return; }
+    const last = w.relations[daughter.id]?.lastDance; if (last != null && w.time.totalDays - last < 2) { this.ui.toast(`${daughter.name} danced with you this week. A second time would be remarked on.`, 'info', 5000); this.mode = 'port'; return; }
     const hasLute = !!(w.player.items.lute || w.player.items.violin);
     const dance = new DanceState({
       daughter,
@@ -2357,20 +2381,17 @@ export class Game {
     this.ui.clearModeHud();
     this.ui.toast(outcome.summary, outcome.success ? 'gold' : 'info', 7000);
     if (outcome.success) {
-      w.awardFame(2, `Courted ${daughter.name}`);
+      if ((rel.won = (rel.won || 0) + 1) <= 2) w.awardFame(2, `Courted ${daughter.name}`); // the Main soon tires of the same story
       w.player.stats.dancesWon++;
       if (dance.log.length) w.player.log.push({ day: w.time.day, year: w.time.year, text: `You danced with ${daughter.name}. Grace ${outcome.grace}, affection ${outcome.affection}.`, kind: 'romance' });
       if (outcome.info.length) {
         for (const info of outcome.info) {
           if (info.kind === 'treasure') {
             const t = TREASURES[Math.floor(w.rng.next() * TREASURES.length)];
-            w.quests.maps = w.quests.maps || [];
-            if (!w.quests.maps.find((m) => m.treasureId === t.id)) w.quests.maps.push({ treasureId: t.id, clue: t.clue, nearPort: t.nearPort });
+            giveChart(w, t.id);
           }
           if (info.kind === 'city') {
-            const city = CITIES[Math.floor(w.rng.next() * CITIES.length)];
-            const frag = Object.keys(w.fragmentState).find((id) => id.startsWith(`fragment_${CITIES.indexOf(city) + 1}`) && !w.fragmentState[id].found);
-            if (frag) findFragment(w, frag);
+            const f = promisedFragment(w); if (f && noteLead(w, f.id)) this.ui.toast(`She tells you where to ask. ${f.clue}`, 'gold', 9000);
           }
           this.ui.toast(info.text, 'gold', 8000);
         }
@@ -2466,7 +2487,7 @@ export class Game {
         const res = stealth.freePrisoner(player);
         if (res.ok) {
           this.ui.banner('The prisoner is free');
-          this.world.awardFame(4, 'Freed a prisoner');
+          this.world.awardFame(4, 'Freed a prisoner', 'prisoner');
           notifyQuest(this.world, 'prisonerFreed', { portId: this.stealthPortId });
           this.world.player.stats.stealthRuns++;
           this.audio.sfx('discover');
@@ -2514,7 +2535,7 @@ export class Game {
     if (success) {
       this.ui.banner('Away clean');
       this.ui.toast('You row back to the ship with a freed prisoner and a story worth telling.', 'good', 7000);
-      w.awardFame(2, 'Escaped a hostile port');
+      w.awardFame(2, 'Escaped a hostile port', 'escape');
     }
     this.autosave();
   }
@@ -2710,12 +2731,13 @@ export class Game {
     this.ui.prompt('<kbd>Space</kbd> dig');
     this.audio.setMode('tense', 0.2);
     this.ui.modeHud.classList.remove('hidden');
-    this.ui.modeHud.innerHTML = `<div class="dance-wrap"><div class="dance-head"><div><span class="label">Digging</span><strong>${treasure.name}</strong></div><div class="grace"><span class="label">Depth</span><div class="bar"><div id="dig-progress" style="width:0%"></div></div></div><div><span class="label">Strikes</span><strong id="dig-strikes">0</strong></div></div><p class="dance-hint">${treasure.clue}</p></div>`;
+    this.ui.modeHud.innerHTML = `<div class="dance-wrap"><div class="dance-head"><div><span class="label">Digging</span><strong>${treasure.name}</strong></div><div class="grace"><span class="label">Depth</span><div class="bar"><div id="dig-progress" style="width:0%"></div></div></div><div><span class="label">Strikes</span><strong id="dig-strikes">0</strong></div></div><div class="dig-swing"><i></i><b id="dig-swing"></b></div><p class="dance-hint">Strike as the spade comes over the hole. ${treasure.clue}</p></div>`;
   }
 
   updateTreasure(dt, paused) {
     if (paused) return;
     if (this.input.consume('pause')) { this.cross(this.world.ship.name, 'You leave the spade in the sand.', () => this.finishTreasure(false)); return; }
+    this.dig.update(dt); { const m = document.getElementById('dig-swing'); if (m) m.style.left = `${50 + 50 * this.dig.swing}%`; }
     this.digScene.update(dt, this.dig.status === 'found' ? 1 : this.dig.progress / this.dig.required);
     this.playerChar.update(dt, 0);
     const cam = this.camera, shot = this.digScene.camera;
@@ -2737,10 +2759,9 @@ export class Game {
       return;
     }
     if (this.input.consume('interact') || this.input.consume('fire')) {
-      const accuracy = 0.5 + Math.random() * 0.5;
-      const res = this.dig.strike(accuracy);
-      this.audio.sfx('hit');
-      this.ui.toast(accuracy > 0.55 ? 'The spade bites.' : 'Sand only.', accuracy > 0.55 ? 'info' : 'bad', 900);
+      const before = this.dig.progress, res = this.dig.strike(), gain = this.dig.progress - before;
+      this.audio.sfx(gain > 0 ? 'hit' : 'miss');
+      this.ui.toast(gain >= 1 ? 'The spade bites.' : gain > 0 ? 'A glancing cut.' : 'Too soon. The sand slides back.', gain > 0 ? 'info' : 'bad', 900);
       const p = document.getElementById('dig-progress');
       if (p) p.style.width = `${100 * this.dig.progress / this.dig.required}%`;
       const s = document.getElementById('dig-strikes');
@@ -2768,7 +2789,7 @@ export class Game {
     const city = CITIES.find((c) => c.id === cityId);
     if (!city) return;
     if (!this.world.cityState[cityId]?.discovered) { this.ui.toast('You have not charted this city.', 'bad'); return; }
-    this.cityRun = new LostCityRun(city, { rng: this.world.rng.next.bind(this.world.rng), difficulty: this.world.difficulty === 'hard' ? 1.3 : 1, player: this.world.player });
+    this.cityRun = new LostCityRun(city, { rng: this.world.rng.next.bind(this.world.rng), difficulty: (this.world.difficulty === 'hard' ? 1.3 : 1) * [1, 1, 0.65, 0.35][cityChainStatus(this.world, cityId).sets], player: this.world.player, door: doorOf(this.world, cityId) });
     this.mode = 'city';
     this.cityScene = buildRuinScene(this.scene, city);
     this.ui.clearModeHud();
@@ -2921,7 +2942,8 @@ export class Game {
     const glyphs = ['jaguar', 'serpent', 'sun', 'moon', 'rain', 'maize'];
     this.ui.showScreen(`
       ${this.ui.panelHeader('The Glyph Door', 'Three symbols, in the order the priests cut them.')}
-      <p class="flavor">Six glyphs are carved around the door. The sequence is hidden somewhere in your notes. Choose carefully — the door bites.</p>
+      <p class="flavor">Six glyphs are carved around the door. Choose carefully: the door bites.</p>
+      <p class="flavor">From the painted skins: ${doorNotes(this.world, run.city.id).map((g, i) => `${['first', 'second', 'third'][i]}, ${g ? `the ${g}` : 'a part you never read'}`).join('; ')}.</p>
       <div class="choice-row">${glyphs.map((g) => `<button class="choice" data-action="city-glyph" data-value="${g}">${g}</button>`).join('')}</div>
       <p class="hint">Entered: ${run.puzzle.input.join(' → ') || '—'} · Health ${run.hp}</p>
       <div class="actions"><button class="btn ghost" data-action="city-puzzle-close">Step back</button></div>`, { id: 'city-puzzle', className: 'city-screen', closeable: true });
@@ -3328,6 +3350,19 @@ export class Game {
         this.openTavern(w.flags.atPort);
         break;
       }
+      case 'deposit': case 'withdraw': {
+        const res = action === 'deposit' ? deposit(w, Number(value)) : withdraw(w, Number(value)); this.ui.toast(res.ok ? `${fmt(res.gold)} gold ${action === 'deposit' ? 'left with the house' : 'brought aboard'}.` : res.reason, res.ok ? 'gold' : 'bad');
+        if (res.ok) this.audio.sfx('coin'); this.openTavern(w.flags.atPort); break;
+      }
+      case 'borrow': case 'repay': {
+        const res = action === 'borrow' ? borrow(w, w.flags.atPort) : repay(w); this.ui.toast(res.ok ? (res.sum ? `${fmt(res.sum)} gold, counted twice. ${fmt(res.owed)} to pay.` : 'Paid in full, and the paper burnt.') : res.reason, res.ok ? 'gold' : 'bad');
+        if (res.ok) this.audio.sfx('coin'); this.openTavern(w.flags.atPort); break;
+      }
+      case 'victual': {
+        const res = victual(w, w.flags.atPort, Number(value) || 90), market = this.ui.currentPanel === 'market';
+        this.ui.toast(res.ok ? `${res.tons} tons of provisions struck below.` : res.reason, res.ok ? 'good' : 'bad'); if (res.ok) this.audio.sfx('coin');
+        market ? this.openMarket(w.flags.atPort) : this.openTavern(w.flags.atPort); break;
+      }
       case 'share-plunder': {
         const res = sharePlunder(w);
         this.ui.toast(res.ok ? `Shares paid: ${fmt(res.due)} gold. The crew cheers you to the rafters.` : res.reason, res.ok ? 'gold' : 'bad', 4500);
@@ -3342,6 +3377,11 @@ export class Game {
         break;
       }
       case 'lay-up-ask': this.ui.layUpPanel(w, w.ports[w.flags.atPort]); break;
+      case 'ask-fragment': this.closePanel(); this.askFragment(value); break;
+      case 'buy-chart': {
+        const res = buyChart(w, w.flags.atPort); this.ui.toast(res.ok ? `${res.treasure.name}: ${hoardDirections(res.treasure).text}. The chart is in your log.` : res.reason, res.ok ? 'gold' : 'bad', 7000);
+        if (res.ok) this.audio.sfx('coin'); this.openTavern(w.flags.atPort); break;
+      }
       case 'hear-tale': this.ui.hideScreen(); this.tellTale(w.ports[w.flags.atPort], 'The landlord'); break;
       case 'open-tavern-back': this.openTavern(w.flags.atPort); break;
       case 'lay-up': {
@@ -3453,10 +3493,11 @@ export class Game {
       case 'church-gossip': this.ui.toast(this.getGossip(w.ports[value])[1], 'info', 7000); break;
       case 'start-stealth': this.cross(w.ports[value]?.name, 'You wait for dark.', () => this.startStealth(value)); break;
       case 'bribe-jailer': {
-        const fee = Math.round(500 * (1 - (w.modifiers.bribe || 0)));
+        const fee = Math.round(500 * (1 - (w.modifiers.bribe || 0))), freed = (w.flags.debtors ||= {});
+        if (freed[w.flags.atPort] === w.time.year) { this.ui.toast('He has let one go this year already. Any more and somebody will count.', 'bad'); break; }
         if (w.player.gold < fee) { this.ui.toast('Not enough gold.', 'bad'); break; }
         w.player.gold -= fee;
-        w.awardFame(2, 'Freed a debtor');
+        freed[w.flags.atPort] = w.time.year; w.awardFame(Object.keys(freed).length <= 6 ? 1 : 0, 'Freed a debtor');
         this.ui.toast('A cell door opens. A debtor slips into the night.', 'good');
         this.closePanel();
         break;

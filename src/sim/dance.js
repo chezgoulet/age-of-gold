@@ -342,7 +342,7 @@ const NATION_COURTS = new Set(['England', 'France', 'Spain', 'Netherlands']);
 export function applyDanceResult(world, daughterId, outcome) {
   const rel = world.relations[daughterId] || (world.relations[daughterId] = { affection: 0, met: false, danced: 0, gifted: [], married: false, info: [] });
   rel.met = true;
-  rel.danced += 1;
+  rel.danced += 1; rel.lastDance = world.time?.totalDays ?? null;
   rel.affection = clamp(rel.affection + (outcome.success ? 25 + outcome.affection * 0.25 : 8), 0, 100);
   for (const i of outcome.info) rel.info.push(i);
   if (rel.affection >= 80 && !world.player.marriedTo) {

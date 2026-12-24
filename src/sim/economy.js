@@ -2,10 +2,13 @@
 // price impact, warehouses, and automated AI trade routes. Pure logic; the
 // market UI calls buy/sell and renders the results.
 import { clamp } from '../core/rng.js';
-import { ECONOMY, NATIONS } from './config.js';
+import { ECONOMY, NATIONS, CREW } from './config.js';
 import { GOODS, GOOD_BY_ID, PORTS, ITEM_BY_ID, SHIP_BY_ID, DAUGHTERS } from './content.js';
 
 const SPECIALTY_BONUS = 2.4;
+
+/** Nobody keeps a warehouse of pearls. The dearer the goods, the fewer a town has or wants. */
+export const depth = (g) => clamp(70 / g.base, 0.1, 1);
 
 export function initPortState(base, world) {
   const rng = world.rng;
@@ -50,7 +53,7 @@ export function initPortState(base, world) {
     const produced = base.specialty === g.id;
     const stock = Math.round(
       (ECONOMY.stockPerWealth * wealth + 90) *
-      (produced ? SPECIALTY_BONUS : 1) *
+      (produced ? SPECIALTY_BONUS : 1) * depth(g) *
       rng.float(0.75, 1.25) *
       (g.id === 'food' || g.id === 'cannons' ? 1.3 : 1)
     );
@@ -96,6 +99,9 @@ export function priceFor(port, goodId, side = 'buy') {
   return Math.max(1, Math.round(m.price * mult));
 }
 
+/** Seamen looking for a berth: a quay has only so many, and they take time to drift back. */
+export const recruitsAt = (port) => (port.type === 'port' ? 14 : 6) + Math.round(port.wealth * 9);
+
 export function portTick(port, dtGame, world) {
   if (port.breach && world?.time && world.time.totalDays - (port.breachDay || 0) > 45) port.breach = 0; // the masons have been
   // The simulation is compressed; restock/consume proportional to elapsed days.
@@ -105,16 +111,18 @@ export function portTick(port, dtGame, world) {
     const m = port.market[g.id];
     if (!m) continue;
     const produced = port.specialty === g.id;
-    const target = (ECONOMY.stockPerWealth * port.wealth + 90) * (produced ? SPECIALTY_BONUS : 1);
+    const target = (ECONOMY.stockPerWealth * port.wealth + 90) * (produced ? SPECIALTY_BONUS : 1) * depth(g);
     m.target = target;
-    const production = (port.blockade ? 0.25 : 1) * (produced ? target * 0.02 * days : 0.4 * days);
-    const consumption = (produced ? 0.3 : 1.4) * (g.id === 'food' ? 5 : 1) * days * (0.7 + m.demand * 0.4);
-    m.stock = clamp(m.stock + production - consumption, 0, target * 3.5);
+    // Other people's ships are working too: a glut is carried off and a want is filled,
+    // in weeks rather than days, unless somebody is sitting across the harbour mouth.
+    const level = target * (produced ? 1.35 : 1.05 - 0.25 * (m.demand ?? 1)) * (port.blockade ? 0.3 : 1);
+    m.stock = clamp(m.stock + (level - m.stock) * (1 - Math.exp(-0.022 * days)), 0, target * 3.5);
     m.price = 0;
   }
   recomputePrices(port, world);
   port.wealthF = clamp(port.wealthF + (port.prosperity - 0.6) * 0.004 * days, 1, 4.6);
   port.wealth = Math.round(port.wealthF);
+  const crowd = recruitsAt(port); port.recruits = Math.min(crowd, (port.recruits ?? crowd) + crowd * 0.04 * days);
   port.suspicion = Math.max(0, port.suspicion - 0.02 * days);
   if (port.blockade && port.unrest < 0.5) port.unrest += 0.01 * days;
   if (!port.blockade) port.unrest = Math.max(0, port.unrest - 0.01 * days);
@@ -131,6 +139,12 @@ export function cargoFree(ship) {
 }
 
 // Buy or sell. Returns { ok, qty, gold, reason }.
+/** What moving so many does to the price while you are still buying or selling them. */
+function slide(m, qty, side) {
+  const at = (stock) => clamp(Math.sqrt((m.target || 100) / Math.max(1, stock)), 0.45, 3.2);
+  return at(side === 'buy' ? m.stock - qty / 2 : m.stock + qty / 2) / at(m.stock);
+}
+
 export function trade(world, portId, goodId, qty, side, { contraband = false } = {}) {
   const port = world.ports[portId];
   const ship = world.ship;
@@ -150,12 +164,11 @@ export function trade(world, portId, goodId, qty, side, { contraband = false } =
     const free = cargoFree(ship);
     qty = Math.min(qty, Math.floor(free / good.weight));
     if (qty <= 0) return { ok: false, reason: 'Hold is full' };
-    const cost = qty * unit;
-    if (cost > player.gold) {
-      qty = Math.floor(player.gold / unit);
-      if (qty <= 0) return { ok: false, reason: 'Not enough gold' };
-    }
-    const total = qty * unit;
+    const cost = (n) => Math.ceil(n * unit * slide(m, n, 'buy'));
+    if (cost(qty) > player.gold) qty = Math.min(qty, Math.floor(player.gold / unit));
+    while (qty > 0 && cost(qty) > player.gold) qty--;
+    if (qty <= 0) return { ok: false, reason: 'Not enough gold' };
+    const total = cost(qty);
     player.gold -= total;
     ship.cargo[goodId] = (ship.cargo[goodId] || 0) + qty;
     ship.costBasis = ship.costBasis || {};
@@ -179,7 +192,7 @@ export function trade(world, portId, goodId, qty, side, { contraband = false } =
   if (qty <= 0) return { ok: false, reason: 'You have none' };
   // A glutted market pays less.
   const absorbed = Math.min(qty, Math.max(1, Math.floor(m.stock * 0.5)));
-  const total = absorbed * unit;
+  const total = Math.max(1, Math.floor(absorbed * unit * slide(m, absorbed, 'sell')));
   const heldQty = Math.max(1, held);
   ship.costBasis = ship.costBasis || {};
   const basis = (ship.costBasis[goodId] || 0) * (absorbed / heldQty);
@@ -188,9 +201,9 @@ export function trade(world, portId, goodId, qty, side, { contraband = false } =
   player.gold += total;
   player.stats.goldEarned += total;
   player.stats.tradeProfit = (player.stats.tradeProfit || 0) + profit;
-  const fameBefore = Math.floor(Math.max(0, player.stats.tradeProfit - profit) / 2500);
-  const fameAfter = Math.floor(Math.max(0, player.stats.tradeProfit) / 2500);
-  if (fameAfter > fameBefore) world.awardFame(fameAfter - fameBefore, 'Trade profits');
+  // A merchant's name grows with his ledger, the first thousands fastest.
+  const known = Math.floor(TRADE_RENOWN * Math.sqrt(Math.max(0, player.stats.tradeProfit) / 1000)), before = player.stats.tradeFame || 0;
+  if (known > before) { player.stats.tradeFame = known; world.awardFame(known - before, 'Trade profits'); }
   awardWealthMilestones(world);
   ship.cargo[goodId] = held - absorbed;
   if (ship.cargo[goodId] <= 0) delete ship.cargo[goodId];
@@ -200,6 +213,60 @@ export function trade(world, portId, goodId, qty, side, { contraband = false } =
   port.prosperity = clamp(port.prosperity + absorbed * 0.00005, 0, 1.2);
   world.events?.emit?.('trade', { portId, goodId, qty: absorbed, side, gold: total });
   return { ok: true, qty: absorbed, gold: total, price: unit };
+}
+
+/** Fill the stores for so many calendar days at the market's price. The hold is not touched. */
+export function victualOffer(world, portId, days = 90) {
+  const port = world.ports[portId], ship = world.ship, m = port?.market?.food; if (!m || !ship) return null;
+  const thrift = clamp(world.modifiers?.food || 0, 0, 0.5), need = ship.crew * CREW.foodPerCrewPerDay * days * (1 - thrift) * 1.1;
+  const tons = Math.min(Math.max(0, Math.ceil(need - (ship.food || 0))), Math.floor(m.stock));
+  return { tons, cost: tons * quoteFor(world, port, 'food', 'buy'), days };
+}
+export function victual(world, portId, days = 90) {
+  const o = victualOffer(world, portId, days); if (!o) return { ok: false, reason: 'Nobody here sells provisions' };
+  if (!o.tons) return { ok: false, reason: 'The stores are full enough for that' };
+  if (world.player.gold < o.cost) return { ok: false, reason: `Need ${o.cost} gold` };
+  world.player.gold -= o.cost; world.ship.food = (world.ship.food || 0) + o.tons; world.ship.shortWarned = false;
+  const port = world.ports[portId]; port.market.food.stock -= o.tons; recomputePrices(port, world);
+  return { ok: true, ...o };
+}
+
+// ---- Merchant houses ----
+/** What a house here would lend, or why it will not. A better name borrows more. */
+export function loanOffer(world, portId) {
+  const port = world.ports[portId], p = world.player;
+  if (!port || port.type !== 'port') return null;
+  if (p.debt) return { owed: p.debt.owed, due: Math.max(0, Math.ceil(p.debt.dueDay - world.time.totalDays)), house: p.debt.house };
+  if (world.shunned?.(port.owner) || world.time.totalDays < (world.flags.noCreditUntil || 0)) return { refused: true };
+  const sum = 1200 + Math.round((p.fame || 0) * 25 / 50) * 50; return { sum, owed: Math.round(sum * 1.25), nights: 30 };
+}
+export function borrow(world, portId) {
+  const o = loanOffer(world, portId); if (!o?.sum) return { ok: false, reason: 'No house here will lend to you' };
+  const port = world.ports[portId]; world.player.gold += o.sum; world.player.debt = { owed: o.owed, dueDay: world.time.totalDays + o.nights, owner: port.owner, house: port.name };
+  world.log(`Borrowed ${o.sum} gold in ${port.name}, ${o.owed} to be repaid.`, 'trade'); return { ok: true, ...o };
+}
+export function repay(world) {
+  const d = world.player.debt; if (!d) return { ok: false, reason: 'You owe nobody' };
+  if (world.player.gold < d.owed) return { ok: false, reason: `Need ${d.owed} gold` };
+  world.player.gold -= d.owed; world.player.debt = null; world.addReputation(d.owner, 2); world.log(`Paid the house in ${d.house}. Your name is good.`, 'trade'); return { ok: true, owed: d.owed };
+}
+/** Gold left with a house is out of reach of the sea, the enemy and the crew. Any port will honour the paper. */
+export function deposit(world, amount) {
+  const n = Math.min(Math.floor(amount), world.player.gold); if (n <= 0) return { ok: false, reason: 'There is nothing in the chest to leave' };
+  world.player.gold -= n; world.player.banked = (world.player.banked || 0) + n; awardWealthMilestones(world); return { ok: true, gold: n };
+}
+export function withdraw(world, amount) {
+  const n = Math.min(Math.floor(amount), world.player.banked || 0); if (n <= 0) return { ok: false, reason: 'No house holds any money of yours' };
+  world.player.banked -= n; world.player.gold += n; return { ok: true, gold: n };
+}
+export const fortune = (player) => Math.round((player.gold || 0) + (player.banked || 0));
+
+/** The day comes round whether you are in port or not. */
+export function debtTick(world) {
+  const d = world.player?.debt; if (!d || world.time.totalDays < d.dueDay) return;
+  if (repay(world).ok) return;
+  const took = Math.floor(world.player.gold * 0.6); world.player.gold -= took; world.player.debt = null; world.flags.noCreditUntil = world.time.totalDays + 90; world.addReputation(d.owner, -12);
+  world.log(`You could not pay the house in ${d.house}. They took ${took} gold and told everybody.`, 'danger'); world.events?.emit?.('worldEvent', { text: `The house in ${d.house} calls in your debt, and says so in every counting-room on the Main.` });
 }
 
 export function investWarehouse(world, portId) {
@@ -304,20 +371,21 @@ export function bestSellPorts(world, goodId, limit = 4) {
     .slice(0, limit);
 }
 
-export const WEALTH_MILESTONES = [10000, 50000, 100000, 250000, 500000];
-const WEALTH_FAME = [3, 6, 10, 15, 20];
+const TRADE_RENOWN = 1.25;
+export const WEALTH_MILESTONES = [10000, 50000, 150000, 400000, 1000000, 2500000];
+const WEALTH_FAME = [2, 4, 6, 10, 14, 18];
 
 export function awardWealthMilestones(world) {
   const p = world.player;
   p.stats.wealthAwards = p.stats.wealthAwards || [];
   let gained = 0;
   for (let i = 0; i < WEALTH_MILESTONES.length; i++) {
-    if (p.gold >= WEALTH_MILESTONES[i] && !p.stats.wealthAwards.includes(WEALTH_MILESTONES[i])) {
+    if (fortune(p) >= WEALTH_MILESTONES[i] && !p.stats.wealthAwards.includes(WEALTH_MILESTONES[i])) {
       p.stats.wealthAwards.push(WEALTH_MILESTONES[i]);
       gained += WEALTH_FAME[i];
     }
   }
-  if (gained) world.awardFame(gained, `A fortune of ${fmtShort(p.gold)} gold`);
+  if (gained) world.awardFame(gained, `A fortune of ${fmtShort(fortune(p))} gold`);
   return gained;
 }
 

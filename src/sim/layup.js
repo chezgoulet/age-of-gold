@@ -13,6 +13,16 @@ import { shareDue, sharePlunder } from './crew.js';
 
 export const LAYUPS = { season: { nights: 11, label: 'three months' }, year: { nights: PLAYER.daysPerYear, label: 'a year' } };
 
+/** One night of the world going about its business, with nobody watching. */
+export function passNight(world) {
+  world.advanceClock(TIME.secondsPerDay);
+  for (let i = 0; i < 2; i++) { politicsTick(world, 0.6); blockadeTick(world, 0.6); }
+  for (const e of world.entities) if (e.alive && e.special && world.rng.next() < 0.4) { if (world.rng.next() < 0.75) world.applySpecialArrival(e); e.alive = false; } // some never arrive
+  world.entities = world.entities.filter((e) => e.alive);
+  nemesisTick(world); governorTick(world); fateTick(world, 1); questTick(world, 0); tradeRouteTick(world, 1); world.checkAging();
+  for (const p of Object.values(world.ports)) portTick(p, TIME.secondsPerDay, world);
+}
+
 /** What it costs: board for the captain and hands, and the yard's bill. */
 export function layUpCost(world, kind) {
   const L = LAYUPS[kind], s = world.ship; if (!L || !s) return 0; const crowns = [...(world.fleet || []), s];
@@ -29,12 +39,7 @@ export function layUp(world, kind) {
   // Passing traffic is long gone by the time he sails again.
   world.entities = world.entities.filter((e) => e.kind === 'nemesis' ? false : e.special);
   for (let d = 0; d < L.nights; d++) {
-    world.advanceClock(TIME.secondsPerDay);
-    for (let i = 0; i < 2; i++) { politicsTick(world, 0.6); blockadeTick(world, 0.6); }
-    for (const e of world.entities) if (e.alive && e.special && world.rng.next() < 0.4) { if (world.rng.next() < 0.75) world.applySpecialArrival(e); e.alive = false; } // some never arrive
-    world.entities = world.entities.filter((e) => e.alive);
-    nemesisTick(world); governorTick(world); fateTick(world, 1); questTick(world, 0); tradeRouteTick(world, 1); world.checkAging();
-    for (const p of Object.values(world.ports)) portTick(p, TIME.secondsPerDay, world);
+    passNight(world);
   }
   for (const p of Object.values(world.ports)) p.suspicion = 0;
   for (const x of [s, ...(world.fleet || [])]) if (x.hullMax) x.hull = x.hullMax;

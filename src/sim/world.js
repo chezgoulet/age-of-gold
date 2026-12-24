@@ -5,7 +5,7 @@ import { RNG, clamp, lerp } from '../core/rng.js';
 import { hurricaneTick, hurricaneForce, hurricaneWind } from './hurricane.js';
 import { governorTick } from './governors.js';
 import { EventBus } from '../core/events.js';
-import { TIME, DIFFICULTY, FAME, SAVE_VERSION } from './config.js';
+import { TIME, DIFFICULTY, FAME, SAVE_VERSION, RENOWN } from './config.js';
 import {
   PORTS, PORT_BY_ID, ERA_BY_ID, ERAS, SHIPS, SHIP_BY_ID, NEMESES, CITIES,
   TREASURES, FRAGMENTS, DAUGHTERS,
@@ -314,7 +314,11 @@ export class World {
     this.events.emit('reputation', { nation, value: this.politics.reputations[nation] });
   }
 
-  awardFame(amount, reason) { return addFame(this, amount, reason); }
+  /** `kind` names a routine deed, worth less each time it is repeated. */
+  awardFame(amount, reason, kind = null) {
+    if (kind && amount > 0) { const r = (this.player.renown ||= {}), n = r[kind] || 0; r[kind] = n + 1; amount = Math.round(amount * 100 / (1 + n / (RENOWN[kind] || 4))) / 100; }
+    return addFame(this, amount, reason);
+  }
 
   log(text, kind) { return pushLog(this, text, kind); }
 

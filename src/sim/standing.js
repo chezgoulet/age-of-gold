@@ -65,7 +65,7 @@ const clear = (world, port) => { for (const e of world.entities) if (e.station =
 
 function lift(world, e, out) {
   const p = world.ports[e.station]; if (!p?.blockade) return; p.squadron = Math.max(0, (p.squadron ?? 1) - 1); if (p.squadron) return;
-  p.blockade = false; world.addReputation(p.owner, 12); world.player.gold += 1500; world.awardFame(2, `Broke the blockade of ${p.name}`); out.push(`The blockade of ${p.name} is broken. The governor sends 1,500 gold and a good deal of wine.`); world.log(`You broke the blockade of ${p.name}.`, 'politics');
+  p.blockade = false; world.addReputation(p.owner, 12); world.player.gold += 1500; world.awardFame(2, `Broke the blockade of ${p.name}`, 'blockade'); out.push(`The blockade of ${p.name} is broken. The governor sends 1,500 gold and a good deal of wine.`); world.log(`You broke the blockade of ${p.name}.`, 'politics');
 }
 
 /** Put the blockading squadron on station once the player is near enough to meet it. */

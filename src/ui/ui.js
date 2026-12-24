@@ -13,12 +13,13 @@ import { fmt } from '../core/rng.js';
 import { WORLD, FAME, dateParts, fameTitle } from '../sim/config.js';
 import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, LEGENDS, CODEX, CITIES, TREASURES } from '../sim/content.js';
 import { musterHands } from '../sim/hands.js';
-import { quoteFor, cargoFree, bestSellPorts, sundriesStock, availabilityForShipyard } from '../sim/economy.js';
-import { SPECIALISTS, crewReport, SPECIALIST_BY_ID, shareDue } from '../sim/crew.js';
+import { quoteFor, victualOffer, loanOffer, cargoFree, bestSellPorts, sundriesStock, availabilityForShipyard } from '../sim/economy.js';
+import { SPECIALISTS, crewReport, storesDays, SPECIALIST_BY_ID, shareDue } from '../sim/crew.js';
 import { repairCost, damageReport, SHOT_TYPES } from '../sim/combat.js';
 import { questSummary } from '../sim/quests.js';
 import { HALL_OF_FAME, hallOfFame } from '../sim/player.js';
-import { knownMaps } from '../sim/treasure.js';
+import { knownMaps, cityChainStatus } from '../sim/treasure.js';
+import { fragmentsAt, termsFor, chartForSale, knownLeads, doorNotes, hoardDirections, cityDirections } from '../sim/clues.js';
 import { portPosition, cityPosition } from '../sim/geography.js';
 import { weaponStockFor, weaponSummaryText, weaponLoadout, RARITY_LABEL, slotForItem, allWeapons } from '../sim/weapons.js';
 
@@ -182,7 +183,7 @@ export class UI {
     const hullPct = Math.round(100 * ship.hull / Math.max(1, ship.hullMax || cls.hull));
     const sailPct = Math.round(100 * (ship.sails ?? 1));
     const crewPct = Math.round(100 * ship.crew / Math.max(1, ship.crewMax || cls.maxCrew));
-    const foodDays = Math.floor((ship.food || 0) / Math.max(0.001, ship.crew * 0.001667));
+    const foodDays = storesDays(ship, world.modifiers);
     const d = dateParts(world);
     const hour = world.time.hour;
     const phase = hour < 5 ? 'Night' : hour < 8 ? 'Dawn' : hour < 18 ? 'Day' : hour < 21 ? 'Dusk' : 'Night';
@@ -496,6 +497,7 @@ export class UI {
         <div class="market-top">
           <div class="stat"><span>Gold</span><strong>${fmt(world.player.gold)}</strong></div>
           <div class="stat"><span>Hold</span><strong>${Math.max(0, cargoFree(ship)).toFixed(0)}t free</strong></div>
+          <div class="stat"><span>Stores</span><strong>${crewReport(ship, world.modifiers).foodDays} days</strong></div>
           <div class="stat"><span>Warehouse</span><strong>${port.warehouseInvested ? `${Object.values(port.warehouse || {}).reduce((a, b) => a + b, 0)}t` : 'none'}</strong></div>
           <div class="tabs">
             <button class="tab ${tab === 'buy' ? 'active' : ''}" data-action="market-tab" data-value="buy">Buy</button>
@@ -505,10 +507,32 @@ export class UI {
         </div>
         ${tab === 'sundries' ? `<div class="sundries">${sundriesStock(port).map((i) => { const own = world.player.items[i.id] || 0, once = own > 0 && !['gift', 'weapon'].includes(i.type); return `<div class="list-row"><div><strong>${esc(i.name)}</strong><span>${esc(i.desc)}${own ? ` <em>Aboard: ${own}.</em>` : ''}</span></div><button class="btn small" data-action="buy-item" data-value="${i.id}" ${once ? 'disabled' : ''}>${once ? 'Owned' : `${fmt(i.price)}g`}</button></div>`; }).join('')}</div>` : `<table class="market-table"><thead><tr><th>Good</th><th>Price</th><th>Stock</th><th>Hold</th><th>Store</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
         <div class="market-foot">
+          ${this.actions(this.victualActions(world, port))}
           ${port.warehouseInvested ? '' : this.actions([{ action: 'invest-warehouse', label: `Invest in a warehouse (${1200 + port.wealth * 400}g)`, kind: 'ghost' }])}
           ${this.actions([{ action: 'close-panel', label: 'Done' }, { action: 'open-tavern', label: 'Tavern', kind: 'ghost' }, { action: 'open-shipwright', label: 'Shipwright', kind: 'ghost' }])}
         </div>
       </div>`, { id: 'market', className: 'market-screen', closeable: true });
+  }
+
+  loanHTML(world, port) {
+    if (port.type !== 'port') return '';
+    const p = world.player, spare = Math.max(0, Math.floor(p.gold - 2000));
+    const bank = spare || p.banked ? `<div class="list-row"><div><strong>Gold on deposit: ${fmt(p.banked || 0)}</strong><span>Money ashore cannot be sunk, shared or stolen. Any port honours the paper.</span></div><div class="row-btns">${spare ? `<button class="btn small" data-action="deposit" data-value="${spare}">Leave ${fmt(spare)}g</button>` : ''}${p.banked ? `<button class="btn small" data-action="withdraw" data-value="${Math.min(5000, p.banked)}">Draw ${fmt(Math.min(5000, p.banked))}g</button><button class="btn small" data-action="withdraw" data-value="${p.banked}">Draw all</button>` : ''}</div></div>` : '';
+    return bank + this.creditHTML(world, port);
+  }
+  creditHTML(world, port) {
+    const o = loanOffer(world, port.id); if (!o || o.refused) return '';
+    return o.sum ? `<div class="list-row"><div><strong>A house on the quay lends money</strong><span>${fmt(o.sum)} gold now, ${fmt(o.owed)} within eight months. They are patient until they are not.</span></div><button class="btn small" data-action="borrow">Borrow</button></div>`
+      : `<div class="list-row"><div><strong>You owe the house in ${esc(o.house)}</strong><span>${fmt(o.owed)} gold, due in ${o.due} week${o.due === 1 ? '' : 's'}. Any port will take it for them.</span></div><button class="btn small" data-action="repay" ${world.player.gold < o.owed ? 'disabled' : ''}>Pay</button></div>`;
+  }
+
+  victualActions(world, port) {
+    return [90, 270].map((days) => ({ o: victualOffer(world, port.id, days), days })).filter((x) => x.o?.tons).map(({ o, days }) => ({ action: 'victual', value: String(days), label: `Victual for ${days === 90 ? 'three months' : 'nine months'} (${o.tons}t, ${fmt(o.cost)}g)`, kind: 'ghost' }));
+  }
+
+  /** Whatever is held in this room for a captain on the trail of a lost city. */
+  askHTML(world, port, room) {
+    return fragmentsAt(world, port.id, room).map((f) => { const t = termsFor(world, f); return `<div class="list-row"><div><strong>${esc(t.ask)}</strong><span>${t.shut ? 'Mend matters with this flag first.' : 'A third part of an old map.'}</span></div>${t.shut ? '' : `<button class="btn small" data-action="ask-fragment" data-value="${f.id}" ${world.player.gold < t.cost ? 'disabled' : ''}>${t.cost ? `${t.cost}g` : 'Ask'}</button>`}</div>`; }).join('');
   }
 
   tavernPanel(game, world, port) {
@@ -522,11 +546,13 @@ export class UI {
         <div class="tavern-col">
           <h3>The Crew</h3>
           <p class="muted">${crew.crew}/${crew.max} hands${world.ship.wounded >= 1 ? ` · ${Math.round(world.ship.wounded)} in the sick berth` : ''} · wage ${crew.wages}g/month · food ${crew.food}t (${crew.foodDays} days)</p>
+          <p class="muted">${port.recruits == null || port.recruits >= 1 ? `${Math.floor(port.recruits ?? 20)} seamen in the room want a berth.` : 'Every seaman in the room has a berth already. Come back in a week or two.'}</p>
           ${this.actions([
             { action: 'hire-crew', value: '5', label: 'Hire 5 hands (150g)' },
             { action: 'hire-crew', value: '20', label: 'Hire 20 hands' },
             { action: 'buy-round', label: 'Buy a round (120g) · +10 morale' },
             ...(shareDue(world.ship) > 0 ? [{ action: 'share-plunder', label: `Share out the plunder (${fmt(shareDue(world.ship))}g)` }] : []),
+            ...this.victualActions(world, port),
             { action: 'rest-tavern', label: 'Rest until dawn' },
             { action: 'lay-up-ask', label: 'Lay up ashore for a season' },
           ])}
@@ -537,7 +563,10 @@ export class UI {
           <h3>Gossip</h3>
           ${gossip.map((g) => `<p class="gossip">“${esc(g)}”</p>`).join('')}
           ${taleOf(port.id) ? this.actions([{ action: 'hear-tale', label: hasHeard(world, port.id) ? `Hear “${esc(taleOf(port.id).title)}” again` : `Ask for a story of ${esc(port.name)}` }]) : ''}
+          ${this.askHTML(world, port, 'tavern')}
+          ${((c) => (c ? `<div class="list-row"><div><strong>A chart to ${esc(c.treasure.name)}</strong><span>The man selling it has a cough, one eye and no doubts. “${esc(c.treasure.clue)}”</span></div><button class="btn small" data-action="buy-chart" ${world.player.gold < c.price ? 'disabled' : ''}>${fmt(c.price)}g</button></div>` : ''))(chartForSale(world, port.id))}
           ${legends.length ? `<h3>Legends Ashore</h3>${legends.map((l) => `<div class="legend-card"><strong>${esc(l.name)}</strong><p>${esc(l.desc)}</p><button class="btn small" data-action="recruit-legend" data-value="${l.id}">Recruit · ${fmt(l.recruitCost)}g</button></div>`).join('')}` : ''}
+          ${this.loanHTML(world, port)}
           <h3>Commissions</h3>
           ${world.quests.available.slice(0, 5).map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Take</button></div>`).join('')}
         </div>
@@ -601,6 +630,7 @@ export class UI {
         <div class="gov-grid">
           <div>
             ${captiveOffers(world, port).map((o) => `<div class="list-row"><div><strong>${esc(o.name)}, in your hold</strong><span>${o.fate === 'ransomed' ? `His friends will pay ${fmt(o.gold)} gold for him.` : 'This court would dearly like to try him.'}</span></div><button class="btn small" data-action="fate" data-value="${o.id}:${o.fate}">${o.fate === 'ransomed' ? 'Ransom' : 'Hand over'}</button></div>`).join('')}
+            ${this.askHTML(world, port, 'governor')}
             <h3>Missions</h3>
             ${missions.map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g · ${q.deadlineDays} weeks</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Accept</button></div>`).join('')}
             ${this.actions([...(['Native', 'Pirate'].includes(port.owner) || port.type === 'mission' ? [] : [{ action: 'request-letter', label: world.flags.letterOfMarque === port.owner ? 'You hold her letter of marque' : 'Request a letter of marque' }]), { action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
@@ -817,11 +847,12 @@ export class UI {
 
   logbook(world, tab = 'journal') {
     const p = world.player;
-    const tabs = ['journal', 'quests', 'crew', 'skills', 'hold', 'relations', 'tales', 'legacy'];
+    const tabs = ['journal', 'quests', 'trails', 'crew', 'skills', 'hold', 'relations', 'tales', 'legacy'];
     const content = {
       journal: `<div class="journal">${[...p.log].reverse().slice(0, 40).map((l) => `<p><span class="date">${l.day}/${l.year}</span> ${esc(l.text)}</p>`).join('') || '<p class="muted">Nothing yet worth writing down.</p>'}</div>`,
       quests: `<div class="quest-list">${world.quests.active.map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g · ${Math.max(0, Math.ceil(q.deadlineDay - world.time.totalDays))} weeks left</span></div>`).join('') || '<p class="muted">No active commissions.</p>'}
         <h3>Available</h3>${world.quests.available.slice(0, 8).map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p></div>`).join('')}</div>`,
+      trails: this.trailsHTML(world),
       crew: this.crewHTML(world),
       skills: this.skillTreeHTML(world),
       hold: this.holdHTML(world),
@@ -836,6 +867,14 @@ export class UI {
       <div class="log-body">${content}</div>
       <div class="actions"><button class="btn" data-action="open-map">Chart Table</button>
         <button class="btn" data-action="open-theatre">Battle Theatre</button><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'log', className: 'log-screen', closeable: true });
+  }
+
+  /** Charts bought, marks heard of, and what the priests cut on each door. */
+  trailsHTML(world) {
+    const maps = knownMaps(world).filter((m) => m.treasure && !world.treasureState[m.treasureId]?.found), leads = knownLeads(world), cities = CITIES.map((c) => ({ c, s: cityChainStatus(world, c.id), st: world.cityState[c.id] || {} })).filter((x) => x.s.found);
+    return `<div class="quest-list"><h3>Buried money</h3>${maps.map((m) => `<div class="quest"><strong>${esc(m.treasure.name)}</strong><p>${esc(m.treasure.clue)}</p><span>By the chart, ${esc(hoardDirections(m.treasure).text)}.</span></div>`).join('') || '<p class="muted">No charts in the locker. Most taverns know a man who sells them.</p>'}
+      <h3>The painted skins</h3>${leads.map((f) => `<div class="quest"><strong>${esc(f.name)}</strong><p>${esc(f.clue)}</p></div>`).join('') || '<p class="muted">Nobody has told you where to begin. Listen to the talk in taverns.</p>'}
+      ${cities.map(({ c, s, st }) => `<div class="quest"><strong>${st.discovered ? esc(c.name) : 'A city without a name'}</strong><p>${s.found} of ${s.total} parts read${st.cleared ? ', and its treasury emptied.' : st.discovered ? `. It lies ${esc(cityDirections(c).text)}.` : '. Any three of a set will chart it.'}</p><span>On the door: ${doorNotes(world, c.id).map((g) => g || '?').join(' \u00b7 ')}</span></div>`).join('')}</div>`;
   }
 
   skillTreeHTML(world) {

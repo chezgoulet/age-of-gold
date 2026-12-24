@@ -428,6 +428,9 @@ em{font-style:normal;opacity:.7}
 .lane-notes{position:absolute;inset:0}
 .note{position:absolute;left:50%;transform:translateX(-50%);width:34px;height:12px;border-radius:6px;background:linear-gradient(90deg,#e8c26a,#f6e3a8);box-shadow:0 0 12px rgba(232,194,106,.5)}
 .dance-hint{text-align:center;font-size:10.5px;color:#8b9aa2;margin:8px 0 0}
+.dig-swing{position:relative;height:14px;margin:10px 0 0;border-radius:7px;background:linear-gradient(90deg,#2a1f14 0 12%,#6b5330 27.5% 37%,#d9b45e 46% 54%,#6b5330 63% 72.5%,#2a1f14 88%);border:1px solid #8a6a3a}
+.dig-swing i{position:absolute;left:50%;top:-3px;width:2px;height:20px;margin-left:-1px;background:#f4e3b0}
+.dig-swing b{position:absolute;top:-4px;width:6px;height:22px;margin-left:-3px;border-radius:3px;background:#fff6dc;box-shadow:0 0 6px #000}
 
 /* Tutorial */
 #tutorial-box{position:absolute;left:16px;bottom:180px;width:280px;font-size:11px;line-height:1.55;color:#d7cdb8;padding:10px 12px}

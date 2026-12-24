@@ -69,6 +69,12 @@ export const FAME = {
   },
 };
 
+// The Main tires of hearing the same story. The first ship taken is news; the
+// fiftieth is Tuesday. Each kind of routine deed is worth half as much once it has
+// been done this many times, a third at twice that, and so on. Deeds that can be
+// done only once (a rival beaten, a city found, a kinsman freed) are always news.
+export const RENOWN = { boarded: 3, prize: 3, sunk: 4, port: 3, governor: 1, quest: 8, prisoner: 3, escape: 3, blockade: 4, fate: 3 };
+
 export const SHIP = {
   knotsToUnits: 0.9,       // data speed * this = units/second at full sail
   buoyancySamples: 7,

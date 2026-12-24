@@ -49,7 +49,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | 20+ named governors' daughters with personality/preferences/trees | ✅ | **20**, each with personality-specific dialogue pool, gift preference, romance meter, marriage |
 | All specialists with visible effects | ✅ | 8 (Cooper, Cook, Surgeon, Gunner, Navigator, Carpenter, Quartermaster, Musician); effects affect spoilage, morale, healing, reload, speed, repairs, prices |
 | Full item roster + ship upgrades | ✅ | 28 items: Balanced Sword, Brace of Pistols, Fine Clothes, moustache/monk disguises, violin/lute/drum, maps/fragments, artifacts, copper plating, cotton sails, bronze cannons, iron scuppers, triple hammocks |
-| 20 treasure maps, 12 fragment chains, 30+ side quests | ✅ | 20 treasures, 36 fragments (12×3), 10 templates expanded to **40** live contracts |
+| 20 treasure maps, 12 fragment chains, 30+ side quests | ✅ | 20 hoards, found by charts sold in taverns, taken from captains or given with a contract; 36 fragments, each held where its clue says (harbour wall, dying man, keeper, priest, governor, harbour master), any set of three charting a city and giving its door's glyphs (`src/sim/clues.js`, `tests/trails.test.js`). Until December both could only be had by luck at a dance. 10 templates expanded to **40** live contracts |
 | Adaptive orchestral score + spatial audio | ✅ (user-accepted scope) | CC0 recordings placed in space for guns, blades, water, weather, crowds, animals and footsteps; an eight-mode score of period and original tunes on modelled instruments. No recorded orchestra or voices, as the user accepted |
 | Localisation-ready dialogue for named NPCs | ✅ | All UI strings externalised (EN complete, ES/FR core translations with English fallback); dialogue is text with captions. Voice acting accepted as out of scope by the user (`docs/AUDIO_DECISION.md`) |
 
@@ -88,7 +88,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Five 10-node skill trees | ✅ | 50 nodes, prerequisites, point costs, effects merged into derived stats |
 | Fame 0–126 wired to actions | ✅ | deeds table in `config.js`; combat, rescues, towns, cities, romance, marriage, quests, governorship; cap enforced |
 | Dynasty with 3+ generations | ✅ | `createHeir` inherits ~25% fame, half gold, some skills, resets ship; repeated retirement works |
-| Multiple viable playstyles | ✅ | `tests/playstyles.test.js` drives the real systems for **trader, privateer, pirate king, explorer, governor-maker** on Easy/Normal/Hard: all 15 reach fame 126 / rank #1 (`src/sim/playstyles.js`) |
+| Multiple viable playstyles | ✅ by simulation | `src/sim/playstyles.js` plays whole careers for **trader, privateer, pirate king, explorer, governor-maker**: leagues sailed, hands fed and paid, prices recovering in game time, every sea fight, duel and landing fought and losable. Two seeds each on Easy/Normal/Hard: every pairing has a career of fame 110+, in about 2 to 6 game years on Normal; on Hard one trader ended at 71 and one privateer at 114. Conquest and exploration are still the quickest, trade the slowest. The earlier claim here was wrong: those bots teleported, spent no time and could not lose. Landings are simulated on open ground, not in streets. No human playtest |
 | All endings and failure states | ✅ | `endingType`/`failureEpilogue` + tests produce revenge, family, romance, ordinary retirement and failure endings; death/destitution/mutiny epilogues; every ending asserted in `tests/playstyles.test.js` |
 
 ## §6.5 AI
@@ -178,6 +178,6 @@ on the street (was 42 in Port Royale), still 60 fps in three street views. The r
 sea/town/first-person at 1080p on RX 590 WebGPU and WebGL2 (p95 16.8 ms,
 benchmark gate passing), WebGPU compute ocean, PBR/IBL + runtime GI probes,
 battle theatre with save persistence, mid-duel/boarding/storm saves, walkable
-lost cities, all five playstyles at rank #1 on all difficulties, and all
+lost cities, five playstyles that can each top the roll in simulated careers, and all
 endings. Everything in the vertical-slice milestone is implemented, playable
 and automated-tested.

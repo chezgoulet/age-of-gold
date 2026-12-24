@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { Face, Drape, viseme, setBreeze, breeze } from '../src/render/faces.js';
 import zlib from 'node:zlib';
-import { Crowd, KIN, kinOf, hashSeed } from '../src/render/people.js';
+import { Crowd, inLens, KIN, kinOf, hashSeed } from '../src/render/people.js';
 import { DuelState } from '../src/sim/duel.js';
 
 const DIR = 'public/assets/world/people/';
@@ -45,6 +45,13 @@ describe('faces', () => {
   });
   it('packs into a float32 without loss', () => {
     const f = new Face(1); f.w.set([1, 0.5, 0.25, 1]); const p = f.pack(); expect(Math.fround(p)).toBe(p); expect(unpack(p)).toEqual([63, 32, 16, 31]); expect(p).toBeGreaterThan(8388607);
+  });
+});
+
+describe('camera in a crowd', () => {
+  it('leaves out only whoever it is standing in', () => {
+    const at = (x, z) => { const m = new Array(16).fill(0); m[12] = x; m[14] = z; return m; }, eye = { x: 0, y: 1.6, z: 0 };
+    expect(inLens(at(0.3, 0.3), eye)).toBe(true); expect(inLens(at(0, 1), eye)).toBe(false); expect(inLens(at(0, 0), { ...eye, y: 6 })).toBe(false);
   });
 });
 

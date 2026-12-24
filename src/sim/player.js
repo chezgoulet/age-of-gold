@@ -244,7 +244,7 @@ export function retirementSummary(world) {
     hall: hallOfFame(p),
     familyRescued,
     defeated,
-    wealth: p.gold,
+    wealth: Math.round(p.gold + (p.banked || 0)),
     stats: { ...p.stats },
   };
 }
@@ -255,7 +255,7 @@ export function createHeir(world, { name, specialty, nation }) {
   const old = world.player;
   const heir = createPlayer({ name, specialty, nation, era: { startYear: world.time.year, startFame: 0, gold: 0 }, seed: world.seed });
   heir.fame = Math.floor(old.fame * 0.25);
-  heir.gold = Math.floor(old.gold * 0.5);
+  heir.gold = Math.floor((old.gold + (old.banked || 0)) * 0.5);
   heir.skillPoints = 2 + Math.floor(old.fame / 30);
   heir.skills = old.skills.slice(0, Math.floor(old.skills.length * 0.4));
   heir.age = 20;

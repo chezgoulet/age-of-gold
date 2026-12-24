@@ -3,7 +3,7 @@
 ## Commands
 
 ```bash
-npm test                 # Vitest: 347 tests, simulation/content/saves/replay/playstyles
+npm test                 # Vitest: 449 tests, simulation/content/saves/replay/playstyles
 npm run build            # production bundle (Vite/Rolldown)
 npm run dev              # dev server
 GAME_URL=http://localhost:5173/ node scripts/smoke.mjs
@@ -70,7 +70,8 @@ governor, duel, dance, battle, stealth, land, treasure, retirement, final).
 * WebGPU volumetric god-rays: active with 60 fps (`docs/qa/volumetric.json`).
 * 10-hour soak: passed in November, 0 errors, heap +29.5 MB (`docs/qa/LONG_RUNS.md`);
   not repeated on later builds.
-* Playstyles: all five styles × Easy/Normal/Hard reach fame 126 / rank #1.
+* Playstyles: whole simulated careers, two seeds per style and difficulty; see the
+  playstyles row in `COMPLETION.md` for results and limits.
 * Endings: revenge, family, romance, retirement and failure epilogues.
 * Long-run harnesses: `soak-10h.mjs` and `campaign-20h.mjs` are runnable for
   literal 10/20-hour QA; short validation reports are in `docs/qa/`.

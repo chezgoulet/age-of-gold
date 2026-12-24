@@ -4,7 +4,7 @@
     {
       "id": "montalban", "name": "Marquis de Montalban", "nation": "Spain", "title": "The Marquis",
       "flagship": "heavy_frigate", "flagshipName": "Le Courroux", "port": "havana",
-      "behavior": "hunter", "strength": 1.35, "gold": 6000, "fame": 18,
+      "behavior": "hunter", "strength": 1.35, "gold": 6000, "fame": 64,
       "family": "father", "color": "#7a2f38",
       "taunt": "Your father begged so prettily, boy. Shall I fetch him to watch you die?",
       "defeat": "The Marquis falls against his own gilded rail. Somewhere below, a prison door is unlocked.",
@@ -13,7 +13,7 @@
     {
       "id": "raymondo", "name": "Baron Raymondo", "nation": "Spain", "title": "The Baron",
       "flagship": "war_galleon", "flagshipName": "El Barón Dorado", "port": "cartagena",
-      "behavior": "raider", "strength": 1.2, "gold": 4500, "fame": 14,
+      "behavior": "raider", "strength": 1.2, "gold": 4500, "fame": 20,
       "family": "mother", "color": "#8a6a2f",
       "taunt": "Your mother's ransom was a bargain. You, I will take for free.",
       "defeat": "The Baron's galleon strikes her colors. In his cabin, a letter in your mother's hand.",
@@ -22,7 +22,7 @@
     {
       "id": "mendoza", "name": "Colonel Mendoza", "nation": "Spain", "title": "The Butcher of San Juan",
       "flagship": "ship_of_the_line", "flagshipName": "La Espada de Dios", "port": "san_juan",
-      "behavior": "patrol", "strength": 1.45, "gold": 7000, "fame": 20,
+      "behavior": "patrol", "strength": 1.45, "gold": 7000, "fame": 46,
       "family": "sister", "color": "#5b4a6e",
       "taunt": "Rebels and whores' sons. I have broken better men than you before breakfast.",
       "defeat": "Mendoza spits blood onto his own quarterdeck. His sword, offered hilt-first, is yours.",
@@ -31,7 +31,7 @@
     {
       "id": "black_bart", "name": "Black Bart", "nation": "Pirate", "title": "The Terror of the Main",
       "flagship": "frigate", "flagshipName": "Royal Fortune", "port": "nassau",
-      "behavior": "hunter", "strength": 1.3, "gold": 9000, "fame": 16,
+      "behavior": "hunter", "strength": 1.3, "gold": 9000, "fame": 32,
       "family": "brother", "color": "#2f3f4a",
       "taunt": "There is no prize on this sea worth more than a brother's betrayal. Let us settle it.",
       "defeat": "Black Bart laughs as he goes down, and tosses you a key before the sea takes him.",
