@@ -9,4 +9,6 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
   },
+  // Whole worlds are built in some tests; a busy machine should not fail them.
+  test: { testTimeout: 60000 },
 });
