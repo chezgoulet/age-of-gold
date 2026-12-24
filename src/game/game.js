@@ -74,7 +74,7 @@ import { LandBattle } from '../sim/landbattle.js';
 import { DigState, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { useLandmark, landmarkOffer, SPOTS } from '../sim/landmarks.js';
 import { deckAt } from '../render/quays.js';
-import { shoreDeck, shoreSpot } from '../render/shoreline.js';
+import { shoreDeck, shoreSpot, stairBlocks, onTower } from '../render/shoreline.js';
 import { fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFragment, noteLead, doorOf, doorNotes, buyChart, chartAmongPapers, giveChart, hoardDirections, cityDirections } from '../sim/clues.js';
 import { governorMissions, acceptQuest, questMarkers, notifyQuest, localErrand } from '../sim/quests.js';
 import { capturePort, factionsAtWar } from '../sim/politics.js';
@@ -1806,7 +1806,7 @@ export class Game {
         const onPier = !!deckAt(layout, next.x, next.z);
         const onDeck = shoreDeck(layout, next.x, next.z) != null || shoreDeck(layout, this.charPos.x, this.charPos.z) != null;
         if (!onPier && shoreDeck(layout, next.x, next.z) == null && islandHeightAt(layout, next.x, next.z) < 0.22) ok = false; // no walking into the sea
-        if (r > layout.islandRadius * 1.15) ok = false;
+        if (r > layout.islandRadius * 1.15 || stairBlocks(layout, this.charPos, next, (x, z) => walkHeightAt(layout, x, z))) ok = false;
         // Cliffs and boulder slopes are too steep to climb.
         const step = Math.hypot(next.x - this.charPos.x, next.z - this.charPos.z);
         if (!onPier && !onDeck && r > layout.plateau && step > 1e-4
@@ -1833,7 +1833,8 @@ export class Game {
       }
     }
     const layout = this.portVisual?.layout;
-    const groundY = layout ? walkHeightAt(layout, this.charPos.x, this.charPos.z) : 2.2;
+    const floor = layout ? walkHeightAt(layout, this.charPos.x, this.charPos.z) : 2.2, was = this._floorY ?? floor;
+    const groundY = this._floorY = Math.abs(floor - was) > 1.5 ? floor : was + (floor - was) * Math.min(1, dt * 14); // steps are taken in stride
     const wx = (this.portOrigin?.x || 0) + this.charPos.x;
     const wz = (this.portOrigin?.z || 0) + this.charPos.z;
     this.playerChar.setRotation(this.charHeading);
@@ -1881,6 +1882,7 @@ export class Game {
     const obstacles = layout.obstacles || [];
     let { x, z } = pos;
     for (const o of obstacles) {
+      if (o.climb) continue;
       const hw = o.w / 2 + 0.9, hd = o.d / 2 + 0.9;
       if (Math.abs(x - o.x) < hw && Math.abs(z - o.z) < hd) {
         const dx = x - o.x, dz = z - o.z;
@@ -1917,7 +1919,7 @@ export class Game {
     // Daughter, and the governor's door.
     const daughter = DAUGHTER_BY_ID.get(port.daughterId);
     if (daughter) candidates.push({ id: 'daughter', label: daughter.name, x: points.daughter?.x || 0, z: points.daughter?.z || 0, r: 3.5 });
-    for (const f of layout.shore || []) candidates.push({ id: `shore:${f.kind}`, label: SPOTS[f.kind], ...shoreSpot(f) });
+    for (const f of layout.shore || []) candidates.push({ id: `shore:${f.kind}`, label: f.kind === 'tower' && !onTower(layout, this.charPos.x, this.charPos.z) ? 'The watchtower' : SPOTS[f.kind], ask: f.kind === 'tower' && !onTower(layout, this.charPos.x, this.charPos.z) ? 'take the stair up the outside' : null, ...shoreSpot(f) });
     let best = null, bd = Infinity;
     for (const c of candidates) {
       const d = Math.hypot(c.x - this.charPos.x, c.z - this.charPos.z);
@@ -1946,7 +1948,7 @@ export class Game {
         mark: part ? `${termsFor(this.world, part).ask}${termsFor(this.world, part).cost ? ` (${termsFor(this.world, part).cost}g)` : ''}` : '',
         plaza: 'ask an old hand for the story of the place', chief: 'Speak to the cacique', mission: 'Visit the mission', shaman: 'Speak to the shaman',
       };
-      this.ui.prompt(`<b>${best.label}</b> — ${labels[best.id] || (best.id.startsWith('shore:') ? landmarkOffer(this.world, port.id, best.id.slice(6)).ask : 'interact')} <kbd>E</kbd>`);
+      this.ui.prompt(`<b>${best.label}</b> — ${best.ask || labels[best.id] || (best.id.startsWith('shore:') ? landmarkOffer(this.world, port.id, best.id.slice(6)).ask : 'interact')} <kbd>E</kbd>`);
       if (this.input.consume('interact')) this.interact(best.id, port);
     } else this.ui.prompt(null);
   }
@@ -1974,6 +1976,7 @@ export class Game {
 
   /** Search the wreck, climb the tower, deal at the pans. */
   useShore(kind, port, share = 0) {
+    if (kind === 'tower' && !onTower(this.portVisual.layout, this.charPos.x, this.charPos.z)) { this.ui.toast('The stair winds up the outside of the tower. The view is from the top.', 'info', 4000); return; }
     const o = landmarkOffer(this.world, port.id, kind);
     if (o.good && o.ready && o.qty > 0 && !share) {
       const half = Math.max(1, Math.floor(o.qty / 2)), full = GOOD_BY_ID.get(o.good).name.toLowerCase(); this._deal = { kind, port, half: o.qty > 1 };
@@ -1982,7 +1985,7 @@ export class Game {
     }
     const res = useLandmark(this.world, port.id, kind, share || 1); if (!res.ok) { this.ui.toast(res.text, 'info', 4000); return; }
     this.audio.sfx(res.chart || kind === 'wreck' ? 'discover' : res.cost ? 'coin' : 'click');
-    if (kind === 'tower' || kind === 'mole') { const f = this.portVisual.layout.shore.find((q) => q.kind === kind), e = f.pts?.at(-1) || f; this._vista = { x: e.x, y: f.pts ? 0 : f.y, z: e.z, t: 0, yaw: Math.atan2(e.x * 0.6, e.z + 40) }; }
+    if (kind === 'tower' || kind === 'mole') { const f = this.portVisual.layout.shore.find((q) => q.kind === kind), e = f.pts?.at(-1) || f; this._vista = { x: e.x, y: f.pts ? 0 : f.y, z: e.z, t: kind === 'tower' ? 2 : 0, yaw: Math.atan2(e.x * 0.6, e.z + 40) }; }
     this.ui.dialogue({ speaker: this.whoKeeps(kind), text: res.text, choices: [{ text: kind === 'tower' ? 'Down again.' : kind === 'mole' ? 'Much obliged.' : 'Good.' }] });
     if (res.sails?.length) this.ui.toast('Pricked on your chart for three days.', 'info', 4000);
     this.autosave?.();

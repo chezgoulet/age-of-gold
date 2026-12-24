@@ -12,24 +12,27 @@ const WHARVES = ['nassau', 'maracaibo', 'montserrat', 'gibraltar', 'villa_hermos
 const STRAND = ['tortuga', 'grand_bahama', 'florida_keys', 'nombre_de_dios', 'rio_de_la_hacha', 'coro', 'ile_a_vache', 'roatan_haven', 'nassau_haven'];
 export const PIER = { x0: -5.4, x1: 5.4, z0: 38, z1: 84, y: 1.62 };
 const GATE_Z = 42.6;
+const STEP = { x: 4.28, z: 52.2, d: 2.7, y: 1.94 }; // one tread up from the pier to a quay
 
 /** What a port's waterfront is made of. Decks are the flat ground people can walk on over the water. */
 export function planQuays(id, village = false) {
   const side = new RNG(id, 'front').next() < 0.5 ? 1 : -1, Y = 2.26;
   const kind = village ? 'jetty' : ROYAL.includes(id) ? 'royal' : LONG.includes(id) ? 'long' : WHARVES.includes(id) ? 'wharves' : STRAND.includes(id) ? 'strand' : 'quays';
-  const deck = (x0, x1, z0, z1, mat, y = Y) => ({ x0, x1, z0, z1, y, mat }), pair = (mat) => [deck(5.4, 19.4, 44, 61, mat), deck(-19.4, -5.4, 44, 61, mat)];
+  const deck = (x0, x1, z0, z1, mat, y = Y) => ({ x0, x1, z0, z1, y, mat }), pair = (mat) => [deck(4.9, 19.4, 44, 61, mat), deck(-19.4, -4.9, 44, 61, mat)];
   // The flagship lies along the pier's east side, so anything reaching out over the water goes west.
-  const decks = { royal: () => pair('stone'), quays: () => pair('stone'), long: () => [side > 0 ? deck(5.4, 31, 44, 61, 'stone') : deck(-31, -5.4, 44, 61, 'stone')],
-    wharves: () => [...pair('wood'), deck(-19.4, -15.2, 61, 82, 'wood')], strand: () => [deck(-15, -5.4, 75.5, 84, 'wood', PIER.y)], jetty: () => [] }[kind]();
+  const decks = { royal: () => pair('stone'), quays: () => pair('stone'), long: () => [side > 0 ? deck(4.9, 31, 44, 61, 'stone') : deck(-31, -4.9, 44, 61, 'stone')],
+    wharves: () => [...pair('wood'), deck(-19.4, -15.2, 61, 82, 'wood')], strand: () => [deck(-15, -4.9, 75.5, 84, 'wood', PIER.y)], jetty: () => [] }[kind]();
   return { kind, side, decks, pier: kind === 'royal' ? 'stone' : 'wood', gate: kind === 'royal' ? { z: GATE_Z, half: 5, w: 2.6, d: 1.9 } : null };
 }
 /** The gate's piers, for whatever has to walk round them. */
 export const gateBlocks = (q) => (q.gate ? [-1, 1].map((s) => ({ x: s * (q.gate.half + q.gate.w / 2), z: q.gate.z, w: q.gate.w + 0.3, d: q.gate.d + 0.3 })) : []);
 /** The deck underfoot at a point, if there is one: { y, mat }. */
 export function deckAt(layout, x, z) {
-  if (Math.abs(x) < PIER.x1 && z > PIER.z0 && z < PIER.z1) return { y: PIER.y, mat: layout.quay?.pier || 'wood', pier: true };
-  for (const d of layout.quay?.decks || []) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) return d;
-  return null;
+  const decks = layout.quay?.decks || [];
+  for (const d of decks) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) return d;
+  if (Math.abs(x) >= PIER.x1 || z <= PIER.z0 || z >= PIER.z1) return null;
+  const step = Math.abs(x) > STEP.x && Math.abs(z - STEP.z) < STEP.d / 2 && decks.some((d) => d.y > PIER.y && Math.sign(d.x0 + d.x1) === Math.sign(x));
+  return { y: step ? STEP.y : PIER.y, mat: layout.quay?.pier || 'wood', pier: true };
 }
 /** Whether a point is on or near the built waterfront. */
 export const byQuay = (layout, x, z, pad = 3) => (Math.abs(x) < PIER.x1 + pad && z > PIER.z0 - pad && z < PIER.z1 + pad) || (layout.quay?.decks || []).some((d) => x > d.x0 - pad && x < d.x1 + pad && z > d.z0 - pad && z < d.z1 + pad);
@@ -99,7 +102,7 @@ export function buildHarbour(scene, layout, parent, { detail = 2 } = {}) {
       if (detail) { k.beam('timber', [s * 4.5, -0.6, z], [-s * 4.5, 1.2, z], 0.16, [0.7, 0.62, 0.54]); if (!open) for (let r = 0; r < 3; r++) k.cyl('thatch', s * 4.55, 1.75 + r * 0.09, z, 0.27, 0.27, 0.08, 8, [0.75, 0.62, 0.42]); }
     }
   }
-  for (const d of q.decks) { const e = { ...d }; if (e.x0 === 5.4) e.x0 = 4.9; if (e.x1 === -5.4) e.x1 = -4.9; (d.mat === 'stone' ? masonry : (K, D) => planking(K, rng, D, detail))(k, e); }
+  for (const d of q.decks) { const e = { ...d }; if (d.y > PIER.y) { const s = Math.sign(d.x0 + d.x1), w = 4.9 - STEP.x; if (Math.min(Math.abs(d.x0), Math.abs(d.x1)) < 5) k.box(q.pier === 'stone' ? 'ashlar' : 'planks', s * (STEP.x + w / 2), (STEP.y + 1.5) / 2, STEP.z, w, STEP.y - 1.5, STEP.d, q.pier === 'stone' ? [1, 1, 1] : [1.9, 1.7, 1.45]); } (d.mat === 'stone' ? masonry : (K, D) => planking(K, rng, D, detail))(k, e); }
   if (q.gate) seaGate(k, q.gate, [[0.93, 0.86, 0.72], [0.9, 0.72, 0.5], [0.88, 0.8, 0.7]][rng.int(0, 2)]);
   k.poly('setts', [[-4.6, top, 45.2], [4.6, top, 45.2], [4.6, TOWN_Y + 0.02, 41.8], [-4.6, TOWN_Y + 0.02, 41.8]], [0, 1, 0]);
   return k.build(scene, parent, `harbour_${layout.portId}`);

@@ -28,7 +28,7 @@ import { Hearths } from './commons.js';
 import { planTown, planCommons, frontOf, localSize } from './townplan.js';
 import { townName } from '../sim/gossip.js';
 import { rocksReady, scatterRocks } from './rocks.js';
-import { planShore, buildShore, shoreDeck, shoreHands } from './shoreline.js';
+import { planShore, buildShore, shoreDeck, shoreHands, shoreBlocks } from './shoreline.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
 const MAT_CACHE = new Map();
@@ -617,7 +617,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     heightAt: (x, z) => walkHeightAt(layout, x, z),
     free: (x, z, r) => !inHouse(x, z, r) && !(Math.abs(x) < 3 + r && z > -8) && !dressing.clutter.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r),
   });
-  layout.clutter = [...dressing.clutter, ...furniture.clutter]; dressing.seats.push(...furniture.seats);
+  layout.clutter = [...dressing.clutter, ...furniture.clutter, ...shoreBlocks(layout)]; dressing.seats.push(...furniture.seats);
   layout.spots = furniture.spots;
   // Hearths: camp and kitchen fires, and smoke from the chimneys of northern towns.
   for (const h of furniture.hearths) if (h.fire) nightLights.push(new Vector3(h.x, h.y + 0.7, h.z));

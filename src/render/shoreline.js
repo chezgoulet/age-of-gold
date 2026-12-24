@@ -43,7 +43,7 @@ export function planShore(layout) {
       if (c) { out.push({ kind, ...c, y: rough(c.x, c.z, 3).lo }); layout.clear.push({ ...c, r: 19 }); layout.obstacles.push({ x: c.x, z: c.z, w: 7.4, d: 7.4 }); }
     } else if (kind === 'tower') {
       const c = seek((x, z) => { const s = coastDistance(t, x, z); return s > 12 && s < 46 && z > 10 && free(x, z, 8) && rough(x, z, 4).d < 3.5; }, (x, z) => H(x, z) * 2 + z * 0.08);
-      if (c) { out.push({ kind, ...c, y: rough(c.x, c.z, 3).lo }); layout.clear.push({ ...c, r: 9 }); layout.obstacles.push({ x: c.x, z: c.z, w: 7, d: 7 }); }
+      if (c) { out.push({ kind, ...c, y: rough(c.x, c.z, 3).lo }); layout.clear.push({ ...c, r: 10 }); layout.obstacles.push({ x: c.x, z: c.z, w: 9.4, d: 9.4, climb: true }); }
     } else if (kind === 'wreck') {
       const z = r.float(82, 98), x = S * (bank(S, z) - 2); out.push({ kind, x, z, lean: S }); layout.clear.push({ x, z, r: 9 });
     }
@@ -52,13 +52,35 @@ export function planShore(layout) {
 }
 
 /** Height of a made surface under foot (mole, stilt deck, plank way, salt pan), or null. */
+/** A watchtower's stair winds once round the outside: a rises from a0 through TURN to a landing, then in through the parapet. */
+const TURN = 4.4, LANDING = 0.5, TOP = 9.65, STEPS = 48, RIM = 4.75;
+const stairFoot = (f) => Math.atan2(f.z, f.x) + 1.15;
+function towerDeck(f, x, z) {
+  const dx = x - f.x, dz = z - f.z, r = Math.hypot(dx, dz); if (r > RIM) return null;
+  const turn = (((Math.atan2(dz, dx) - stairFoot(f)) % 6.28319) + 6.28319) % 6.28319, top = f.y + TOP, WALL = top + 1, door = Math.abs(turn - TURN - LANDING / 2) < 0.2;
+  if (r < 0.75) return WALL; if (r < 2.4 || (r < 3.7 && door)) return top;
+  if (turn > TURN + LANDING) return r < 3.7 ? WALL : null;
+  return r < 3.6 || r > 4.5 ? WALL : f.y + TOP * Math.min(1, Math.ceil(turn / TURN * STEPS) / STEPS);
+}
+/** Whether a point stands on top of a watchtower. */
+export const onTower = (layout, x, z) => (layout.shore || []).some((f) => f.kind === 'tower' && Math.hypot(x - f.x, z - f.z) < 2.6);
+/** Stairs and parapets: nobody steps more than half a metre up or down beside a tower, or through its wall. */
+export function stairBlocks(layout, from, to, heightAt) {
+  if (!(layout.shore || []).some((f) => f.kind === 'tower' && Math.hypot(to.x - f.x, to.z - f.z) < RIM + 1)) return false;
+  return Math.abs(heightAt(to.x, to.z) - heightAt(from.x, from.z)) > 0.55;
+}
+/** Round things on the shore that must be walked about: the hull of a wreck. */
+export const shoreBlocks = (layout) => (layout.shore || []).filter((f) => f.kind === 'wreck').flatMap((f) => Array.from({ length: 15 }, (_, i) => { const u = (i - 7) * 1.32; return { x: f.x, z: f.z + u, r: hullBeam(u) + 0.25 }; }));
+const HULL = 19, hullBeam = (u) => 3.1 * Math.pow(Math.max(0.03, 1 - Math.pow(Math.abs(u / (HULL / 2)), 2.4)), 0.7);
+
 export function shoreDeck(layout, x, z) {
   for (const f of layout.shore || []) {
     if (f.kind === 'salt') { if (Math.abs(x - f.x) < 17.6 && Math.abs(z - f.z) < 13.9) return f.y + 0.12; }
     else if (f.kind === 'mole') {
       const e = f.pts[f.pts.length - 1]; if (Math.hypot(x - e.x, z - e.z) < 4.4) return 2.46;
       for (let i = 1; i < f.pts.length; i++) { const a = f.pts[i - 1], b = f.pts[i], dx = b.x - a.x, dz = b.z - a.z, u = ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz); if (u >= -0.05 && u <= 1.05 && Math.hypot(x - a.x - dx * u, z - a.z - dz * u) < 2.2) return 2.17; }
-    } else if (f.kind === 'stilts') for (let n = 0; n < f.huts.length; n++) {
+    } else if (f.kind === 'tower') { const y = towerDeck(f, x, z); if (y != null) return y; }
+    else if (f.kind === 'stilts') for (let n = 0; n < f.huts.length; n++) {
       const h = f.huts[n], side = h.yaw % 2, W = h.w / 2 + 0.6, D = h.w * 0.41 + 0.6; if (Math.abs(x - h.x) < (side ? D : W) && Math.abs(z - h.z) < (side ? W : D)) return 1.82;
       if (n % 2 === 0) { if (Math.abs(z - h.z) < 0.6 && (x - h.x) * (x - h.shore) < 0) return 1.8; }
       else { const p = f.huts[n - 1], u = (z - p.z) / (h.z - p.z); if (u > 0 && u < 1 && Math.abs(x - p.x - (h.x - p.x) * u) < 0.6) return 1.8; }
@@ -84,8 +106,9 @@ export function shoreHands(layout) {
       const q = Math.round(Math.atan2(f.x, f.z + 60) / (Math.PI / 2)) * Math.PI / 2, c = Math.cos(q), s = Math.sin(q), at = (x, z) => ({ x: f.x + x * c + z * s, z: f.z - x * s + z * c });
       for (const n of [0, 1]) { const S = n ? -1 : 1; out.push({ kind: 'mill', role: 'miller', posts: [{ ...at(S * 0.6, 4.6), yaw: q + Math.PI, state: 'interact', unload: true }, { ...at(S * 6.5, 6.4), yaw: q + S * 1.57, state: 'workFix', load: true }, { ...at(S * 4.4, 8.2), yaw: q + (n ? 1.2 : -1.2), state: n ? 'armsFolded' : 'talk' }].filter((p) => Math.abs(H(p.x, p.z) - H(f.x, f.z)) < 3) }); }
     } else if (f.kind === 'tower') {
-      const a = Math.atan2(f.x, f.z), at = (d, r) => ({ x: f.x + Math.sin(a + d) * r, z: f.z + Math.cos(a + d) * r }), p = [at(0, 4.6), at(0.55, 5.4), at(-0.5, 5.6)];
+      const a = Math.atan2(f.x, f.z), at = (d, r) => ({ x: f.x + Math.sin(a + d) * r, z: f.z + Math.cos(a + d) * r }), p = [at(0, 6.0), at(0.5, 6.4), at(-0.45, 6.6)];
       out.push({ kind: 'tower', role: 'lookout', awake: true, posts: p.map((q, i) => ({ ...q, yaw: i ? a : a + Math.PI, state: i === 1 ? 'armsFolded' : 'idle', night: i ? 'workLantern' : 'idle' })) });
+      out.push({ kind: 'tower', role: 'lookout', awake: true, posts: [at(-0.5, 1.75), at(-1.5, 1.8), at(-1.0, 1.7)].map((q, i) => ({ ...q, yaw: a - [0.4, 1.4, 0.9][i], state: i === 1 ? 'railLean' : 'armsFolded', night: 'workLantern' })) });
     } else if (f.kind === 'stilts') f.huts.forEach((h, n) => {
       if (n % 2) return; const s = Math.sign(h.shore - h.x), near = h.x + s * (h.w * (h.yaw % 2 ? 0.41 : 0.5) + 0.35);
       out.push({ kind: 'stilts', role: 'fisher', female: n % 4 === 2, posts: [{ x: near, z: h.z, yaw: -s * 1.57, state: 'interact' }, { x: near + s * 1.6, z: h.z, yaw: 0, state: 'armsFolded' }, { x: h.shore + s * 2.5, z: h.z, yaw: -s * 1.57, state: 'workFix' }, { x: h.shore + s * 4.2, z: h.z, yaw: s * 1.2, state: 'idle' }] });
@@ -97,7 +120,7 @@ export function shoreHands(layout) {
 export function shoreSpot(f) {
   if (f.kind === 'mole') { const e = f.pts[f.pts.length - 1]; return { x: e.x, z: e.z, r: 5 }; }
   if (f.kind === 'stilts') return { x: f.huts[0].x, z: f.huts[0].z, r: 6 };
-  return { x: f.x, z: f.z, r: { wreck: 11, salt: 19, mill: 8, tower: 8 }[f.kind] };
+  return { x: f.x, z: f.z, r: { wreck: 11, salt: 19, mill: 8, tower: 9 }[f.kind] };
 }
 
 const OLD = [1.05, 0.97, 0.86], GREY = [1.15, 1.12, 1.05], STONE = [0.86, 0.82, 0.74], WET = [0.42, 0.42, 0.36], SALT = [0.92, 0.92, 0.94];
@@ -169,15 +192,33 @@ function mill(k, f, scene, parent, id, detail) {
 }
 
 function tower(k, f) {
-  const y = f.y - 0.5; k.cyl('rubble', f.x, y, f.z, 3.4, 2.85, 9.2, 18, [0.95, 0.91, 0.84]); k.cyl('ashlar', f.x, y + 9.2, f.z, 3.0, 3.35, 0.5, 18, STONE); k.cyl('rubble', f.x, y + 9.7, f.z, 3.35, 3.35, 0.45, 18, [0.95, 0.91, 0.84]);
-  for (let i = 0; i < 9; i++) { const a = i * 0.698; k.cyl('rubble', f.x + Math.cos(a) * 2.95, y + 10.1, f.z + Math.sin(a) * 2.95, 0.5, 0.46, 0.85, 6, [0.95, 0.91, 0.84]); }
+  const y = f.y - 0.5; k.cyl('rubble', f.x, y, f.z, 3.4, 2.85, 9.2, 18, [0.95, 0.91, 0.84]); k.cyl('ashlar', f.x, y + 9.15, f.z, 2.8, 3.35, 0.55, 18, STONE); k.cyl('rubble', f.x, y + 9.7, f.z, 3.35, 3.35, 0.45, 18, [0.95, 0.91, 0.84]);
+  const foot = stairFoot(f), door = foot + TURN + LANDING / 2;
+  // The stair: solid masonry, a tread to each step and a kerb to keep a boot from the edge.
+  const at = (a, r, h) => [f.x + Math.cos(a) * r, h, f.z + Math.sin(a) * r], base = f.y - 1.5;
+  const wedge = (a, b, h, tint) => {
+    const m = (a + b) / 2, out = [Math.cos(m), 0, Math.sin(m)], K = 0.85, w = [0.95, 0.91, 0.84];
+    k.poly('setts', [at(a, 2.7, h), at(a, 4.62, h), at(b, 4.62, h), at(b, 2.7, h)], [0, 1, 0], tint);
+    k.poly('rubble', [at(a, 4.88, base), at(b, 4.88, base), at(b, 4.88, h + K), at(a, 4.88, h + K)], out, w);
+    k.poly('rubble', [at(a, 4.6, h), at(b, 4.6, h), at(b, 4.6, h + K), at(a, 4.6, h + K)], out.map((v) => -v), w);
+    k.poly('ashlar', [at(a, 4.56, h + K), at(a, 4.94, h + K), at(b, 4.94, h + K), at(b, 4.56, h + K)], [0, 1, 0], STONE);
+    return m;
+  };
+  for (let i = 0; i < STEPS; i++) {
+    const a = foot + i / STEPS * TURN, b = foot + (i + 1) / STEPS * TURN, h = f.y + (i + 1) / STEPS * TOP; wedge(a, b, h, [0.95, 0.9, 0.82]); const back = [Math.sin(a), 0, -Math.cos(a)], lo = h - TOP / STEPS;
+    k.poly('ashlar', [at(a, 2.7, lo), at(a, 4.62, lo), at(a, 4.62, h), at(a, 2.7, h)], back, STONE); k.poly('ashlar', [at(a, 4.6, lo), at(a, 4.88, lo), at(a, 4.88, h + 0.85), at(a, 4.6, h + 0.85)], back, STONE);
+  }
+  for (let i = 0; i < 4; i++) wedge(foot + TURN + i / 4 * LANDING, foot + TURN + (i + 1) / 4 * LANDING, f.y + TOP, [0.95, 0.9, 0.82]);
+  const end = foot + TURN + LANDING, over = [-Math.sin(end), 0, Math.cos(end)]; k.poly('rubble', [at(end, 2.7, base), at(end, 4.88, base), at(end, 4.88, f.y + TOP), at(end, 2.7, f.y + TOP)], over, [0.95, 0.91, 0.84]);
+  k.beam('ashlar', at(end - 0.03, 2.9, f.y + TOP + 0.42), at(end - 0.03, 4.8, f.y + TOP + 0.42), 0.84 / 2 + 0.42, STONE);
+  for (let i = 0; i < 9; i++) { const a = door + (i + 0.5) * 0.698; k.cyl('rubble', f.x + Math.cos(a) * 2.95, y + 10.1, f.z + Math.sin(a) * 2.95, 0.5, 0.46, 0.85, 6, [0.95, 0.91, 0.84]); }
   for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.4; k.box('timber', f.x + Math.cos(a) * 3.0, y + 3 + i * 2, f.z + Math.sin(a) * 3.0, 0.7, 1.0, 0.7, [0.22, 0.19, 0.16]); }
   k.cyl('iron', f.x, y + 10.1, f.z, 0.16, 0.16, 1.5, 6); k.cyl('iron', f.x, y + 11.5, f.z, 0.3, 0.62, 0.55, 8); return { x: f.x, y: y + 12.2, z: f.z }; // cresset, lit when a sail is seen
 }
 
 function wreck(k, f, H) {
-  const L = 19, T = f.lean * 0.34, by = Math.min(0.9, H(f.x, f.z)) - 1.3, P = (u, w, h) => { const X = w * Math.cos(T) - h * Math.sin(T), Y = w * Math.sin(T) + h * Math.cos(T); return [f.x + X, by + Y, f.z + u]; };
-  const beam = (u) => 3.1 * Math.pow(Math.max(0.03, 1 - Math.pow(Math.abs(u / (L / 2)), 2.4)), 0.7), sheer = (u) => 3.6 + 1.5 * Math.pow(u / (L / 2), 2), W = [1.5, 1.42, 1.3];
+  const L = HULL, T = f.lean * 0.34, by = Math.min(0.9, H(f.x, f.z)) - 1.3, P = (u, w, h) => { const X = w * Math.cos(T) - h * Math.sin(T), Y = w * Math.sin(T) + h * Math.cos(T); return [f.x + X, by + Y, f.z + u]; };
+  const beam = hullBeam, sheer = (u) => 3.6 + 1.5 * Math.pow(u / (L / 2), 2), W = [1.5, 1.42, 1.3];
   for (let i = 0; i < 10; i++) k.beam('timber', P(-L / 2 + i * L / 10, 0, 0.2), P(-L / 2 + (i + 1) * L / 10, 0, 0.2), 0.5, W);
   for (let i = 1; i < 17; i++) { // ribs, more broken towards the stern
     const u = -L / 2 + i * L / 17, B = beam(u); for (const s of [-1, 1]) { const top = sheer(u) * (s === Math.sign(f.lean) ? 0.96 : [1, 0.55, 0.85, 0.35, 0.7][i % 5]); let q = P(u, 0, 0.2); for (let j = 1; j <= 5; j++) { const h = top * j / 5, w = B * Math.pow(Math.min(1, h / 2.2 + 0.12), 0.5), n = P(u, s * w, h); k.beam('timber', q, n, 0.24, W); q = n; } }

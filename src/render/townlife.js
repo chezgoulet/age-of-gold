@@ -224,7 +224,8 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     // Never share a spot with the captain: give ground.
     if (p && !a.spot?.seat) { const e = Math.hypot(a.x - p.x, a.z - p.z); if (e < 1.1) { const k = (1.1 - e) * Math.min(1, dt * (e < 0.7 ? 14 : 3.5)), ux = e > 0.01 ? (a.x - p.x) / e : 1, uz = e > 0.01 ? (a.z - p.z) / e : 0; if (nav.free(a.x + ux * k, a.z + uz * k)) { a.x += ux * k; a.z += uz * k; } else if (nav.free(a.x - uz * k, a.z + ux * k)) { a.x -= uz * k; a.z += ux * k; } } }
     a.yaw = turn(a.yaw, a.yawTo, Math.min(1, dt * 7));
-    c.setPosition(a.x, heightAt(a.x, a.z) + 0.02 + (a.mode === 'do' && a.spot?.seat ? SEAT_Y : 0), a.z); c.setRotation(a.yaw);
+    const floor = heightAt(a.x, a.z); a.floor = Math.abs(floor - (a.floor ?? 1e9)) > 1.5 ? floor : a.floor + (floor - a.floor) * Math.min(1, dt * 12); // a stride takes a step smoothly
+    c.setPosition(a.x, a.floor + 0.02 + (a.mode === 'do' && a.spot?.seat ? SEAT_Y : 0), a.z); c.setRotation(a.yaw);
     c.update(dt, c.state === 'walk' ? 0.36 + (a.walkSpeed - 1.15) : c.state === 'run' ? 0.9 : 0, 0);
   }
 

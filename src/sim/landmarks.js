@@ -38,7 +38,7 @@ export function sailsInSight(world, portId, reach = 1800) {
 export function landmarkOffer(world, portId, kind) {
   const port = world.ports[portId], ready = landmarkReady(world, portId, kind);
   if (kind === 'wreck') return { ready, ask: ready ? 'search her timbers' : 'picked clean until the next big sea' };
-  if (kind === 'tower') return { ready: true, ask: 'climb for a sight of the sea' };
+  if (kind === 'tower') return { ready: true, ask: 'look out over the sea' };
   if (kind === 'mole') return { ready: true, ask: 'ask the keeper what has passed' };
   if (SOURCE[kind]) {
     const [good, tons, share] = SOURCE[kind], g = port.market[good]; if (!g) return { ready: false, ask: 'nobody is working here' };

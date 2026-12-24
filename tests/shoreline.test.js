@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { PORTS } from '../src/sim/content.js';
-import { generateTownLayout } from '../src/render/port.js';
-import { marksOf } from '../src/render/shoreline.js';
+import { generateTownLayout, walkHeightAt } from '../src/render/port.js';
+import { marksOf, stairBlocks, shoreBlocks } from '../src/render/shoreline.js';
 import { plantIsland } from '../src/render/foliage.js';
 import { rawHeight } from '../src/render/terrain.js';
 
@@ -25,4 +25,17 @@ describe('harbour landmarks', () => {
       for (const distant of [false, true]) expect(plantIsland(l, { distant }).filter((p) => l.clear.some((c) => Math.hypot(p.x - c.x, p.z - c.z) < c.r)).length).toBe(0);
     }
   }, 60000);
+  it('lets a captain climb every watchtower by its stair, and only by its stair', () => {
+    for (const p of PORTS.filter((q) => marksOf(q.id).includes('tower'))) {
+      const l = generateTownLayout(p), f = l.shore.find((q) => q.kind === 'tower'); if (!f) continue;
+      const H = (x, z) => walkHeightAt(l, x, z), seen = new Set(), todo = [], q = 0.2137; for (let a = 0; a < 6.28; a += 0.1) todo.push([Math.round(Math.cos(a) * 6 / q), Math.round(Math.sin(a) * 6 / q)]);
+      const walk = (blocked) => { const at = [...todo], done = new Set(); while (at.length) { const [i, j] = at.pop(), k = i + ',' + j; if (done.has(k) || Math.hypot(i, j) * q > 7) continue; done.add(k); for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const A = { x: f.x + i * q, z: f.z + j * q }, B = { x: A.x + u * q, z: A.z + v * q }; if (!stairBlocks(l, A, B, H) && !blocked?.(B)) at.push([i + u, j + v]); } } return [...done].some((k) => { const [i, j] = k.split(',').map(Number); return Math.hypot(i, j) * q < 2 && Math.hypot(i, j) * q > 1; }); };
+      expect(walk(), p.id).toBe(true);
+      const half = Math.atan2(f.z, f.x) + 1.15 + 2.2; expect(walk((B) => Math.hypot(B.x - f.x, B.z - f.z) > 3.5 && Math.hypot(B.x - f.x, B.z - f.z) < 4.7 && Math.cos(Math.atan2(B.z - f.z, B.x - f.x) - half) > 0.95), `${p.id} with the stair barred`).toBe(false);
+    }
+  });
+  it('makes the hull of a wreck something to walk round', () => {
+    const l = generateTownLayout(PORTS.find((q) => q.id === 'nassau')), f = l.shore.find((q) => q.kind === 'wreck'), c = shoreBlocks(l);
+    for (let u = -9; u <= 9; u += 0.5) expect(c.some((o) => Math.hypot(o.x - f.x, o.z - f.z - u) < o.r + 0.35)).toBe(true);
+  });
 });
