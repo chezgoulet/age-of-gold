@@ -26,6 +26,12 @@
       "text": "Boarding is decided by your crew and by your blade. Crew fight automatically while you duel the enemy captain. Strike high, mid, low, left or right (I, J, K, U, O), parry with H, feint with N, and use a pistol with P. Watch stamina: a tired swordsman is a dead one."
     },
     {
+      "id": "smuggling",
+      "category": "Economy",
+      "title": "Goods That Come In By Night",
+      "text": "Each crown forbids certain goods in its colonies: guns nearly everywhere, rum and cloth in Spanish ports, cocoa and coffee in English ones. Havens sell them cheaply. A chandler will take them by day for less than they are worth, and somebody with a cellar will pay double after dark. Lie off a town with forbidden goods aboard and press N. Choose how many hands to lead: a long string is quick and easily seen. They follow in your steps, crouch when you crouch, and stand fast when you press F. If the bell rings they drop the kegs. A customs officer who comes aboard can sometimes be bought, but look at him first; or show him the false papers, and remember what they say."
+    },
+    {
       "id": "economy",
       "category": "Economy",
       "title": "Buy Low, Sell High",

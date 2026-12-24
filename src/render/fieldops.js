@@ -76,7 +76,7 @@ export class NightWatch {
     const m = new StandardMaterial(`watchSign${c}`, this.scene); m.disableLighting = true; m.emissiveTexture = t; m.opacityTexture = t; m.backFaceCulling = false; return (S[c] = m);
   }
   update(dt, player) {
-    if ((this.sweepT = (this.sweepT || 0) - dt) <= 0) { this.sweepT = 0.4; this.restore.sweep(new Set([...this.men.map((m) => m.body), this.freed?.c])); }
+    if ((this.sweepT = (this.sweepT || 0) - dt) <= 0) { this.sweepT = 0.4; this.restore.sweep(new Set([...this.men.map((m) => m.body), this.freed?.c, ...(this.string?.men || []).map((m) => m.c)])); }
     this.clock += dt; const beat = this.clock > 0.06; if (beat) this.clock = 0;
     for (const m of this.men) {
       const { g, body } = m, y = this.heightAt(g.x, g.z), v = Math.hypot(g.x - m.px, g.z - m.pz) / Math.max(dt, 1e-3); m.px = g.x; m.pz = g.z; m.yaw = turnTo(m.yaw, g.heading, dt * 9);
@@ -97,6 +97,19 @@ export class NightWatch {
       }
       m.fan.updateVerticesData('position', m.pos); m.fan.updateVerticesData('color', m.col);
     }
+    // The string of hands, each with a keg, and the lantern they are making for.
+    const run = this.stealth.runners;
+    if (run && this.visual.throng) {
+      const R = this.string ||= this.muster(run);
+      for (const m of R.men) {
+        const { h, c } = m, y = this.heightAt(h.x, h.z), gone = h.state === 'taken'; c.root.setEnabled(!gone); m.keg.setEnabled(!gone && h.load > 0); if (gone) continue;
+        m.yaw = turnTo(m.yaw, h.yaw, dt * 10); c.setPosition(h.x, y, h.z); c.setRotation(m.yaw);
+        const pose = h.low && h.state === 'follow' ? (h.v > 0 ? 'crouchWalk' : 'crouch') : h.load && h.v > 0 ? 'workCarry' : null; if (pose !== m.pose) { m.pose = pose; if (pose) c.setBaseState(pose); else c.setIdleMode(); }
+        c.update(dt, h.v > 5.5 ? 1 : h.v > 0 ? 0.6 : 0);
+        if (h.load) { const o = this.visual.root.position, l = c.handMatrix('l', m1).getTranslation(), r = c.handMatrix('r', m1).getTranslation(); m.keg.position.set((l.x + r.x) / 2 - o.x + Math.sin(m.yaw) * 0.12, (l.y + r.y) / 2 - o.y + 0.04, (l.z + r.z) / 2 - o.z + Math.cos(m.yaw) * 0.12); m.keg.rotation.set(0, m.yaw, Math.PI / 2); }
+      }
+      R.flame.scaling.setAll(1 + Math.sin(performance.now() * 0.011) * 0.06);
+    }
     // The freed prisoner keeps at your heels.
     if (this.stealth.prisonerFreed && this.visual.throng) {
       const f = (this.freed ||= (() => { const p = this.stealth.prison, c = this.visual.throng.actor({ kind: 'beggar', ...this.stealth.prisoner?.look, name: this.stealth.prisoner?.kin ? `kin_${this.stealth.prisoner.kin}` : 'freed_prisoner' }); c.root.parent = this.visual.root; return { c, x: p.x, z: p.z, yaw: 0, trail: [] }; })());
@@ -109,7 +122,22 @@ export class NightWatch {
       f.c.update(dt, v > 0 ? 0.9 : 0);
     }
   }
-  dispose() { for (const m of this.men) { m.body?.dispose(); m.light.dispose(); m.fan.dispose(); for (const p of m.marks) p.dispose(); } for (const s of Object.values(this.signs || {})) s.dispose(false, true); this.freed?.c.dispose(); this.haloMat?.dispose(false, true); this.glow.dispose(); this.lamp.dispose(); this.restore(); }
+  muster(run) {
+    const wood = new Mat('runKeg', this.scene); wood.diffuseColor = new Color3(0.3, 0.17, 0.08); wood.specularColor = new Color3(0.05, 0.05, 0.05); const hoop = new Mat('runHoop', this.scene); hoop.diffuseColor = new Color3(0.08, 0.08, 0.09); const kit = [wood, hoop];
+    const men = run.hands.map((h) => {
+      const c = this.visual.throng.actor({ kind: h.id % 3 ? 'crew' : 'dockworker', name: `runner_${h.id}` }); c.root.parent = this.visual.root;
+      const keg = MeshBuilder.CreateCylinder('runKeg', { height: 0.5, diameter: 0.33, tessellation: 14 }, this.scene); keg.material = wood; keg.parent = this.visual.root; keg.isPickable = false;
+      for (const e of [-0.19, -0.07, 0.07, 0.19]) { const b = MeshBuilder.CreateCylinder('runHoop', { height: 0.035, diameter: 0.345, tessellation: 14 }, this.scene); b.material = hoop; b.parent = keg; b.position.y = e; b.isPickable = false; }
+      return { h, c, keg, yaw: h.yaw, pose: null };
+    });
+    // Hung out over the step, where it can be seen from the end of the street.
+    const yaw = run.door.yaw ?? 0, x = run.door.x - Math.sin(yaw) * 1.35 + Math.cos(yaw) * 0.95, z = run.door.z - Math.cos(yaw) * 1.35 - Math.sin(yaw) * 0.95, y = this.heightAt(run.door.x, run.door.z) + 2.2;
+    const lamp = MeshBuilder.CreateCylinder('runLamp', { height: 0.3, diameterTop: 0.14, diameterBottom: 0.2, tessellation: 6 }, this.scene), blue = new StandardMaterial('runLamp', this.scene); blue.disableLighting = true; blue.emissiveColor = new Color3(0.35, 1.1, 4.2); lamp.material = blue; lamp.position.set(x, y, z); lamp.parent = this.visual.root; lamp.isPickable = false;
+    const hat = MeshBuilder.CreateCylinder('runLamp', { height: 0.12, diameterTop: 0.03, diameterBottom: 0.24, tessellation: 6 }, this.scene); hat.material = hoop; hat.parent = lamp; hat.position.y = 0.2; hat.isPickable = false;
+    const glow = new StandardMaterial('runHalo', this.scene), flame = MeshBuilder.CreatePlane('runHalo', { size: 4.6 }, this.scene); glow.disableLighting = true; glow.emissiveColor = new Color3(0.12, 0.42, 1.5); glow.opacityTexture = (this.haloMat ||= this.halo()).opacityTexture; glow.alphaMode = 1; glow.backFaceCulling = false; flame.material = glow; flame.billboardMode = 7; flame.parent = lamp; flame.isPickable = false; flame.renderingGroupId = 1;
+    return { men, lamp, flame, mats: [...kit, blue, glow] };
+  }
+  dispose() { if (this.string) { for (const m of this.string.men) { m.c.dispose(); m.keg.dispose(); } this.string.lamp.dispose(); for (const m of this.string.mats) m.dispose(); } for (const m of this.men) { m.body?.dispose(); m.light.dispose(); m.fan.dispose(); for (const p of m.marks) p.dispose(); } for (const s of Object.values(this.signs || {})) s.dispose(false, true); this.freed?.c.dispose(); this.haloMat?.dispose(false, true); this.glow.dispose(); this.lamp.dispose(); this.restore(); }
 }
 
 // ------------------------------------------------------------ companies

@@ -64,6 +64,7 @@ export function initPortState(base, world) {
   return state;
 }
 
+const FENCED = new Set(Object.values(ECONOMY.contraband).flat());
 export function recomputePrices(port, world) {
   for (const g of GOODS) {
     const m = port.market[g.id];
@@ -85,9 +86,15 @@ export function recomputePrices(port, world) {
   return port.market;
 }
 
+/** What may not be bought or sold openly here. */
+export function contrabandAt(port) {
+  if (!port || port.type !== 'port' || port.isHaven) return new Set();
+  return new Set((ECONOMY.contraband[port.owner] || []).filter((id) => id !== port.specialty));
+}
+
 /** What this captain is asked, or offered: the market price after haggling and the difficulty of the times. */
 export function quoteFor(world, port, goodId, side = 'buy') {
-  const h = clamp(world?.modifiers?.haggle || 0, 0, 0.35), d = world?.difficultyData?.prices ?? 1, price = priceFor(port, goodId, side);
+  const h = clamp(world?.modifiers?.haggle || 0, 0, 0.35), d = world?.difficultyData?.prices ?? 1, shut = contrabandAt(port).has(goodId), price = shut && side === 'buy' ? 0 : priceFor(port, goodId, side) * (shut ? ECONOMY.underCounter : 1);
   return price ? Math.max(1, Math.round(side === 'buy' ? price * (1 - h) * d : price * (1 + h) / d)) : 0;
 }
 
@@ -96,7 +103,8 @@ export function priceFor(port, goodId, side = 'buy') {
   if (!m) return 0;
   const dues = (port.taxRate ?? 0.05) - 0.05; // harbour dues above or below the usual twentieth
   const mult = side === 'buy' ? ECONOMY.buyMarkup * (1 + dues) : ECONOMY.sellMarkdown * (1 - dues);
-  return Math.max(1, Math.round(m.price * mult));
+  const fenced = side === 'buy' && port.isHaven && FENCED.has(goodId) ? 0.78 : 1; // it was somebody else's last week
+  return Math.max(1, Math.round(m.price * mult * fenced));
 }
 
 /** Seamen looking for a berth: a quay has only so many, and they take time to drift back. */
@@ -145,7 +153,7 @@ function slide(m, qty, side) {
   return at(side === 'buy' ? m.stock - qty / 2 : m.stock + qty / 2) / at(m.stock);
 }
 
-export function trade(world, portId, goodId, qty, side, { contraband = false } = {}) {
+export function trade(world, portId, goodId, qty, side) {
   const port = world.ports[portId];
   const ship = world.ship;
   const good = GOOD_BY_ID.get(goodId);
@@ -159,6 +167,7 @@ export function trade(world, portId, goodId, qty, side, { contraband = false } =
 
   if (side === 'buy') {
     if (!world.flags.atPort) return { ok: false, reason: 'Must be in port' };
+    if (!unit) return { ok: false, reason: 'Forbidden here, by order of the governor' };
     qty = Math.min(qty, Math.floor(m.stock));
     if (qty <= 0) return { ok: false, reason: 'Out of stock' };
     const free = cargoFree(ship);
@@ -173,16 +182,13 @@ export function trade(world, portId, goodId, qty, side, { contraband = false } =
     ship.cargo[goodId] = (ship.cargo[goodId] || 0) + qty;
     ship.costBasis = ship.costBasis || {};
     ship.costBasis[goodId] = (ship.costBasis[goodId] || 0) + total;
+    (ship.lots ||= {})[goodId] = { port: portId, day: world.time.totalDays };
     m.stock -= qty;
     // Buying shifts price upward.
     m.price = Math.max(1, m.price * (1 + 0.006 * qty));
     recomputePrices(port, world);
     if (m.stock < m.target * 0.15) port.prosperity = clamp(port.prosperity - 0.01, 0, 1.2);
     world.events?.emit?.('trade', { portId, goodId, qty, side, gold: total });
-    if (contraband && ECONOMY.contraband.includes(goodId)) {
-      port.suspicion += 0.04;
-      if (port.suspicion > 1) world.events?.emit?.('customs', { portId, goodId });
-    }
     return { ok: true, qty, gold: total, price: unit };
   }
 
@@ -192,9 +198,11 @@ export function trade(world, portId, goodId, qty, side, { contraband = false } =
   if (qty <= 0) return { ok: false, reason: 'You have none' };
   // A glutted market pays less.
   const absorbed = Math.min(qty, Math.max(1, Math.floor(m.stock * 0.5)));
-  const total = Math.max(1, Math.floor(absorbed * unit * slide(m, absorbed, 'sell')));
   const heldQty = Math.max(1, held);
   ship.costBasis = ship.costBasis || {};
+  // Nobody gives more for a thing than they saw you pay for it this week.
+  const lot = ship.lots?.[goodId], known = lot?.port === portId && world.time.totalDays - lot.day < 8 ? (ship.costBasis[goodId] || 0) / heldQty * 0.95 : Infinity;
+  const total = Math.max(1, Math.floor(absorbed * Math.min(unit * slide(m, absorbed, 'sell'), known)));
   const basis = (ship.costBasis[goodId] || 0) * (absorbed / heldQty);
   ship.costBasis[goodId] = Math.max(0, (ship.costBasis[goodId] || 0) - basis);
   const profit = total - basis;
@@ -202,8 +210,8 @@ export function trade(world, portId, goodId, qty, side, { contraband = false } =
   player.stats.goldEarned += total;
   player.stats.tradeProfit = (player.stats.tradeProfit || 0) + profit;
   // A merchant's name grows with his ledger, the first thousands fastest.
-  const known = Math.floor(TRADE_RENOWN * Math.sqrt(Math.max(0, player.stats.tradeProfit) / 1000)), before = player.stats.tradeFame || 0;
-  if (known > before) { player.stats.tradeFame = known; world.awardFame(known - before, 'Trade profits'); }
+  const renown = Math.floor(TRADE_RENOWN * Math.sqrt(Math.max(0, player.stats.tradeProfit) / 1000)), before = player.stats.tradeFame || 0;
+  if (renown > before) { player.stats.tradeFame = renown; world.awardFame(renown - before, 'Trade profits'); }
   awardWealthMilestones(world);
   ship.cargo[goodId] = held - absorbed;
   if (ship.cargo[goodId] <= 0) delete ship.cargo[goodId];
@@ -319,7 +327,7 @@ export function createTradeRoute(world, { from, to, goodId, shipClass = 'fluyt',
   const route = {
     id: `route_${world.tradeRoutes.length + 1}`,
     from, to, goodId, shipClass, captain,
-    qty: Math.min(40, Math.floor((cls?.cargo ?? 100) / 2)),
+    qty: Math.min(40, Math.floor((cls?.cargo ?? 100) / 2 / (GOOD_BY_ID.get(goodId)?.weight || 1))),
     runs: 0, profit: 0, active: true, lastRunDay: world.time.totalDays,
   };
   world.tradeRoutes.push(route);
@@ -327,17 +335,23 @@ export function createTradeRoute(world, { from, to, goodId, shipClass = 'fluyt',
   return { ok: true, route, cost };
 }
 
+const ROUTE_LOSS = 0.05;
 export function tradeRouteTick(world, days) {
   const routes = world.tradeRoutes || [];
   for (const r of routes) {
     if (!r.active) continue;
-    if (world.time.totalDays - r.lastRunDay < 4) continue;
+    if (world.time.totalDays - r.lastRunDay < 10) continue;
     r.lastRunDay = world.time.totalDays;
     const from = world.ports[r.from], to = world.ports[r.to];
     if (!from || !to) continue;
+    if (contrabandAt(from).has(r.goodId) || contrabandAt(to).has(r.goodId)) { r.runs++; r.note = 'Lying idle: the goods are forbidden now'; continue; }
+    if (world.rng.next() < ROUTE_LOSS) { // the sea takes its share of other people's captains too
+      const loss = Math.min(world.player.gold, Math.round(priceFor(from, r.goodId, 'buy') * r.qty * 0.5)); world.player.gold -= loss; r.profit -= loss; r.runs++; r.note = 'Plundered on the last run'; world.log(`${r.captain} was plundered off ${to.name}. It cost you ${loss} gold.`, 'trade'); world.events?.emit?.('routeLoss', { route: r, loss }); continue;
+    }
+    r.note = null;
     const buy = priceFor(from, r.goodId, 'buy');
     const sell = priceFor(to, r.goodId, 'sell');
-    const gross = Math.max(0, (sell - buy) * r.qty);
+    const n = Math.max(1, Math.round(Math.min(r.qty, (from.market[r.goodId]?.stock || 0) * 0.08, (to.market[r.goodId]?.target || 0) * 0.04))), gross = Math.max(0, (sell - buy) * n); // no more than one quay can spare and the other wants
     const wages = Math.round(r.qty * 0.8 + 40);
     const profit = Math.round(gross - wages);
     r.runs++;
@@ -347,8 +361,8 @@ export function tradeRouteTick(world, days) {
     world.player.stats.goldEarned += Math.max(0, share);
     if (share > 0) world.events?.emit?.('routeProfit', { route: r, profit: share });
     // The route itself moves prices.
-    to.market[r.goodId] && (to.market[r.goodId].stock += r.qty);
-    from.market[r.goodId] && (from.market[r.goodId].stock -= Math.min(r.qty, from.market[r.goodId].stock));
+    to.market[r.goodId] && (to.market[r.goodId].stock += n);
+    from.market[r.goodId] && (from.market[r.goodId].stock -= Math.min(n, from.market[r.goodId].stock));
     recomputePrices(from, world); recomputePrices(to, world);
   }
 }

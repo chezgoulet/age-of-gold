@@ -427,6 +427,18 @@ try {
   await page.click('[data-action="kin-say"][data-value="2"]', { timeout: 4000 }).catch(() => {}); await page.click('.actions [data-action="close-panel"]', { timeout: 4000 }).catch(() => {});
   const home = await page.evaluate(() => ({ brother: window.__GAME__.world.player.family.brother.rescued, n: window.__GAME__.world.player.story.rescuedCount, open: window.__GAME__.game.ui.currentPanel }));
   check('the brother is bought out of gaol and met in the cabin', cabin.panel === 'kin' && cabin.room === 'cabin' && home.brother && home.n === 1 && !home.open, JSON.stringify({ cabin, home }));
+  // Run rum into Havana: the panel by key, the string by command, the cellar by a held key.
+  await page.evaluate(async () => { const G = window.__GAME__, g = G.game, w = g.world; if (g.mode === 'port') await G.leavePort(); w.politics.reputations.Spain = 40; w.ship.cargo = { food: 20, rum: 12 }; w.ship.crew = Math.max(20, w.ship.crew); await G.sailTo('havana'); await G.step(1 / 30, 5); });
+  await page.waitForTimeout(800); await page.keyboard.press('n'); await page.waitForTimeout(700);
+  const offered = await page.evaluate(() => window.__GAME__.game.ui.currentPanel);
+  await page.click('[data-action="run-men"][data-value="3"]', { timeout: 4000 }).catch(() => {}); await page.click('[data-action="run-go"]', { timeout: 4000 }).catch(() => {});
+  await page.waitForFunction(() => window.__GAME__.game.stealth?.runners && !window.__GAME__.game.crossing, null, { timeout: 60000 }).catch(() => {}); await page.waitForTimeout(1500);
+  await page.keyboard.press('f'); await page.waitForTimeout(300); const fast = await page.evaluate(() => window.__GAME__.game.stealth?.runners?.holding); await page.keyboard.press('f'); await page.waitForTimeout(200);
+  const purse = await page.evaluate(() => { const g = window.__GAME__.game, s = g.stealth, d = s.runners.door; for (const k of s.guards) { k.x = 500; k.z = 500; k.patrol = []; } Object.assign(g.charPos, { x: d.x, z: d.z }); for (const h of s.runners.hands) { h.x = d.x + 1; h.z = d.z; h.trail = []; } return g.world.player.gold; });
+  await page.waitForTimeout(400); await page.keyboard.down('e'); await page.waitForTimeout(3600); await page.keyboard.up('e');
+  const ran = await page.evaluate(() => { const g = window.__GAME__.game, r = g.stealth?.runners; return { landed: r?.landed, gold: g.world.player.gold, rum: g.world.ship.cargo.rum || 0 }; });
+  check('forbidden goods are run in by night and paid for at the cellar door', offered === 'run' && fast === true && ran.landed === 12 && ran.gold > purse && ran.rum === 0, JSON.stringify({ offered, fast, purse, ran }));
+  await page.evaluate(() => { const g = window.__GAME__.game; Object.assign(g.charPos, { x: g.stealth.exit.x, z: g.stealth.exit.z - 3 }); }); await page.waitForTimeout(400); await page.keyboard.press('e'); await page.waitForFunction(() => window.__GAME__.game.mode === 'sail' && !window.__GAME__.game.crossing, null, { timeout: 60000 }).catch(() => {});
 
   await calm(); console.log('• governorship after conquest');
   const gov2 = await page.evaluate(() => {

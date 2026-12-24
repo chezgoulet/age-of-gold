@@ -24,7 +24,7 @@
     },
     {
       "id": "smuggle_contraband", "type": "smuggle", "title": "A Quiet Cargo",
-      "brief": "Land {qty} tons of {good} at {dest} without a customs officer seeing your hold.",
+      "brief": "Find {qty} tons of {good}, which {dest} forbids, and run it in by night. A haven will sell it to you and ask nothing. Lie off {dest}, choose your hands, and get it to the cellar door past the watch.",
       "objective": "Smuggle {qty}t of {good} into {dest}",
       "reward": { "gold": [700, 1600], "fame": 3 },
       "deadlineDays": 8, "risk": 4, "contraband": true

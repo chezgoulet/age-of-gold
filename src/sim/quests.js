@@ -1,6 +1,7 @@
 // Quests: a persistent generated contract board (30+ live contracts at world
 // creation), governor missions shaped by live simulation state, and event-driven
 // progress hooks used by combat, stealth, trade, treasure and conquest.
+import { contrabandAt } from './economy.js';
 import { clamp } from '../core/rng.js';
 import { QUEST_TEMPLATES, PORTS, PORT_BY_ID, GOODS, NEMESES, LEGENDS, CITIES } from './content.js';
 import { portPosition } from './geography.js';
@@ -29,7 +30,13 @@ export function generateQuest(world, template, opts = {}) {
   const originPort = opts.origin || PORT_BY_ID.get(rng.pick(PORTS).id);
   let destPort = opts.dest || PORT_BY_ID.get(rng.pick(PORTS).id);
   if (destPort.id === originPort.id && !hoard) destPort = PORT_BY_ID.get(rng.pick(PORTS.filter((p) => p.id !== originPort.id)).id);
-  const good = rng.pick(GOODS.filter((g) => g.id !== 'food'));
+  let banned = null; // a run needs a port that forbids something
+  if (template.type === 'smuggle') {
+    const law = (p) => contrabandAt(world.ports?.[p.id] || { ...p, owner: p.nation });
+    if (!law(destPort).size) { const strict = PORTS.filter((p) => p.id !== originPort.id && law(p).size); if (!strict.length) return generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'bounty_pirate'), opts); destPort = PORT_BY_ID.get(rng.pick(strict).id); }
+    banned = law(destPort);
+  }
+  const good = rng.pick(GOODS.filter((g) => (banned ? banned.has(g.id) : g.id !== 'food')));
   const qty = rng.int(6, 24);
   const targetNames = ['The Greyhound', 'La Paloma', 'The Widow\u2019s Son', 'Black Nell', 'Santa Rosa', 'The Cormorant'];
   const target = rng.pick(targetNames);
@@ -225,11 +232,7 @@ export function questTick(world, dt) {
     if (q.type === 'hunt' && q.targetNemesis && world.nemesisState[q.targetNemesis]?.defeated) {
       completeQuest(world, q.id);
     }
-    if (q.type === 'smuggle' && world.flags.atPort === q.dest) {
-      // Completed by landing the cargo (customs risk resolved in port mode).
-      const held = world.ship?.cargo?.[q.goodId] || 0;
-      if (held >= q.qty) completeQuest(world, q.id);
-    }
+    // A smuggler's contract fills only through the cellar door: see landGoods in smuggle.js.
     if (spoiled(world, q)) completeQuest(world, q.id);
     if (q.type === 'conquest' && world.ports[q.dest]?.owner === world.player.nation) completeQuest(world, q.id);
   }

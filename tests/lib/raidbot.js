@@ -33,3 +33,25 @@ export function raid({ nav, st, dock, style = 'careful', limit = 420, desk = fal
   }
   return { end: 'slow', t: st.time, ev, freed: st.prisonerFreed, at: [p.x | 0, p.z | 0], stage };
 }
+/** A captain with a string of hands: looks round the corner first, or does not. */
+export function smuggle({ nav, st, dock, style = 'careful', limit = 700 }) {
+  const p = { x: dock.x, z: dock.z - 6, crouch: false, moving: 0, sprint: false }, r = st.runners, dt = 0.05; let path = [], think = 0, wait = 0;
+  while (st.time < limit) {
+    const back = !r.carried || st.alarm, to = back ? st.exit : r.door, careful = style === 'careful' && !st.alarm;
+    if (back && Math.hypot(p.x - st.exit.x, p.z - st.exit.z) < 7 && !st.alarm && (!r.stock || !r.out.length)) return { end: 'away', t: st.time, landed: r.landed, lost: r.lost };
+    if (!r.stock && !r.carried && Math.hypot(p.x - st.exit.x, p.z - st.exit.z) < 8.5) return { end: 'fled', t: st.time, landed: r.landed, lost: r.lost };
+    if ((think -= dt) <= 0) { think = 0.35; path = (careful ? plan(nav, st, p, to) : nav.path(p, to)) || [to]; }
+    while (path.length > 1 && Math.hypot(path[0].x - p.x, path[0].z - p.z) < 0.7) path.shift();
+    const n = path[0] || to, L = Math.hypot(n.x - p.x, n.z - p.z), h = L > 0.01 ? [(n.x - p.x) / L, (n.z - p.z) / L] : [0, 0], near = Math.min(99, ...st.guards.filter((g) => !g.knockedOut).map((g) => Math.hypot(g.x - p.x, g.z - p.z)));
+    const eyes = (x, z) => st.guards.some((g) => !g.knockedOut && st.perceive(g, { x, z, crouch: true, moving: 1 }) > 0);
+    p.crouch = careful && near < 18; p.sprint = st.alarm; let go = L > 0.3;
+    if (careful && eyes(p.x + h[0] * 2, p.z + h[1] * 2) && !eyes(p.x, p.z)) { wait += dt; if (wait < 10) go = false; else if (wait > 15) wait = 0; } else if (go) wait = Math.max(0, wait - dt * 0.3);
+    const foe = st.reach(p); if (foe && careful && st.isBehind(foe, p)) st.takedown(p, foe.id);
+    if (st.alarm && Math.hypot(p.x - st.exit.x, p.z - st.exit.z) < 6) go = false;
+    if (st.task(p) && r.near(r.door).length >= r.hands.filter((x) => x.load).length) { go = false; st.work(dt, p); } else { st.job = null; if (!back && Math.hypot(p.x - to.x, p.z - to.z) < 1) go = false; }
+    if (!r.carried && r.stock && Math.hypot(p.x - st.exit.x, p.z - st.exit.z) < 4) go = false;
+    if (go) { const v = p.crouch ? 1.7 : p.sprint ? 7.1 : 4.3, s = Math.min(L, v * dt); p.x += h[0] * s; p.z += h[1] * s; } p.moving = go ? 1 : 0;
+    st.update(dt, p); if (st.status === 'caught') return { end: 'caught', t: st.time, landed: r.landed, lost: r.lost + r.left };
+  }
+  return { end: 'slow', t: st.time, landed: r.landed, lost: r.lost };
+}

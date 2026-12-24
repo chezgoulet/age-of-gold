@@ -2,6 +2,7 @@
 // given to them: every league takes time, hands eat and are paid, prices recover
 // only as fast as they do in play, and every fight, duel and landing is fought by
 // the same rules the player fights by, and can be lost.
+import { runOffers, landGoods, dropGoods } from './smuggle.js';
 import { World } from './world.js';
 import { CREW, SHIP, TIME } from './config.js';
 import { KIN_IDS, kinKnown, isHome, kinPlace, bringHome, nemesisYields } from './kin.js';
@@ -165,7 +166,11 @@ function trader(c) {
   for (let i = 0; i < 3 && w.ship.cargo[best.g.id] > 0; i++) trade(w, c.at, best.g.id, w.ship.cargo[best.g.id], 'sell');
 }
 /** Sell whatever came aboard with the last prize. */
-function sellPlunder(c) { for (const [g, n] of Object.entries(c.w.ship.cargo)) if (GOOD_BY_ID.get(g) && c.here.market[g]) for (let i = 0; i < 3 && c.w.ship.cargo[g] > 0; i++) trade(c.w, c.at, g, c.w.ship.cargo[g], 'sell'); }
+/** What may not be sold by day goes ashore by night, and now and then into the harbour. */
+function runGoods(c) {
+  for (const o of runOffers(c.w, c.at)) { const each = Math.min(o.tons, o.each * 3 * 2); if (each < 4 || c.w.ship.crew < 12) continue; c.pass(0.4); if (c.w.rng.next() < 0.62) landGoods(c.w, c.at, o.id, each); else { dropGoods(c.w, o.id, each / 2); c.here.suspicion = Math.min(1.5, (c.here.suspicion || 0) + 0.3); } }
+}
+function sellPlunder(c) { runGoods(c); for (const [g, n] of Object.entries(c.w.ship.cargo)) if (GOOD_BY_ID.get(g) && c.here.market[g]) for (let i = 0; i < 3 && c.w.ship.cargo[g] > 0; i++) trade(c.w, c.at, g, c.w.ship.cargo[g], 'sell'); }
 /** Cruise for something worth having and not too big to take. */
 function cruise(c, nations, nights = 0.45) {
   const w = c.w, s = w.ship; w.flags.atPort = null; c.pass(nights); const mine = SHIP_BY_ID.get(s.classId).maxGuns; let e = null;

@@ -110,7 +110,9 @@ export const ECONOMY = {
   buyMarkup: 1.06,
   sellMarkdown: 0.94,
   warehouseCapacity: 400,
-  contraband: ['guns', 'powder', 'slaves', 'rum'],
+  // What each crown forbids in its colonies. A port that makes a thing may sell it.
+  contraband: { Spain: ['guns', 'rum', 'cloth'], England: ['guns', 'cocoa', 'coffee'], France: ['guns', 'rum', 'tobacco'], Netherlands: ['guns', 'salt'] },
+  underCounter: 0.7, // what a frightened chandler gives for it by daylight
   blockadePriceShock: 1.8,
   warPriceShock: 1.35,
 };

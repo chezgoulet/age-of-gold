@@ -2,7 +2,7 @@
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
 import { bears } from '../sim/hunt.js';
-import { SHIP } from '../sim/config.js';
+import { SHIP, ECONOMY } from '../sim/config.js';
 import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
@@ -14,7 +14,8 @@ import { fmt } from '../core/rng.js';
 import { WORLD, FAME, dateParts, fameTitle } from '../sim/config.js';
 import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, LEGENDS, CODEX, CITIES, TREASURES } from '../sim/content.js';
 import { musterHands } from '../sim/hands.js';
-import { quoteFor, victualOffer, loanOffer, cargoFree, bestSellPorts, sundriesStock, availabilityForShipyard } from '../sim/economy.js';
+import { bestKnown, runOffers } from '../sim/smuggle.js';
+import { contrabandAt, quoteFor, victualOffer, loanOffer, cargoFree, bestSellPorts, sundriesStock, availabilityForShipyard } from '../sim/economy.js';
 import { SPECIALISTS, crewReport, storesDays, SPECIALIST_BY_ID, shareDue } from '../sim/crew.js';
 import { repairCost, damageReport, SHOT_TYPES } from '../sim/combat.js';
 import { questSummary } from '../sim/quests.js';
@@ -33,6 +34,8 @@ const el = (tag, cls, html) => {
   return n;
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 export class UI {
   constructor(game) {
@@ -498,17 +501,34 @@ export class UI {
       <div class="actions"><button class="btn primary" data-action="close-panel">Back</button></div>`, { id: 'controls', className: 'controls-screen', closeable: true });
   }
 
+  /** An officer in the cabin, and what to say to him. */
+  customsPanel(port, { note, says, choices }) {
+    return this.showScreen(`${this.panelHeader('The Customs Officer', port.name)}<p class="flavor">${esc(note)}</p>${says ? `<p class="kin-says">\u201C${esc(says).replace(/\u201C/g, '\u2018').replace(/\u201D/g, '\u2019')}\u201D</p>` : ''}<div class="choices">${choices.map(([v, t]) => `<button class="choice-btn" data-action="customs" data-value="${v}">${esc(t)}</button>`).join('')}</div>`, { id: 'customs', className: 'mercy-screen', closeable: false });
+  }
+
+  /** What goes ashore tonight, for how much, and on how many shoulders. */
+  runPanel(world, port, buyer, offers, s) {
+    const o = offers.find((x) => x.id === s.good), most = Math.max(1, Math.min(6, Math.floor(world.ship.crew / 4))), trips = Math.ceil(o.tons / (o.each * s.men)), warm = port.suspicion || 0;
+    return this.showScreen(`${this.panelHeader('A Quiet Landing', `${port.name} \u00b7 what the crown of ${port.owner} forbids`)}
+      <p class="flavor">${esc(cap(buyer.who))} will take delivery at the cellar door, under a blue lantern. ${warm > 0.6 ? 'The town is on edge: they have doubled the lamps.' : warm > 0.25 ? 'The watch has been asking questions lately.' : 'The watch is sleepy this month.'}</p>
+      ${offers.map((x) => `<div class="list-row ${x.id === s.good ? 'chosen' : ''}"><div><strong>${esc(x.name)}: ${x.tons}t of your ${x.held}t</strong><span>${fmt(x.unit)} gold a unit by night, against ${fmt(Math.round(x.open * ECONOMY.underCounter))} from a frightened chandler by day.${x.contract ? ` Promised: ${x.contract.qty - (x.contract.progress || 0)}t, for ${fmt(x.contract.reward.gold)} gold more.` : ''}</span></div><button class="btn small ${x.id === s.good ? 'primary' : ''}" data-action="run-good" data-value="${x.id}">${x.id === s.good ? 'Tonight' : 'This instead'}</button></div>`).join('')}
+      <h3>Hands to carry it</h3><div class="row-btns">${Array.from({ length: most }, (_, i) => `<button class="btn small ${i + 1 === s.men ? 'primary' : ''}" data-action="run-men" data-value="${i + 1}">${i + 1}</button>`).join('')}</div>
+      <p class="muted">${s.men * o.each}t at a time, so ${trips === 1 ? 'one walk through the town' : `${trips} walks through the town`}. A long string is quick, and hard to hide. Worth ${fmt(o.tons * o.unit)} gold if it all gets there.</p>
+      ${this.actions([{ action: 'run-go', label: 'Lower the boats', kind: 'primary' }, { action: 'close-panel', label: 'Not tonight' }])}`, { id: 'run', className: 'run-screen', closeable: true });
+  }
+
   marketPanel(game, world, port) {
     const ship = world.ship;
-    const tab = game.uiState.marketTab || 'buy';
+    const tab = game.uiState.marketTab || 'buy', banned = contrabandAt(port), fence = banned.size ? runOffers(world, port.id).filter((o) => o.tons > 0) : [];
+    const paid = (id) => (ship.costBasis?.[id] || 0) / (ship.cargo[id] || 1), word = (b) => (b ? `${esc(b.port.name)} <b>${fmt(b.price)}</b><span class="sub">${b.age < 1 ? (b.heard ? 'heard today' : 'today') : `${b.age} day${b.age > 1 ? 's' : ''} ago`}</span>` : '<span class="sub">no word</span>');
     const rows = GOODS.map((g) => {
-      const m = port.market[g.id];
+      const m = port.market[g.id], shut = banned.has(g.id);
       const price = quoteFor(world, port, g.id, tab === 'sell' ? 'sell' : 'buy');
       const held = ship.cargo[g.id] || 0;
       const wh = port.warehouse?.[g.id] || 0;
       return `<tr>
         <td><strong>${esc(g.name)}</strong><span class="sub">${g.weight}t/unit</span></td>
-        <td>${price}</td><td>${Math.round(m.stock)}</td><td>${held}</td><td>${port.warehouseInvested ? wh : '—'}</td>
+        <td>${price ? price : '<span class="forbid">forbidden</span>'}${shut && price ? '<span class="sub">under the counter</span>' : ''}</td><td class="word">${tab === 'buy' ? word(bestKnown(world, g.id, port.id)) : held && paid(g.id) ? `${fmt(paid(g.id))}<span class="sub ${price >= paid(g.id) ? 'up' : 'down'}">${price >= paid(g.id) ? '+' : '\u2212'}${fmt(Math.abs(price - paid(g.id)))} each</span>` : held ? '<span class="sub">cost you nothing</span>' : '\u2014'}</td><td>${Math.round(m.stock)}</td><td>${held}</td><td>${port.warehouseInvested ? wh : '—'}</td>
         <td class="row-actions">
           <button class="mini" data-action="trade" data-value="${tab}:${g.id}:1">1</button>
           <button class="mini" data-action="trade" data-value="${tab}:${g.id}:10">10</button>
@@ -530,8 +550,10 @@ export class UI {
             <button class="tab ${tab === 'sundries' ? 'active' : ''}" data-action="market-tab" data-value="sundries">Chandler</button>
           </div>
         </div>
-        ${tab === 'sundries' ? `<div class="sundries">${sundriesStock(port).map((i) => { const own = world.player.items[i.id] || 0, once = own > 0 && !['gift', 'weapon'].includes(i.type); return `<div class="list-row"><div><strong>${esc(i.name)}</strong><span>${esc(i.desc)}${own ? ` <em>Aboard: ${own}.</em>` : ''}</span></div><button class="btn small" data-action="buy-item" data-value="${i.id}" ${once ? 'disabled' : ''}>${once ? 'Owned' : `${fmt(i.price)}g`}</button></div>`; }).join('')}</div>` : `<table class="market-table"><thead><tr><th>Good</th><th>Price</th><th>Stock</th><th>Hold</th><th>Store</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+        ${tab === 'sundries' ? `<div class="sundries">${sundriesStock(port).map((i) => { const own = world.player.items[i.id] || 0, once = own > 0 && !['gift', 'weapon'].includes(i.type); return `<div class="list-row"><div><strong>${esc(i.name)}</strong><span>${esc(i.desc)}${own ? ` <em>Aboard: ${own}.</em>` : ''}</span></div><button class="btn small" data-action="buy-item" data-value="${i.id}" ${once ? 'disabled' : ''}>${once ? 'Owned' : `${fmt(i.price)}g`}</button></div>`; }).join('')}</div>` : `<table class="market-table"><thead><tr><th>Good</th><th>Price</th><th>${tab === 'buy' ? 'Sells best at' : 'You paid'}</th><th>Stock</th><th>Hold</th><th>Store</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+        ${banned.size ? `<p class="muted law">By order of the governor nobody may trade in ${[...banned].map((id) => GOODS.find((g) => g.id === id).name.toLowerCase()).join(', ')} here.${fence.length ? ' Somebody would, after dark.' : ''}</p>` : port.isHaven ? '<p class="muted law">No customs, no questions. What the crowns forbid is cheapest here.</p>' : ''}
         <div class="market-foot">
+          ${fence.length ? this.actions([{ action: 'open-run', label: 'Run it in by night', kind: 'primary' }]) : ''}
           ${this.actions(this.victualActions(world, port))}
           ${port.warehouseInvested ? '' : this.actions([{ action: 'invest-warehouse', label: `Invest in a warehouse (${1200 + port.wealth * 400}g)`, kind: 'ghost' }])}
           ${this.actions([{ action: 'close-panel', label: 'Done' }, { action: 'open-tavern', label: 'Tavern', kind: 'ghost' }, { action: 'open-shipwright', label: 'Shipwright', kind: 'ghost' }])}

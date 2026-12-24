@@ -16,7 +16,8 @@ describe('ships at sea', () => {
     w.ai.update(1); expect([e.x, e.z]).toEqual(at);
   });
   it('still lets errands of state arrive', () => {
-    const w = sea(); spawnSpecial(w, 'immigrant'); const e = w.entities.find((q) => q.special); expect(e).toBeTruthy(); const d = portPosition(w.ports[e.goalPort]); e.x = d.x; e.z = d.z; w.updateShips(0.1); expect(e.alive).toBe(false);
+    const w = sea(); for (let i = 0; i < 9 && !w.entities.some((q) => q.special); i++) spawnSpecial(w, 'immigrant'); // it may draw a voyage to nowhere
+    const e = w.entities.find((q) => q.special); expect(e).toBeTruthy(); const d = portPosition(w.ports[e.goalPort]); e.x = d.x; e.z = d.z; w.updateShips(0.1); expect(e.alive).toBe(false);
   });
   it('has company on the water from the first moment', () => { const w = sea(); w.entities = []; w.ai.update(1 / 60); expect(w.entities.length).toBeGreaterThan(2); expect(w.entities.every((e) => ['merchant', 'smuggler'].includes(e.kind))).toBe(true); });
 });

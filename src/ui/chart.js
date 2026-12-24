@@ -14,12 +14,18 @@ const INK = '#4a3320', FLAG = { England: '#a8342c', France: '#2f5597', Spain: '#
 const coasts = new Map();
 function coastline(port) {
   if (coasts.has(port.id)) return coasts.get(port.id);
-  const t = terrainParams(port), out = [];
-  for (let i = 0; i < 90; i++) {
-    const a = i / 90 * TAU; let lo = 0, hi = t.islandRadius * 1.35;
+  // The surveyed outline, drawn as an engraver draws it: every cape a little bolder than it is.
+  const t = terrainParams(port), out = [], r = new RNG(port.id, 'engraver'), f = () => r.float(0, TAU), wave = [[2, r.float(0.1, 0.24), f()], [3, r.float(0.05, 0.15), f()], [5, r.float(0.03, 0.08), f()], [9, r.float(0.02, 0.045), f()], [17, 0.02, f()], [31, 0.012, f()]];
+  const long = r.float(0.78, 1), lean = f(), N = 180;
+  for (let i = 0; i < N; i++) {
+    const a = i / N * TAU; let lo = 0, hi = t.islandRadius * 1.35;
     for (let k = 0; k < 11; k++) { const m = (lo + hi) / 2; if (coastDistance(t, Math.cos(a) * m, Math.sin(a) * m) > 0) lo = m; else hi = m; }
-    out.push([Math.cos(a) * lo, Math.sin(a) * lo]);
+    const mouth = Math.max(0, 1 - Math.abs(a - Math.PI / 2) / 0.75), shore = t.islandRadius * 0.86; let q = lo + (Math.max(lo, shore) - lo) * 0.62 * (mouth > 0 ? 1 : 0); // the harbour is a bite, not a wedge
+    for (const [n, h, o] of wave) q *= 1 + Math.sin(a * n + o) * h * (1 - mouth * 0.7);
+    const c = Math.cos(a - lean), z = Math.sin(a - lean); q *= Math.min(1.22, 1 / Math.hypot(c * long, z / long) * 1.02);
+    out.push([Math.cos(a) * q, Math.sin(a) * q]);
   }
+  out.islets = Array.from({ length: r.int(0, 4) }, () => { const a = r.float(Math.PI * 0.75, Math.PI * 2.25), d = t.islandRadius * r.float(1.22, 1.5); return { x: Math.cos(a) * d, y: Math.sin(a) * d, r: t.islandRadius * r.float(0.05, 0.11), s: r.float(0.6, 1.5), t: f() }; });
   coasts.set(port.id, out); return out;
 }
 
@@ -49,6 +55,7 @@ export function drawChart(canvas, world) {
     trace(p, 1); c.strokeStyle = 'rgba(96,110,58,.38)'; c.lineWidth = 12; c.stroke(); c.restore();
     c.strokeStyle = 'rgba(74,51,32,.65)'; c.lineWidth = 1.3; for (let i = 0; i < 4; i++) { const hx = x + h.float(-17, 15), hy = y - h.float(4, 20), s = h.float(4, 8); c.beginPath(); c.moveTo(hx - s, hy + s * 0.6); c.quadraticCurveTo(hx - s * 0.2, hy - s * 0.9, hx + s, hy + s * 0.6); c.stroke(); c.beginPath(); c.moveTo(hx + s * 0.2, hy - s * 0.1); c.lineTo(hx + s * 0.4, hy + s * 0.5); c.stroke(); }
     trace(p, 1); c.strokeStyle = INK; c.lineWidth = 2.2; c.stroke();
+    { const at = portPosition(p); c.fillStyle = '#d3bb82'; c.lineWidth = 1.6; for (const q of coastline(p).islets) { c.beginPath(); c.ellipse(X(at.x) + q.x * k, Y(at.z) - q.y * k, q.r * k * q.s, q.r * k, q.t, 0, TAU); c.fill(); c.stroke(); } }
   }
   // Names, pushed clear of one another.
   const boxes = []; c.textBaseline = 'middle';

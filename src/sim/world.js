@@ -63,7 +63,7 @@ export class World {
     this.relations = {};
     for (const d of DAUGHTERS) this.relations[d.id] = { affection: 0, met: false, danced: 0, gifted: [], married: false, info: [] };
     this.story = { chapter: 0, lastNemesisDay: 0 };
-    this.tradeRoutes = [];
+    this.tradeRoutes = []; this.priceBook = {};
     this.playerPos = null;
     this.quests.maps = [];
     this.ai = new AIDirector(this);
@@ -364,7 +364,7 @@ export class World {
       ship: this.ship,
       fleet: this.fleet,
       stats: this.stats,
-      tradeRoutes: this.tradeRoutes || [],
+      priceBook: this.priceBook, tradeRoutes: this.tradeRoutes || [],
       _wageClock: this._wageClock || 0,
       _lastAgingDay: this._lastAgingDay,
       _lastPoliticsDay: this._lastPoliticsDay,
@@ -385,7 +385,7 @@ export class World {
       cityState: data.cityState, fragmentState: data.fragmentState, flags: data.flags,
       dynasty: data.dynasty, relations: data.relations, story: data.story || { chapter: 0, lastNemesisDay: 0 },
       ship: data.ship, fleet: data.fleet || [], stats: data.stats || { ticks: 0 },
-      tradeRoutes: data.tradeRoutes || [], _wageClock: data._wageClock || 0, difficultyData: DIFFICULTY[data.difficulty || 'normal'],
+      priceBook: data.priceBook || {}, tradeRoutes: data.tradeRoutes || [], _wageClock: data._wageClock || 0, difficultyData: DIFFICULTY[data.difficulty || 'normal'],
       playerPos: null,
       _lastAgingDay: data._lastAgingDay || 0, // Measured on the simulation clock, which restarts at zero with each load.
       _lastPoliticsDay: 0,

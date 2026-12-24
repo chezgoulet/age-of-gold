@@ -593,3 +593,7 @@ html[data-reduce-motion=true] #overlay.inroom{animation:none}
 .kin-card em{position:absolute;right:16px;top:16px;font-size:13px;color:#a9b6bc}.kin-card.home em{color:var(--gold)}
 .kin-says{font-family:var(--serif);font-size:21px;line-height:1.5;color:#f3e6c8;margin:14px 0 18px}
 @media(max-width:900px){.family{grid-template-columns:1fr}}
+
+/* ---------- The price book and the quiet landing ---------- */
+.market-screen .word b{color:#f0dfb4;font-weight:600}.market-screen .forbid{color:#d98a72;font-style:italic}.market-screen .sub.up{color:#8fce9b}.market-screen .sub.down{color:#e08d7c}.law{margin:8px 0 0;font-style:italic}
+.run-screen .list-row.chosen{border-color:rgba(232,194,106,.55);background:rgba(232,194,106,.07)}

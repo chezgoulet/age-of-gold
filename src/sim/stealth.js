@@ -102,24 +102,29 @@ export class StealthState {
     this.time += dt;
     this.noise = Math.max(0, this.noise - dt * 0.8);
     // Footsteps.
+    for (const e of this.runners?.update(dt, player) || []) this.emit(e.type, e);
     const carry = this.footfall(player); this.stride += dt;
+    if (this.runners && this.stride > 0.44) for (const h of this.runners.out) if (h.v > 3 && h.load && h.state === 'follow' && !this.runners.safe(h)) this.addNoise(h.x, h.z, 6, true); // a man under a keg treads heavily
     if (carry && this.stride > 0.45) { this.stride = 0; if (this.passing(player) < 0.3 || player.sprint) this.addNoise(player.x, player.z, carry, true); }
     let seen = false;
     for (const g of this.guards) {
       if (g.knockedOut) { if (this.time > g.wakes) this.rouse(g); continue; }
       this.moveGuard(g, dt, player);
-      const perception = this.perceive(g, player), dist = Math.hypot(player.x - g.x, player.z - g.z);
+      let perception = this.perceive(g, player), dist = Math.hypot(player.x - g.x, player.z - g.z), hand = null;
+      for (const h of this.runners?.out || []) { if (this.runners.safe(h)) continue; const p = this.perceive(g, { x: h.x, z: h.z, crouch: h.low, moving: h.v > 0 }) * (h.load ? 0.9 : 0.75); if (p > perception) { perception = p; hand = h; } }
+      const prey = g.prey = hand || player; if (hand) dist = Math.hypot(hand.x - g.x, hand.z - g.z);
       g.sees = perception > 0;
       if (g.sees) {
-        seen = true; this.lastSeen = { x: player.x, z: player.z };
-        const rate = perception * (0.5 + this.difficulty * 0.35) * (1 - this.passing(player, dist)) * (1 + this.wary * 0.35);
+        seen = true; this.lastSeen = { x: prey.x, z: prey.z };
+        const rate = perception * (0.5 + this.difficulty * 0.35) * (hand ? 1 : 1 - this.passing(player, dist)) * (1 + this.wary * 0.35);
         this.suspicion = clamp(this.suspicion + rate * dt * 0.9, 0, 1.2);
         g.state = this.alarm || this.suspicion > 0.65 ? 'alert' : 'suspicious';
         g.alertness = clamp(g.alertness + rate * dt, 0, 1);
         if (g.state === 'alert' && !g.shout) { g.shout = true; this.emit('spotted', { guard: g.id }); }
         // It takes a hand on the collar to be caught.
         g.grip = g.state === 'alert' && dist < 1.8 ? (g.grip || 0) + dt : 0;
-        if (g.grip > 0.7) { this.status = 'caught'; this.emit('caught', { guard: g.id }); return this.events.splice(0); }
+        if (g.grip > 0.7 && hand) { g.grip = 0; g.state = 'suspicious'; g.look = 0; this.emit('handTaken', { hand: hand.id, tons: this.runners.take(hand) }); }
+        else if (g.grip > 0.7) { this.status = 'caught'; this.emit('caught', { guard: g.id }); return this.events.splice(0); }
       } else {
         g.alertness = Math.max(0, g.alertness - dt * 0.08);
         if (!this.alarm && g.alertness < 0.05 && g.state !== 'patrol') { g.state = 'patrol'; g.shout = false; g.investigate = null; }
@@ -130,7 +135,7 @@ export class StealthState {
         b.found = true; b.wakes = Math.min(b.wakes, this.time + 6); this.suspicion = Math.min(0.95, this.suspicion + 0.3); g.alertness = 0.8; if (g.state === 'patrol') g.state = 'suspicious'; g.investigate = { x: b.x, z: b.z }; this.emit('found', { guard: b.id });
       }
     }
-    if (this.suspicion >= 1 && !this.alarm) { this.alarm = true; this.lost = 0; this.emit('alarm'); }
+    if (this.suspicion >= 1 && !this.alarm) { this.alarm = true; this.lost = 0; this.emit('alarm', { dropped: this.runners?.scatter() || 0 }); }
     if (this.alarm) {
       this.lost = seen ? 0 : this.lost + dt; this.suspicion = 1;
       if (this.lost > 12) { this.alarm = false; this.suspicion = 0.5; for (const g of this.guards) if (!g.knockedOut) { g.state = 'patrol'; g.alertness = 0; g.investigate = null; g.shout = false; } this.emit('lost'); }
@@ -144,10 +149,10 @@ export class StealthState {
   moveGuard(g, dt, player) {
     const go = (at, near, speed) => { const d = Math.hypot(at.x - g.x, at.z - g.z); if (d <= near) return false; this.walk(g, at.x, at.z, speed, dt); return true; };
     const search = () => { g.look += dt; g.heading += Math.sin(g.look * 1.7) * dt * 1.5; };
-    if (this.alarm && this.lastSeen) { if (go(g.sees ? player : this.lastSeen, g.sees ? 1 : 2.5 + (g.id % 4), 6.2)) g.look = 0; else search(); return; }
+    if (this.alarm && this.lastSeen) { if (go(g.sees ? g.prey || player : this.lastSeen, g.sees ? 1 : 2.5 + (g.id % 4), 6.2)) g.look = 0; else search(); return; }
     if (g.sees) { // he stops, holds up the lantern, and comes over if he likes it no better
-      g.heading = turnToward(g.heading, Math.atan2(player.x - g.x, player.z - g.z), 3.5 * dt);
-      if (g.state === 'alert') go(player, 1, 4.6); return;
+      g.heading = turnToward(g.heading, Math.atan2((g.prey || player).x - g.x, (g.prey || player).z - g.z), 3.5 * dt);
+      if (g.state === 'alert') go(g.prey || player, 1, 4.6); return;
     }
     if (g.state === 'alert' && this.lastSeen && !g.investigate) { g.investigate = { ...this.lastSeen }; g.look = 0; }
     if (g.investigate) {
@@ -216,6 +221,7 @@ export class StealthState {
   task(player) {
     const at = (p, r) => p && Math.hypot(player.x - p.x, player.z - p.z) < r;
     if (!this.prisonerFreed && !this.empty && at(this.prison, 3.6)) return { id: 'lock', how: this.keys ? 'keys' : player.lockpick ? 'picks' : 'force', time: this.keys ? 1.2 : player.lockpick ? 3.5 : 6 };
+    if (this.runners && at(this.runners.door, 3.6) && this.runners.near(this.runners.door).length) return { id: 'cellar', how: 'knock', time: 2.4 };
     if (!this.papers && at(this.desk, 3.6)) return { id: 'desk', how: 'read', time: 4 };
     return null;
   }
@@ -226,7 +232,7 @@ export class StealthState {
     if (this.job?.id !== t.id) this.job = { id: t.id, t: 0, bang: 0 };
     const j = this.job; j.t += dt;
     if (t.how === 'force' && (j.bang -= dt) <= 0) { j.bang = 1.3; this.addNoise(player.x, player.z, 13); this.emit('bang'); }
-    if (j.t >= t.time) { this.job = null; if (t.id === 'lock') this.freePrisoner(player); else { this.papers = true; this.emit('papers'); } return { ...t, u: 1, done: true }; }
+    if (j.t >= t.time) { this.job = null; if (t.id === 'lock') this.freePrisoner(player); else if (t.id === 'cellar') this.emit('landed', { tons: this.runners.land() }); else { this.papers = true; this.emit('papers'); } return { ...t, u: 1, done: true }; }
     return { ...t, u: j.t / t.time };
   }
 

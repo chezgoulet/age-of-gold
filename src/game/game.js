@@ -44,6 +44,7 @@ import { Afloat } from './afloat.js';
 import { Soundscape } from './soundscape.js';
 import { seasonHand, ringleader } from '../sim/hands.js';
 import { customsStop, customsChoice } from '../sim/customs.js';
+import { Runners, runOffers, buyerAt, perHand, cellarDoor, landGoods, dropGoods, askPrices, knownRoutes } from '../sim/smuggle.js';
 import { buildSimpleShip } from './scenes.js';
 import { buildBallroom, buildRuinScene, buildDigSite } from '../render/setpieces.js';
 import { shipTaken, requestLetter, pardon } from '../sim/standing.js';
@@ -85,7 +86,8 @@ import { deckAt } from '../render/quays.js';
 import { shoreDeck, shoreSpot, stairBlocks, onTower } from '../render/shoreline.js';
 import { KIN, kinAct, bringHome, nemesisYields, fatherBehind } from '../sim/kin.js';
 import { fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFragment, noteLead, doorOf, doorNotes, buyChart, chartAmongPapers, giveChart, hoardDirections, cityDirections } from '../sim/clues.js';
-import { governorMissions, acceptQuest, questMarkers, notifyQuest, localErrand } from '../sim/quests.js';
+import { frontOf } from '../render/townplan.js';
+import { governorMissions, acceptQuest, completeQuest, questMarkers, notifyQuest, localErrand } from '../sim/quests.js';
 import { capturePort, factionsAtWar } from '../sim/politics.js';
 import { spawnEncounter, nearbyShips, spawnNemesisAt } from '../sim/ai.js';
 import { BattleReplay } from '../sim/replay.js';
@@ -116,8 +118,11 @@ function squadState(q, battle) {
   return q.cover > 0.25 ? 'in cover' : q.led ? 'with you' : (q.still || 0) < 0.4 ? 'marching' : 'in the open';
 }
 
+const GIRTH = 0.45; // half the room a man needs between two walls
 /** What to do next on a night raid, and where it lies. */
 function stealthGoal(st) {
+  if (st.alarm && st.runners) return { text: 'Lose them, or make the boat', at: st.exit };
+  if (st.runners) { const r = st.runners; return r.carried && !(r.stock && !r.near({ x: r.boat.x, z: r.boat.z }, 1e9).length) ? { text: `The cellar door, ${r.carried}t of ${r.stock + r.carried}t on their shoulders`, at: r.door } : r.stock && r.out.length ? { text: `Back to the boat for the other ${r.stock}t`, at: st.exit } : { text: 'Back to the boat', at: st.exit }; }
   if (st.alarm) return { text: 'Break their line of sight, or make the boat', at: st.exit };
   if (!st.prisonerFreed && !st.empty) return { text: st.camp ? 'Reach the prisoner' : st.keys ? 'Open the cell' : 'Reach the gaol', at: st.prison };
   if (!st.papers && st.desk && !st.prisonerFreed) return { text: 'The governor\u2019s papers', at: st.desk };
@@ -661,13 +666,13 @@ export class Game {
     if (this.world?.flags.forcedRetirement && !this.world.player.retired) this._ageCall = 'forced'; // also after a reload
     if (this._ageCall && ['sail', 'port'].includes(this.mode) && !this.ui.currentPanel && !this.uiPaused) { const forced = this._ageCall === 'forced'; this._ageCall = null; this.ui.agePanel(this.world, forced); }
     if (this._mercyFor && performance.now() > this._mercyAt && this.mode === 'sail' && !this.ui.currentPanel) { const id = this._mercyFor; this._mercyFor = null; this.openMercy(id); }
-    const panel = this.ui.currentPanel, aft = panel === 'mercy' || panel === 'kin' || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${panel === 'kin' ? this._home?.id : this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
+    const panel = this.ui.currentPanel, aft = panel === 'mercy' || (panel === 'kin' || panel === 'customs') || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${panel === 'customs' ? `officer${this._customs?.stop.look.length}` : panel === 'kin' ? this._home?.id : this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
     const kind = aft ? 'cabin' : port ? roomFor(panel, port) : null;
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
       if (kind) {
-        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day, guest: panel === 'mercy' || panel === 'kin' ? this._guest : null });
-        this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin') this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
+        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day, guest: panel === 'mercy' || (panel === 'kin' || panel === 'customs') ? this._guest : null });
+        this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin') this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
       }
     }
     if (!this.room) return;
@@ -787,7 +792,9 @@ export class Game {
     if (this.dockCandidate) {
       const p = this.dockCandidate;
       const hostile = w.shunned(p.owner);
-      this.ui.prompt(hostile ? `<b>${p.name}</b> — hostile. <kbd>E</kbd> to sneak in at night · <kbd>X</kbd> attack the town` : `<b>${p.name}</b> · ${p.owner} · wealth ${p.wealth} · <kbd>E</kbd> go ashore · <kbd>X</kbd> attack`);
+      this.ui.prompt(hostile ? `<b>${p.name}</b> — hostile. <kbd>E</kbd> to sneak in at night · <kbd>X</kbd> attack the town${runOffers(w, p.id).some((o) => o.tons > 0) ? ' · <kbd>N</kbd> run goods in' : ''}` : `<b>${p.name}</b> · ${p.owner} · wealth ${p.wealth} · <kbd>E</kbd> go ashore · <kbd>X</kbd> attack${runOffers(w, p.id).some((o) => o.tons > 0) ? ' · <kbd>N</kbd> run goods in by night' : ''}`);
+      const run = !w.flags.noRun && runOffers(w, p.id).some((o) => o.tons > 0);
+      if (run && this.input.consume('feint')) { this.openRun(p.id); return; }
       if (this.input.consume('interact')) hostile ? this.cross(p.name, 'You row in without a light.', () => this.startStealth(p.id)) : this.cross(p.name, p.tagline, () => this.enterPort(p.id));
       if (this.input.consume('attackTown')) { // turning on a friendly town takes a second thought
         if (hostile || performance.now() - (this._sureOf?.[p.id] || -1e9) < 6000) { if (!hostile && w.flags.letterOfMarque === p.owner) w.flags.letterOfMarque = null; this.cross(p.name, 'The boats pull for the beach.', () => this.startLandBattle(p.id)); }
@@ -820,7 +827,7 @@ export class Game {
     if (this.mode === 'battle') return 'hold <kbd>Space</kbd> lay guns, let go to fire · <kbd>W</kbd>/<kbd>S</kbd> high/low · <kbd>C</kbd> take cover · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>R</kbd>/<kbd>F</kbd> sails · <kbd>E</kbd> board · <kbd>G</kbd> fleet';
     if (this.mode === 'duel') return '<kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>U</kbd><kbd>O</kbd> strike · <kbd>H</kbd> parry · <kbd>N</kbd> feint · <kbd>P</kbd> pistol · <kbd>B</kbd> kick · <kbd>V</kbd> dodge · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt · <kbd>WASD</kbd> guard · <kbd>Esc</kbd> pause';
     if (this.mode === 'dance') return '<kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye';
-    if (this.mode === 'stealth') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run (loud) · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> take down, work a lock, board · <kbd>G</kbd> throw a stone';
+    if (this.mode === 'stealth') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run (loud) · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> take down, work a lock, board · <kbd>G</kbd> throw a stone' + (this.stealth?.runners ? ' · <kbd>F</kbd> hands stand fast, or come on' : '');
     if (this.mode === 'land') return '<kbd>1</kbd>-<kbd>4</kbd> squad · click send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike';
     if (this.mode === 'treasure') return this.hunt && !this.hunt.found ? '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>E</kbd> try the ground · <kbd>Esc</kbd> leave' : '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
     if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>Shift</kbd> run · <kbd>E</kbd> press a glyph · <kbd>Esc</kbd> leave';
@@ -1988,6 +1995,7 @@ export class Game {
     this.ocean.follow({ x: wx, z: wz });
   }
 
+  // (as slim as the townsfolk, so the watch has no alley that he has not)
   resolveWalkCollision(pos) {
     const layout = this.portVisual?.layout;
     if (!layout) return pos;
@@ -1995,9 +2003,12 @@ export class Game {
     let { x, z } = pos;
     for (const o of obstacles) {
       if (o.climb) continue;
-      const hw = o.w / 2 + 0.9, hd = o.d / 2 + 0.9;
+      const hw = o.w / 2 + GIRTH, hd = o.d / 2 + GIRTH;
       if (Math.abs(x - o.x) < hw && Math.abs(z - o.z) < hd) {
         const dx = x - o.x, dz = z - o.z;
+        // Off the corner he goes round it, not up against a square of air.
+        const cx = Math.abs(dx) - o.w / 2, cz = Math.abs(dz) - o.d / 2;
+        if (cx > 0 && cz > 0) { const d = Math.hypot(cx, cz); if (d < GIRTH && d > 1e-4) { x = o.x + Math.sign(dx) * (o.w / 2 + cx / d * GIRTH); z = o.z + Math.sign(dz) * (o.d / 2 + cz / d * GIRTH); } continue; }
         if (Math.abs(dx) / hw > Math.abs(dz) / hd) x = o.x + Math.sign(dx || 1) * hw;
         else z = o.z + Math.sign(dz || 1) * hd;
       }
@@ -2114,8 +2125,15 @@ export class Game {
   }
 
   // ---------- Panels ----------
+  /** What to land tonight, and how long a string of men to lead. */
+  openRun(portId = this._runPort) {
+    const w = this.world, offers = runOffers(w, portId).filter((o) => o.tons > 0); if (!offers.length) { this.ui.toast('Nobody here wants anything you may not sell.', 'info'); return; }
+    this._runPort = portId; const s = this._run = { good: offers[0].id, men: 3, ...this._run }; if (!offers.some((o) => o.id === s.good)) s.good = offers[0].id;
+    s.men = Math.max(1, Math.min(s.men, Math.max(1, Math.min(6, Math.floor(w.ship.crew / 4))))); this.ui.runPanel(w, w.ports[portId], buyerAt(w, portId), offers, s);
+  }
   openMarket(portId) {
     if (!portId) { this.ui.toast('You must be ashore to trade.', 'bad'); return; }
+    if (!this.ui.currentPanel) askPrices(this.world, portId);
     const port = this.world.ports[portId];
     this.ui.marketPanel(this, this.world, port);
   }
@@ -2660,7 +2678,7 @@ export class Game {
   }
 
   // ---------- Stealth ----------
-  startStealth(portId) {
+  startStealth(portId, run = null) {
     this.ui.hideScreen();
     this.ui.hideDialogue();
     const w = this.world;
@@ -2676,8 +2694,13 @@ export class Game {
       disguise: (w.player.items.disguise_moustache ? 0.2 : 0) + (w.player.items.disguise_monk ? 0.35 : 0) + (w.modifiers.disguise || 0),
       night: true, rng: w.rng.next.bind(w.rng),
     });
-    this.stealth = stealth; stealth.prisoner = prisonerIn(w, portId); stealth.empty = !stealth.prisoner; stealth.camp = !layout.points.prison; stealth.haul = [];
+    this.stealth = stealth; stealth.prisoner = run ? null : prisonerIn(w, portId); stealth.empty = !stealth.prisoner; stealth.camp = !layout.points.prison; stealth.haul = [];
     this.stealthPortId = portId;
+    if (run) {
+      const nav = stealth.nav, dock = layout.points.dock, doors = layout.buildings.filter((b) => b.type.startsWith('house') && b.w).map((b) => ({ ...frontOf(b, b.doorX || 0, 1.9), b })).filter((d) => !nav || (nav.nearest(d.x, d.z) >= 0 && nav.path(dock, d)));
+      const door = cellarDoor(w, portId, doors, dock) || { ...layout.points.tavern }; stealth.desk = null; stealth.disguise = 0;
+      stealth.runners = new Runners({ nav, boat: { x: dock.x, z: dock.z }, door, count: run.men, each: perHand(run.good), tons: run.tons, good: run.good }); stealth.guards = stealth.guards.filter((g) => !g.turnkey);
+    }
     this.mode = 'stealth';
     this.cameraYaw = Math.PI; this.cameraPitch = 0.12;
     this.ui.hideScreen();
@@ -2708,9 +2731,10 @@ export class Game {
     this.playerChar.root.setEnabled(true);
     this.charPos = { x: layout.points.dock.x, z: layout.points.dock.z - 10 };
     this.cameraYaw = Math.PI;
-    this.ui.banner('A hostile town at night');
+    this.ui.banner(run ? 'A dark night, and the tide with you' : 'A hostile town at night');
     this.watch = new NightWatch(this.scene, this.portVisual, stealth, { heightAt: (x, z) => walkHeightAt(layout, x, z), color: layout.isVillage ? null : townProf.ownerColors?.coat });
-    this.ui.toast(stealth.prisoner ? stealth.camp ? `Tied up by the big house: ${describePrisoner(stealth.prisoner)}. One guard never goes far from the door.` : `In the cells: ${describePrisoner(stealth.prisoner)}. The turnkey walks up and down outside with the keys at his belt.` : `Nobody is held here this month.${stealth.desk ? ' The governor\u2019s papers may still be worth the walk.' : ''}`, 'info', 9000);
+    if (run) this.ui.toast(`Make for the blue lantern: ${buyerAt(w, portId).who} is waiting under it. The hands go where you go. Press F and they stand fast while you look round the corner.`, 'info', 11000);
+    else this.ui.toast(stealth.prisoner ? stealth.camp ? `Tied up by the big house: ${describePrisoner(stealth.prisoner)}. One guard never goes far from the door.` : `In the cells: ${describePrisoner(stealth.prisoner)}. The turnkey walks up and down outside with the keys at his belt.` : `Nobody is held here this month.${stealth.desk ? ' The governor\u2019s papers may still be worth the walk.' : ''}`, 'info', 9000);
     if ((port.suspicion || 0) > 0.3) this.ui.toast('They remember the last time here. The watch is sharper.', 'bad', 6000);
   }
 
@@ -2728,6 +2752,8 @@ export class Game {
     if (input.consume('throwCrate') || input.consume('radial')) {
       const at = stealth.throwStone(player, this.cameraYaw); if (at) { const gy = walkHeightAt(this.portVisual.layout, at.x, at.z); this.audio.sfx('clash'); this.naval?.pebble?.(new Vector3(this.portOrigin.x + at.x, gy + 0.1, this.portOrigin.z + at.z)); this.ui.toast(at.heard ? 'It clatters. Somebody goes to look.' : 'It clatters away. Nobody near enough to care.', 'info', 2200); }
     }
+    const string = stealth.runners;
+    if (string && input.consume('fireWeapon')) { const held = string.hold(player); this.audio.sfx('click'); this.ui.toast(held ? 'They crouch where they are.' : 'They come on.', 'info', 1600); }
     let prompt = null;
     if (foe) {
       const clean = stealth.isBehind(foe, player) || !(foe.sees || foe.state === 'alert');
@@ -2737,7 +2763,7 @@ export class Game {
         if (res.ok) { this.audio.sfx('hit'); this.ui.toast(res.keys ? `He folds up without a word, and ${stealth.camp ? 'his knife is' : 'the keys are'} yours.` : 'He folds up without a word. He will wake before long.', 'good', 3000); } else { this.audio.sfx('clash'); this.ui.toast(`${res.reason}!`, 'bad', 2500); }
       }
     } else if (task) {
-      const label = task.id === 'desk' ? 'Slip in and read the governor\u2019s papers' : (stealth.camp ? { keys: 'Cut his ropes', picks: 'Cut his ropes', force: 'Hack through his ropes (loud)' } : { keys: 'Unlock the cell', picks: 'Pick the lock', force: 'Force the lock (loud)' })[task.how];
+      const label = task.id === 'cellar' ? 'Knock: two, and then one' : task.id === 'desk' ? 'Slip in and read the governor\u2019s papers' : (stealth.camp ? { keys: 'Cut his ropes', picks: 'Cut his ropes', force: 'Hack through his ropes (loud)' } : { keys: 'Unlock the cell', picks: 'Pick the lock', force: 'Force the lock (loud)' })[task.how];
       prompt = `Hold <kbd>E</kbd> ${label}`;
       if (input.isDown('interact') && !moving) {
         const res = stealth.work(dt, player); if (res?.reason) prompt = res.reason;
@@ -2747,7 +2773,7 @@ export class Game {
     } else {
       stealth.job = null;
       if (atBoat) {
-        prompt = stealth.prisonerFreed ? '<kbd>E</kbd> Away in the boat with him' : '<kbd>E</kbd> Leave by boat';
+        prompt = stealth.prisonerFreed ? '<kbd>E</kbd> Away in the boat with him' : string?.stock && string.out.length ? `<kbd>E</kbd> Leave by boat, with ${string.left}t unsold` : '<kbd>E</kbd> Leave by boat';
         if (input.consume('interact')) { this.cross(this.world.ship.name, 'You pull for the ship.', () => this.finishStealth(stealth.prisonerFreed)); return; }
       } else input.consume('interact');
     }
@@ -2761,6 +2787,15 @@ export class Game {
 
   stealthEvent(ev, stealth) {
     const w = this.world, port = w.ports[this.stealthPortId], remember = (n) => { if (port) port.suspicion = Math.min(1.5, (port.suspicion || 0) + n); };
+    const string = stealth.runners;
+    if (ev.type === 'loaded') this.audio.sfx('click');
+    if (ev.type === 'landed' && ev.tons) {
+      const r = landGoods(w, this.stealthPortId, string.good, ev.tons); string.gold += r.gold; this.audio.sfx('coin');
+      this.ui.toast(`${r.tons} tons down the steps, and ${fmt(r.gold)} gold up them.${string.left ? ` There are ${string.left} more in the boat.` : ' That is the last of it.'}`, 'gold', 6000);
+      if (r.filled) { completeQuest(w, r.filled.id); }
+    }
+    if (ev.type === 'handTaken') { const n = ev.tons; dropGoods(w, string.good, n); w.ship.crew = Math.max(1, w.ship.crew - 1); this.audio.sfx('hit'); this.ui.toast(`They have one of the hands${n ? `, and ${n} tons with him` : ''}.`, 'bad', 4500); }
+    if (ev.type === 'alarm' && ev.dropped) { dropGoods(w, string.good, ev.dropped); this.ui.toast(`Kegs go down in the street: ${ev.dropped} tons lost. The hands run for the boat.`, 'bad', 6000); }
     if (ev.type === 'spotted') { this.audio.sfx('error'); this.ui.toast('\u201cWho goes there?\u201d', 'bad', 2500); }
     if (ev.type === 'bang') this.audio.sfx('hit');
     if (ev.type === 'found') this.ui.toast('They have found one of their own in the street.', 'bad', 3500);
@@ -2780,7 +2815,7 @@ export class Game {
 
   finishStealth(success) {
     const w = this.world;
-    const prisoner = this.stealth?.prisoner || null, alarmed = !!this.stealth?.alarm; this._stealthBusy = 0;
+    const prisoner = this.stealth?.prisoner || null, alarmed = !!this.stealth?.alarm, string = this.stealth?.runners || null; this._stealthBusy = 0;
     this.mode = 'sail';
     this.ui.clearModeHud();
     this.ui.prompt(null);
@@ -2794,7 +2829,11 @@ export class Game {
     if (this.portVisual) this.portVisual.root.setEnabled(false);
     this.portVisual = null;
     this.setAllDistantIslandsVisible(true);
-    if (success) {
+    if (string) {
+      if (string.landed) { w.player.stats.stealthRuns++; w.awardFame(string.lost ? 1 : 2, 'Ran goods ashore', 'smuggling'); }
+      this.ui.banner(string.landed ? (string.lost || alarmed ? 'Away, lighter than you meant' : 'Not a dog barked') : 'Away with nothing sold');
+      if (string.landed) this.ui.toast(`${string.landed} tons landed for ${fmt(string.gold)} gold${string.lost ? `, ${string.lost} lost` : ''}${string.taken ? `, and ${string.taken} ${string.taken > 1 ? 'hands' : 'hand'} taken` : ''}.`, string.lost ? 'info' : 'gold', 9000);
+    } else if (success) {
       this.ui.banner(alarmed ? 'Away, and only just' : 'Away clean');
       const paid = deliverPrisoner(w, this.stealthPortId, prisoner); if (paid?.home) { const h = paid.home; setTimeout(() => this.whenQuiet(() => this.reunion(h)), 1800); } this.ui.toast(paid?.text || 'You row back to the ship with a freed prisoner and a story worth telling.', 'good', 9000);
       w.awardFame(2, 'Escaped a hostile port', 'escape');
@@ -3801,6 +3840,7 @@ export class Game {
         break;
       }
       case 'kin': this.kinDo(value); break;
+      case 'customs': this.answerCustoms(value); break;
       case 'kin-say': if (this._home) this.ui.reunionPanel(w, this._home.id, this._home.road, Number(value)); break;
       case 'dance-choice': { const r = this.dance?.chooseOption(Number(value)); if (r) { this.audio.sfx(r.tone === 'chilled' ? 'miss' : 'dance'); this._danceAnswered = false; this.danceInterlude(r.reply); } break; }
       case 'dance-next': case 'dance-continue': if (!this.dance) break; this._danceAnswered = true; if (this.dance.rivalWaits) this.danceInterlude(); else this.danceOn(); break;
@@ -3856,10 +3896,14 @@ export class Game {
       case 'close-settings': this.settings.applyAccessibility(); this.closePanel(); break;
       case 'fleet-screen': this.openFleet(); break;
       case 'trade-routes': this.openRoutes(); break;
+      case 'run-good': this._run.good = value; this.openRun(); break;
+      case 'run-men': this._run.men = Number(value); this.openRun(); break;
+      case 'run-go': { const o = runOffers(w, this._runPort).find((x) => x.id === this._run.good); if (o?.tons) { const port = this._runPort, run = { good: o.id, tons: o.tons, men: this._run.men }; this.cross(w.ports[port].name, 'You wait for the moon to go in.', () => this.startStealth(port, run)); } break; }
+      case 'open-run': this.openRun(w.flags.atPort); break;
       case 'route-create': {
-        const [from, to] = String(value).split('>');
-        const res = createTradeRoute(w, { from, to, goodId: 'sugar', shipClass: 'fluyt', captain: `Captain ${['Hale', 'Voss', 'Mercer'][Math.floor(Math.random() * 3)]}` });
-        this.ui.toast(res.ok ? `Route established: ${from} → ${to}.` : res.reason, res.ok ? 'good' : 'bad');
+        const [from, to, goodId] = String(value).split('>');
+        const res = createTradeRoute(w, { from, to, goodId, shipClass: 'fluyt', captain: `Captain ${['Hale', 'Voss', 'Mercer'][Math.floor(Math.random() * 3)]}` });
+        this.ui.toast(res.ok ? `${GOOD_BY_ID.get(goodId).name} will go from ${w.ports[from].name} to ${w.ports[to].name} while you are at sea.` : res.reason, res.ok ? 'good' : 'bad');
         this.openRoutes();
         break;
       }
@@ -3886,14 +3930,13 @@ export class Game {
 
   openRoutes() {
     const w = this.world;
-    const routes = (w.tradeRoutes || []).map((r) => `<div class="list-row"><div><strong>${r.captain}</strong><span>${w.ports[r.from]?.name} → ${w.ports[r.to]?.name} · ${r.goodId} · ${r.runs} runs · ${fmt(r.profit)}g profit</span></div><span class="badge">${r.active ? 'active' : 'idle'}</span></div>`).join('') || '<p class="muted">No routes yet. Invest in a warehouse, then hire a captain.</p>';
-    const ports = Object.values(w.ports).filter((p) => p.isPort).slice(0, 8);
-    const options = [];
-    for (let i = 0; i < ports.length - 1; i++) options.push(`${ports[i].id}>${ports[i + 1].id}`);
+    const routes = (w.tradeRoutes || []).map((r) => `<div class="list-row"><div><strong>${r.captain}</strong><span>${w.ports[r.from]?.name} → ${w.ports[r.to]?.name} · ${GOOD_BY_ID.get(r.goodId)?.name || r.goodId} · ${r.runs} runs · ${fmt(r.profit)}g profit${r.note ? ` · ${r.note}` : ''}</span></div><span class="badge">${r.active ? 'active' : 'idle'}</span></div>`).join('') || '<p class="muted">No ships of yours are trading yet.</p>';
+    const options = knownRoutes(w), price = Math.round(SHIP_BY_ID.get('fluyt').price * 0.8);
     this.ui.showScreen(`${this.ui.panelHeader('Trade Routes', 'AI captains run cargo while you are at sea.')}
       ${routes}
       <h3>Establish a route</h3>
-      <div class="choice-row">${options.map((o) => { const [a, b] = o.split('>'); return `<button class="choice" data-action="route-create" data-value="${o}">${w.ports[a].name} → ${w.ports[b].name} · ~${Math.round(SHIP_BY_ID.get('fluyt').price * 0.8)}g</button>`; }).join('')}</div>
+      <p class="muted">Out of your own book of prices. A ship and her captain cost ${fmt(price)} gold; wages come off the profit, and one run in twenty meets somebody like you.</p>
+      ${options.map((o) => `<div class="list-row"><div><strong>${o.good.name}: ${w.ports[o.from].name} \u2192 ${w.ports[o.to].name}</strong><span>About ${fmt(o.gain)} gold on every unit, when last heard</span></div><button class="btn small" data-action="route-create" data-value="${o.from}>${o.to}>${o.good.id}" ${w.player.gold < price ? 'disabled' : ''}>Send a ship</button></div>`).join('') || '<p class="muted">Look into a few markets first. Nobody sends a ship on a guess.</p>'}
       <div class="actions"><button class="btn ghost" data-action="close-panel">Close</button></div>`, { id: 'routes', className: 'routes-screen', closeable: true });
   }
 
@@ -3910,17 +3953,23 @@ export class Game {
     this.ui.hideScreen();
   }
 
-  openCustoms(port, stop) {
-    this._tale = null; this._customs = { port, stop, choices: ['declare', 'bribe', 'hide', 'refuse'] };
-    const list = stop.goods.map((g) => `${g.qty} tons of ${g.name.toLowerCase()}`).join(', ');
-    this.ui.dialogue({
-      speaker: `Customs officer, ${port.name}`,
-      text: `A boat bumps alongside. "In ${port.owner}'s name, Captain. My clerk believes you carry ${list}. My clerk is seldom wrong, and never popular."`,
-      choices: [
-        { text: `Declare it and pay the duty (${stop.duty} gold)` }, { text: `Offer a consideration (${stop.bribe} gold)` },
-        { text: `Say nothing and let them search (${stop.hide > 0.6 ? 'well stowed' : stop.hide > 0.35 ? 'a gamble' : 'badly hidden'})` }, { text: 'Refuse the boarding and put to sea' },
-      ],
-    });
+  /** He comes aft to your own cabin, and you have a good look at him. */
+  openCustoms(port, stop, said = null) {
+    const list = stop.goods.map((g) => `${g.qty} tons of ${g.name.toLowerCase()}`).join(' and ');
+    this._customs = { ...this._customs, port, stop }; this._guest = { ...stop.kind, kin: 'officer' };
+    this.ui.customsPanel(port, { note: said || stop.look, says: said ? null : `In the name of ${{ England: 'the King', France: 'His Most Christian Majesty', Spain: 'His Catholic Majesty', Netherlands: 'the States General' }[port.owner] || port.owner}, Captain. My clerk believes you carry ${list}, which are forbidden here. My clerk is seldom wrong, and never popular.`, choices: [
+      ['declare', `Declare it and pay the duty (${stop.duty} gold)`], ['small', `Leave a small sum under the inkstand (${stop.small} gold)`], ['handsome', `Offer him something handsome (${stop.handsome} gold)`], ['papers', 'Send for the other set of papers'], ['refuse', 'Refuse the boarding and put to sea']] });
+  }
+  answerCustoms(value) {
+    const at = this._customs; if (!at) return; const { port, stop } = at;
+    if (value === 'papers') { at.asking = -1; at.wrong = 0; this.ui.customsPanel(port, { note: 'Your mate brings the other set. You have as long as it takes the officer to find his spectacles.', says: stop.papers.text, choices: [['next', 'Fold them up, and hand them over']] }); return; }
+    if (at.asking != null) {
+      if (at.asking >= 0 && Number(value) !== stop.papers.ask[at.asking].right) at.wrong++;
+      const q = stop.papers.ask[++at.asking]; if (q) { this.ui.customsPanel(port, { note: 'He holds the papers where you cannot see them.', says: q.text, choices: q.options.map((t, i) => [i, t]) }); return; }
+    }
+    const res = customsChoice(this.world, port, stop, at.asking != null ? 'papers' : value, at.wrong); if (res.again) { this.openCustoms(port, stop, res.text); return; }
+    this._customs = null; this.ui.hideScreen(); this.leaveRoom(); this.ui.toast(res.text, res.ok ? 'good' : 'bad', 8000); this.audio.sfx(res.ok ? 'coin' : 'hit');
+    if (res.leave) this.cross(this.world.ship.name, 'Back aboard.', () => this.leavePort());
   }
 
   tellTale(port, speaker) {
@@ -3935,13 +3984,6 @@ export class Game {
     if (this._tale) {
       const { port, speaker, told } = this._tale; this._tale = null;
       if (!told && idx === 0) this.tellTale(port, speaker); else this.ui.hideDialogue();
-      return;
-    }
-    if (this._customs) {
-      const { port, stop, choices } = this._customs; this._customs = null; this.ui.hideDialogue();
-      const res = customsChoice(this.world, port, stop, choices[idx] || 'refuse');
-      this.ui.toast(res.text, res.ok ? 'good' : 'bad', 7000); this.audio.sfx(res.ok ? 'coin' : 'hit');
-      if (res.leave) this.cross(this.world.ship.name, 'Back aboard.', () => this.leavePort());
       return;
     }
     if (this._introChoices) {
