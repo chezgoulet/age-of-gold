@@ -128,7 +128,9 @@ export class Input {
   isDown(action) {
     if (!this.enabled) return false;
     const codes = this.bindings[action];
-    return codes ? codes.some((c) => this.down.has(c)) : false;
+    if (codes?.some((c) => this.down.has(c))) return true;
+    for (const i of this._gpPrev) if (GAMEPAD_MAP[i] === action) return true; // a pad button held
+    return false;
   }
   pressed(action) {
     if (!this.enabled) return false;

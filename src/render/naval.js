@@ -105,6 +105,29 @@ export class NavalEffects {
       for (let q = 0; q < parts; q++) this.shot.push({ mesh: this._ball(type === 'grape' ? 0.1 : 0.24), from: at.clone(), to: parts > 1 ? aim.add(new Vector3(R(-0.8, 0.8), R(-0.5, 0.5), R(-0.8, 0.8))) : aim.clone(), t: 0, dur: Math.max(0.12, d / 175), arc: d * 0.022, spin: parts === 2 ? q * Math.PI : null, hit, lead: q === 0, grape: type === 'grape', out: at.subtract(aim).normalize(), onHit });
     } });
   }
+  /** Canvas holed: rags and dust, no splinters to speak of. */
+  tear(at) { this._put(this.haze, 3, at, new Vector3(0, 0.6, 0), 2, 0.5); this._put(this.wood, 3, at, new Vector3(0, 2, 0), 3, 0.4); }
+  /** Put an iron ball wherever the simulation has one in the air. */
+  syncShot(volleys) {
+    const live = this.live ||= []; let n = 0;
+    for (const v of volleys) for (const b of v.balls) for (let q = 0, k = v.type === 'grape' ? 4 : v.type === 'chain' ? 2 : 1; q < k; q++) {
+      const m = live[n] ||= this._ball(0.3); n++; m.setEnabled(true); m.scaling.setAll(v.type === 'grape' ? 0.13 : 0.32); m.position.set(b.x, b.y, b.z);
+      if (k === 2) { const a = b.age * 20 + q * Math.PI; m.position.x += Math.cos(a) * 0.55; m.position.y += Math.sin(a) * 0.55; } else if (k === 4) { m.position.x += Math.sin(q * 2.4 + b.id) * (0.2 + b.age); m.position.y += Math.cos(q * 1.7 + b.id) * (0.2 + b.age * 0.6); }
+    }
+    while (live.length > n) { const m = live.pop(); m.setEnabled(false); this.pool.push(m); }
+  }
+  /** Where the shot would go: beads along each path, a ring where it ends, gold when it would strike. */
+  showAim(paths, steady = 0) {
+    if (!paths) { this.beads?.setEnabled(false); return; }
+    const N = 13, m = this.beads ||= (() => { const s = MeshBuilder.CreateSphere('aimBeads', { diameter: 1, segments: 6 }, this.scene), mat = new PBRMaterial('aimBeads', this.scene); mat.unlit = true; mat.albedoColor = Color3.White(); mat.alpha = 0.85; s.material = mat; s.isPickable = false; s.renderingGroupId = 1; s.alwaysSelectAsActiveMesh = true; s._m = new Float32Array(16 * 5 * (N + 1)); s._c = new Float32Array(4 * 5 * (N + 1)); return s; })();
+    m.setEnabled(true); let k = 0; const M = m._m, C = m._c, cam = this.scene.activeCamera.globalPosition;
+    for (const { path, hit } of paths.slice(0, 5)) for (let i = 1; i <= N + 1; i++) {
+      const u = Math.min(1, i / N) * (path.length - 1), a = path[Math.floor(u)], b = path[Math.min(path.length - 1, Math.floor(u) + 1)], f = u % 1, end = i > N, x = a.x + (b.x - a.x) * f, y = Math.max(0.15, a.y + (b.y - a.y) * f), z = a.z + (b.z - a.z) * f;
+      const r = Math.hypot(x - cam.x, y - cam.y, z - cam.z) * (end ? 0.011 : 0.0034 + 0.0016 * steady); M.fill(0, k * 16, k * 16 + 16); M[k * 16] = M[k * 16 + 5] = M[k * 16 + 10] = r; if (end && !hit) M[k * 16 + 5] = r * 0.12; M[k * 16 + 12] = x; M[k * 16 + 13] = y; M[k * 16 + 14] = z; M[k * 16 + 15] = 1;
+      const c = hit ? [1, 0.72, 0.22] : [0.86, 0.92, 1]; C[k * 4] = c[0]; C[k * 4 + 1] = c[1]; C[k * 4 + 2] = c[2]; C[k * 4 + 3] = 1; k++;
+    }
+    if (m.thinInstanceCount !== k || !m._set) { m._set = true; m.thinInstanceSetBuffer('matrix', M, 16, false); m.thinInstanceSetBuffer('color', C, 4, false); m.thinInstanceCount = k; } else { m.thinInstanceBufferUpdated('matrix'); m.thinInstanceBufferUpdated('color'); }
+  }
   /** Smoke and fire from a wounded hull, in proportion to what is left of it. */
   wounds(vis, hull, dt, { flames = true } = {}) {
     if (hull > 0.55 || !vis?.root || vis.root.isDisposed()) return;

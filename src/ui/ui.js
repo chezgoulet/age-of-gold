@@ -460,7 +460,9 @@ export class UI {
         <section>
           <h3>Combat &amp; boarding</h3>
           <ul class="controls-list">
-            <li><span><kbd>Space</kbd></span><span>Fire the broadside</span></li>
+            <li><span><kbd>Space</kbd></span><span>Hold to lay the guns, let go to fire. Wait for gold rings: the deck is level and the shot will strike</span></li>
+            <li><span><kbd>W</kbd> / <kbd>S</kbd></span><span>While laying: aim high for masts and sails, low to hole her at the waterline</span></li>
+            <li><span><kbd>Ctrl</kbd> / <kbd>C</kbd></span><span>Take cover when her guns are run out (your own stop loading meanwhile)</span></li>
             <li><span><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></span><span>Round / chain / grape shot</span></li>
             <li><span><kbd>R</kbd> / <kbd>F</kbd></span><span>Raise / lower sails in battle</span></li>
             <li><span><kbd>E</kbd></span><span>Board a battered enemy when alongside</span></li>
@@ -819,18 +821,24 @@ export class UI {
         </div>
         <div class="battle-info">
           <div id="battle-range">Range —</div>
-          <div id="battle-reload">Guns ready</div>
+          <div class="battery"><span>Port guns</span><i><b id="guns-port" style="width:100%"></b></i></div>
+          <div class="battery"><span>Starboard guns</span><i><b id="guns-star" style="width:100%"></b></i></div>
+          <div id="battle-reload"></div>
         </div>
       </div>`;
   }
-  updateBattleUI(world, enemy, range, reload, angle = 'square') {
+  updateBattleUI(world, enemy, range, guns, angle = 'square') {
     const dmg = damageReport(enemy);
     const set = (id, w) => { const n = document.getElementById(id); if (n) n.style.width = `${w}%`; };
     set('enemy-hull', dmg.hullPct);
     set('enemy-sails', dmg.sailsPct);
     const c = document.getElementById('enemy-crew'); if (c) c.textContent = `${dmg.crew} crew`;
     const r = document.getElementById('battle-range'); if (r) { r.textContent = `Range ${Math.round(range)} m${range > SHIP.cannonRange ? ' · too far for the guns' : { stern: ' · across her stern: rake her!', bow: ' · across her bows: rake her!', glancing: ' · at a slant' }[angle] || ''}`; r.classList.toggle('rake', range <= SHIP.cannonRange && (angle === 'stern' || angle === 'bow')); }
-    const l = document.getElementById('battle-reload'); if (l) l.textContent = reload > 0 ? `Reloading ${reload.toFixed(1)}s` : 'Guns ready — Space to fire';
+    for (const [id, k] of [['port', -1], ['star', 1]]) { const n = document.getElementById(`guns-${id}`), t = guns?.load[k] || 0; if (n) { n.style.width = `${Math.round(100 * (1 - Math.min(1, t / (guns?.full || 6))))}%`; n.parentElement.parentElement.classList.toggle('ready', t <= 0); } }
+    const l = document.getElementById('battle-reload'); if (l) {
+      const word = guns?.braced ? 'Hands down behind the bulwarks' : enemy.runOut > 0 ? 'Her guns are run out! Turn, or take cover' : guns?.aim ? (guns.sure > 0.5 ? 'On her. Fire!' : 'Wait for the deck to come level') : '';
+      if (l.textContent !== word) l.textContent = word; l.classList.toggle('danger', enemy.runOut > 0 && !guns?.braced);
+    }
   }
 
   stealthUI() {

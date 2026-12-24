@@ -73,8 +73,11 @@ export function resolveBroadside(world, shooter, target, shotType = 'round', opt
   const accuracy = clamp(shooterStats.accuracy * (0.55 + rangeFactor * 0.6), 0.05, 0.98);
   const count = Math.max(0, Math.floor(opts.shots ?? shooterStats.guns));
   if (count === 0) return { hits: 0, damage: 0, misses: 0, sunk: false };
-  let hits = 0, raw = 0;
-  for (let i = 0; i < count; i++) {
+  let hits = 0, raw = 0, low = 0, rig = 0;
+  if (opts.landed) for (const l of opts.landed) { // real shot: what counts is where each ball went in
+    hits++; if (l.zone === 'low') low++; if (l.zone === 'rig') rig++;
+    raw += (20 + (opts.rng?.float?.(0, 8) ?? 4)) * rangeFactor * (l.zone === 'rig' ? (shotType === 'chain' ? 1 : 0.25) : shotType === 'chain' ? 0.6 : 1);
+  } else for (let i = 0; i < count; i++) {
     if ((opts.rng?.next?.() ?? Math.random()) < accuracy) {
       hits++;
       raw += (20 + (opts.rng?.float?.(0, 8) ?? Math.random() * 8)) * rangeFactor;
@@ -85,14 +88,19 @@ export function resolveBroadside(world, shooter, target, shotType = 'round', opt
     * (range < maxRange * 0.25 ? 1 + (mods.pointBlank || 0) : 1)
     * (LINE.has(shipClassOf(shooter).id) ? 1 + (mods.lineDamage || 0) : 1);
   const angle = strikeAngle(opts.bearing, target.heading), through = shotType === 'round' ? penetration(range, maxRange, shipClassOf(target).armor, angle) : 1;
+  if (!hits && opts.landed) return { hits: 0, misses: count, damage: 0, sunk: false, hull: 0, sails: 0, crew: 0, destroyedGuns: 0, alight: false, mast: false, angle, through, low, rig };
   const applied = applyDamage(world, target, base, shotType, { ...opts, targetStats, strike: STRIKE[angle], through, hits });
+  if (hits && shotType === 'round' && opts.landed) {
+    if (low) target.flooding = Math.min(1, (target.flooding || 0) + low * 0.9 / Math.max(6, shipClassOf(target).maxGuns * 0.8)); // holed between wind and water
+    if (rig) { target.sails = clamp((target.sails ?? 1) - rig * 0.014, 0, 1); applied.sails += rig * 0.014; if (!target.mastDown && (opts.rng?.next?.() ?? 1) < rig * 0.035) target.mastDown = applied.mast = true; }
+  }
   const sunk = (target.hull ?? 1) <= 0;
   const alight = shotType === 'round' && hits > 0 && mods.fire > 0 && !sunk && (opts.rng?.next?.() ?? Math.random()) < mods.fire;
   if (alight) setAlight(target, 10 + mods.fire * 20);
   return {
     hits, misses: count - hits, damage: Math.round(applied.total), sunk,
     hull: Math.round(applied.hull), sails: applied.sails, crew: Math.round(applied.crew),
-    destroyedGuns: applied.guns, alight, mast: !!applied.mast, angle, through,
+    destroyedGuns: applied.guns, alight, mast: !!applied.mast, angle, through, low, rig,
   };
 }
 

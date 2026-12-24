@@ -260,10 +260,16 @@ try {
     g.reloadTimer = 0;
     const hullBefore = e.hull;
     g.fireBroadside(e);
-    await window.__GAME__.step(1 / 60, 45);
+    const loading = g.reloadTimer; await window.__GAME__.step(1 / 60, 240);
     const after = e.hull;
-    return { hullBefore, after, damage: hullBefore - after, reload: g.reloadTimer, replay: g.replay?.frames.length };
+    return { hullBefore, after, damage: hullBefore - after, reload: loading, replay: g.replay?.frames.length };
   });
+  await page.evaluate(() => { const g = window.__GAME__.game, e = g.world.entities.find((x) => x.id === g.combatTarget); if (!e) return; g.ui.hideScreen(); g.reloadTimer = 0; e.hull = e.hullMax; e.x = g.body.x + Math.cos(g.body.heading) * 70; e.z = g.body.z - Math.sin(g.body.heading) * 70; e.fireTimer = 60; });
+  await page.keyboard.down(' '); await page.waitForTimeout(900);
+  const laid = await page.evaluate(() => { const g = window.__GAME__.game; return { aim: !!g.guns.aim, beads: !!g.naval.beads?.isEnabled(), fired: g.guns.volleys.length }; });
+  await page.keyboard.up(' '); await page.waitForTimeout(250);
+  const loosed = await page.evaluate(() => { const g = window.__GAME__.game; return g.guns.volleys.length > 0 || g.reloadTimer > 0; });
+  check('holding Space lays the guns and letting go fires them', laid.aim && laid.beads && laid.fired === 0 && loosed, JSON.stringify({ laid, loosed }));
   check('broadside damages enemy', naval.after < naval.hullBefore && naval.reload > 0, JSON.stringify(naval));
   await page.evaluate(() => { const g = window.__GAME__.game; if (g.mode === 'battle') g.exitBattle(true); });
   await calm(); console.log('• battle theatre replay');

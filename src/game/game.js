@@ -68,6 +68,8 @@ import { trade, priceFor, victual, borrow, repay, deposit, withdraw, investWareh
 import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder } from '../sim/crew.js';
 import { strikeAngle } from '../sim/combat.js';
 import { Consorts } from './consorts.js';
+import { SeaGuns } from './seaguns.js';
+import { battery } from '../sim/gunnery.js';
 import { lightWindows } from '../render/architecture.js';
 import { sailFoe, captainSkill, bears, reloadTime, ESCAPE_RANGE } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
@@ -622,7 +624,7 @@ export class Game {
     });
     if (this.mode === 'battle' && this.combatTarget) {
       const e = this.world.entities.find((x) => x.id === this.combatTarget);
-      if (e) this.ui.updateBattleUI(this.world, e, Math.hypot(e.x - this.body.x, e.z - this.body.z), this.reloadTimer || 0, strikeAngle(Math.atan2(e.x - this.body.x, e.z - this.body.z), e.heading));
+      if (e) this.ui.updateBattleUI(this.world, e, Math.hypot(e.x - this.body.x, e.z - this.body.z), this.guns, strikeAngle(Math.atan2(e.x - this.body.x, e.z - this.body.z), e.heading));
     }
     this._autosaveClock += dt;
     if (this._autosaveClock > 90 && !uiOpen) { this._autosaveClock = 0; this.autosave(); }
@@ -808,7 +810,7 @@ export class Game {
   controlsHint() {
     if (this.mode === 'sail') return '<kbd>R</kbd>/<kbd>F</kbd> raise/lower sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd>/<kbd>Z</kbd> brace yards · <kbd>E</kbd> interact · <kbd>M</kbd> chart · <kbd>L</kbd> log · <kbd>G</kbd> wheel · <kbd>Esc</kbd> pause';
     if (this.mode === 'port') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>V</kbd> 1st/3rd person · <kbd>Q</kbd> sword · <kbd>F</kbd> shoot · <kbd>Space</kbd> strike/shoot · <kbd>R</kbd> reload · <kbd>E</kbd> interact · <kbd>M</kbd> chart · <kbd>Esc</kbd> pause';
-    if (this.mode === 'battle') return '<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> shot · <kbd>Space</kbd> broadside · <kbd>R</kbd>/<kbd>F</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd>/<kbd>Z</kbd> brace · <kbd>E</kbd> board · <kbd>G</kbd> fleet · <kbd>M</kbd> chart · <kbd>Esc</kbd> pause';
+    if (this.mode === 'battle') return 'hold <kbd>Space</kbd> lay guns, let go to fire · <kbd>W</kbd>/<kbd>S</kbd> high/low · <kbd>C</kbd> take cover · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>R</kbd>/<kbd>F</kbd> sails · <kbd>E</kbd> board · <kbd>G</kbd> fleet';
     if (this.mode === 'duel') return '<kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>U</kbd><kbd>O</kbd> strike · <kbd>H</kbd> parry · <kbd>N</kbd> feint · <kbd>P</kbd> pistol · <kbd>B</kbd> kick · <kbd>V</kbd> dodge · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt · <kbd>WASD</kbd> guard · <kbd>Esc</kbd> pause';
     if (this.mode === 'dance') return '<kbd>WASD</kbd> in time with the music';
     if (this.mode === 'stealth') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run (loud) · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> take down, work a lock, board · <kbd>G</kbd> throw a stone';
@@ -832,6 +834,9 @@ export class Game {
     const tx = this.body.x, ty = this.body.y + cls.length * 0.36, tz = this.body.z;
     const target = new Vector3(tx, ty, tz);
     if (!cam.target) cam.target = target.clone();
+    // While the guns are laid the lens leans out over them, so her own canvas is not in the way.
+    const lean = this._lean = (this._lean || 0) + ((this.mode === 'battle' && this.guns?.aim ? 1 : 0) - (this._lean || 0)) * (1 - Math.exp(-dt * 4));
+    if (lean > 0.01) { const yaw = this.body.heading + (this.sailOrbit?.yaw || 0), out = cls.length * 0.62 * lean; target.x += Math.sin(yaw) * out; target.z += Math.cos(yaw) * out; target.y += cls.length * 0.16 * lean; }
     cam.target.copyFrom(target);
     // Free look around the ship; it drifts back astern once the hand is off it.
     // Photo mode holds the angle, and lets the lens go under the keel but not into the sand.
@@ -840,6 +845,9 @@ export class Game {
     const orbit = (this.sailOrbit ||= { yaw: 0, pitch: 0, idle: 9 }), look = this.input.lookDelta?.(dt) || {};
     const lx = look.dx || 0, ly = look.dy || 0;
     if (Math.abs(lx) + Math.abs(ly) > 1e-4) { orbit.yaw += lx; orbit.pitch = clamp(orbit.pitch - ly, -0.95, Math.max(0.32, deep - 1.33)); orbit.idle = 0; } else orbit.idle += dt;
+    if (this.mode === 'battle' && this.guns?.aim) { // look out over the guns while they are laid
+      const e = this.world.entities.find((x) => x.id === this.combatTarget); if (e) { const d = Math.atan2(Math.sin(battery(this.body, e).rel - orbit.yaw), Math.cos(battery(this.body, e).rel - orbit.yaw)); orbit.yaw += d * (1 - Math.exp(-dt * 5)); orbit.pitch += (-0.17 - orbit.pitch) * (1 - Math.exp(-dt * 4)); orbit.idle = 2.6; }
+    }
     if (orbit.idle > 5 && !this.photoMode) { const k = Math.exp(-dt * 0.9); orbit.yaw = Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * k; orbit.pitch *= k; }
     cam.alpha = -(this.body.heading + orbit.yaw) - Math.PI / 2;
     cam.beta = clamp(1.33 + orbit.pitch, 0.35, Math.max(1.52, deep));
@@ -1009,7 +1017,7 @@ export class Game {
     this.mode = 'battle';
     this.ui.prompt(null);
     this.combatTarget = entity.id;
-    this.reloadTimer = 0;
+    (this.guns ||= new SeaGuns(this)).reset(); entity.runOut = 0;
     this.world.flags.inBattle = true;
     this.ui.banner(`Engaging ${entity.name}`, 2200);
     this.audio.setMode('combat', 0.7);
@@ -1030,7 +1038,6 @@ export class Game {
     if (!enemy) { this.exitBattle(true); return; }
     if (!paused) { hullTick(enemy, dt); hullTick(w.ship, dt); tire(w.ship, dt * 0.22); }
     const dist = Math.hypot(enemy.x - this.body.x, enemy.z - this.body.z);
-    this.reloadTimer = Math.max(0, (this.reloadTimer || 0) - dt);
     if (!paused) {
       if (this.input.consume('pause')) { this.openPause(); return; }
       if (this.input.consume('map')) { this.openMap(); return; }
@@ -1047,7 +1054,8 @@ export class Game {
       if (this.input.isDown('left')) rudder -= 1;
       if (this.input.isDown('right')) rudder += 1;
       this.body.rudder = rudder;
-      if (this.input.consume('fire')) this.fireBroadside(enemy);
+      if (Math.abs(this.input.axis.x) > 0.05) this.body.rudder = clamp(rudder + this.input.axis.x, -1, 1);
+      this.guns.update(enemy, dt);
       if (this.input.consume('radial')) {
         const orders = w.modifiers.fireship && w.fleet.length ? ['engage', 'hold', 'fireship'] : ['engage', 'hold'];
         this.fleetOrder = orders[(orders.indexOf(this.fleetOrder || 'engage') + 1) % orders.length]; this._fleetClock = 0;
@@ -1087,34 +1095,36 @@ export class Game {
     document.querySelectorAll('#shot-selector button').forEach((b) => b.classList.toggle('active', b.dataset.shot === type));
   }
 
-  fireBroadside(enemy) {
-    if (this.reloadTimer > 0) { this.ui.toast('The guns are reloading.', 'bad', 1200); return; }
-    const dist = Math.hypot(enemy.x - this.body.x, enemy.z - this.body.z);
-    const bearing = Math.atan2(enemy.x - this.body.x, enemy.z - this.body.z);
-    let off = Math.abs(((bearing - this.body.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    const mods = this.world.modifiers, arc = mods.rolling ? 0.07 : 0;
-    const broadside = off > Math.PI * (0.25 - arc) && off < Math.PI * (0.78 + arc);
-    const guns = SHIP_BY_ID.get(this.world.ship.classId)?.maxGuns || 6;
-    const shots = broadside ? Math.max(1, Math.floor(guns / 2)) : Math.max(1, Math.floor(guns / (mods.rolling ? 3 : 4)));
-    if (dist > SHIP.cannonRange * (1 + (mods.range || 0))) { this.ui.toast('Out of range.', 'bad', 1000); return; }
-    const res = resolveBroadside(this.world, { ...this.world.ship, heading: this.body.heading, sailState: this.body.sailState, gunsLost: 0 }, enemy, this.shotType || 'round', {
-      range: dist, shots, rng: this.world.rng, modifiers: mods, bearing,
-      wind: { dir: this.world.weather.windDir },
-    });
-    // Enemy captain's ship data lives on the entity; resolveBroadside wrote to it.
-    this.reloadTimer = Math.max(1.2, SHIP.reloadSeconds * (1 - (this.world.modifiers.reload || 0)) * (1 + (this.world.ship.fatigue || 0) * 0.004));
+  get reloadTimer() { const e = this.combatTarget && this.world?.entities.find((x) => x.id === this.combatTarget); return this.guns ? this.guns.load[e ? battery(this.body, e).side : 1] : 0; }
+  set reloadTimer(v) { if (this.guns) this.guns.load[1] = this.guns.load[-1] = v; }
+  fireBroadside(enemy, how) { return this.guns.fire(enemy, how); }
+
+  /** The last ball of your broadside has landed or been lost: say what it did. */
+  broadsideTold(enemy, res, type, shots) {
+    const rng = this.world.rng;
     if (res.hits && (res.angle === 'stern' || res.angle === 'bow')) this.ui.toast(res.angle === 'stern' ? 'Raked her through the stern! The shot runs the whole length of her.' : 'Raked her from ahead!', 'gold', 3000);
     else if (res.hits && res.through < 0.8) this.ui.toast('Shot is bouncing off her oak. Close the range, or find her stern.', 'info', 2600);
-    else if (res.hits && res.angle === 'glancing' && (this.shotType || 'round') === 'round') this.ui.toast('Glancing hits. She is lying at a slant to our guns.', 'info', 2200);
+    else if (res.hits && res.angle === 'glancing' && type === 'round') this.ui.toast('Glancing hits. She is lying at a slant to our guns.', 'info', 2200);
     if (res.mast) this.ui.toast(`${enemy.name} loses a mast!`, 'gold', 2600);
-    if (res.hits >= Math.max(2, shots * 0.7) && this.world.rng.next() < 0.45) { this.afloat?.spill(enemy, 1); this.ui.toast('That one knocked something loose. There are things in the water.', 'good', 2600); }
-    this.showBroadside(this.playerVisual, this.aiVisuals.get(enemy.id), res, { type: this.shotType || 'round', chase: !broadside });
-    this.ui.toast(`Broadside: ${res.hits} hits, ${res.damage} damage${res.crew ? `, ${res.crew} crew down` : ''}`, res.hits ? 'good' : 'bad', 2200);
+    if (res.low >= Math.max(2, shots * 0.4)) this.ui.toast('Holed at the waterline. She is making water!', 'good', 2400);
+    if (res.hits >= Math.max(2, shots * 0.7) && rng.next() < 0.45) { this.afloat?.spill(enemy, 1); this.ui.toast('That one knocked something loose. There are things in the water.', 'good', 2600); }
+    this.ui.toast(res.hits ? `${res.hits} of ${shots} home: ${res.damage} damage${res.crew ? `, ${res.crew} crew down` : ''}` : 'Every ball in the sea. Hold the guns until the deck comes level.', res.hits ? 'good' : 'bad', 2200);
     if (res.alight) this.ui.toast(`${enemy.name} is alight!`, 'gold', 2600);
-    if (!broadside) this.ui.toast('Poor angle — only the chase guns bear.', 'bad', 1400);
-    this.replay?.event('broadside', `${this.shotType || 'round'} broadside: ${res.hits} hits, ${res.damage} damage`);
+    this.replay?.event('broadside', `${type} broadside: ${res.hits} hits, ${res.damage} damage`);
     if (res.sunk || enemy.hull <= 0) this.onEnemyDefeated(enemy, false);
     this.checkQuestTargetDefeated(enemy);
+  }
+  /** Her broadside has arrived. */
+  struckBy(enemy, res, type, shots) {
+    const ship = this.world.ship;
+    ship.hull = Math.max(0, ship.hull - res.hull); ship.sails = Math.max(0, (ship.sails ?? 1) - res.sails); this._battleLost = (this._battleLost || 0) + res.crewLost;
+    if (res.mast) { ship.mastDown = true; ship.jury = 0; this.ui.toast('A mast goes by the board! She will hardly steer.', 'bad', 4500); }
+    // Shot between wind and water: she makes water until the pumps gain on it.
+    ship.flooding = Math.min(1, (ship.flooding || 0) + res.hull / Math.max(1, ship.hullMax) * 0.6 * (1 - Math.min(0.8, this.world.modifiers.flooding || 0)));
+    const what = type === 'round' ? '' : ` ${type} shot`;
+    this.ui.toast(!res.hits ? `${enemy.name} fires${what}: every ball goes wide!` : res.angle === 'stern' ? `${enemy.name} rakes you through the stern! ${res.damage} damage. Turn your side to her!` : `${enemy.name} fires${what}: ${res.hits} of ${shots} strike, ${res.damage} damage${res.braced ? '. Your people were down behind the bulwarks' : ''}.`, res.hits ? 'bad' : 'good', res.angle === 'stern' ? 3600 : 2200);
+    this.replay?.event('enemyFire', `${enemy.name} fires: ${res.damage} damage`);
+    if (ship.hull <= 0) this.onPlayerShipLost('battle');
   }
 
   updateEnemyCombat(enemy, dt, dist) {
@@ -1133,26 +1143,9 @@ export class Game {
         this.consorts.struck(mark, enemy, res);
       }
     }
-    if (dist < SHIP.cannonRange * 0.9 && enemy.fireTimer <= 0) {
-      const bearing = Math.atan2(this.body.x - enemy.x, this.body.z - enemy.z), guns = Math.max(2, Math.floor((cls?.maxGuns || 6) / 2));
-      if (bears(enemy, this.body)) { // otherwise the matches stay lit until she does
-        enemy.fireTimer = reloadTime(enemy, skill, w.rng);
-        const res = resolveBroadside(this.world, { ...enemy, heading: enemy.heading, crewMax: cls?.maxCrew }, { ...this.world.ship, heading: this.body.heading, sailState: this.body.sailState }, 'round', {
-          range: dist, shots: guns, bearing, rng: this.world.rng, modifiers: { accuracy: ((this.world.difficultyData?.enemyAccuracy ?? 1) - 1) * 0.4 },
-          scale: this.world.difficultyData?.damageTaken ?? 1, casualtyReduction: this.world.modifiers.casualty,
-        });
-        // Copy ship damage back from temporary object.
-        this.world.ship.hull = Math.max(0, this.world.ship.hull - res.hull);
-        this.world.ship.sails = Math.max(0, (this.world.ship.sails ?? 1) - res.sails);
-        this._battleLost = (this._battleLost || 0) + crewCasualties(this.world.ship, res.crew, this.world.rng);
-        if (res.mast) { this.world.ship.mastDown = true; this.world.ship.jury = 0; this.ui.toast('A mast goes by the board! She will hardly steer.', 'bad', 4500); }
-        // Shot between wind and water: she makes water until the pumps gain on it.
-        this.world.ship.flooding = Math.min(1, (this.world.ship.flooding || 0) + res.hull / Math.max(1, this.world.ship.hullMax) * 0.6 * (1 - Math.min(0.8, this.world.modifiers.flooding || 0)));
-        this.showBroadside(this.aiVisuals.get(enemy.id), this.playerVisual, res, { atPlayer: true });
-        this.ui.toast(res.hits && res.angle === 'stern' ? `${enemy.name} rakes you through the stern! ${res.damage} damage. Turn your side to her!` : `${enemy.name} fires: ${res.hits} hits, ${res.damage} damage to you.`, 'bad', res.angle === 'stern' ? 3600 : 2200);
-        this.replay?.event('enemyFire', `${enemy.name} fires: ${res.damage} damage`);
-        if (this.world.ship.hull <= 0) this.onPlayerShipLost('battle');
-      }
+    if (this.guns.runOut(enemy, dist < SHIP.cannonRange * 0.9 && enemy.fireTimer <= 0 && bears(enemy, this.body), dt)) {
+      enemy.fireTimer = Math.max(1, reloadTime(enemy, skill, w.rng) - 1.5);
+      this.guns.enemyFire(enemy, { skill, accuracy: w.difficultyData?.enemyAccuracy ?? 1, guns: Math.max(2, Math.floor((cls?.maxGuns || 6) / 2)) });
     }
     // Enemy damage states.
     if (enemy.crew <= 0) this.onEnemyDefeated(enemy, false);
@@ -1184,7 +1177,7 @@ export class Game {
       this.naval.wounds(this.playerVisual, w.ship.hull / Math.max(1, w.ship.hullMax), dt); this.playerVisual?.setSailDamage?.(w.ship.sails ?? 1); this.playerVisual?.setDismasted?.(w.ship.mastDown);
       for (const e of w.entities) { const v = this.aiVisuals.get(e.id); if (!v || !e.hullMax) continue; this.naval.wounds(v, e.burning > 0 ? Math.min(0.22, e.hull / e.hullMax) : e.hull / e.hullMax, dt); v.setSailDamage?.(e.sails ?? 1); v.setDismasted?.(e.mastDown); }
     }
-    this.breakSeas(dt); this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, sky: this.sky?.state?.sunColor ? this.sky.state : null });
+    if (this.mode === 'battle') this.guns?.fly(dt); this.breakSeas(dt); this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, sky: this.sky?.state?.sunColor ? this.sky.state : null });
   }
 
   onEnemyDefeated(enemy, boarded) {
@@ -1280,7 +1273,7 @@ export class Game {
   }
 
   exitBattle(victory) {
-    this.reviveFallen();
+    this.reviveFallen(); this.guns?.reset();
     const foe = this.world.entities.find((e) => e.id === this.combatTarget); if (foe) { foe.inFight = false; foe.fleeing = false; if (foe.kind !== 'nemesis') foe.engaged = false; }
     this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, 15); // time to make sail before the next one closes
     if (this.replay?.ok) { this.lastReplay = this.replay; this.replay = null; }
