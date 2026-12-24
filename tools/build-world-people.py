@@ -78,11 +78,20 @@ def material(name, color=None, img=None, normal=None, kind=None, rough=None, tin
         wv = node('ShaderNodeTexNoise'); wv.inputs['Scale'].default_value = sc; L.new(co.outputs['Object'], wv.inputs[0])
         st = node('ShaderNodeMapping'); st.inputs['Scale'].default_value = (5.2, 5.2, 1.3); L.new(co.outputs['Object'], st.inputs[0])
         fo = node('ShaderNodeTexNoise'); fo.inputs['Detail'].default_value = 1; fo.inputs['Distortion'].default_value = 0.5; L.new(st.outputs[0], fo.inputs[0])
-        b1 = node('ShaderNodeBump'); b1.inputs['Strength'].default_value = 0.0 if kind in ('metal',) else (0.45 if kind != 'leather' else 0.3); b1.inputs['Distance'].default_value = 0.02; L.new(fo.outputs[0], b1.inputs['Height'])
+        height, crease = fo.outputs[0], None
+        if kind in ('wool', 'linen', 'silk', 'canvas'): # sharp creases between the soft folds, where cloth has been sat in and slept in
+            s2 = node('ShaderNodeMapping'); s2.inputs['Scale'].default_value = (11, 11, 3.4); s2.inputs['Rotation'].default_value = (0.25, 0.2, 0); L.new(co.outputs['Object'], s2.inputs[0])
+            n2 = node('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 1; n2.inputs['Detail'].default_value = 1; n2.inputs['Distortion'].default_value = 0.35; L.new(s2.outputs[0], n2.inputs[0])
+            d2 = node('ShaderNodeMath', operation='SUBTRACT'); d2.inputs[1].default_value = 0.5; L.new(n2.outputs[0], d2.inputs[0]); a2 = node('ShaderNodeMath', operation='ABSOLUTE'); L.new(d2.outputs[0], a2.inputs[0])
+            cr = node('ShaderNodeMapRange', interpolation_type='SMOOTHSTEP'); L.new(a2.outputs[0], cr.inputs[0]); cr.inputs[1].default_value = 0.0; cr.inputs[2].default_value = 0.10; cr.inputs[3].default_value = 0.0; cr.inputs[4].default_value = 1.0
+            ad = node('ShaderNodeMath', operation='MULTIPLY_ADD'); L.new(cr.outputs[0], ad.inputs[0]); ad.inputs[1].default_value = 0.30; L.new(fo.outputs[0], ad.inputs[2]); height, crease = ad.outputs[0], cr.outputs[0]
+        b1 = node('ShaderNodeBump'); b1.inputs['Strength'].default_value = 0.0 if kind in ('metal',) else (0.7 if crease else 0.3); b1.inputs['Distance'].default_value = 0.02; L.new(height, b1.inputs['Height'])
         b2 = node('ShaderNodeBump'); b2.inputs['Strength'].default_value = bump; b2.inputs['Distance'].default_value = 0.0015; L.new(wv.outputs[0], b2.inputs['Height']); L.new(b1.outputs[0], b2.inputs['Normal']); L.new(b2.outputs[0], bsdf.inputs['Normal'])
         # Fold shading survives at a distance where normals blur out.
         fr = node('ShaderNodeMapRange'); L.new(fo.outputs[0], fr.inputs[0]); fr.inputs[1].default_value = 0.28; fr.inputs[2].default_value = 0.70; fr.inputs[3].default_value = 0.82; fr.inputs[4].default_value = 1.07
         ml = node('ShaderNodeVectorMath', operation='SCALE'); L.new(col, ml.inputs[0]); L.new(fr.outputs[0], ml.inputs[3]); col = ml.outputs[0]
+        if crease:
+            c3 = node('ShaderNodeMapRange'); L.new(crease, c3.inputs[0]); c3.inputs[3].default_value = 0.87; c3.inputs[4].default_value = 1.03; m3 = node('ShaderNodeVectorMath', operation='SCALE'); L.new(col, m3.inputs[0]); L.new(c3.outputs[0], m3.inputs[3]); col = m3.outputs[0]
     m['rough'] = float(r); m['tint'] = float(tint)
     PASS[m.name] = (col, al)
     return m
@@ -326,8 +335,8 @@ def clear(B, o, tree, gap, out=True, reach=0.06, slack=0.010):
     o.data.update(); return len(push)
 
 
-ORDER = ['stockings', 'chemise', 'shirt', 'breeches', 'waistcoat', 'bodice', 'skirt', 'bibskirt', 'bibtop', 'apron', 'coatskirt', 'coat']
-OVER = {'waistcoat': ('shirt', 'breeches'), 'bibskirt': ('breeches', 'waistcoat', 'shirt'), 'bibtop': ('shirt', 'waistcoat'), 'apron': ('skirt', 'bodice'), 'bodice': ('chemise',), 'skirt': ('bodice',)}
+ORDER = ['stockings', 'chemise', 'shirt', 'breeches', 'waistcoat', 'bodice', 'skirt', 'bibskirt', 'bibtop', 'apron', 'coatskirt', 'coat', 'cuffs']
+OVER = {'waistcoat': ('shirt', 'breeches'), 'bibskirt': ('breeches', 'waistcoat', 'shirt'), 'bibtop': ('shirt', 'waistcoat'), 'apron': ('skirt', 'bodice'), 'bodice': ('chemise',), 'skirt': ('bodice',), 'cuffs': ('coat',)}
 
 
 def layer(B, objs, gap=0.007):
@@ -336,7 +345,7 @@ def layer(B, objs, gap=0.007):
     for o in objs: by.setdefault(o.name.split('.')[0], o)
     for n in ORDER:
         for under in OVER.get(n, ()):
-            if n in by and under in by: clear(B, by[n], btree(by[under]), gap * B.k * (2 if n == 'apron' else 1), slack=0.035 if n == 'apron' else 0.010)
+            if n in by and under in by: clear(B, by[n], btree(by[under]), gap * B.k * (3 if n == 'apron' else 1), slack=0.035 if n == 'apron' else 0.010)
 
 
 def tuck(B, objs, gap=0.003):
@@ -345,7 +354,7 @@ def tuck(B, objs, gap=0.003):
     for o in objs: by.setdefault(o.name.split('.')[0], o)
     for n in reversed(ORDER):
         for under in OVER.get(n, ()):
-            if n in by and under in by: clear(B, by[under], btree(by[n]), gap * B.k * (2 if n == 'apron' else 1), out=False, slack=0.02 if n == 'apron' else 0.004)
+            if n in by and under in by: clear(B, by[under], btree(by[n]), gap * B.k * (3 if n == 'apron' else 1), out=False, slack=0.02 if n == 'apron' else 0.004)
     if 'shirt' in by and 'breeches' in by: clear(B, by['shirt'], btree(by['breeches']), gap * B.k, out=False, slack=0.004)
 
 
@@ -358,7 +367,7 @@ def dress(B, spec):
     front = lambda c: c[1] < J['spine_02'][1] - 0.01
     if 'stockings' in g: add(B.cut('helper-tights', lambda c, a, l, f: 0.8 < l < 1.40 and c[2] > 0.25 * k if any('boot' in x[1] for x in spec.get('assets', [])) else l > 0.8, lambda p, a, l: 0.003, 'stockings', material('stockings', g['stockings'], kind='linen', dirt=0.7), wrinkle=0.001, rim=0))
     if 'breeches' in g:
-        col, cut_at, wide = g['breeches']
+        col, cut_at, wide = g['breeches']; wide *= 0.55
         add(B.cut('helper-tights', lambda c, a, l, f: a < 0 and 0.17 * k < c[2] < W + 0.03 and l < cut_at, lambda p, a, l: 0.010 + (wide * bell(l, -0.35, cut_at + 0.12) if l >= 0 else wide * 0.3), 'breeches', material('breeches', col, kind=g.get('legcloth', 'wool'), tint=0.0), wrinkle=0.009, smooth=2, leg=(cut_at,)))
     if 'shirt' in g:
         s = g['shirt']; vz = NK - s.get('v', 0.10) * k; ln = s.get('sleeve', 1.88)
@@ -366,7 +375,7 @@ def dress(B, spec):
             if l > 0.3 or c[2] < W - 0.07 * k: return False
             if a > ln: return False
             return not (front(c) and c[2] > vz and abs(c[0]) < (c[2] - vz) * 0.62 + 0.012)
-        add(B.cut('helper-tights', keep, lambda p, a, l: 0.006 + 0.004 * max(0, a) if 'coat' in g and a < g['coat'].get('sleeve', 1.74) - 0.04 else 0.010 + (0.030 * s.get('puff', 1) * bell(a, 0.2, ln + 0.02) if a > 0 else 0.004), 'shirt', material('shirt', s['color'], kind=s.get('kind', 'linen'), tint=s.get('tint', 0), stripe=s.get('stripe')), wrinkle=0.002 if 'coat' in g else 0.008, smooth=1, arm=(ln,)))
+        add(B.cut('helper-tights', keep, lambda p, a, l: 0.006 + 0.004 * max(0, a) if 'coat' in g and a < g['coat'].get('sleeve', 1.74) - 0.04 else 0.010 + (0.017 * s.get('puff', 1) * bell(a, 0.2, ln + 0.02) if a > 0 else 0.004), 'shirt', material('shirt', s['color'], kind=s.get('kind', 'linen'), tint=s.get('tint', 0), stripe=s.get('stripe')), wrinkle=0.002 if 'coat' in g else 0.008, smooth=1, arm=(ln,)))
     if 'waistcoat' in g:
         vz = NK - 0.17 * k; hem = C + 0.02 * k
         add(B.cut('helper-tights', lambda c, a, l, f: a < 0.09 and c[2] > hem and c[2] < NK + 0.0 and not (front(c) and c[2] > vz and abs(c[0]) < (c[2] - vz) * 0.55 + 0.01), lambda p, a, l: 0.021 + 0.02 * max(0, W - p[2]) * 3, 'waistcoat', material('waistcoat', g['waistcoat'], kind=g.get('waistkind', 'wool'), stripe=g.get('waiststripe')), wrinkle=0.003, smooth=2, z=(hem,)))

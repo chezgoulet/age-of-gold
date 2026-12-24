@@ -34,6 +34,16 @@ class Weathered extends MaterialPluginBase {
     };
   }
 }
+// The timber scan is 29 narrow strips lying along u. A beam is one piece of wood, so each
+// face takes one strip with the grain running its length. Wide faces keep the whole scan.
+const STRIPS = 29;
+export function grainUV(len, wid, at, m = 1.8) {
+  const h = Math.abs(Math.sin(at * 12.9898) * 43758.5453), u = h % 1;
+  if (wid > 0.42) return { u0: u, u1: u + len / m, v0: 0, v1: wid / m };
+  const c = 1 - (0.0195 + (Math.floor(h * 7) % STRIPS) / STRIPS), e = 0.0125; return { u0: u, u1: u + len / m, v0: c - e, v1: c + e };
+}
+/** Texture corners for a rectangle a, b, c, d: grain along whichever way it is longer. */
+const plankUV = (p, at) => { const L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), x = L(p[0], p[1]), y = L(p[1], p[2]), g = grainUV(Math.max(x, y), Math.min(x, y), at); return x >= y ? [[g.u0, g.v0], [g.u1, g.v0], [g.u1, g.v1], [g.u0, g.v1]] : [[g.u0, g.v0], [g.u0, g.v1], [g.u1, g.v1], [g.u1, g.v0]]; };
 const matCache = new Map();
 export function surfaceMaterial(scene, slot) {
   const key = `${slot}`;
@@ -75,6 +85,7 @@ export class Kit {
   }
   // Planar polygon (3 or 4 points, any winding) with an outward normal hint.
   poly(slot, pts, n, tint = WHITE, { uv = null, ao = null } = {}) {
+    if (slot === 'timber' && !uv && pts.length === 4) uv = plankUV(pts, pts[0][0] * 3.1 + pts[0][2] * 1.7 + pts[0][1] * 0.3 + pts[2][0]);
     const g = this.part(slot), base = g.p.length / 3, m = SURFACE[slot]?.m || 1;
     const [a, b, c] = pts, e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     let N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
@@ -105,11 +116,12 @@ export class Kit {
     if (!skip.includes('u')) this.poly(slot, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], tint);
   }
   cyl(slot, cx, y0, cz, r0, r1, h, sides, tint = WHITE, cap = true) {
+    const g = slot === 'timber' ? grainUV(h, 0, cx * 3.1 + cz * 1.7) : null, turn = (k) => g.v0 + (g.v1 - g.v0) * (1 - Math.abs(2 * k / sides - 1)); // a pole: one strip wrapped there and back, so there is no seam
     for (let k = 0; k < sides; k++) {
       const a = (k / sides) * 6.28319, b = ((k + 1) / sides) * 6.28319, m = (a + b) / 2;
       const P = (t, r, y) => [cx + Math.cos(t) * r, y, cz + Math.sin(t) * r];
       const u = (r0 * 6.28 / sides) / (SURFACE[slot]?.m || 1), v = h / (SURFACE[slot]?.m || 1);
-      this.poly(slot, [P(a, r0, y0), P(b, r0, y0), P(b, r1, y0 + h), P(a, r1, y0 + h)], [Math.cos(m), 0.01, Math.sin(m)], tint, { uv: [[k * u, 0], [(k + 1) * u, 0], [(k + 1) * u, v], [k * u, v]] });
+      this.poly(slot, [P(a, r0, y0), P(b, r0, y0), P(b, r1, y0 + h), P(a, r1, y0 + h)], [Math.cos(m), 0.01, Math.sin(m)], tint, { uv: g ? [[g.u0, turn(k)], [g.u0, turn(k + 1)], [g.u1, turn(k + 1)], [g.u1, turn(k)]] : [[k * u, 0], [(k + 1) * u, 0], [(k + 1) * u, v], [k * u, v]] });
       if (cap && r1 > 0.02) this.poly(slot, [[cx, y0 + h, cz], P(a, r1, y0 + h), P(b, r1, y0 + h)], [0, 1, 0], tint);
     }
   }
@@ -482,8 +494,8 @@ function marketStalls(k, rng, count, wealth, lamps) {
   const n = clamp(count, 1, 7), cols = ['#a8452f', '#34506a', '#c9a24b', '#5b6e45', '#7b3b52'].map(lin), goods = ['#c4702a', '#d9b13a', '#6f8f35', '#a3342b', '#7a4a7d', '#caa36a'].map(lin);
   for (let i = 0; i < n; i++) {
     const x = ((i % 4) - 1.5) * 5.1, z = i < 4 ? (i % 2 ? 1.6 : -2.4) : 6.2, c = cols[(i + Math.floor(rng.next() * 5)) % 5], w = 3.8, d = 2.3, H = 2.55;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.beam('timber', [x + sx * w / 2, 0, z + sz * d / 2], [x + sx * w / 2, H + (sz < 0 ? 0.35 : 0), z + sz * d / 2], 0.1);
-    k.box('planks', x, 0.88, z + 0.2, w, 0.09, 1.5); k.box('planks', x, 0.45, z + 0.9, w, 0.85, 0.06, [0.8, 0.8, 0.8]);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.beam('timber', [x + sx * w / 2, 0, z + sz * d / 2], [x + sx * w / 2, H + (sz < 0 ? 0.35 : 0), z + sz * d / 2], 0.1, [1.7, 1.55, 1.3]);
+    k.box('pier', x, 0.88, z + 0.2, w, 0.09, 1.5, [3.1, 2.5, 1.85]); k.box('pier', x, 0.45, z + 0.9, w, 0.85, 0.06, [2.1, 1.7, 1.3]); // scrubbed pale by use
     for (let s = 0; s < 10; s++) { // striped, sagging canvas
       const a = x - w / 2 - 0.25 + ((w + 0.5) * s) / 10, e = a + (w + 0.5) / 10, sag = (u) => -0.16 * Math.sin(((u - x) / (w + 0.5) + 0.5) * Math.PI), t = s % 2 ? [0.8, 0.74, 0.6] : c;
       k.poly('cloth', [[a, H + 0.4 + sag(a), z - d / 2 - 0.2], [e, H + 0.4 + sag(e), z - d / 2 - 0.2], [e, H - 0.12 + sag(e), z + d / 2 + 0.5], [a, H - 0.12 + sag(a), z + d / 2 + 0.5]], [0, 1, 0.2], t);
