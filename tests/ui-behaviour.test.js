@@ -67,7 +67,7 @@ function makeUI(gameOverrides = {}) {
   };
   const ui = new UI(game);
   const fireKey = (code = 'Escape') => {
-    for (const fn of docListeners.get('keydown') || []) fn({ code, preventDefault() {} });
+    for (const fn of docListeners.get('keydown') || []) fn({ stopPropagation() { fireKey.stopped = (fireKey.stopped || 0) + 1; }, code, preventDefault() {} });
   };
   return { ui, game, elements, fireKey };
 }
@@ -268,6 +268,7 @@ describe('controls help tells the truth', () => {
     real.mode = 'title';
     real.ui.titleScreen({ hasSave: false });
     fireKey('Escape');
+    expect(fireKey.stopped).toBeUndefined();
     expect(titleCalls).toBe(0);
     expect(ui.currentPanel).toBe('title');
 
@@ -275,6 +276,7 @@ describe('controls help tells the truth', () => {
     expect(ui.currentPanel).toBe('controls');
     expect(real._panelReturn).toBe('title');
     fireKey('Escape');
+    expect(fireKey.stopped).toBe(1); // one press, one action: the game must not also see it and pause
     expect(titleCalls).toBe(1);
     expect(ui.currentPanel).toBe('title');
 

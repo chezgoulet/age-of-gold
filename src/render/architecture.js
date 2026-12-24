@@ -2,7 +2,7 @@
 // walls with recessed openings, framed windows, louvred shutters, balconies,
 // galleries, arcades, overhanging eaves and bell towers. A town compiles to one
 // mesh per material. Local frame: +z is the street front, y=0 is ground.
-import { Mesh, VertexData, PBRMaterial, Texture, Color3 } from '@babylonjs/core';
+import { Mesh, VertexData, PBRMaterial, Texture, Color3, MaterialPluginBase } from '@babylonjs/core';
 import { RNG, clamp } from '../core/rng.js';
 import { TOWN_Y } from './terrain.js';
 
@@ -12,11 +12,33 @@ const SURFACE = {
   brick: { m: 1.9 }, brick_white: { m: 1.9 }, tile: { m: 2.4 }, slate: { m: 2.6 }, shingle: { m: 2.2 }, thatch: { m: 2.2 },
   planks: { m: 2 }, siding: { m: 2.1 }, timber: { m: 1.8 }, pier: { m: 2 }, painted: { m: 1.6 }, setts: { m: 2.4 }, mossrock: { m: 1.7 },
 };
+// Weather: broad stains and wear that no tile repeats, rain streaks down walls,
+// mud splashed up from the street. Written in world space, so nothing lines up.
+class Weathered extends MaterialPluginBase {
+  constructor(material) { super(material, 'GaWeathered', 150, { GAWEATHERED: false }, true, true); }
+  getClassName() { return 'Weathered'; }
+  prepareDefines(d) { d.GAWEATHERED = true; }
+  getCustomCode(type) {
+    return type === 'vertex' ? null : {
+      CUSTOM_FRAGMENT_DEFINITIONS: `float gwHash(vec2 p) { p = fract(mod(p, 289.0) * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+        float gwNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gwHash(i), gwHash(i + vec2(1.0, 0.0)), f.x), mix(gwHash(i + vec2(0.0, 1.0)), gwHash(i + vec2(1.0, 1.0)), f.x), f.y); }`,
+      CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+        vec3 q = vPositionW; float flat1 = smoothstep(0.6, 0.85, abs(normalize(vNormalW).y)); vec2 u = mix(vec2(q.x * 0.8 + q.z * 0.93, q.y), q.xz, step(0.5, flat1));
+        float a = gwNoise(u * 0.31 + 5.0), b = gwNoise(u * 1.3), c = gwNoise(u * 5.7);
+        vec3 w = surfaceAlbedo * mix(0.80, 1.15, a * 0.65 + b * 0.35) * mix(0.94, 1.05, c) * mix(vec3(1.03, 1.0, 0.95), vec3(0.96, 1.0, 1.03), b);
+        float streak = smoothstep(0.58, 0.9, gwNoise(vec2(u.x * 2.3, u.y * 0.16 + a))) * (1.0 - flat1); w *= 1.0 - 0.24 * streak;
+        float mud = smoothstep(3.25, 2.25, q.y + (b - 0.5) * 0.7) * step(1.4, q.y) * (1.0 - flat1); w = mix(w, w * vec3(0.66, 0.58, 0.47), mud * 0.75);
+        float worn = smoothstep(0.42, 0.74, a * 0.6 + b * 0.4 + (c - 0.5) * 0.18) * flat1; w = mix(w, w * vec3(0.70, 0.62, 0.50), worn * 0.8);
+        surfaceAlbedo = w;
+      }`,
+    };
+  }
+}
 const matCache = new Map();
 export function surfaceMaterial(scene, slot) {
   const key = `${slot}`;
   const hit = matCache.get(key); if (hit && hit.getScene() === scene) return hit;
-  const m = new PBRMaterial(`arch_${slot}`, scene);
+  const plain = ['glass', 'iron', 'cloth', 'gilt', 'flame', 'marble', 'lamp'].includes(slot), m = new PBRMaterial(`arch_${slot}`, scene, !plain); if (!plain) m.weather = new Weathered(m);
   m.metallic = 0; m.roughness = 0.9; m.environmentIntensity = 0.55; m.specularIntensity = 0.7;
   if (slot === 'glass') { m.albedoColor = new Color3(0.012, 0.016, 0.02); m.roughness = 0.14; m.emissiveColor = new Color3(0, 0, 0); m.environmentIntensity = 0.9; }
   else if (slot === 'iron') { m.albedoColor = new Color3(0.035, 0.035, 0.038); m.metallic = 0.7; m.roughness = 0.5; }
@@ -493,7 +515,7 @@ export function buildHarbour(scene, layout, parent, { detail = 2 } = {}) {
   if (!layout.isVillage) for (const s of [-1, 1]) {
     k.box('setts', s * 12.6, 1.3, 52.5, 13.6, 1.92, 17, [0.95, 0.9, 0.82], 'u'); k.box('ashlar', s * 12.6, -1.2, 60.8, 13.9, 6.7, 0.9, [0.8, 0.76, 0.68]); k.box('ashlar', s * 12.6, 2.24, 60.8, 14.0, 0.14, 1.1);
     k.box('ashlar', s * 19.5, -1.2, 53, 0.7, 6.7, 15.6, [0.8, 0.76, 0.68]);
-    for (let i = 0; i < 4; i++) { k.cyl('iron', s * (6.9 + i * 3.6), 2.3, 60.6, 0.24, 0.17, 0.55, 9); k.cyl('iron', s * (6.9 + i * 3.6), 2.85, 60.6, 0.25, 0.22, 0.14, 9); }
+    for (let i = 0; i < 4; i++) { k.cyl('iron', s * (6.9 + i * 3.6), 2.3, 60.6, 0.21, 0.15, 0.48, 16); k.cyl('iron', s * (6.9 + i * 3.6), 2.78, 60.6, 0.15, 0.22, 0.07, 16); k.cyl('iron', s * (6.9 + i * 3.6), 2.85, 60.6, 0.22, 0.17, 0.09, 16); }
   }
   k.poly('setts', [[-4.6, top, 45.2], [4.6, top, 45.2], [4.6, TOWN_Y + 0.02, 41.8], [-4.6, TOWN_Y + 0.02, 41.8]], [0, 1, 0]);
   return k.build(scene, parent, `harbour_${layout.portId}`);

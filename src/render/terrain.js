@@ -211,6 +211,8 @@ class TerrainPlugin extends MaterialPluginBase {
         alb /= max(tot, 1e-4); nr /= max(tot, 1e-4);
         float broadTint = 0.80 + 0.40 * tNoise(wp * 0.013 + 3.0) * (0.75 + 0.5 * n2);
         alb *= broadTint;
+        // Dry coral sand is pale, not white: warm it, and let old tides and feet mottle it.
+        alb = mix(alb, alb * mix(vec3(0.56, 0.50, 0.42), vec3(0.76, 0.71, 0.63), smoothstep(0.25, 0.7, n1 * 0.5 + n2 * 0.35 + n3 * 0.15)), sand * soft);
         { bool ax = abs(normalW.x) > abs(normalW.z); float run = ax ? wp.y : wp.x;
           float stain = smoothstep(0.35, 0.8, tNoise(vec2(run * 0.55, y * 0.045 + n1 * 2.0))) * 0.6 + smoothstep(0.5, 0.75, tNoise(vec2(run * 0.09, y * 0.42 + n2))) * 0.35;
           vec3 bare = alb * mix(vec3(0.92, 0.86, 0.78), vec3(0.42, 0.44, 0.42), clamp(stain, 0.0, 1.0));

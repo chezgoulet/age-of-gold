@@ -72,6 +72,7 @@ export class UI {
     document.addEventListener('keydown', (e) => {
       if (e.code !== 'Escape' || this.overlay.classList.contains('hidden')) return;
       if (!this.game.allowEscapeClose || !this._escapeAction) return;
+      e.stopPropagation(); // or the same press would shut this panel and open the pause menu
       this.game.onUIAction(this._escapeAction);
     });
   }
