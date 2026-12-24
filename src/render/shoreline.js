@@ -11,7 +11,7 @@ const MARKS = {
   stilts: 'orinoco_village darien_village maracaibo mosquito_village gibraltar villa_hermosa',
   salt: 'yucatan_village eleuthera curacao st_martin cumana margarita',
   mill: 'barbados antigua nevis guadeloupe curacao st_kitts santo_domingo trinidad',
-  wreck: 'grand_bahama florida_keys nassau nassau_haven tortuga ile_a_vache roatan_haven pearl_village santa_catalina',
+  wreck: 'bermuda grand_bahama florida_keys nassau nassau_haven tortuga ile_a_vache roatan_haven pearl_village santa_catalina',
   tower: 'santa_marta coro puerto_cabello santiago rio_de_la_hacha st_augustine port_de_paix petit_goave caracas nombre_de_dios montserrat st_eustatius havana martinique',
 };
 export const marksOf = (id) => Object.keys(MARKS).filter((k) => MARKS[k].split(' ').includes(id));

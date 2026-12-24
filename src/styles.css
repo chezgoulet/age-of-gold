@@ -485,6 +485,9 @@ html[data-reduce-motion=true] *{transition-duration:.01ms!important}
 @media (max-width:980px){.armoury-grid{grid-template-columns:1fr 1fr}}
 
 /* Street talk, pinned over the speaker */
+#overheard { position: fixed; left: 50%; bottom: 17vh; transform: translateX(-50%); margin: 0; max-width: min(640px, 70vw); padding: 8px 16px; font: 18px/1.4 Georgia, 'Times New Roman', serif; color: #f5ecd6; background: rgba(18, 14, 10, 0.72); border-radius: 8px; text-align: center; opacity: 0; transition: opacity 0.35s; pointer-events: none; }
+#overheard.show { opacity: 1; }
+#overheard b { color: #dcb45f; font-weight: 600; margin-right: 6px; }
 #speech { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
 #speech p { position: absolute; left: 0; top: 0; margin: 0; max-width: 300px; width: max-content; padding: 7px 12px 8px; transform-origin: 50% 100%; font: 17px/1.35 Georgia, 'Times New Roman', serif; color: #f5ecd6; background: rgba(18, 14, 10, 0.86); border-radius: 8px; text-align: center; text-wrap: balance; }
 #speech b { display: block; font-size: 12px; font-weight: 600; letter-spacing: 0.03em; color: #dcb45f; }

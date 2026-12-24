@@ -39,7 +39,7 @@ function fbm(x, z, seed, oct) {
 // low: flat shores of mangrove, pine and palmetto. dry: tan hills, cactus and thorn.
 // cane: rolling country cleared for sugar.
 const COAST = {
-  low: 'florida_keys nassau nassau_haven eleuthera grand_bahama st_augustine mission_san_luis campeche yucatan_village mission_santa_cruz mosquito_village orinoco_village villa_hermosa vera_cruz',
+  low: 'bermuda florida_keys nassau nassau_haven eleuthera grand_bahama st_augustine mission_san_luis campeche yucatan_village mission_santa_cruz mosquito_village orinoco_village villa_hermosa vera_cruz',
   dry: 'coro curacao rio_de_la_hacha pearl_village margarita cumana st_martin st_eustatius maracaibo cartagena',
   cane: 'barbados antigua havana santo_domingo san_juan',
 };

@@ -133,6 +133,12 @@ export class UI {
   }
 
   /** Words over people's heads, pinned to the speaker in the world. */
+  /** Talk on deck, set like a subtitle: who, and what they said. */
+  overhear(name, text, ms) {
+    const n = this._overheard ||= (document.getElementById('hud') || document.body).appendChild(el('p')); n.id = 'overheard'; n.setAttribute('aria-live', 'polite');
+    n.innerHTML = `<b>${esc(name)}</b> ${esc(text)}`; n.classList.add('show'); clearTimeout(this._overheardT); this._overheardT = setTimeout(() => n.classList.remove('show'), ms);
+  }
+
   speech(list, origin, scene, camera) {
     if (!this._speech) { this._speech = document.createElement('div'); this._speech.id = 'speech'; this._speech.setAttribute('aria-live', 'polite'); (document.getElementById('hud') || document.body).appendChild(this._speech); this._speechNodes = new Map(); }
     const live = new Set(), eng = scene.getEngine(), W = eng.getRenderWidth(), H = eng.getRenderHeight(), vp = camera.viewport.toGlobal(W, H);

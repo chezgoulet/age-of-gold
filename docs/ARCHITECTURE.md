@@ -83,7 +83,7 @@ core simulation uses explicit arrays for predictable save/load.
   StandardMaterial-compatible property aliases, and a procedurally generated
   six-face sky cube for image-based lighting. All ships, buildings, terrain,
   characters and set pieces use the PBR pipeline with ACES tone mapping.
-* **`render/port.js`** — deterministic island and town generation: 53 layouts,
+* **`render/port.js`** — deterministic island and town generation: 54 layouts,
   national architectural styles, docks, forts, churches, prisons, governor's
   houses, markets, signs, palms, props, NPCs and night lights. The same layout
   powers stealth obstacles and interaction points.
@@ -201,7 +201,7 @@ pause, and an event caption. Replays are in-memory per session.
 
 ## Save format
 
-`World.serialize()` returns the complete simulation: clock, weather, all 53
+`World.serialize()` returns the complete simulation: clock, weather, all 54
 port states and markets, politics and reputations, player (including family,
 romance, skills, deeds, log, weapons/items, sword & firearm slots and
 discoveredWeapons), flagship and fleet, AI entities, quests, nemeses,

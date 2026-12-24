@@ -311,7 +311,7 @@ export class SkySystem {
     this.mat.setFloat('flash', this.flash);
 
     if (this.scene.fogColor) this.scene.fogColor.copyFrom(this.state.fogColor);
-    const fogDensity = (quality === 'low' ? 0.00026 : 0.00016) + w.storm * 0.0006 + gale * 0.0042 + (w.fog || 0) * 0.002;
+    const fogDensity = (quality === 'low' ? 0.00026 : 0.00016) + w.storm * 0.0006 + gale * 0.0042 + (w.fog || 0) * 0.0042;
     this.state.fogDensity = fogDensity;
     if (Math.abs(fogDensity - this._lastFogDensity) > 1e-6) {
       this._lastFogDensity = fogDensity;

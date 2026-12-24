@@ -9,13 +9,7 @@ import { portPosition, islandReach, avoidIslands, toOpenWater } from './geograph
 import { factionsAtWar } from './politics.js';
 import { rigFactor } from './combat.js';
 import { shunned, stationSquadrons } from './standing.js';
-
-const KIND_CLASS = {
-  merchant: ['fluyt', 'merchantman', 'barque', 'pinnace', 'hoy'],
-  navy: ['frigate', 'corvette', 'brig', 'ship_of_the_line', 'privateer'],
-  pirate: ['schooner', 'brigantine', 'sloop', 'xebec'],
-  smuggler: ['lugger', 'bermuda_sloop', 'cutter'],
-};
+import { classFor } from './fleets.js';
 
 const NAMES = ['Sea Sprite', 'Morning Star', 'Gilded Drake', 'Le Soleil', 'Santa Ana', 'De Vergulde Draeck',
   'Black Tern', 'Wandering Gull', 'Lucky Martha', 'San Cristóbal', 'Revenge', 'Nuestra Señora',
@@ -95,8 +89,7 @@ export class AIDirector {
   spawnShip({ kind = 'merchant', nation = 'Spain', x, z, classId = null, name = null, goalPort = null, valuable = null }) {
     const w = this.world;
     const r = w.rng;
-    const list = KIND_CLASS[kind] || KIND_CLASS.merchant;
-    const cls = SHIP_BY_ID.get(classId || list[Math.floor(r.next() * list.length)]) || SHIP_BY_ID.get('fluyt');
+    const cls = SHIP_BY_ID.get(classId || classFor(kind, nation, this.world.time.year, r)) || SHIP_BY_ID.get('fluyt');
     const crewCap = cls.maxCrew;
     const goal = goalPort || this.pickPort(nation, x, z)?.id;
     const e = w.spawnEntity({

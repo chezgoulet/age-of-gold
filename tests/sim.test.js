@@ -30,7 +30,7 @@ describe('world simulation', () => {
     expect(world.entities.length).toBeGreaterThan(startEntities);
     expect(world.weather.windSpeed).toBeGreaterThan(0);
     const ports = Object.values(world.ports);
-    expect(ports.length).toBe(53);
+    expect(ports.length).toBe(54);
     expect(ports.every((p) => p.market.sugar.price > 0)).toBe(true);
   });
 

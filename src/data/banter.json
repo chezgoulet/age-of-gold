@@ -1,0 +1,73 @@
+{
+  "hungry": [
+    ["I dreamed of cheese. Whole cheeses, rolling down a hill.", "And you woke up, and now I have to hear of it."],
+    ["That biscuit moved.", "Then eat it before it gets away."],
+    ["My belt has run out of holes.", null]
+  ],
+  "unpaid": [
+    ["Remind me what a coin looks like.", "Round. Shiny. Belongs to somebody else."],
+    ["The captain's chest rides lower in the water than we do.", "Keep your voice down."]
+  ],
+  "sullen": [
+    ["I have served under worse.", "Have you?", "No."],
+    ["They were talking again last night, by the capstan.", "Then you heard nothing, and so did I."]
+  ],
+  "merry": [
+    ["Best ship I was ever in.", "It is the only ship you were ever in."],
+    ["If we are not hanged by Christmas I shall call it a good year.", "I shall call it a miracle."],
+    ["When I am rich I will have a house with a door that locks.", "To keep folk out?", "To keep my brother out."]
+  ],
+  "storm": [
+    ["One hand for the ship, one for yourself!", "What do I hold the rope with?"],
+    ["She has seen worse than this.", "I have not!"],
+    ["If I drown, my boots are yours.", "They leak.", "That will hardly matter."]
+  ],
+  "calm": [
+    ["Whistle for a wind, somebody.", "Last man who whistled got a hurricane."],
+    ["I can see the same gull I saw this morning.", "He is thinking the same of you."]
+  ],
+  "headwind": [
+    ["The wind is in our teeth.", "At least something is."],
+    ["We could row faster than this.", "Say that louder and we shall have to."]
+  ],
+  "fair": [
+    ["She is running sweetly now.", "Touch wood. Not that wood, it is wet paint."],
+    ["Hear her sing? That is a happy keel.", null]
+  ],
+  "night": [
+    ["That star is the one my mother showed me.", "That is a lantern on the foremast."],
+    ["Quiet tonight.", "Do not say so. The sea has ears."],
+    ["Four bells and nothing to see.", "That is the best sort of nothing."]
+  ],
+  "dawn": [
+    ["Smell that? Land, somewhere to windward.", "That is the cook."],
+    ["Another sunrise I did not pay for.", null]
+  ],
+  "stream": [
+    ["Feel that? She is on the Stream. The sea is carrying us.", "First kindness it ever did me."],
+    ["Warm as soup, this water. You could shave in it.", "You could try, some day."]
+  ],
+  "edge": [
+    ["There is nothing out there but weather.", "And the edge.", "There is no edge.", "Then you go first."]
+  ],
+  "damaged": [
+    ["Pumps again. My arms are longer than my legs.", "It suits you."],
+    ["I counted the holes. Then I stopped counting.", "How many?", "Enough to stop."]
+  ],
+  "weary": [
+    ["I slept standing up. Twice.", "I saw. You were steering."],
+    ["A day ashore, that is all I ask.", null]
+  ],
+  "trait": [
+    ["Is it true that {a} {trait}?", "Ask anyone from {from}."],
+    ["You are from {from}, {a}. Is it as bad as they say?", "Worse. I go back every chance I get."]
+  ],
+  "idle": [
+    ["What will you do with your share?", "Lose it slowly, this time."],
+    ["I knew a man who caught a mermaid.", "What became of him?", "He married her. Terrible cook."],
+    ["Somebody has eaten my sock.", "Rats?", "I hope so."],
+    ["Why is it always me on the bowsprit?", "Because you complain so well from a distance."],
+    ["I have been counting waves.", "And?", "There is another one."],
+    ["My father said I would come to no good at sea.", "A wise man. What did he do?", "Went to sea."]
+  ]
+}

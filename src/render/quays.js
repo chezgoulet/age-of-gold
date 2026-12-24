@@ -8,7 +8,7 @@ import { Kit, board } from './architecture.js';
 
 const ROYAL = ['havana', 'cartagena', 'san_juan', 'santo_domingo', 'vera_cruz', 'puerto_bello', 'campeche', 'martinique'];
 const LONG = ['antigua', 'st_eustatius', 'st_martin', 'nevis', 'santiago', 'puerto_cabello', 'santa_marta', 'port_de_paix', 'petit_goave', 'caracas'];
-const WHARVES = ['nassau', 'maracaibo', 'montserrat', 'gibraltar', 'villa_hermosa', 'trinidad', 'cumana', 'margarita', 'santa_catalina', 'eleuthera', 'st_augustine'];
+const WHARVES = ['bermuda', 'nassau', 'maracaibo', 'montserrat', 'gibraltar', 'villa_hermosa', 'trinidad', 'cumana', 'margarita', 'santa_catalina', 'eleuthera', 'st_augustine'];
 const STRAND = ['tortuga', 'grand_bahama', 'florida_keys', 'nombre_de_dios', 'rio_de_la_hacha', 'coro', 'ile_a_vache', 'roatan_haven', 'nassau_haven'];
 export const PIER = { x0: -5.4, x1: 5.4, z0: 38, z1: 84, y: 1.62 };
 const GATE_Z = 42.6;

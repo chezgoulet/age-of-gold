@@ -287,14 +287,15 @@ function styleOf(layout, b, rng, wealth, detail) {
   else if (st === 'haven') wall = rng.pick(['planks', 'siding', 'plaster_patch', 'planks', 'rubble']);
   else wall = rng.pick(poor ? ['plaster_worn', 'plaster_patch', 'plaster_worn'] : rich ? ['plaster', 'plaster', 'plaster_worn'] : ['plaster', 'plaster_worn', 'plaster_patch']);
   const raw = wall === 'brick' || wall === 'planks' || wall === 'rubble';
-  let tint = raw ? mixc(WHITE, lin('#d8b79a'), rng.float(0, 0.4)) : lin(rng.pick(PAL[st] || PAL.spanish));
+  const isle = layout.portId === 'bermuda' && st === 'english'; if (isle) wall = 'plaster'; // cut limestone, limewashed pastel under a white roof that catches the rain
+  let tint = isle ? lin(rng.pick(['#e9c9b4', '#ecdcae', '#c9d8d2', '#efe6d4', '#e3b9a6'])) : raw ? mixc(WHITE, lin('#d8b79a'), rng.float(0, 0.4)) : lin(rng.pick(PAL[st] || PAL.spanish));
   if (wall === 'siding') tint = mixc([1.7, 1.6, 1.5], lin('#ffffff'), 0.2).map((v, i) => v * lin(rng.pick(PAL.english))[i] * 1.2);
   // Patchy walls are mostly bare render: keep their limewash pale or they read as camouflage.
   if (wall === 'plaster_patch' || wall === 'plaster_worn') tint = mixc(tint, [0.86, 0.82, 0.74], wall === 'plaster_patch' ? 0.72 : 0.4);
-  if (poor && !raw) tint = tint.map((v) => v * 0.82);
-  const roof = { spanish: 'tile', mission: 'tile', french: rng.pick(['shingle', 'slate', 'tile']), english: rng.pick(['shingle', 'shingle', 'slate']), dutch: rng.pick(['tile', 'slate']), haven: rng.pick(['thatch', 'shingle', 'thatch']), native: 'thatch' }[st] || 'tile';
+  if (poor && !raw && !isle) tint = tint.map((v) => v * 0.82);
+  const roof = isle ? 'plaster' : { spanish: 'tile', mission: 'tile', french: rng.pick(['shingle', 'slate', 'tile']), english: rng.pick(['shingle', 'shingle', 'slate']), dutch: rng.pick(['tile', 'slate']), haven: rng.pick(['thatch', 'shingle', 'thatch']), native: 'thatch' }[st] || 'tile';
   return {
-    wall, tint, roof, roofTint: WHITE.map((v) => v * rng.float(0.82, 1.12)), detail,
+    wall, tint, roof, roofTint: WHITE.map((v) => v * rng.float(0.82, 1.12) * (isle ? 1.12 : 1)), detail,
     trim: lin(st === 'haven' ? '#7d6a50' : st === 'spanish' ? '#8a6a48' : '#f3eee0'), trimStone: st === 'haven' ? [0.7, 0.62, 0.52] : [1.05, 1.0, 0.92],
     wood: lin(rng.pick(SHUTTER[st] || SHUTTER.spanish)), shutter: lin(rng.pick(SHUTTER[st] || SHUTTER.spanish)),
     stone: 'ashlar', surround: st === 'haven' || wall === 'siding' ? 'timber' : 'ashlar', shutters: !(poor && rng.next() < 0.3), st, poor, rich,

@@ -11,6 +11,8 @@ import { createRenderer, QualityController } from '../render/scene.js';
 import { FFTOcean } from '../render/ocean.js';
 import { SkySystem } from '../render/sky.js';
 import { buildShipMesh, ShipBody, pointOfSail } from '../render/ship.js';
+import { currentAt, OUTER } from '../sim/currents.js';
+import { overheard } from '../sim/banter.js';
 import { advance, finish } from '../core/steps.js';
 import { buildPortVisuals, distantIslandSteps, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
@@ -540,6 +542,7 @@ export class Game {
     // Weather, sky, ocean every frame.
     this.ocean.update(dt, { wind: { dir: this.world.weather.windDir + Math.PI, speed: this.world.weather.windSpeed } });
     this.sky.indoors = !!(this.room || this.danceScene);
+    if (this.mode !== 'sail' && this.mode !== 'battle' && this.world.weather.fog) this.world.weather.fog = 0;
     const skyState = this.sky.update(dt, this.world, this.camera, this.world.playerPos);
     // Indoors, daylight stays outside and the candles do the work.
     if (this.danceScene && this.mode === 'dance') { this.sky.sunLight.intensity = 0; this.sky.hemi.intensity = 0.34; this.scene.environmentIntensity = (this.sky.dayEnv ?? 0.42) * 0.45; this.sky._eyes = null; }
@@ -672,9 +675,26 @@ export class Game {
   /** The point of sail, with a word from the mate when the yards want bracing or the wind is stolen. */
   sailPoint() {
     const b = this.body, p = pointOfSail(b.heading, this.world.weather.windDir), e = b.trimError || 0;
-    const note = b.lee > 0.35 ? 'in her lee' : Math.abs(e) > 0.3 && b.sailState ? `brace ${e > 0 ? 'Z' : 'Q'}` : this.world.weather.calm > 0 ? 'becalmed' : '';
+    const note = b.lee > 0.35 ? 'in her lee' : Math.abs(e) > 0.3 && b.sailState ? `brace ${e > 0 ? 'Z' : 'Q'}` : this.world.weather.calm > 0 ? 'becalmed' : this.sea?.edge > 0.05 ? 'against the current' : this.sea?.name || '';
     return note ? { ...p, name: `${p.name} \u00b7 ${note}` } : p;
   }
+  /** The sea carries the ship along with it, and past the charted sea it carries her home, in fog. */
+  drift(dt) {
+    const b = this.body, was = this.sea, c = this.sea = currentAt(b.x, b.z), told = (this.world.flags ||= {}).currents ||= {};
+    b.x = clamp(b.x + c.x * dt, WORLD.xMin - OUTER, WORLD.xMax + OUTER); b.z = clamp(b.z + c.z * dt, WORLD.zMin - OUTER, WORLD.zMax + OUTER);
+    this.world.weather.fog = clamp(c.edge * 3, 0, 1);
+    if (c.edge > 0.05 && !(was?.edge > 0.05)) this.ui.toast('Fog ahead, and the sea sets hard against you. There is nothing beyond but ocean.', 'info', 7000);
+    if (c.name && !told[c.name]) { told[c.name] = true; this.ui.toast(`The ${c.name} has hold of her. Run with it and it lends you speed; fight it and it takes some.`, 'info', 8000); }
+  }
+
+  /** Now and then two of the hands are overheard. */
+  listenToHands(dt) {
+    const q = this._talk ||= { wait: 35, lines: [] };
+    if ((q.wait -= dt) > 0) return;
+    if (!q.lines.length) { q.lines = overheard(this.world, { edge: this.sea?.edge, stream: !!this.sea?.name, deg: pointOfSail(this.body.heading, this.world.weather.windDir).deg }) || []; if (!q.lines.length) { q.wait = 60; return; } }
+    const l = q.lines.shift(), ms = 2200 + l.text.length * 45; this.ui.overhear(l.name, l.text, ms); q.wait = q.lines.length ? ms / 1000 + 0.2 : 70 + Math.random() * 80;
+  }
+
   updateSail(dt, paused) {
     const w = this.world;
     if (paused) return;
@@ -697,8 +717,7 @@ export class Game {
 
     const result = this.body.update(dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed * (1 + (w.weather.gust || 0)) }, ocean: this.ocean, modifiers: w.modifiers });
     (this.afloat ||= new Afloat(this)).update(dt);
-    this.body.x = clamp(this.body.x, WORLD.margin, WORLD.xMax - WORLD.margin);
-    this.body.z = clamp(this.body.z, WORLD.margin, WORLD.zMax - WORLD.margin);
+    this.drift(dt);
     this.collideWithIslands();
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
     this.playerVisual.root.rotation.set(this.body.pitch, this.body.heading, this.body.heel, 'YXZ');
@@ -708,6 +727,7 @@ export class Game {
     this.ensureIslandVisuals();
     this.collideWithIslands();
 
+    this.listenToHands(dt);
     // A hurricane breaks ships that carry canvas in it.
     if (w.weather.force > 0.45) {
       const strain = hurricaneStrain(w.weather.force, (this.body.sailState || 0) / 2);
@@ -1021,8 +1041,7 @@ export class Game {
     this.body.hullPct = w.ship.hull / Math.max(1, w.ship.hullMax);
     this.body.update(dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed * (1 + (w.weather.gust || 0)) }, ocean: this.ocean, modifiers: w.modifiers });
     (this.afloat ||= new Afloat(this)).update(dt);
-    this.body.x = clamp(this.body.x, WORLD.margin, WORLD.xMax - WORLD.margin);
-    this.body.z = clamp(this.body.z, WORLD.margin, WORLD.zMax - WORLD.margin);
+    this.drift(dt);
     this.collideWithIslands();
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
     this.playerVisual.root.rotation.set(this.body.pitch, this.body.heading, this.body.heel, 'YXZ');

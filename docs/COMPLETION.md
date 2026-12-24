@@ -28,18 +28,18 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Requirement | Status | Evidence |
 | --- | --- | --- |
 | Seamless FFT ocean, buoyancy, wind | ✅ | `render/ocean.js` 64² Phillips FFT + texture-displaced shader; `render/ship.js` samples the same height field; `tests/sim.test.js` covers wind/point-of-sail; screenshots `sail.png` |
-| One fully explorable port (Tortuga) with governor, tavern, shipwright, market | ✅ | `render/port.js` builds towns for all 53 settlements; `game/game.js` port mode + panels; `render/rooms.js` puts a lived-in room behind each panel (tavern, governor, market, shipwright, church, prison, native great house); e2e explores 7 ports across all styles; `port.png`, `market.png`, `governor.png` |
+| One fully explorable port (Tortuga) with governor, tavern, shipwright, market | ✅ | `render/port.js` builds towns for all 54 settlements; `game/game.js` port mode + panels; `render/rooms.js` puts a lived-in room behind each panel (tavern, governor, market, shipwright, church, prison, native great house); e2e explores 7 ports across all styles; `port.png`, `market.png`, `governor.png` |
 | Recruitable crew, food/morale, one upgradeable Sloop | ✅ | `sim/crew.js`, `sim/economy.js`, shipwright upgrades; unit tests for spoilage/cooper/wages/hiring; e2e buys repairs and a specialist |
 | AI merchant to attack, seamless boarding and swordfight | ✅ | `sim/ai.js` merchant traffic, `sim/combat.js` broadside/boarding, `sim/duel.js` + 3D deck duel; e2e takes a prize; `battle.png`, `duel.png` |
 | Governor's daughter dance with dialogue choices | ✅ | `sim/dance.js`, `game/scenes.js` ballroom, 3-movement rhythm + 2 dialogue stages + gifts + proposal; unit tests + e2e; `dance.png` |
 | Save/load and aging/retirement screen | ✅ | `core/save.js` IndexedDB + migrations; `sim/player.js` aging/hall of fame/dynasty; e2e saves/loads mid-career and retires; `retire.png` |
-| Modular code + expansion documentation | ✅ | `src/sim`, `src/render`, `src/game`, `src/ui`; `docs/ARCHITECTURE.md`, `docs/MODDING.md`; 53 ports / 34 ships already exceed the 30+/27+ targets |
+| Modular code + expansion documentation | ✅ | `src/sim`, `src/render`, `src/game`, `src/ui`; `docs/ARCHITECTURE.md`, `docs/MODDING.md`; 54 ports / 34 ships already exceed the 30+/27+ targets |
 
 ## §6.1 Content volume
 
 | Requirement | Status | Actual |
 | --- | --- | --- |
-| 30+ fully explorable ports on foot, distinct architecture | ✅ | **53** settlements (41 ports + 6 villages + 4 missions + 3 havens), 7 national styles, every one has a generated 3D layout; e2e builds every layout and visits 7 styles |
+| 30+ fully explorable ports on foot, distinct architecture | ✅ | **54** settlements (42 ports + 6 villages + 4 missions + 3 havens), 7 national styles, every one has a generated 3D layout; e2e builds every layout and visits 7 styles |
 | 6+ native villages, 4 Jesuit missions with dialogue/trade/quest hooks | ✅ | exactly 6 villages and 4 missions; `chief`/`shaman`/`mission` interactions, native market, quest board |
 | 3+ pirate havens with black markets, crews, no-nation law | ✅ | Tortuga + Île-à-Vache + Nassau Haven + Roatán Haven; havens skip customs, markets and crew hiring work |
 | 4+ lost cities with 3D ruins, traps, guardians, treasures | ✅ | 4 cities (`xibalba`, `templo_sol`, `ciudad_oro`, `templo_luna`); 3D ruin scene, dart traps, glyph puzzle, guardian duel, reward |
@@ -106,7 +106,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | --- | --- | --- |
 | FFT ocean, foam, caustics, underwater volumetrics, LOD | ✅ | CPU and **WebGPU WGSL compute** FFT with shared-memory radix-2 butterflies; GPU/CPU parity 0.9999999 (`compute-check`); multi-LOD meshes, foam, surf, caustics, sun glitter. Underwater volumetrics remain a tint/fog Underwater was ticked here without existing until 23 December 2026: photo mode now takes the lens below the waves, with murk, light shafts, caustics on the seabed, the sky through the surface, and shoals (`render/underwater.js`), seen on WebGPU and WebGL2 |
 | Full PBR pipeline, GI/probes, volumetrics, storms | ✅/🟡 | All surfaces are PBRMaterial with metallic/roughness, a procedural sky IBL cube and **runtime local reflection probes** per port (`render/gi.js`, 92–96 town materials bound in the gauntlet build). ACES tone mapping, shadows, glow, fog, clouds, rain/lightning. Volumetric light-scattering god-rays run on **both WebGL2 and WebGPU** (verified `godRays:true`, 60 fps, `docs/qa/volumetric.json`) |
-| Settlement lore (§2.3) | ✅ | one authored tale for each of the 53 settlements (`src/data/tales.json`), heard from townsfolk, landlords or in the square, kept in the log and lifting the crew (`src/sim/tales.js`, `tests/tales.test.js`), on top of two or three overheard lines per port and news read from the simulation |
+| Settlement lore (§2.3) | ✅ | one authored tale for each of the 54 settlements (`src/data/tales.json`), heard from townsfolk, landlords or in the square, kept in the log and lifting the crew (`src/sim/tales.js`, `tests/tales.test.js`), on top of two or three overheard lines per port and news read from the simulation |
 | Enemy captains in battle | ✅ | same wind, rudder and momentum as the player; they close, lie broadside, rake, keep off shoals and run when beaten (`src/sim/seafight.js`; `tests/seafight.test.js` fights 300 simulated battles). Until December 2026 they stood still and spun |
 | Night | ✅ | sky light fades after sunset, colours cool and dull, leaves no longer glow under the moon, town windows show from sea, and the moon lays a path on the water (`nightGrade` in `src/render/sky.js`; `tests/night.test.js`) |
 | Hillsides | ✅ | trees climb steeper slopes, scrub fills cliffs and ledges, rock carries moss and stains; sheer faces stay bare (`cliffCover` in `src/render/foliage.js`; `tests/woods.test.js`) |
@@ -117,6 +117,10 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Working hands hold tools | ✅ | hatchets on trestles, hammers on planks, salters' rakes and nets spread for mending (`src/render/tools.js`; `tests/townlife.test.js`) |
 | Harbour fronts differ by port | ✅ | royal sea gate and stone pier, twin quays, one long quay with a slip, timber wharves, or cargo on the strand (`src/render/quays.js`; `tests/waterfront.test.js`) |
 | Watchtowers are climbed on foot | ✅ | an outside stair, kerb and parapet the captain walks up; wreck hulls are solid; a step joins pier and quay (`src/render/shoreline.js`; `tests/shoreline.test.js`) |
+| Bermuda (§2.1) | ✅ | Missing until 24 December 2026, though the brief names it. Pastel limestone town under white roofs, its own tale and gossip; added to older saves on loading (`tests/currents.test.js`) |
+| No wall at the edge of the sea (§2.1) | ✅ | Until 24 December 2026 ships stopped at an invisible line. A current now turns every hull back, in haze; the Gulf Stream and Caribbean Current carry the player's ship and are drawn on the chart (`src/sim/currents.js`). AI ships do not feel them |
+| Ships of their era (§6.2) | ✅ | Traffic used the same hulls in 1600 as in 1680 until 24 December 2026. Fleets now depend on year and crown (`src/sim/fleets.js`) and yards on revised build dates |
+| Crew banter (§6.1) | ✅ | Did not exist until 24 December 2026. Named hands talk about the ship's real state at sea (`src/sim/banter.js`, `src/data/banter.json`). Text only |
 | The sea breaks on rocks | ✅ | ragged foam rings, milky water and spray bursts on the weather side (`src/render/ocean.js`, `Game.breakSeas`); scan cracks closed at load (`tests/rocks.test.js`) |
 | Sailing without hitches | ✅ | islands rise a few milliseconds a frame (`distantIslandSteps`, `src/core/steps.js`); shore shaders compile once, behind the loading screen (`raiseShores` in `game.js`); a two-minute sail past a dozen ports has no frame much over 60 ms after the first seconds, on WebGPU and WebGL2 |
 | Wildlife fits the coast | ✅ | goats, iguanas and donkeys on dry land, waders on mangrove, cattle in cane country, monkeys and macaws in forest, flamingos on salt pans (`COASTS` in `src/render/fauna.js`) |

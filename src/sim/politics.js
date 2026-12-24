@@ -1,6 +1,7 @@
 // Four-crown political simulation. Wars start and end without the player.
 // Ports change hands, wealth and defences shift, and special ships physically
 // cross the map carrying immigrants, troops, governors and declarations of war.
+import { classFor } from './fleets.js';
 import { clamp } from '../core/rng.js';
 import { PORTS, NEMESES, CITIES } from './content.js';
 import { portPosition, toOpenWater } from './geography.js';
@@ -125,7 +126,7 @@ export function spawnSpecial(world, kind, nation = null, from = null, { goal: ai
   };
   const e = world.spawnEntity({
     kind, nation: kind === 'pirate' ? 'Pirate' : origin.nation,
-    shipClass: kind === 'pirate' ? 'schooner' : kind === 'troops' ? 'brig' : kind === 'governor' ? 'yacht' : 'fluyt',
+    shipClass: classFor(kind === 'immigrant' || kind === 'war_declaration' ? 'settlers' : kind, origin.nation, world.time.year, rng),
     name: names[kind] || 'A Strange Sail',
     goalPort: goal.id, originPort: origin.id, foe,
     ...toOpenWater({ x: start.x + rng.float(-30, 30), z: start.z + rng.float(-30, 30) }),

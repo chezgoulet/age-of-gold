@@ -407,6 +407,7 @@ export class World {
       const base = PORT_BY_ID.get(id);
       if (base) Object.assign(p, { lat: base.lat, lon: base.lon, coords: base.coords, style: base.style, type: base.type, island: base.island, tagline: base.tagline, specialty: base.specialty, size: base.size });
     }
+    for (const p of PORTS) w.ports[p.id] ||= initPortState(p, w); // ports charted since the save was made
     return w;
   }
 }

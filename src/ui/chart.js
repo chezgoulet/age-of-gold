@@ -6,6 +6,7 @@ import { portPosition, cityPosition } from '../sim/geography.js';
 import { knownMaps, treasureWorldPos } from '../sim/treasure.js';
 import { HURRICANE } from '../sim/hurricane.js';
 import { terrainParams, coastDistance } from '../render/terrain.js';
+import { STREAMS } from '../sim/currents.js';
 import { RNG } from '../core/rng.js';
 
 const INK = '#4a3320', FLAG = { England: '#a8342c', France: '#2f5597', Spain: '#c08a1e', Netherlands: '#c4641c', Pirate: '#2b2522', Native: '#4f7a3c' }, TAU = Math.PI * 2;
@@ -31,6 +32,14 @@ export function drawChart(canvas, world) {
   // Rhumb lines from the rose.
   const rx = W * 0.115, ry = H * 0.25; c.save(); c.beginPath(); c.rect(M, M, W - M * 2, H - M * 2); c.clip(); c.lineWidth = 1;
   for (let i = 0; i < 32; i++) { const a = i / 32 * TAU; c.strokeStyle = i % 4 ? 'rgba(74,51,32,.10)' : 'rgba(146,52,34,.20)'; c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx + Math.cos(a) * W * 1.2, ry + Math.sin(a) * W * 1.2); c.stroke(); }
+  // The great currents, feathered along their run and named.
+  c.strokeStyle = c.fillStyle = 'rgba(52,84,104,.62)'; c.lineWidth = 2; c.lineCap = 'round'; c.textAlign = 'center';
+  for (const s of STREAMS) for (let i = 1; i < s.pts.length; i++) {
+    const a = s.pts[i - 1], b = s.pts[i], l = Math.hypot(b.x - a.x, b.z - a.z), t = Math.atan2(-(b.z - a.z), b.x - a.x), n = Math.max(1, Math.round(l / 420));
+    for (let j = 0; j < n; j++) { const f = (j + 0.5) / n; c.save(); c.translate(X(a.x + (b.x - a.x) * f), Y(a.z + (b.z - a.z) * f)); c.rotate(t); c.beginPath(); c.moveTo(-17, 0); c.quadraticCurveTo(-5, -5, 13, 0); c.moveTo(6, -5); c.lineTo(13, 0); c.lineTo(6, 5); c.stroke(); c.restore(); }
+    if (i === s.pts.length - 2) { c.save(); c.translate(X((a.x + b.x) / 2), Y((a.z + b.z) / 2)); let q = t; if (Math.abs(q) > Math.PI / 2) q += Math.PI; c.rotate(q); c.font = 'italic 17px Georgia'; c.fillText(s.name, 0, -15); c.restore(); }
+  }
+  c.textAlign = 'left';
   const ports = Object.values(world.ports), trace = (p, grow) => { const at = portPosition(p), x = X(at.x), y = Y(at.z); c.beginPath(); for (const [u, v] of coastline(p)) c.lineTo(x + u * k * grow, y - v * k * grow); c.closePath(); };
   // Shoal lines all round, then land over every line, so neighbours don't overlap.
   for (const [grow, a] of [[1.5, 0.12], [1.32, 0.2], [1.16, 0.34]]) for (const p of ports) { trace(p, grow); c.strokeStyle = `rgba(74,51,32,${a})`; c.lineWidth = 1; c.stroke(); }
@@ -69,10 +78,10 @@ export function drawChart(canvas, world) {
   c.save(); c.translate(rx, ry); for (let i = 0; i < 16; i++) { const L = i % 4 === 0 ? 74 : i % 2 === 0 ? 50 : 32; c.save(); c.rotate(i / 16 * TAU); for (const e of [-1, 1]) { c.beginPath(); c.moveTo(0, -L); c.lineTo(e * L * 0.13, -L * 0.2); c.lineTo(0, 0); c.closePath(); c.fillStyle = e > 0 ? '#92341f' : '#e8d6aa'; c.fill(); c.strokeStyle = INK; c.lineWidth = 0.9; c.stroke(); } c.restore(); }
   c.fillStyle = INK; c.font = '600 24px Georgia'; c.textAlign = 'center'; c.fillText('N', 0, -90); c.restore();
   const p = world.playerPos || (world.flags?.atPort && portPosition(world.ports[world.flags.atPort]));
-  if (p) { const x = X(p.x), y = Y(p.z); c.strokeStyle = '#a01c14'; c.lineWidth = 4.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 9, y - 9); c.lineTo(x + 9, y + 9); c.moveTo(x + 9, y - 9); c.lineTo(x - 9, y + 9); c.stroke(); c.beginPath(); c.lineWidth = 1.6; c.arc(x, y, 17, 0, TAU); c.stroke(); }
+  if (p) { const x = Math.max(M, Math.min(W - M, X(p.x))), y = Math.max(M, Math.min(H - M, Y(p.z))); c.strokeStyle = '#a01c14'; c.lineWidth = 4.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 9, y - 9); c.lineTo(x + 9, y + 9); c.moveTo(x + 9, y - 9); c.lineTo(x - 9, y + 9); c.stroke(); c.beginPath(); c.lineWidth = 1.6; c.arc(x, y, 17, 0, TAU); c.stroke(); }
   c.restore();
   // Border with degree ticks, and the title.
   c.strokeStyle = INK; c.lineWidth = 3; c.strokeRect(M, M, W - M * 2, H - M * 2); c.lineWidth = 1; c.strokeRect(M - 9, M - 9, W - M * 2 + 18, H - M * 2 + 18); c.fillStyle = INK;
   for (let i = 0; i < 42; i += 2) { const w = (W - M * 2) / 42; c.fillRect(M + i * w, M - 9, w, 9); c.fillRect(M + (i + 1) * w, H - M, w, 9); } for (let i = 0; i < 28; i += 2) { const w = (H - M * 2) / 28; c.fillRect(M - 9, M + i * w, 9, w); c.fillRect(W - M, M + (i + 1) * w, 9, w); }
-  c.textAlign = 'right'; c.fillStyle = '#33210f'; c.font = 'italic 34px Georgia'; c.fillText('A New Chart of the Spanish Main', W - M - 26, M + 38); c.font = 'italic 18px Georgia'; c.fillText(`as it stood in the year ${world.time.year}`, W - M - 26, M + 68); c.textAlign = 'left';
+  c.textAlign = 'left'; c.fillStyle = '#33210f'; c.font = 'italic 34px Georgia'; c.fillText('A New Chart', M + 26, H - M - 150); c.fillText('of the Spanish Main', M + 26, H - M - 112); c.font = 'italic 18px Georgia'; c.fillText(`as it stood in the year ${world.time.year}`, M + 26, H - M - 82); c.textAlign = 'left';
 }
