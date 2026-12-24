@@ -1,17 +1,35 @@
 // Photoscanned boulders, thin-instanced along headlands and hillsides.
-import { MaterialPluginBase, ShaderLanguage, LoadAssetContainerAsync, VertexData, Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
+import { MaterialPluginBase, PBRMaterial, Texture, LoadAssetContainerAsync, VertexData, Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 
-// Stone in reach of the waves is dark with wet and weed.
-class TidePlugin extends MaterialPluginBase {
-  constructor(m) { super(m, 'GaTide', 180, { GATIDE: false }, true, true); }
-  getClassName() { return 'TidePlugin'; }
-  isCompatible() { return true; }
-  prepareDefines(d) { d.GATIDE = true; }
-  getCustomCode(type, lang) {
+// Close grain for the scans, laid on from three sides so it never stretches however a
+// rock is scaled, and stone in reach of the waves dark with wet and weed.
+class StonePlugin extends MaterialPluginBase {
+  constructor(m, grain, bump) { super(m, 'GaStone', 180, { GASTONE: false }, true, true); this.grain = grain; this.bump = bump; }
+  getClassName() { return 'StonePlugin'; }
+  prepareDefines(d) { d.GASTONE = true; }
+  isReadyForSubMesh() { return this.grain.isReady() && this.bump.isReady(); }
+  getSamplers(s) { s.push('stoneAlb', 'stoneNrm'); }
+  bindForSubMesh(ubo) { ubo.setTexture('stoneAlb', this.grain); ubo.setTexture('stoneNrm', this.bump); }
+  getCustomCode(type) {
     if (type === 'vertex') return null;
-    const w = lang === ShaderLanguage.WGSL, y = w ? 'fragmentInputs.vPositionW.y' : 'vPositionW.y', v3 = w ? 'vec3f' : 'vec3';
-    return { CUSTOM_FRAGMENT_UPDATE_ALBEDO: `surfaceAlbedo = surfaceAlbedo * mix(${v3}(0.26, 0.30, 0.24), ${v3}(1.0, 1.0, 1.0), smoothstep(0.5, 1.7, ${y}));` };
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: 'uniform sampler2D stoneAlb; uniform sampler2D stoneNrm; vec3 gStone = vec3(1.0); vec3 gStoneCol = vec3(0.2);',
+      '!albedoOpacityOutParams albedoOpacityOut;': `{
+        vec3 sw = pow(abs(normalW), vec3(4.0)); sw /= sw.x + sw.y + sw.z;
+        vec3 sp = vPositionW * 0.42;
+        vec3 fine = texture2D(stoneAlb, sp.zy).rgb * sw.x + texture2D(stoneAlb, sp.xz).rgb * sw.y + texture2D(stoneAlb, sp.xy).rgb * sw.z;
+        vec3 wide = texture2D(stoneAlb, sp.zy * 0.13).rgb * sw.x + texture2D(stoneAlb, sp.xz * 0.13).rgb * sw.y + texture2D(stoneAlb, sp.xy * 0.13).rgb * sw.z;
+        fine = pow(fine, vec3(2.2)); wide = pow(wide, vec3(2.2)); // the sampler hands back the picture as painted
+        float sd = length(vPositionW - vEyePosition.xyz), sn = 1.0 - smoothstep(60.0, 260.0, sd);
+        float fl = dot(fine, vec3(0.3333)) / 0.15, wl = dot(wide, vec3(0.3333)) / 0.15;
+        gStoneCol = mix(wide, fine, 0.55 + 0.25 * sn) * vec3(1.8, 1.64, 1.55) * clamp(wl, 0.55, 1.6); gStone = vec3(mix(1.0, clamp(fl, 0.25, 2.2), 0.75 * sn) * mix(1.0, clamp(wl, 0.4, 1.8), 0.5));
+        vec2 bx = texture2D(stoneNrm, sp.zy).rg * 2.0 - 1.0, by = texture2D(stoneNrm, sp.xz).rg * 2.0 - 1.0, bz = texture2D(stoneNrm, sp.xy).rg * 2.0 - 1.0;
+        normalW = normalize(normalW + (vec3(0.0, bx.y, bx.x) * sw.x + vec3(by.x, 0.0, by.y) * sw.y + vec3(bz.x, bz.y, 0.0) * sw.z) * 0.9 * sn);
+      }
+      albedoOpacityOutParams albedoOpacityOut;`,
+      CUSTOM_FRAGMENT_UPDATE_ALBEDO: 'surfaceAlbedo = mix(surfaceAlbedo * gStone, gStoneCol, 0.62) * mix(vec3(0.26, 0.30, 0.24), vec3(1.0), smoothstep(0.5, 1.7, vPositionW.y));',
+    };
   }
 }
 
@@ -25,10 +43,12 @@ export async function loadRocks(scene) {
     m.computeWorldMatrix(true); m.bakeTransformIntoVertices(m.getWorldMatrix());
     return VertexData.ExtractFromMesh(m, true, true);
   });
-  const material = meshes[0].material;
+  const g = meshes[0].material, material = new PBRMaterial('gaRocks', scene, true); // GLSL source on both backends, which the plugin is written in
+  Object.assign(material, { albedoTexture: g.albedoTexture, bumpTexture: g.bumpTexture, metallicTexture: g.metallicTexture, useRoughnessFromMetallicTextureGreen: true, useRoughnessFromMetallicTextureAlpha: false, invertNormalMapX: g.invertNormalMapX, invertNormalMapY: g.invertNormalMapY, roughness: g.roughness ?? 1 });
   material.environmentIntensity = 0.5; material.metallic = 0; material.backFaceCulling = false; material.twoSidedLighting = false; material.albedoColor.set(1.5, 1.45, 1.35);
-  new TidePlugin(material);
-  scene.addMaterial(material);
+  const tex = (n) => { const t = new Texture(`${import.meta.env?.BASE_URL || './'}assets/world/tex/mossrock_${n}.webp`, scene); t.anisotropicFilteringLevel = 8; t.gammaSpace = n === 'a'; return t; };
+  new StonePlugin(material, tex('a'), tex('n'));
+  for (const t of [g.albedoTexture, g.bumpTexture, g.metallicTexture]) if (t && !scene.textures.includes(t)) scene.addTexture(t);
   src = { data, material };
 }
 export function scatterRocks(scene, layout, parent) {

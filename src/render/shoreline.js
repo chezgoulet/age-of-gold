@@ -212,7 +212,13 @@ function tower(k, f) {
   const end = foot + TURN + LANDING, over = [-Math.sin(end), 0, Math.cos(end)]; k.poly('rubble', [at(end, 2.7, base), at(end, 4.88, base), at(end, 4.88, f.y + TOP), at(end, 2.7, f.y + TOP)], over, [0.95, 0.91, 0.84]);
   k.beam('ashlar', at(end - 0.03, 2.9, f.y + TOP + 0.42), at(end - 0.03, 4.8, f.y + TOP + 0.42), 0.84 / 2 + 0.42, STONE);
   for (let i = 0; i < 9; i++) { const a = door + (i + 0.5) * 0.698; k.cyl('rubble', f.x + Math.cos(a) * 2.95, y + 10.1, f.z + Math.sin(a) * 2.95, 0.5, 0.46, 0.85, 6, [0.95, 0.91, 0.84]); }
-  for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.4; k.box('timber', f.x + Math.cos(a) * 3.0, y + 3 + i * 2, f.z + Math.sin(a) * 3.0, 0.7, 1.0, 0.7, [0.22, 0.19, 0.16]); }
+  // Loopholes: a stone surround with the dark behind it, clear of the stair and seen above it.
+  for (const [turn, h] of [[5.6, 2.6], [5.75, 6.4], [0.7, 5.2], [2.0, 7.6]]) {
+    const a = stairFoot(f) + turn, R = 3.4 - 0.55 * (h + 0.5) / 9.2, o = [Math.cos(a), 0, Math.sin(a)], on = (u, v, r) => [f.x + o[0] * r - o[2] * u, f.y + h + v, f.z + o[2] * r + o[0] * u];
+    k.poly('timber', [on(-0.17, -0.5, R + 0.04), on(0.17, -0.5, R + 0.04), on(0.17, 0.5, R + 0.04), on(-0.17, 0.5, R + 0.04)], o, [0.03, 0.03, 0.03]);
+    for (const s of [-1, 1]) k.beam('ashlar', on(s * 0.29, -0.62, R - 0.02), on(s * 0.29, 0.62, R - 0.02), 0.25, STONE);
+    for (const v of [-0.62, 0.62]) k.beam('ashlar', on(-0.44, v, R + (v < 0 ? 0.04 : 0)), on(0.44, v, R + (v < 0 ? 0.04 : 0)), 0.25, STONE);
+  }
   k.cyl('iron', f.x, y + 10.1, f.z, 0.16, 0.16, 1.5, 6); k.cyl('iron', f.x, y + 11.5, f.z, 0.3, 0.62, 0.55, 8); return { x: f.x, y: y + 12.2, z: f.z }; // cresset, lit when a sail is seen
 }
 
