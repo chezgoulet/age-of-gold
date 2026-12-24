@@ -105,10 +105,10 @@ export function intercepted(world, e) {
 
 /** The flagship is gone: take over the soundest ship left, with whoever can swim to her. Null when there is none. */
 export function shiftFlag(world) {
-  const fleet = world.fleet || []; if (!fleet.length) return null;
+  const fleet = (world.fleet || []).filter((p) => p.order !== 'cruise'); if (!fleet.length) return null;
   const ship = [...fleet].sort((a, b) => b.hull - a.hull)[0], lost = world.ship;
   const saved = Math.min(Math.round((lost.crew || 0) * 0.6), Math.max(0, (ship.crewMax || 0) - (ship.crew || 0)));
-  world.fleet = fleet.filter((p) => p !== ship); ship.crew = Math.max(1, (ship.crew || 0) + saved); ship.morale = Math.max(20, Math.min(ship.morale ?? 55, lost.morale ?? 55) - 8);
+  world.fleet = world.fleet.filter((p) => p !== ship); if (ship.master) { (ship.hands ||= []).push(ship.master); delete ship.master; } ship.crew = Math.max(1, (ship.crew || 0) + saved); ship.morale = Math.max(20, Math.min(ship.morale ?? 55, lost.morale ?? 55) - 8);
   ship.specialists = { ...(ship.specialists || {}), ...(lost.specialists || {}) }; ship.hands = [...(ship.hands || []), ...(lost.hands || [])].slice(0, ship.crew);
   ship.food = Math.max(ship.food || 0, 6); ship.mastDown = false; ship.flooding = 0; ship.sails ??= 1; world.ship = ship;
   world.awardFame(-2, `Lost ${lost.name}`); world.log(`${lost.name} is lost. You shift your flag to ${ship.name}.`, 'navy');

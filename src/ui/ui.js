@@ -1,6 +1,7 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { companyHTML, hireHTML, fleetRows } from '../game/companyDesk.js';
 import { bears } from '../sim/hunt.js';
 import { SHIP, ECONOMY } from '../sim/config.js';
 import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
@@ -349,8 +350,10 @@ export class UI {
   // ---- Screens ----
   showScreen(html, { id = 'screen', className = '', closeable = false, escapeAction = null, closeAction = 'close-panel' } = {}) {
     this.overlay.classList.remove('hidden'); this.overlay.classList[className.includes('dance-talk') ? 'add' : 'remove']('aside');
-    this.overlay.innerHTML = `<div class="screen ${className}" data-screen="${id}">${closeable ? `<button class="close-x" data-action="${closeAction}" aria-label="Close">✕</button>` : ''}${html}</div>`;
-    this.overlay.scrollTop = 0;
+    // Pressing a button on a page redraws it: the page stays where it was, and does not fade in again.
+    const was = this.currentPanel === id && this.overlay.firstElementChild, page = (el) => el?.querySelector?.('.tab.active')?.dataset.value, before = was && { tab: page(was), y: was.scrollTop, o: this.overlay.scrollTop };
+    this.overlay.innerHTML = `<div class="screen ${className}${was ? ' again' : ''}" data-screen="${id}">${closeable ? `<button class="close-x" data-action="${closeAction}" aria-label="Close">✕</button>` : ''}${html}</div>`;
+    const same = before && before.tab === page(this.overlay.firstElementChild); this.overlay.scrollTop = same ? before.o : 0; if (same) this.overlay.firstElementChild.scrollTop = before.y;
     this.currentPanel = id;
     this._escapeAction = escapeAction || (closeable ? closeAction : null);
     this.game.setUIPaused(true);
@@ -588,7 +591,6 @@ export class UI {
 
   tavernPanel(game, world, port) {
     const crew = crewReport(world.ship, world.modifiers);
-    const specialists = SPECIALISTS.filter((s) => !world.ship.specialists[s.id]);
     const legends = LEGENDS.filter((l) => l.port === port.id && !world.flags[`recruited_${l.id}`]);
     const gossip = game.getGossip(port);
     return this.showScreen(`
@@ -608,7 +610,7 @@ export class UI {
             { action: 'lay-up-ask', label: 'Lay up ashore for a season' },
           ])}
           <h3>Specialists</h3>
-          ${specialists.length ? specialists.map((s) => `<div class="list-row"><div><strong>${esc(s.name)}</strong><span>${esc(s.desc)}</span></div><button class="btn small" data-action="hire-specialist" data-value="${s.id}">${s.hire}g</button></div>`).join('') : '<p class="muted">Every berth is filled with talent.</p>'}
+          ${hireHTML(world, port)}
         </div>
         <div class="tavern-col">
           <h3>Gossip</h3>
@@ -651,7 +653,7 @@ export class UI {
           <h3>Ship Upgrades</h3>
           ${upgrades.map((u) => `<div class="list-row"><div><strong>${esc(u.name)}</strong><span>${esc(u.desc)}</span></div><button class="btn small" data-action="fit-upgrade" data-value="${u.id}">${u.price}g</button></div>`).join('')}
           <h3>Your Fleet</h3>
-          ${world.fleet.length ? world.fleet.map((p, i) => `<div class="list-row"><div><strong>${esc(p.name)}</strong><span>${SHIP_BY_ID.get(p.classId)?.name} · hull ${Math.round(100 * p.hull / p.hullMax)}%</span></div><div class="row-btns"><button class="btn small" data-action="switch-flagship" data-value="${i}">Command</button><button class="btn small ghost" data-action="sell-prize" data-value="${i}">Sell</button></div></div>`).join('') : '<p class="muted">No prizes in ordinary.</p>'}
+          ${fleetRows(world, true)}
         </div>
         <div class="yard-col">
           <h3>Ships for Sale</h3>
@@ -1007,7 +1009,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
     return `<div class="market-top">${line('Hands', `${s.crew}/${s.crewMax}`)}${line('Sick berth', Math.round(s.wounded || 0))}${line('Morale', Math.round(s.morale))}${line('Weariness', `${Math.round(s.fatigue || 0)}%`)}${line('Plunder unshared', `${fmt(s.plunder || 0)}g`)}</div>
       ${captives(world).map((n) => `<div class="list-row"><div><strong>${esc(n.name)}, in irons</strong><span>Ransom him, have him tried, or settle it yourself.</span></div><button class="btn small" data-action="visit-captive" data-value="${n.id}">Send for him</button></div>`).join('')}
       <p class="muted">Old hands add to the ship in their own trade, and learn when you win. The sullen do no more than they must. Pay shares in a tavern to keep them sweet.</p>
-      <div class="crew-roll">${hands.map((h) => `<div class="list-row"><div><strong>${esc(h.name)}</strong><span>${esc(h.trade)} ${'\u2605'.repeat(h.skill)} \u00b7 of ${esc(h.from)} \u00b7 ${esc(h.trait)}</span></div><em>${mood(h.loyalty)}</em></div>`).join('') || '<p class="muted">Nobody aboard but you.</p>'}</div>`;
+      <div class="crew-roll">${hands.map((h) => `<div class="list-row"><div><strong>${esc(h.name)}</strong><span>${esc(h.trade)} ${'\u2605'.repeat(h.skill)} \u00b7 of ${esc(h.from)} \u00b7 ${esc(h.trait)}</span></div><em>${mood(h.loyalty)}</em></div>`).join('') || '<p class="muted">Nobody aboard but you.</p>'}</div>${companyHTML(world)}`;
   }
 
   holdHTML(world) {

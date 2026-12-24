@@ -5,6 +5,7 @@ import { SKILL_NODES, ITEM_BY_ID, SHIP_BY_ID, NEMESIS_BY_ID } from './content.js
 import { FATE_TEXT } from './fates.js';
 import { SPECIALIST_BY_ID } from './crew.js';
 import { handEffects } from './hands.js';
+import { postEffects } from './company.js';
 import { kinBoons, EPILOGUE } from './kin.js';
 
 export function createPlayer({ name = 'Diego Valdez', specialty = 'Swordfighting', nation = 'England', era, seed }) {
@@ -80,10 +81,10 @@ export function derivedStats(player, ship) {
   const worn = new Set(Object.values(player?.equipped || {}));
   for (const [id, n] of Object.entries(player?.items || {})) { const it = n > 0 && !worn.has(id) && ITEM_BY_ID.get(id); if (it && ['tool', 'instrument', 'social', 'curio'].includes(it.type)) apply(it.effect); }
   for (const id of ship?.upgrades || []) apply(ITEM_BY_ID.get(id)?.effect);
-  for (const id of Object.keys(ship?.specialists || {})) apply(SPECIALIST_BY_ID.get(id)?.effect); // the hired hands earn their wages
+  for (const [id, e] of Object.entries(ship?.specialists || {})) apply(Object.fromEntries(Object.entries(SPECIALIST_BY_ID.get(id)?.effect || {}).map(([k, v]) => [k, v * (e?.k ?? 1)]))); // the hired hands earn their wages, some more than others
   for (const b of kinBoons(player)) apply(b); // a family aboard is worth more than company
   apply(startPoints.specialty[player?.specialty]);
-  apply(handEffects(ship));
+  apply(handEffects(ship)); apply(postEffects(ship));
   const years = agingPenalty(player || {}); // the body keeps its own accounts
   out.stamina -= years.stamina; out.attackSpeed -= years.attackSpeed; out.heal -= years.heal; out.speed -= years.speed;
   out.charmBonus = (out.charmBonus || 0) + (player?.charm || 0) + (out.charm || 0);

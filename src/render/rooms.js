@@ -3,7 +3,7 @@
 // built when its door is opened, lit by its own fire and windows, lived in by
 // its own people, and gone again when the captain steps back into the street.
 // Local frame: the camera stands by the -z wall looking towards +z.
-import { Vector3, TransformNode, PointLight, Color3, MeshBuilder, StandardMaterial, DynamicTexture, Texture } from '@babylonjs/core';
+import { Vector3, Matrix, Quaternion, TransformNode, PointLight, Color3, MeshBuilder, StandardMaterial, DynamicTexture, Texture } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
 import { createCharacter } from './character.js';
@@ -12,6 +12,8 @@ import { NATION_UNIFORMS } from '../sim/towns.js';
 import { PropField, propsReady } from './dressing.js';
 import { createFlag } from './flags.js';
 import { gallery, canvasUrl } from './gallery.js';
+import { Held } from './townlife.js';
+import { Arms } from './fieldops.js';
 
 const TAU = Math.PI * 2, AT = new Vector3(-4000, 170, 3600);
 const OAK = [0.62, 0.45, 0.31], DARK = [0.36, 0.25, 0.17], PALE = [1.05, 0.86, 0.64], WHITEWASH = [0.78, 0.71, 0.58], STONE = [0.72, 0.68, 0.62], IVORY = [1.05, 0.98, 0.86], RED = [0.34, 0.05, 0.05], LINEN = [0.82, 0.76, 0.64];
@@ -165,6 +167,8 @@ const ROOMS = {
     r.hang(-0.9, 0.1, 1.95);
     if (guest?.kin) {
       const c = person(guest.kind, 0.15, 0.55, Math.PI + 0.1, 'talk', { host: true, female: guest.female, name: `kin_${guest.kin}` }); r.guestChar = c; person('crew', -1.5, 1.5, Math.PI - 0.7, 'armsFolded');
+    } else if (guest?.rising) {
+      person(guest.kind, 0.1, 0.4, Math.PI, 'guardUp', { host: true, female: guest.female, name: `rising${guest.female ? 1 : 0}` }).drawWeapon?.('sword'); for (const [x, z, a, k, p] of [[-1.0, 1.0, -0.5, 'crew', 'workLantern'], [1.05, 0.95, 0.45, 'pirate', 'guardUp'], [-1.9, 1.7, -0.8, 'pirate', 'guardUp'], [0.45, 1.75, 0.15, 'crew', 'armsFolded'], [1.9, 1.8, 0.8, 'crew', 'workLantern']]) person(k, x, z, Math.PI + a, p);
     } else if (guest) {
       person(guest.kind, 0.1, 0.75, Math.PI, 'idle', { host: true }); person('crew', -0.75, 1.05, Math.PI - 0.6, 'armsFolded'); person('pirate', 1.0, 1.1, Math.PI + 0.5, 'armsFolded');
     } else person('crew', 0.2, 1.15, Math.PI, 'idle', { host: true });
@@ -249,6 +253,8 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   light([S.eye[0] - 0.6, 2.2, S.eye[2] + 0.9], new Color3(1, 0.86, 0.7), 9, 11, 0);
   const away = scene.lights.filter((l) => !lights.includes(l) && l.getClassName() !== 'HemisphericLight' && l.isEnabled()); for (const l of away) l.setEnabled(false);
   const hemi = scene.lights.find((l) => l.getClassName() === 'HemisphericLight'), envWas = scene.environmentIntensity;
+  // What is in the hands of the people who came with something in them.
+  const lit = guest?.rising && throng ? new Held(scene, root) : null, blades = lit ? new Arms(scene, 'cutlass', 6) : null, mh = new Matrix(), at = new Vector3(), up = new Quaternion();
   let t = 0; const eye = new Vector3(...S.eye).addInPlace(AT), look = new Vector3(...S.look).addInPlace(AT);
   return {
     root, kind, eye, look, folk, line: guest?.line || rng.pick(kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line),
@@ -263,9 +269,10 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
       }
       for (const p of folk) { p.next -= dt; if (p.drinks && p.next <= 0 && !p.c.crowdOnly) { p.next = 9 + rng.next() * 16; } p.c.update(dt, 0, 0); }
       throng?.render(scene.activeCamera, 60);
+      if (lit) { lit.begin(); blades.begin(); for (const p of folk) { if (p.host) continue; if (p.state === 'guardUp') blades.put(p.c.gripMatrix('sword', mh)); else if (p.state === 'workLantern') { p.c.handMatrix('r', mh).getTranslationToRef(at); at.y -= 0.32; Quaternion.RotationYawPitchRollToRef(p.yaw, 0, 0, up); Matrix.ComposeToRef(new Vector3(0.9, 0.9, 0.9), up, at, mh); lit.put('lantern', mh); } } lit.end(); blades.end(); }
     },
     dispose() {
-      scene.environmentIntensity = envWas; for (const c of own) c.dispose?.(); throng?.dispose(); for (const l of lights) l.dispose(); for (const l of away) if (!l.isDisposed?.()) l.setEnabled(true);
+      scene.environmentIntensity = envWas; for (const c of own) c.dispose?.(); throng?.dispose(); lit?.dispose(); blades?.dispose(); for (const l of lights) l.dispose(); for (const l of away) if (!l.isDisposed?.()) l.setEnabled(true);
       root.dispose(false, false); for (const m of mats) m.dispose(false, true);
     },
   };

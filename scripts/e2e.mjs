@@ -79,7 +79,7 @@ try {
     window.__GAME__.click('open-tavern');
     const before = w.ship.crew;
     window.__GAME__.click('hire-crew', '10');
-    window.__GAME__.click('hire-specialist', 'cooper');
+    const berth = document.querySelector('[data-action="hire-specialist"]:not([disabled])')?.dataset.value; window.__GAME__.click('hire-specialist', berth);
     window.__GAME__.click('buy-round');
     window.__GAME__.click('close-panel');
     window.__GAME__.click('open-shipyard');
@@ -87,7 +87,7 @@ try {
     const repaired = w.ship.hull;
     const upgrade = Object.keys(window.__GAME__.game.world.player.items);
     window.__GAME__.click('close-panel');
-    return { before, after: w.ship.crew, cooper: !!w.ship.specialists.cooper, morale: w.ship.morale, repaired };
+    return { before, after: w.ship.crew, cooper: !!w.ship.specialists[berth]?.name, morale: w.ship.morale, repaired };
   });
   check('crew hiring', crew.after > crew.before, JSON.stringify(crew));
   check('specialist hired', crew.cooper);
@@ -427,6 +427,18 @@ try {
   await page.click('[data-action="kin-say"][data-value="2"]', { timeout: 4000 }).catch(() => {}); await page.click('.actions [data-action="close-panel"]', { timeout: 4000 }).catch(() => {});
   const home = await page.evaluate(() => ({ brother: window.__GAME__.world.player.family.brother.rescued, n: window.__GAME__.world.player.story.rescuedCount, open: window.__GAME__.game.ui.currentPanel }));
   check('the brother is bought out of gaol and met in the cabin', cabin.panel === 'kin' && cabin.room === 'cabin' && home.brother && home.n === 1 && !home.open, JSON.stringify({ cabin, home }));
+
+  await calm(); console.log('• a prize, her master, and a deputation');
+  await page.evaluate(() => { const g = window.__GAME__.game, w = g.world; if (g.mode === 'port') g.leavePort(); g.ui.hideScreen(); g.ui.hideDialogue(); w.player.gold = 9000; w.ship.crew = Math.max(40, w.ship.crew); w.fleet = [{ id: 'e2ep', classId: 'brig', name: 'Santa Rosa', hull: 300, hullMax: 400, sails: 1, crew: 12, crewMax: 90, cargo: {}, upgrades: [], specialists: {}, morale: 60, food: 5 }]; g.uiState.logTab = 'crew'; g.openLog(); });
+  const orderBtn = (v) => page.click(`[data-action="company"][data-value^="${v}"]`, { timeout: 6000 }).catch(() => {});
+  await orderBtn('ship:0'); await orderBtn('master:'); await orderBtn('hands:10'); await orderBtn('cruise');
+  const cruiser = await page.evaluate(() => { const w = window.__GAME__.game.world, f = w.fleet[0]; return { order: f.order, master: !!f.master, crew: f.crew, total: f.crew + w.ship.crew }; });
+  check('a prize is given a master and hands, and sent off', cruiser.order === 'cruise' && cruiser.master && cruiser.crew === 22, JSON.stringify(cruiser));
+  await page.evaluate(() => { const g = window.__GAME__.game, w = g.world; w.fleet = []; w.ship.owed = 2; g.ui.hideScreen(); g.company.head({ type: 'deputation', id: 'unpaid', who: w.ship.hands[0].name }); });
+  await page.waitForSelector('[data-value="answer:mend"]', { timeout: 20000 }).catch(() => {}); await orderBtn('answer:mend');
+  const heard = await page.evaluate(() => { const g = window.__GAME__.game; const o = { owed: g.world.ship.owed, stage: g.world.ship.trouble?.stage, panel: g.ui.currentPanel }; g.ui.hideScreen(); return o; });
+  check('the hands come aft unpaid and go forward paid', heard.owed === 0 && heard.panel === 'trouble', JSON.stringify(heard));
+
   // Run rum into Havana: the panel by key, the string by command, the cellar by a held key.
   await page.evaluate(async () => { const G = window.__GAME__, g = G.game, w = g.world; if (g.mode === 'port') await G.leavePort(); w.politics.reputations.Spain = 40; w.ship.cargo = { food: 20, rum: 12 }; w.ship.crew = Math.max(20, w.ship.crew); await G.sailTo('havana'); await G.step(1 / 30, 5); });
   await page.waitForTimeout(800); await page.keyboard.press('n'); await page.waitForTimeout(700);

@@ -3,7 +3,7 @@ import { World } from '../src/sim/world.js';
 import { FAME, TIME, PLAYER } from '../src/sim/config.js';
 import { PORTS, NEMESES, CITIES, FRAGMENTS, TREASURES } from '../src/sim/content.js';
 import { trade, priceFor, investWarehouse, createTradeRoute, tradeRouteTick, cargoFree } from '../src/sim/economy.js';
-import { crewTick, hireCrew, hireSpecialist, adjustMorale } from '../src/sim/crew.js';
+import { crewTick, hireCrew, adjustMorale } from '../src/sim/crew.js';
 import { resolveBroadside, resolveBoarding, addPrizeToFleet, repairShip } from '../src/sim/combat.js';
 import { DuelState } from '../src/sim/duel.js';
 import { DanceState, applyDanceResult } from '../src/sim/dance.js';
@@ -119,7 +119,7 @@ describe('crew & morale', () => {
     const w2 = new World({ seed: 4 });
     w2.giveStartingShip('sloop');
     w2.ship.crew = 40; w2.ship.food = 20;
-    hireSpecialist(w2, 'cooper');
+    w2.ship.specialists.cooper = { name: 'Cooper', k: 1 };
     const withCooper = w2.ship.food;
     const w3 = new World({ seed: 4 });
     w3.giveStartingShip('sloop');

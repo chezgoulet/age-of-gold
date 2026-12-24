@@ -1,6 +1,7 @@
 // The living world: clock, weather, ports, politics, fleets, quests and the
 // player. This module owns state only; systems live in sibling modules and the
 // renderer never mutates simulation state directly.
+import { fleetTick, troubleTick } from './company.js';
 import { RNG, clamp, lerp } from '../core/rng.js';
 import { hurricaneTick, hurricaneForce, hurricaneWind } from './hurricane.js';
 import { governorTick } from './governors.js';
@@ -119,8 +120,8 @@ export class World {
       if (this._crewAccum >= 1) {
         const days = Math.floor(this._crewAccum);
         this._crewAccum -= days;
-        const crewEvents = crewTick(this, days, TIME.calendarPerDay);
-        for (const ev of crewEvents) if (ev.type === 'mutiny') this.events.emit('mutiny', { ship: this.ship });
+        crewTick(this, days, TIME.calendarPerDay);
+        fleetTick(this, days, TIME.calendarPerDay); const head = troubleTick(this, days); if (head && head.type !== 'mutiny') this.events.emit('trouble', head);
         tradeRouteTick(this, days); fateTick(this, days);
       }
     }

@@ -20,7 +20,7 @@ export function clearStreets(visual) {
 }
 
 /** Many copies of one weapon, laid in hands. */
-class Arms {
+export class Arms {
   constructor(scene, id, cap) {
     const w = buildWeaponMesh(scene, id, { namePrefix: 'field' }); this.cap = cap; this.n = 0; this.buf = new Float32Array(cap * 16);
     this.meshes = w.getChildMeshes(); for (const m of this.meshes) { m.parent = null; m.alwaysSelectAsActiveMesh = true; m.thinInstanceSetBuffer('matrix', this.buf, 16, false); m.thinInstanceCount = 0; } w.dispose();

@@ -104,7 +104,7 @@ export function appetite(role, type, hour, storm = 0) {
 }
 
 // Things in hands: one thin-instanced mesh per prop.
-class Held {
+export class Held {
   constructor(scene, parent) { this.scene = scene; this.parent = parent; this.kinds = new Map(); }
   begin() { for (const k of this.kinds.values()) k.n = 0; }
   put(id, m) {

@@ -66,9 +66,11 @@ import { GOOD_BY_ID,
 } from '../sim/content.js';
 import { addFame, derivedStats, learnSkill, retirementSummary, createHeir, pushLog } from '../sim/player.js';
 import { trade, priceFor, victual, borrow, repay, deposit, withdraw, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, buyItem, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
-import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder, crewVigour } from '../sim/crew.js';
+import { hireCrew, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder, crewVigour } from '../sim/crew.js';
 import { strikeAngle } from '../sim/combat.js';
 import { Consorts } from './consorts.js';
+import { CompanyDesk } from './companyDesk.js';
+import { inCompany, forHire } from '../sim/company.js';
 import { SeaGuns } from './seaguns.js';
 import { DeckFight, mettleOf } from '../sim/deckfight.js';
 import { battery } from '../sim/gunnery.js';
@@ -143,7 +145,7 @@ export class Game {
     this.createDraft = { name: 'Diego Valdez', specialty: 'Swordfighting', nation: 'England', era: '1680' };
     this.layouts = new Map();
     this.portVisuals = new Map();
-    this.aiVisuals = new Map(); this.consorts = new Consorts(this);
+    this.aiVisuals = new Map(); this.consorts = new Consorts(this); this.company = new CompanyDesk(this);
     this.islandVisuals = new Map();
     this.paused = false;
     this.uiPaused = false;
@@ -284,7 +286,7 @@ export class Game {
     bus.on('policy', ({ portId, text }) => { const p = this.world?.playerPos, at = portPosition(this.world.ports[portId]); if (p && Math.hypot(p.x - at.x, p.z - at.z) < 1100) this.ui?.toast(text, 'info', 5000); });
     bus.on('storm', () => { this.ui?.toast('Storm front approaching. Reef your sails.', 'bad'); this.audio.sfx('thunder'); });
     bus.on('lightning', () => { if (this.world?.weather.storm > 0.4) this.audio.sfx('thunder'); });
-    bus.on('mutiny', () => this.onMutiny());
+    bus.on('mutiny', () => this.onMutiny()); bus.on('trouble', (ev) => this.company.head(ev)); bus.on('homecoming', (r) => this.company.homecoming(r));
     bus.on('shipSunk', ({ ship }) => this.onShipSunk(ship));
     bus.on('stores', ({ days }) => this.ui?.toast(days > 0 ? `The cook reports stores for ${days} days. Victual at the next port.` : 'The bread room is empty. The crew are on short commons.', 'bad', 7000));
     bus.on('treasureFound', () => { this.audio.sfx('treasure'); });
@@ -666,13 +668,13 @@ export class Game {
     if (this.world?.flags.forcedRetirement && !this.world.player.retired) this._ageCall = 'forced'; // also after a reload
     if (this._ageCall && ['sail', 'port'].includes(this.mode) && !this.ui.currentPanel && !this.uiPaused) { const forced = this._ageCall === 'forced'; this._ageCall = null; this.ui.agePanel(this.world, forced); }
     if (this._mercyFor && performance.now() > this._mercyAt && this.mode === 'sail' && !this.ui.currentPanel) { const id = this._mercyFor; this._mercyFor = null; this.openMercy(id); }
-    const panel = this.ui.currentPanel, aft = panel === 'mercy' || (panel === 'kin' || panel === 'customs') || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${panel === 'customs' ? `officer${this._customs?.stop.look.length}` : panel === 'kin' ? this._home?.id : this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
+    const panel = this.ui.currentPanel, aft = panel === 'mercy' || (panel === 'kin' || panel === 'customs') || panel === 'trouble' || panel === 'rising' || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${panel === 'trouble' || panel === 'rising' ? `${panel}${this._guest?.female ? 1 : 0}` : panel === 'customs' ? `officer${this._customs?.stop.look.length}` : panel === 'kin' ? this._home?.id : this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
     const kind = aft ? 'cabin' : port ? roomFor(panel, port) : null;
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
       if (kind) {
-        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day, guest: panel === 'mercy' || (panel === 'kin' || panel === 'customs') ? this._guest : null });
-        this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin') this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
+        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
+        this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'trouble' ? 'They are all listening at the skylight, you know.' : panel === 'rising' ? 'Put the light down where we can see it.' : panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin') this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
       }
     }
     if (!this.room) return;
@@ -1078,9 +1080,9 @@ export class Game {
       if (Math.abs(this.input.axis.x) > 0.05) this.body.rudder = clamp(rudder + this.input.axis.x, -1, 1);
       this.guns.update(enemy, dt);
       if (this.input.consume('radial')) {
-        const orders = w.modifiers.fireship && w.fleet.length ? ['engage', 'hold', 'fireship'] : ['engage', 'hold'];
+        const orders = w.modifiers.fireship && inCompany(w).length ? ['engage', 'hold', 'fireship'] : ['engage', 'hold'];
         this.fleetOrder = orders[(orders.indexOf(this.fleetOrder || 'engage') + 1) % orders.length]; this._fleetClock = 0;
-        this.ui.toast({ hold: 'Fleet: keep station on me and hold fire.', engage: 'Fleet: engage the enemy.', fireship: `${w.fleet[0]?.name} is being rigged as a fire ship. Give another order to recall her.` }[this.fleetOrder], this.fleetOrder === 'fireship' ? 'bad' : 'info', this.fleetOrder === 'fireship' ? 5000 : 1800);
+        this.ui.toast({ hold: 'Fleet: keep station on me and hold fire.', engage: 'Fleet: engage the enemy.', fireship: `${inCompany(w)[0]?.name} is being rigged as a fire ship. Give another order to recall her.` }[this.fleetOrder], this.fleetOrder === 'fireship' ? 'bad' : 'info', this.fleetOrder === 'fireship' ? 5000 : 1800);
       }
       if (this.input.consume('interact')) {
         if (dist < (SHIP.boardRange + 20) * (1 + (w.modifiers.board || 0)) && (enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5 || (this.afloat?.locked && enemy.hull / enemy.hullMax < 0.9))) this.startBoarding(enemy);
@@ -1174,9 +1176,10 @@ export class Game {
 
   /** Ships in company fight for themselves (consorts.js); this carries out the one order they can't survive. */
   updateFleetSupport(enemy, dt) {
-    if (!this.world.fleet.length || this.fleetOrder !== 'fireship') { this._fleetClock = 0; return; }
+    if (!inCompany(this.world).length || this.fleetOrder !== 'fireship') { this._fleetClock = 0; return; }
     this._fleetClock = (this._fleetClock || 0) + dt; if (this._fleetClock < 8) return;
-    this._fleetClock = 0; this.fleetOrder = 'engage'; this.afloat.launch(this.world.fleet.shift(), enemy);
+    this._fleetClock = 0; this.fleetOrder = 'engage'; { const p = inCompany(this.world)[0]; this.world.fleet = this.world.fleet.filter((q) => q !== p); if (p.master) this.world.ship.hands.push(p.master); this.world.ship.crew = Math.min(this.world.ship.crewMax, this.world.ship.crew + p.crew); this.afloat.launch(p, enemy); } // her people pull for you before the match is lit
+
   }
 
   /** Show a broadside the way the simulation resolved it. */
@@ -1358,7 +1361,8 @@ export class Game {
       const loot = salvageShip(this.world, enemy, { playerWon: true }); this.praise();
       const prize = addPrizeToFleet(this.world, { ...enemy, hull: Math.max(1, enemy.hull) });
       this.lastBoarding = { ok: prize.ok, reason: prize.reason, fleet: this.world.fleet.length };
-      this.ui.toast(prize.ok ? `Prize taken: ${loot.gold} gold and ${prize.prize?.name || enemy.name} joins your fleet.` : `Prize taken, but she cannot be kept: ${prize.reason}`, 'gold', 8000);
+      if (prize.ok) this.whenQuiet(() => this.company.openPrize(prize.prize, true), 4000);
+      this.ui.toast(prize.ok ? `Prize taken: ${loot.gold} gold, and ${prize.prize?.name || enemy.name} wants a crew of yours.` : `Prize taken, but she cannot be kept: ${prize.reason}`, 'gold', 8000);
       const papers = chartAmongPapers(this.world, enemy); if (papers) this.ui.toast(`Among the captain's papers: a chart to ${papers.name}, ${hoardDirections(papers).text}.`, 'gold', 8000);
       const found = rollWeaponDiscovery(this.world, { source: 'boarding', chance: 0.72 });
       if (found) {
@@ -3682,8 +3686,8 @@ export class Game {
         break;
       }
       case 'hire-specialist': {
-        const res = hireSpecialist(w, value, w.flags.atPort);
-        this.ui.toast(res.ok ? `${res.specialist.name} signed on.` : res.reason, res.ok ? 'good' : 'bad');
+        const res = this.company.hire(w.flags.atPort, value);
+        this.ui.toast(res.ok ? `${res.who.name} signs on as ${res.who.trade.toLowerCase()}.` : res.reason, res.ok ? 'good' : 'bad');
         this.openTavern(w.flags.atPort);
         break;
       }
@@ -3783,13 +3787,13 @@ export class Game {
       }
       case 'switch-flagship': {
         const res = switchFlagship(w, Number(value));
-        if (res.ok) { this.ensurePlayerVisual(); this.ui.toast('You take command of the prize.', 'good'); }
+        if (res.ok) { this.ensurePlayerVisual(); this.ui.toast(`Your flag goes up in ${w.ship.name}, and your people go with it.`, 'good'); } else this.ui.toast(res.reason || 'No such ship', 'bad');
         this.openShipyard(w.flags.atPort);
         break;
       }
       case 'sell-prize': {
         const res = sellPrize(w, Number(value));
-        this.ui.toast(res.ok ? `Sold for ${res.value} gold.` : 'No such prize', res.ok ? 'good' : 'bad');
+        this.ui.toast(res.ok ? `Sold for ${res.value} gold.` : res.reason || 'No such prize', res.ok ? 'good' : 'bad');
         this.openShipyard(w.flags.atPort);
         break;
       }
@@ -3840,6 +3844,7 @@ export class Game {
         break;
       }
       case 'kin': this.kinDo(value); break;
+      case 'company': this.company.act(value); break;
       case 'customs': this.answerCustoms(value); break;
       case 'kin-say': if (this._home) this.ui.reunionPanel(w, this._home.id, this._home.road, Number(value)); break;
       case 'dance-choice': { const r = this.dance?.chooseOption(Number(value)); if (r) { this.audio.sfx(r.tone === 'chilled' ? 'miss' : 'dance'); this._danceAnswered = false; this.danceInterlude(r.reply); } break; }
@@ -3922,11 +3927,7 @@ export class Game {
     }
   }
 
-  openFleet() {
-    const w = this.world;
-    const rows = w.fleet.length ? w.fleet.map((p, i) => `<div class="list-row"><div><strong>${p.name}</strong><span>${SHIP_BY_ID.get(p.classId)?.name} · hull ${Math.round(100 * p.hull / p.hullMax)}% · ${p.crew} crew</span></div><button class="btn small" data-action="switch-flagship" data-value="${i}">Command</button></div>`).join('') : '<p class="muted">No prizes in ordinary.</p>';
-    this.ui.showScreen(`${this.ui.panelHeader('Your Fleet', 'One ship is captained; the rest follow.')}${rows}<div class="actions"><button class="btn" data-action="open-shipwright" data-value="">Shipwright</button><button class="btn ghost" data-action="close-panel">Close</button></div>`, { id: 'fleet', className: 'fleet-screen', closeable: true });
-  }
+  openFleet() { this.company.openFleet(); }
 
   openRoutes() {
     const w = this.world;
@@ -4000,41 +4001,11 @@ export class Game {
   }
 
   // ---------- Failure / retirement / dynasty ----------
-  onMutiny() {
-    if (performance.now() - this._lastMutiny < 30000) return;
-    this._lastMutiny = performance.now();
-    const w = this.world;
-    this.ui.showScreen(`
-      ${this.ui.panelHeader('Mutiny!', 'The crew has had enough.')}
-      <p class="flavor">Half the crew stands on the fo'c'sle with cutlasses drawn. The ringleader spits on the deck. "We signed articles, captain. You have not kept them."</p>
-      <div class="actions">
-        <button class="btn" data-action="mutiny-pay" ${w.player.gold < 500 ? 'disabled' : ''}>Pay them off (500g)</button>
-        <button class="btn" data-action="mutiny-duel">Challenge the ringleader to a duel</button>
-        <button class="btn ghost" data-action="mutiny-abandon">Give up the ship</button>
-      </div>`, { id: 'mutiny', className: 'mutiny-screen' });
-  }
-  resolveMutiny(kind) {
-    const w = this.world;
-    this.ui.hideScreen();
-    if (kind === 'pay') {
-      if (w.player.gold < 500) { this.ui.toast('Not enough gold.', 'bad'); return; }
-      w.player.gold -= 500;
-      adjustMorale(w, 25, 'You pay the crew and the knives go away.');
-      this.ui.toast('The crew is paid. For now.', 'good');
-    } else if (kind === 'duel') {
-      const duel = new DuelState({ player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina }, modifiers: w.modifiers, loadout: effectiveLoadout(w.player, w.modifiers), enemy: { skill: 6, name: ringleader(w.ship)?.name || 'the ringleader' }, rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy });
-      this.startDuelMode({ duel, context: 'mutiny', title: 'The Ringleader', onEnd: (r) => {
-        const lead = ringleader(w.ship); if (r.outcome === 'win' && lead) { w.ship.hands = w.ship.hands.filter((h) => h !== lead); w.ship.crew = Math.max(1, w.ship.crew - 1); }
-        if (r.outcome === 'win') { adjustMorale(w, 20, 'You beat the ringleader. The crew remembers why they fear you.'); }
-        else { w.ship.crew = Math.max(1, Math.floor(w.ship.crew * 0.6)); w.player.gold = Math.floor(w.player.gold * 0.5); this.ui.toast('You lose the fight and half the crew rows for shore.', 'bad'); }
-        this.mode = 'sail';
-      } });
-    } else {
-      w.ship.crew = Math.max(3, Math.floor(w.ship.crew * 0.3));
-      w.player.gold = Math.floor(w.player.gold * 0.4);
-      this.ui.toast('They take the ship and leave you a boat, a compass and a grudge.', 'bad', 8000);
-      this.placeShipAt(w.homePort || w.flags.atPort || Object.values(w.ports)[0].id);
-    }
+  onMutiny() { this.company.rising(); }
+  /** The ringleader, by lantern light, with as much of the ship behind them as you have left them. */
+  mutinyDuel(rising, done) {
+    const w = this.world, duel = new DuelState({ player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina }, modifiers: w.modifiers, loadout: effectiveLoadout(w.player, w.modifiers), enemy: { skill: rising.foe, name: rising.lead.name }, rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy });
+    this.leaveRoom(); this.startDuelMode({ duel, context: 'mutiny', title: 'The Ringleader', onEnd: (r) => { this.mode = 'sail'; done(r.outcome === 'win'); } });
   }
 
   retire() {

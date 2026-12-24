@@ -2,6 +2,7 @@
 // given to them: every league takes time, hands eat and are paid, prices recover
 // only as fast as they do in play, and every fight, duel and landing is fought by
 // the same rules the player fights by, and can be lost.
+import { fleetTick, troubleTick, answer, accuse } from './company.js';
 import { runOffers, landGoods, dropGoods } from './smuggle.js';
 import { World } from './world.js';
 import { CREW, SHIP, TIME } from './config.js';
@@ -45,7 +46,9 @@ class Career {
     this.clock += nights;
     while (this.clock >= 1) {
       this.clock--; this.nights++; passNight(this.w); this.w.entities = this.w.entities.filter((e) => e.special);
-      for (const ev of crewTick(this.w, 1, TIME.calendarPerDay)) if (ev.type === 'mutiny') { this.w.ship.crew = Math.max(4, Math.round(this.w.ship.crew * 0.5)); this.w.player.gold = Math.floor(this.w.player.gold * 0.7); this.w.ship.morale = 45; this.mutinies = (this.mutinies || 0) + 1; }
+      crewTick(this.w, 1, TIME.calendarPerDay); fleetTick(this.w, 1, TIME.calendarPerDay); const head = troubleTick(this.w, 1);
+      if (head?.type === 'deputation' && !answer(this.w, head.id, 'mend').ok) answer(this.w, head.id, 'promise'); if (head?.type === 'robin') accuse(this.w, this.w.rng.pick(head.ring.names));
+      if (head?.type === 'mutiny') { this.w.ship.crew = Math.max(4, Math.round(this.w.ship.crew * 0.5)); this.w.player.gold = Math.floor(this.w.player.gold * 0.7); this.w.ship.morale = 45; Object.assign(this.w.ship.trouble, { stage: 0, ring: null, quiet: this.w.time.totalDays + 14 }); this.mutinies = (this.mutinies || 0) + 1; }
       for (const at of [40, 80, 110, 126]) if (this.w.player.fame >= at && !this.marks[at]) this.marks[at] = this.nights;
     }
   }

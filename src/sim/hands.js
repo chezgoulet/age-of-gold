@@ -1,7 +1,7 @@
 // The people in the crew. A ship's company is mostly a number, but the old hands
 // have names, trades and opinions, and it matters when one of them is lost.
-const GIVEN = ['Tom', 'Will', 'Ned', 'Jory', 'Mateo', 'Luis', 'Pierre', 'Jacques', 'Kwame', 'Kofi', 'Dirk', 'Hendrik', 'Moll', 'Nan', 'Bess', 'In\u00e9s', 'Cato', 'Owen', 'Finn', 'Tariq', 'Diego', 'Marguerite', 'Abel', 'Silas', 'Joost', 'Amara'];
-const FAMILY = ['Pike', 'Carrow', 'Tregear', 'Salt', 'Ortega', 'Vidal', 'Leclerc', 'Moreau', 'Mensah', 'Boateng', 'de Wit', 'Visser', 'Flood', 'Harker', 'Quill', 'Navarro', 'Rees', 'Doyle', 'Haddad', 'Fuentes', 'Roux', 'Thorne', 'Marsh', 'Smit', 'Diallo', 'Kemp'];
+export const GIVEN = ['Tom', 'Will', 'Ned', 'Jory', 'Mateo', 'Luis', 'Pierre', 'Jacques', 'Kwame', 'Kofi', 'Dirk', 'Hendrik', 'Moll', 'Nan', 'Bess', 'In\u00e9s', 'Cato', 'Owen', 'Finn', 'Tariq', 'Diego', 'Marguerite', 'Abel', 'Silas', 'Joost', 'Amara'];
+export const FAMILY = ['Pike', 'Carrow', 'Tregear', 'Salt', 'Ortega', 'Vidal', 'Leclerc', 'Moreau', 'Mensah', 'Boateng', 'de Wit', 'Visser', 'Flood', 'Harker', 'Quill', 'Navarro', 'Rees', 'Doyle', 'Haddad', 'Fuentes', 'Roux', 'Thorne', 'Marsh', 'Smit', 'Diallo', 'Kemp'];
 const FROM = ['Bristol', 'Plymouth', 'Cork', 'Saint-Malo', 'La Rochelle', 'Seville', 'C\u00e1diz', 'Amsterdam', 'the Gold Coast', 'Senegal', 'Port Royale', 'Tortuga', 'Campeche', 'Algiers', 'Cardiff', 'the Mosquito Coast'];
 const TRAIT = ['sings on watch', 'never sleeps before a landfall', 'owes money in three ports', 'whittles saints', 'counts sharks', 'was a priest once', 'will not sail on a Friday', 'has the best eyes aboard', 'laughs in a gale', 'keeps a rat called Admiral', 'writes letters for the others', 'remembers every slight'];
 /** What each point of skill in a trade is worth to the ship. */

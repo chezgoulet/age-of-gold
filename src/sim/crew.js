@@ -65,19 +65,6 @@ export function hireCrew(world, n = 5, portId = world.flags.atPort) {
   return { ok: true, hired: n, cost };
 }
 
-export function hireSpecialist(world, specialistId, portId = world.flags.atPort) {
-  const spec = SPECIALIST_BY_ID.get(specialistId);
-  const ship = world.ship;
-  if (!spec || !ship) return { ok: false, reason: 'Unknown specialist' };
-  if (ship.specialists[specialistId]) return { ok: false, reason: 'Already aboard' };
-  if (world.player.gold < spec.hire) return { ok: false, reason: `Need ${spec.hire} gold` };
-  world.player.gold -= spec.hire;
-  ship.specialists[specialistId] = { name: spec.name, hiredDay: world.time.totalDays };
-  world.log(`${spec.name} joined the crew. ${spec.desc}`, 'crew');
-  world.events.emit('specialist', { id: specialistId });
-  return { ok: true, specialist: spec };
-}
-
 export function dismissSpecialist(world, id) {
   if (world.ship?.specialists?.[id]) { delete world.ship.specialists[id]; return { ok: true }; }
   return { ok: false };
@@ -119,7 +106,7 @@ export function crewTick(world, days = 1, span = 1) {
   world._wageClock = (world._wageClock || 0) + days * span;
   if (world._wageClock >= 30) {
     world._wageClock -= 30;
-    const wage = Math.round(crew * CREW.wagesPerCrewPerMonth + Object.keys(ship.specialists || {}).reduce((s, id) => s + (SPECIALIST_BY_ID.get(id)?.wage || 0), 0));
+    const wage = Math.round(crew * CREW.wagesPerCrewPerMonth + Object.entries(ship.specialists || {}).reduce((s, [id, e]) => s + (e?.wage ?? SPECIALIST_BY_ID.get(id)?.wage ?? 0), 0) + (world.fleet || []).reduce((n, p) => n + (p.order === 'cruise' ? 0 : (p.crew || 0) * CREW.wagesPerCrewPerMonth), 0)); // everybody who draws pay, in every ship
     if (world.player.gold >= wage) {
       world.player.gold -= wage; ship.owed = 0;
       events.push({ type: 'wages', gold: wage });
@@ -141,17 +128,7 @@ export function crewTick(world, days = 1, span = 1) {
   if (!hungry && ship.morale < 60 && !(ship.owed > 0) && !(ship.unshared > 20)) moraleDelta += 0.7 * days; // fed and paid, men get over most things
   ship.morale = clamp(ship.morale + moraleDelta + (modifiers.morale || 0) * 0.02 * days, 0, 100);
 
-  // Mutiny: gradual. Warning at low morale, then a real attempt.
-  if (ship.morale < CREW.mutinyThreshold && crew > 0) {
-    const cache = (ship.goldCache || 0) >= crew * CREW.cacheGoldPerCrew;
-    const mutinyChance = (1 - ship.morale / CREW.mutinyThreshold) * 0.16 * days * (world.difficultyData?.mutiny ?? 1) * clamp(1 + (modifiers.mutiny || 0), 0, 1) * (cache ? 0 : 1);
-    if (!cache && world.rng.next() < mutinyChance) {
-      events.push({ type: 'mutiny' });
-      world.events.emit('mutiny', { ship });
-    } else if (!cache) {
-      events.push({ type: 'grumbling' });
-    }
-  }
+  // How a sour ship comes to mutiny, step by step, is in company.js (troubleTick).
 
   // Sleep, shore and shares.
   tire(ship, (world.flags?.atPort ? -40 : -12) * days);
@@ -187,7 +164,7 @@ export function crewTick(world, days = 1, span = 1) {
 /** Of the hands struck down, some are dead and some are carried below to mend. */
 export function crewCasualties(ship, lost, rng) {
   const n = Math.min(ship?.crew || 0, Math.max(0, Math.round(lost))); if (!n) return 0;
-  buryHands(ship, n, ship.crew, rng); ship.crew -= n; ship.wounded = (ship.wounded || 0) + n * 0.45; return n;
+  buryHands(ship, n, ship.crew, rng); ship.crew -= n; ship.wounded = (ship.wounded || 0) + n * 0.45; ship.mourned = Math.min(1, (ship.mourned || 0) + n / Math.max(6, ship.crew + n)); return n;
 }
 
 export function adjustMorale(world, delta, reason) {
@@ -207,13 +184,9 @@ export function buyRound(world, cost = 120) {
 export function setGoldCache(world, amount) {
   const ship = world.ship;
   if (!ship) return { ok: false };
-  amount = Math.max(0, Math.floor(amount));
-  if (world.player.gold < amount) return { ok: false, reason: 'Not enough gold' };
-  const current = ship.goldCache || 0;
-  const delta = amount - current;
+  amount = Math.max(0, Math.floor(amount)); const delta = amount - (ship.goldCache || 0);
   if (delta > 0 && world.player.gold < delta) return { ok: false, reason: 'Not enough gold' };
-  world.player.gold -= delta;
-  if (delta < 0) world.player.gold -= delta;
+  world.player.gold -= delta; // taking it out puts it back in your pocket
   ship.goldCache = amount;
   return { ok: true, cache: amount };
 }

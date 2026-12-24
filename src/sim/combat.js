@@ -1,6 +1,7 @@
 // Naval combat: shot selection, damage model, sinking, prizes, boarding
 // resolution and fleet management. Ballistic travel is rendered, but every
 // hit is resolved here so the simulation stays deterministic.
+import { carryCompany } from './company.js';
 import { clamp } from '../core/rng.js';
 import { SHIP } from './config.js';
 import { SHIP_BY_ID, ITEM_BY_ID } from './content.js';
@@ -233,7 +234,10 @@ export function addPrizeToFleet(world, enemy) {
 export function sellPrize(world, index) {
   const prize = world.fleet[index];
   if (!prize) return { ok: false };
+  if (prize.order === 'cruise') return { ok: false, reason: 'She is away cruising' };
   const cls = SHIP_BY_ID.get(prize.classId);
+  if (prize.master) { (world.ship.hands ||= []).push(prize.master); delete prize.master; } // her people come back to you, as many as there is room for
+  world.ship.crew = Math.min(world.ship.crewMax || 99, world.ship.crew + (prize.sent || 0));
   const value = Math.round((cls?.price ?? 1000) * 0.32 * (prize.hull / Math.max(1, prize.hullMax)));
   world.player.gold += value;
   world.fleet.splice(index, 1);
@@ -246,7 +250,8 @@ export function switchFlagship(world, index) {
   if (!prize) return { ok: false };
   const old = world.ship;
   world.fleet.splice(index, 1);
-  world.fleet.push(old);
+  if (prize.order === 'cruise') { world.fleet.splice(index, 0, prize); return { ok: false, reason: 'She is away cruising' }; }
+  carryCompany(old, prize); world.fleet.push(old);
   world.ship = prize;
   world.log(`You take command of ${prize.name}.`, 'navy');
   return { ok: true };
@@ -297,13 +302,13 @@ export function buyShip(world, classId, portId = world.flags.atPort) {
     classId: cls.id, name: cls.name,
     hull: cls.hull, hullMax: cls.hull, sails: 1, sailsMax: 1,
     crew: Math.min(cls.maxCrew, Math.max(old?.crew ?? 10, 10)),
-    crewMax: cls.maxCrew, food: old?.food ?? 10, morale: old?.morale ?? 65,
+    crewMax: cls.maxCrew, food: old ? 0 : 10, morale: old?.morale ?? 65,
     powder: old?.powder ?? 20, shot: old?.shot ?? 20,
-    cargo: old?.cargo ?? {}, upgrades: [], specialists: old?.specialists ?? {},
+    cargo: old?.cargo ?? {}, upgrades: [], specialists: {},
     gold: 0, sailState: 2, reload: 0, flooding: 0,
   };
   if (old) old.name = `${old.name} (prize)`;
-  if (old) world.fleet.push(old);
+  if (old) { newShip.crew = 0; carryCompany(old, newShip); world.fleet.push(old); }
   world.ship = newShip;
   world.log(`Bought ${cls.name} at ${port?.name ?? 'port'} for ${price} gold.`, 'navy');
   return { ok: true, ship: newShip, price };

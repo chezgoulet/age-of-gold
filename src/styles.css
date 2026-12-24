@@ -597,3 +597,10 @@ html[data-reduce-motion=true] #overlay.inroom{animation:none}
 /* ---------- The price book and the quiet landing ---------- */
 .market-screen .word b{color:#f0dfb4;font-weight:600}.market-screen .forbid{color:#d98a72;font-style:italic}.market-screen .sub.up{color:#8fce9b}.market-screen .sub.down{color:#e08d7c}.law{margin:8px 0 0;font-style:italic}
 .run-screen .list-row.chosen{border-color:rgba(232,194,106,.55);background:rgba(232,194,106,.07)}
+
+/* ---------- The ship's company ---------- */
+.fleet-screen .list-row.chosen{border-color:rgba(232,194,106,.55);background:rgba(232,194,106,.07)}.screen.again{animation:none}.fleet-screen .list-row>div:first-child{flex:1}.fleet-screen .list-row em{flex:0 0 170px;margin:0 14px;text-align:right;color:#a9b6bc;font-size:14px;white-space:nowrap}
+.posts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.post{padding:10px 14px;border:1px solid rgba(232,194,106,.16);border-radius:6px;background:rgba(0,0,0,.18)}.post.filled{border-color:rgba(232,194,106,.5)}.post strong{display:block}.post span,.post em{display:block;font-size:14px;margin:2px 0}.post em{color:#a9b6bc}.post .row-btns{margin-top:6px;flex-wrap:wrap}
+.clues{margin:8px 0 14px;padding-left:20px;font-family:var(--serif);font-size:18px;line-height:1.5;color:#f3e6c8}
+.sides .bar{height:10px;border-radius:5px;background:rgba(207,91,91,.45);overflow:hidden}.sides .bar i{display:block;height:100%;background:#7fc78c}.sides .with{color:#8fce9b}.sides .wavers{color:#e8c26a}.sides .against{color:#e08d7c}.sides span{margin-right:10px;white-space:nowrap}
+@media(max-width:900px){.posts{grid-template-columns:1fr}}

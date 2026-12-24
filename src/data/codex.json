@@ -41,13 +41,19 @@
       "id": "crew",
       "category": "Crew",
       "title": "The Ship's Company",
-      "text": "One ton of food feeds twenty men for a month. Food spoils; a cooper halves the loss. Morale rises with pay, rum and victory, and falls with hunger, unpaid wages and long cruises. Below twenty morale, mutiny brews. A cache of 1,000 gold per crewman makes mutiny impossible."
+      "text": "One ton of food feeds twenty men for a month. Food spoils; a cooper halves the loss. Morale rises with pay, rum and victory, and falls with hunger, unpaid wages and long cruises. A mutiny does not come out of nowhere. First the best of the hands comes aft with a grievance. Mend it, or promise to within the week and keep your word. Then a paper goes up, signed in a ring, and the clues on it fit one name. After that they come at night, and you will be glad of every hand you know by trade. A thousand gold for every hand, locked in your cabin, stops all of it."
     },
     {
       "id": "specialists",
       "category": "Crew",
       "title": "Specialists",
-      "text": "A cooper halves spoilage. A cook lifts morale. A surgeon speeds healing. A gunner improves reload and accuracy. A navigator finds the wind. A carpenter patches the hull. A quartermaster bargains for supplies. A musician raises spirits at sea. Hire them in taverns; their effects are immediate and visible."
+      "text": "Specialists are particular people. Each tavern has two or three of a trade looking for a berth, some still learning and some masters of it, and they move on every couple of weeks. A better one replaces the one you have. A cooper halves spoilage, a surgeon saves the wounded, a gunner quickens the guns, a carpenter mends the hull at sea. Your own old hands can be given posts from the log: a good helmsman at the helm is worth three in the crowd."
+    },
+    {
+      "id": "prize-crews",
+      "category": "Crew",
+      "title": "Prizes and Their Masters",
+      "text": "A ship you take needs a master from among your own hands, and enough people to sail her. Whoever goes is gone from your deck. In company she fights beside you, and a skilled master fights her better. Sent off alone she is back in ten nights with gold, or with nothing, or with holes in her. Look at how loyal a master is before you give away a ship: the sullen have been known to keep them."
     },
     {
       "id": "family",
