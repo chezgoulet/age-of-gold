@@ -69,7 +69,7 @@ export class NavalEffects {
   /** A sea bursting against a rock face: a fan of water thrown up and falling back outward. */
   breaker(x, z, a, k = 1) {
     const sx = -Math.sin(a), sz = Math.cos(a), at = new Vector3(), dir = new Vector3();
-    for (let i = 0; i < 46; i++) { const u = R(-1, 1), up = (1 - u * u) * R(4, 10) * k; at.set(x + sx * u * 4.5, 0.4, z + sz * u * 4.5); dir.set(Math.cos(a) * R(0.4, 2.2) + sx * u * 2.4 + this.wind.x * 0.12, up + 1, Math.sin(a) * R(0.4, 2.2) + sz * u * 2.4 + this.wind.z * 0.12); this._put(i % 3 ? this.surf : this.water, 1, at, dir, 0.7, 0.5); }
+    for (let i = 0, n = 26 + 24 * k; i < n; i++) { const u = R(-1, 1), w = u * (2.6 + 2.2 * k), up = (1 - u * u) * R(4, 10) * k; at.set(x + sx * w, 0.4, z + sz * w); dir.set(Math.cos(a) * R(0.4, 2.2) + sx * u * 2.4 + this.wind.x * 0.12, up + 1, Math.sin(a) * R(0.4, 2.2) + sz * u * 2.4 + this.wind.z * 0.12); this._put(i % 3 ? this.surf : this.water, 1, at, dir, 0.7, 0.5); }
   }
   splash(at) { for (let i = 0; i < 20; i++) this._put(this.water, 1, at, new Vector3(0, R(4, 14), 0), 1.4, 0.35); }
   strike(at, out, grape = false) {

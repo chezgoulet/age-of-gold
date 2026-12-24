@@ -6,9 +6,9 @@ import { RNG } from './rng.js';
 import { Samples } from './samples.js';
 import { Score } from './score.js';
 
-// name: [recording, gain, how far the pitch may wander, reference distance]
+// name: [recording, gain, how far the pitch may wander, reference distance, speed if not 1]
 const PLAY = {
-  cannon: ['cannon', 1, 0.08, 45], musket: ['musket', 0.55, 0.12, 14], strike: ['strike', 0.8, 0.1, 35], founder: ['founder', 0.9, 0.04, 60], splash: ['splash', 0.35, 0.12, 12], miss2: ['miss', 0.5, 0.12, 30],
+  cannon: ['cannon', 1, 0.08, 45], musket: ['musket', 0.55, 0.12, 14], strike: ['strike', 0.8, 0.1, 35], founder: ['founder', 0.9, 0.04, 60], splash: ['splash', 0.35, 0.12, 12], miss2: ['miss', 0.5, 0.12, 30], breaker: ['miss', 0.7, 0.1, 16, 0.55],
   sword: ['swish', 0.4, 0.1, 6], clash: ['clash', 0.4, 0.07, 9], draw: ['draw', 0.4, 0.05, 5], hit: ['thud', 0.75, 0.1, 8], board: ['ram', 0.8, 0.05, 30], coin: ['coin', 0.4, 0.05, 5], chain: ['chain', 0.35, 0.08, 6],
   sail: ['canvas', 0.8, 0.12, 12], creak: ['creak', 0.5, 0.14, 10], thunder: ['thunder', 0.9, 0.1, 0], bell: ['bell', 0.5, 0, 26], gull: ['gull', 0.3, 0.1, 14], bird: ['bird', 0.13, 0.1, 10], anvil: ['anvil', 0.3, 0.03, 9],
   door: ['door', 0.4, 0.06, 6], page: ['page', 0.4, 0.06, 5], stepsoft: ['stepsoft', 0.2, 0.12, 3.2], stepstone: ['stepstone', 0.26, 0.12, 3.6], stepwood: ['stepwood', 0.5, 0.12, 3.6], stepwet: ['stepwet', 0.2, 0.12, 3],
@@ -137,7 +137,7 @@ export class AudioEngine {
     const def = PLAY[name]; if (!def || !this.samples?.has(def[0])) return false;
     if (this.voices >= VOICES) return true;
     const c = this.ctx, src = c.createBufferSource(), g = c.createGain(); let t = c.currentTime + wait, out = g;
-    src.buffer = take != null ? this.samples.takes.get(def[0])[take] : this.samples.pick(def[0]); src.playbackRate.value = 1 + (Math.random() * 2 - 1) * def[2]; g.gain.value = def[1] * volume;
+    src.buffer = take != null ? this.samples.takes.get(def[0])[take] : this.samples.pick(def[0]); src.playbackRate.value = (def[4] || 1) * (1 + (Math.random() * 2 - 1) * def[2]); g.gain.value = def[1] * volume;
     src.connect(g);
     if (pos && def[3]) {
       const l = this._listener, d = Math.hypot(pos.x - l.x, pos.y - l.y, pos.z - l.z); if (d > def[3] * 60) return true;

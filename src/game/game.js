@@ -896,7 +896,8 @@ export class Game {
     const v = this.naval.wind, l = Math.hypot(v.x, v.z) || 1, blow = this.world.weather.windSpeed;
     for (const q of this._breakers.rocks) {
       q.wait = (q.wait ?? Math.random() * 4) - dt; if (q.wait > 0) continue; q.wait = 2.2 + Math.random() * 4.5 * (12 / Math.max(8, blow));
-      const a = Math.atan2(-v.z / l, -v.x / l) + (Math.random() - 0.5) * 1.8; this.naval.breaker(q.x + Math.cos(a) * q.r * 1.1, q.z + Math.sin(a) * q.r * 1.1, a, 0.6 + blow * 0.035);
+      const a = Math.atan2(-v.z / l, -v.x / l) + (Math.random() - 0.5) * 1.8, k = (0.6 + blow * 0.035) * (0.55 + Math.random() * 0.6) * Math.min(1.5, q.r / 9.5), x = q.x + Math.cos(a) * q.r * 1.3, z = q.z + Math.sin(a) * q.r * 1.3;
+      this.naval.breaker(x, z, a, k); this.audio.sfx('breaker', { pos: { x, y: 1, z }, volume: Math.min(1.2, k) });
     }
   }
 
