@@ -6,6 +6,7 @@ import '@babylonjs/loaders/glTF/2.0/index.js';
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
 import { buildWaterfront } from './waterfront.js';
+import { deckAt } from './quays.js';
 
 const lib = new Map();
 export function propsReady() { return lib.size > 0; }
@@ -64,8 +65,8 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
   };
   // Pier and quays.
   const cargo = Math.min(9, 2 + wealth * 2);
-  [[-3.6, 53], [3.6, 57.5], [3.7, 66], [-3.7, 70], [3.6, 77], [-3.5, 80], [11.6, 50.6], [-12.6, 51.4]].slice(0, cargo).forEach(([x, z]) => stack(x, Math.abs(x) < 5 ? 1.62 : 2.27, z, r.int(2, 4)));
-  if (!layout.isVillage) for (const x of [-9, 17.4]) f.add('cannon', x, 2.27, 58.6, 0, 1.15);
+  [[-3.6, 53], [3.6, 57.5], [3.7, 66], [-3.7, 70], [3.6, 77], [-3.5, 80], [11.6, 50.6], [-12.6, 51.4]].slice(0, cargo).forEach(([x, z]) => { const d = deckAt(layout, x, z); if (d) stack(x, d.y, z, r.int(2, 4)); });
+  if (!layout.isVillage) for (const x of [-9, 17.4]) if (deckAt(layout, x, 58.6)) f.add('cannon', x, 2.27, 58.6, 0, 1.15);
   for (const b of layout.buildings) {
     const q = (b.face || 0) * Math.PI / 2, c = Math.cos(q), s = Math.sin(q);
     const at = (lx, lz) => [b.x + lx * c + lz * s, b.z - lx * s + lz * c];
@@ -106,7 +107,7 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
       if (r.next() < 0.25) put('ladder', -lx, front + 0.45, 0, 1.7);
     } else if (layout.isVillage) { put('hamper', W * 0.7, front + 0.7, 0, 1.6); if (r.next() < 0.5) put('jug', -W * 0.6, front + 0.6, 1, 1.5); if (r.next() < 0.4) put('bananas', W * 0.5, front + 0.9, 0, 1.6); }
   }
-  if (!layout.isVillage) { const quay = new Kit(); clutter.push(...buildWaterfront(quay, f, layout, prof, new RNG(layout.portId, 'quay'))); quay.build(scene, parent, `quay_${layout.portId}`); }
+  if (!layout.isVillage) { const quay = new Kit(); clutter.push(...buildWaterfront(quay, f, layout, prof, new RNG(layout.portId, 'quay'), layout.heightAt)); quay.build(scene, parent, `quay_${layout.portId}`); }
   // War footing: chevaux-de-frise either side of a clear lane.
   const k = new Kit().place(0, 0, 0);
   const lines = [40, 32].slice(0, Math.min(2, prof.warVisual?.barricades || 0));

@@ -3,6 +3,7 @@
 // the church bell on the hour, and every footfall within earshot.
 import { STRIDE, FOOTFALL } from '../render/people.js';
 import { walkHeightAt } from '../render/port.js';
+import { deckAt } from '../render/quays.js';
 import { terrainParams, coastDistance } from '../render/terrain.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -11,8 +12,7 @@ const ASHORE = new Set(['port', 'stealth', 'land']);
 /** What is underfoot in a town: planks, paving, or earth and sand. */
 export function surfaceAt(layout, x, z) {
   if (!layout) return 'wood';
-  if (Math.abs(x) < 5.4 && z > 38 && z < 84) return 'wood';
-  if (Math.abs(x) >= 5.4 && Math.abs(x) <= 19.4 && z >= 44 && z <= 61) return 'stone';
+  const deck = deckAt(layout, x, z); if (deck) return deck.mat;
   const plan = layout.plan; if (!plan || plan.dirt) return 'soft';
   for (const q of plan.squares || []) if (Math.abs(x - q.x) < q.w / 2 && Math.abs(z - q.z) < q.d / 2) return 'stone';
   for (const s of plan.streets || []) {

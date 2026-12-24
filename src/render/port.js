@@ -17,7 +17,8 @@ import { createCharacter, createCrowd } from './character.js';
 import { createTownFauna } from './fauna.js';
 import { terrainParams, rawHeight, gridHeight, coastDistance, buildTerrain, terrainSteps, paintTownMask, TOWN_Y } from './terrain.js';
 import { plantIsland, plantSteps, buildFoliage, foliageSteps, NearFade } from './foliage.js';
-import { Kit, buildArchitecture, architectureSteps, buildHarbour, surfaceMaterial } from './architecture.js';
+import { Kit, buildArchitecture, architectureSteps, surfaceMaterial } from './architecture.js';
+import { planQuays, gateBlocks, deckAt, buildHarbour } from './quays.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
 import { Crowd, peopleReady } from './people.js';
@@ -381,6 +382,7 @@ export function generateTownLayout(port) {
       })),
   };
   layout.heightAt = (x, z) => islandHeightAt(layout, x, z);
+  layout.quay = planQuays(port.id, isVillage || isMission); layout.obstacles.push(...gateBlocks(layout.quay));
   layout.shore = planShore(layout);
   layout.rocks = rocks.filter((q) => !layout.clear.some((c) => Math.hypot(q.x - c.x, q.z - c.z) < c.r + 3));
   return layout;
@@ -394,8 +396,7 @@ export function islandHeightAt(layout, x, z) {
 
 // Ground height used for walking: deck planks and quays are solid.
 export function walkHeightAt(layout, x, z) {
-  if (Math.abs(x) < 5.4 && z > 38 && z < 84) return Math.max(1.62, islandHeightAt(layout, x, z)); // deck, or the shore where it still stands higher
-  if (Math.abs(x) >= 5.4 && Math.abs(x) <= 19.4 && z >= 44 && z <= 61) return 2.26; // stone quays
+  const deck = deckAt(layout, x, z); if (deck) return Math.max(deck.y, islandHeightAt(layout, x, z)); // or the shore where it still stands higher
   return Math.max(0.05, shoreDeck(layout, x, z) ?? -9, islandHeightAt(layout, x, z));
 }
 

@@ -4,6 +4,7 @@
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
 import { localSize } from './townplan.js';
+import { byQuay } from './quays.js';
 import { furnishCommons, dugout } from './commons.js';
 
 const Y = 2.2, TAU = Math.PI * 2;
@@ -156,11 +157,19 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
   // The strand: boats drawn up, nets drying. Walk each bearing out to the tide line.
   for (let i = 0, n = 0; i < 26 && n < (layout.isVillage ? 7 : 6); i++) {
     const a = r.float(-1.25, 1.25), sx = Math.sin(a), sz = Math.cos(a); if (Math.abs(sx) < 0.36) continue;
-    let d = 30; while (d < 260 && heightAt(sx * d, sz * d) > 1.15) d += 1.2; const x = sx * d, z = sz * d, y = heightAt(x, z); if (y < 0.35 || y > 1.7 || (Math.abs(x) < 24 && z > 40)) continue;
+    let d = 30; while (d < 260 && heightAt(sx * d, sz * d) > 1.15) d += 1.2; const x = sx * d, z = sz * d, y = heightAt(x, z); if (y < 0.35 || y > 1.7 || (Math.abs(x) < 24 && z > 40) || byQuay(layout, x, z, 5)) continue;
     if (n % 3 === 2) { put(x - sx * 3, z - sz * 3, a, () => netRack(k, 4.2), 1.8) && n++; continue; }
     const lie = r.next() < 0.3, yaw = a + r.float(-0.5, 0.5), fx = Math.sin(yaw), fz = Math.cos(yaw), g = (dx, dz) => (heightAt(x + dx, z + dz) - heightAt(x - dx, z - dz)) / 2;
     const tilt = [g(fz * 0.8, -fx * 0.8) / 0.8, g(fx * 2, fz * 2) / 2]; if (layout.isVillage) { put(x, z, yaw, () => dugout(k, r.float(5, 7.5), tilt), 1.6, Math.min(y, (heightAt(x + fx * 2.6, z + fz * 2.6) + heightAt(x - fx * 2.6, z - fz * 2.6)) / 2) - 0.13) && n++; continue; }
     put(x, z, yaw, () => boat(k, r.float(4, 5.2), r.float(1.45, 1.75), PAINT[r.int(0, 3)], { lie, slope: [g(fz * 0.8, -fx * 0.8) / 0.8, g(fx * 2, fz * 2) / 2] }), 1.9, y) && n++;
+  }
+  // Beside a long quay the beach is left open for a slip, with a boat hauled up on it.
+  if (layout.quay?.kind === 'long') {
+    const x = -layout.quay.side * 14, za = 47, zb = 63, ya = heightAt(x, za) + 0.12, yb = -0.7, at = (z) => ya + (yb - ya) * (z - za) / (zb - za), w = [1.25, 1.1, 0.95]; k.place(0, 0, 0);
+    for (const s of [-1.1, 1.1]) { k.beam('timber', [x + s, ya + 0.16, za], [x + s, yb + 0.16, zb], 0.26, w); for (let z = za + 1; z < zb; z += 3) k.cyl('timber', x + s, at(z) - 1.6, z, 0.15, 0.15, 1.6, 7, w); }
+    for (let z = za + 0.5; z < zb; z += 1.1) k.beam('timber', [x - 1.7, at(z), z], [x + 1.7, at(z), z], 0.18, w);
+    for (const s of [-1.6, 1.6]) k.cyl('timber', x + s, ya - 0.6, za - 1.4, 0.16, 0.14, 1.9, 8, w); k.cyl('timber', x, ya + 0.1, za - 1.4, 0.2, 0.2, 0.9, 10, w); k.beam('timber', [x - 1.8, ya + 0.85, za - 1.4], [x + 1.8, ya + 0.85, za - 1.4], 0.3, w); k.beam('thatch', [x, ya + 0.85, za - 1.2], [x, at(50) + 0.75, 50], 0.05, [0.8, 0.66, 0.44]);
+    k.place(x, at(52.4) + 0.3, 52.4); boat(k, 5.2, 1.75, PAINT[r.int(0, 3)], { oars: false, slope: [0, (yb - ya) / (zb - za)] }); for (const z of [47, 49, 51, 53, 55]) clutter.push({ x, z, r: 1.7 });
   }
   // Driftwood: silvered limbs with a kink and a few snapped branches.
   for (const f of layout.flotsam || []) {

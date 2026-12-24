@@ -8,6 +8,7 @@ import {
   Mesh, VertexData, VertexBuffer, PBRMaterial, MaterialPluginBase, Texture, Color3, Matrix, Quaternion, Vector3, TransformNode,
 } from '@babylonjs/core';
 import { RNG, clamp } from '../core/rng.js';
+import { byQuay } from './quays.js';
 import { forestDensity, coastDistance, rawHeight } from './terrain.js';
 
 const A = 2048, IN = 6;
@@ -511,7 +512,7 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
   const R = t.islandRadius * 1.1, height = layout.heightAt || ((x, z) => rawHeight(t, x, z));
   const blocked = (x, z, pad) => layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad)
     || (layout.clear || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + pad)
-    || (Math.abs(x) < 9 && z > 0 && z < 90) || (Math.abs(x) < 23 && z > 40 && z < 66);
+    || (Math.abs(x) < 9 && z > 0 && z < 90) || (Math.abs(x) < 23 && z > 40 && z < 66) || byQuay(layout, x, z);
   const kept = (x, z) => (layout.clear || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r); // ground cleared round a landmark
   const slopeAt = (x, z) => Math.hypot(height(x + 2, z) - height(x - 2, z), height(x, z + 2) - height(x, z - 2)) / 4;
   const step = (distant ? 9.5 : 6.6) / Math.sqrt(density);

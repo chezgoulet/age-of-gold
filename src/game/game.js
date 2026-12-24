@@ -73,6 +73,7 @@ import { StealthState } from '../sim/stealth.js';
 import { LandBattle } from '../sim/landbattle.js';
 import { DigState, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { useLandmark, landmarkOffer, SPOTS } from '../sim/landmarks.js';
+import { deckAt } from '../render/quays.js';
 import { shoreDeck, shoreSpot } from '../render/shoreline.js';
 import { fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFragment, noteLead, doorOf, doorNotes, buyChart, chartAmongPapers, giveChart, hoardDirections, cityDirections } from '../sim/clues.js';
 import { governorMissions, acceptQuest, questMarkers, notifyQuest, localErrand } from '../sim/quests.js';
@@ -1802,14 +1803,13 @@ export class Game {
       let ok = true;
       if (layout) {
         const r = Math.hypot(next.x, next.z);
-        const onPier = Math.abs(next.x) < 5.4 && next.z > 38 && next.z < 84;
-        const onQuay = Math.abs(next.x) >= 5.4 && Math.abs(next.x) <= 19.4 && next.z >= 44 && next.z <= 61;
+        const onPier = !!deckAt(layout, next.x, next.z);
         const onDeck = shoreDeck(layout, next.x, next.z) != null || shoreDeck(layout, this.charPos.x, this.charPos.z) != null;
-        if (!onPier && !onQuay && shoreDeck(layout, next.x, next.z) == null && islandHeightAt(layout, next.x, next.z) < 0.22) ok = false; // no walking into the sea
+        if (!onPier && shoreDeck(layout, next.x, next.z) == null && islandHeightAt(layout, next.x, next.z) < 0.22) ok = false; // no walking into the sea
         if (r > layout.islandRadius * 1.15) ok = false;
         // Cliffs and boulder slopes are too steep to climb.
         const step = Math.hypot(next.x - this.charPos.x, next.z - this.charPos.z);
-        if (!onPier && !onQuay && !onDeck && r > layout.plateau && step > 1e-4
+        if (!onPier && !onDeck && r > layout.plateau && step > 1e-4
           && (islandHeightAt(layout, next.x, next.z) - islandHeightAt(layout, this.charPos.x, this.charPos.z)) / step > 1.25) ok = false;
       }
       if (ok) { this.charPos.x = next.x; this.charPos.z = next.z; }

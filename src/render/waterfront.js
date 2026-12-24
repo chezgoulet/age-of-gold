@@ -1,9 +1,8 @@
 // What a harbour is for: a crane over the water, tiers of casks, sacks on the
-// scales, nets drying, timber for the yard. Fills the two stone quays.
+// scales, nets drying, timber for the yard. Laid out on
+// whatever quays, wharves or sand the port has.
+import { planQuays } from './quays.js';
 const Y = 2.26, WOOD = [2.0, 1.75, 1.42], OLD = [1.5, 1.35, 1.15], ROPE = [0.8, 0.66, 0.44], IRON = [1, 1, 1];
-
-/** The quays are x 5.8..19 on either side, z 44..61; the captain comes ashore between them. */
-export const QUAY = { x0: 5.8, x1: 19, z0: 44.4, z1: 60.2 };
 
 const ring = (k, slot, cx, y, z, r, t, n, tint) => { for (let i = 0; i < n; i++) { const a = i / n * 6.2832, b = (i + 1) / n * 6.2832; k.beam(slot, [cx, y + Math.sin(a) * r, z + Math.cos(a) * r], [cx, y + Math.sin(b) * r, z + Math.cos(b) * r], t, tint); } };
 
@@ -68,15 +67,24 @@ function timber(k, r, x, z) {
   for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - j; i++) { const b = r.float(0.85, 1.3); k.box('timber', x + (i - (3 - j) / 2) * 0.44, Y + 0.35 + j * 0.39, z + r.float(-0.25, 0.25), 0.4, 0.37, r.float(4, 4.7), [2.3 * b, 1.9 * b, 1.4 * b]); }
 }
 
-/** Lay out both quays. Returns the round obstacles people must walk about. */
-export function buildWaterfront(k, f, layout, prof, r) {
-  const clutter = [], s = r.next() < 0.5 ? 1 : -1, rich = prof.wealth ?? 2, lay = (x, z, rad) => clutter.push({ x, z, r: rad });
+/** Lay out the waterfront. Returns the round obstacles people must walk about. */
+export function buildWaterfront(k, f, layout, prof, r, heightAt = null) {
+  const clutter = [], quay = layout.quay || planQuays(layout.portId), rich = prof.wealth ?? 2, lay = (x, z, rad) => clutter.push({ x, z, r: rad });
+  if (quay.kind === 'strand') { // no quay to work from: everything comes up the beach
+    const on = (x, z, rad, fn) => { const y = heightAt?.(x, z) ?? Y; if (y < 0.9) return; k.place(x, y - Y - 0.03, z); fn(); lay(x, z, rad); }, s = quay.side;
+    on(s * 12, 46, 1.4, () => sacks(k, r, 0, 0, 7 + rich * 2)); on(s * 16.5, 47.5, 1.2, () => scales(k, 0, 0)); on(s * 22, 45, 2.2, () => timber(k, r, 0, 0)); on(s * 9, 49.5, 1.6, () => anchor(k, 0, 0));
+    for (const [x, z] of [[12, 48], [18, 46], [24.5, 47]]) { on(-s * x, z, 0.9, () => dryingNet(k, r, 0, 0, 4.4)); for (const d of [-1.6, 1.6]) lay(-s * x, z + d, 0.8); } on(-s * 9.4, 49, 0.8, () => coil(k, 0, 0, 0.6, 4));
+    for (let i = 0; i < 9; i++) { const x = s * (13 + (i % 3) * 0.9 + (i > 5 ? 0.5 : 0)), z = 42.4 + Math.floor(i / 3) * 0.9; f.add(i === 4 ? 'chestcrate' : 'barrel', x, heightAt?.(x, z) ?? Y, z, i * 1.3); } lay(s * 14, 43.3, 1.9);
+    k.place(0, 0, 0); return clutter;
+  }
+  // The working half and the drying half: either side of the pier, or end to end on one long quay.
+  const s = quay.kind === 'long' ? quay.side : r.next() < 0.5 ? 1 : -1, o = quay.kind === 'long' ? (x) => s * (x + 11.8) : (x) => -s * x;
   k.place(0, 0, 0);
   crane(k, f, s * 13.2, 57); lay(s * 13.2, 57, 1.5); lay(s * 13.2 - 1.35, 56.8, 1.5);
   tier(k, f, s * 16.4, 46, rich >= 2 ? 5 : 3); for (const d of [-1.3, 0, 1.3]) lay(s * 16.4 + d, 46.4, 0.9);
   sacks(k, r, s * 8.6, 47, 8 + rich * 3); lay(s * 8.6, 47, 1.35); scales(k, s * 8.4, 51); lay(s * 8.4, 51, 1.15);
-  dryingNet(k, r, -s * 17.8, 55.2, 6); for (const d of [-2.2, 0, 2.2]) lay(-s * 17.6, 55.2 + d, 0.8);
-  timber(k, r, -s * 17, 47.4); for (const d of [-1.5, 0, 1.5]) lay(-s * 17, 47.4 + d, 1.05);
-  anchor(k, -s * 8.2, 55.8); lay(-s * 8.2, 55.6, 1.3); coil(k, -s * 10.4, 57.6, 0.62, 5); coil(k, -s * 11.4, 56.4, 0.45, 3); lay(-s * 10.6, 57.3, 0.85);
+  dryingNet(k, r, o(17.8), 55.2, 6); for (const d of [-2.2, 0, 2.2]) lay(o(17.6), 55.2 + d, 0.8);
+  timber(k, r, o(17), 47.4); for (const d of [-1.5, 0, 1.5]) lay(o(17), 47.4 + d, 1.05);
+  anchor(k, o(8.2), 55.8); lay(o(8.2), 55.6, 1.3); coil(k, o(10.4), 57.6, 0.62, 5); coil(k, o(11.4), 56.4, 0.45, 3); lay(o(10.6), 57.3, 0.85);
   return clutter;
 }

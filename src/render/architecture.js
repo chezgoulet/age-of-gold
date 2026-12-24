@@ -516,28 +516,9 @@ function marketStalls(k, rng, count, wealth, lamps) {
 }
 
 // One deck board cut from one scanned plank, grain along its length (x).
-function board(k, cx, y, cz, w, t, d, c, rng) {
+export function board(k, cx, y, cz, w, t, d, c, rng) {
   const n = rng.int(0, 4), u0 = n * 0.2 + 0.012, u1 = n * 0.2 + 0.188, v0 = rng.next(), v1 = v0 + w / 2.6, a = cx - w / 2, b = cx + w / 2, e = cz - d / 2, f = cz + d / 2;
   k.poly('pier', [[a, y, e], [b, y, e], [b, y, f], [a, y, f]], [0, 1, 0], c, { uv: [[u0, v0], [u0, v1], [u1, v1], [u1, v0]] });
   const dim = c.map((q) => q * 0.6);
   for (const s of [-1, 1]) { const z = s < 0 ? e : f, x = s < 0 ? a : b; k.poly('pier', [[a, y - t, z], [b, y - t, z], [b, y, z], [a, y, z]], [0, 0, s], dim, { uv: [[u0, v0], [u0, v1], [u0 + 0.04, v1], [u0 + 0.04, v0]] }); k.poly('pier', [[x, y - t, e], [x, y - t, f], [x, y, f], [x, y, e]], [s, 0, 0], dim, { uv: [[u0, 0], [u1, 0], [u1, 0.03], [u0, 0.03]] }); }
-}
-// Plank pier, stone quays, piles and bollards. Matches walkHeightAt().
-export function buildHarbour(scene, layout, parent, { detail = 2 } = {}) {
-  const k = new Kit().place(0, 0, 0), rng = new RNG(layout.portId, 'pier'), top = 1.6;
-  if (detail) {
-    for (let z = 43.6; z < 83.8; z += 0.31) { const w = 9.4 + rng.float(-0.25, 0.35), g = rng.float(0.75, 1.15); board(k, rng.float(-0.06, 0.06), top + 0.005 + rng.float(-0.012, 0.012), z, w, 0.09, 0.285, [g * 1.9, g * 1.75, g * 1.55], rng); }
-  } else k.box('pier', 0, top - 0.1, 64, 9.4, 0.2, 40);
-  for (const x of [-4, 0, 4]) k.box('timber', x, top - 0.24, 63.7, 0.28, 0.3, 40.4);
-  for (let z = 45, i = 0; z <= 84; z += 4.8, i++) for (const s of [-1, 1]) {
-    k.cyl('timber', s * 4.55, -5, z, 0.24, 0.21, 7.4 + (i % 2 ? 0 : 0.35), 8, [0.75, 0.68, 0.6]);
-    if (detail) { k.beam('timber', [s * 4.5, -0.6, z], [-s * 4.5, 1.2, z], 0.16, [0.7, 0.62, 0.54]); for (let r = 0; r < 3; r++) k.cyl('thatch', s * 4.55, 1.75 + r * 0.09, z, 0.27, 0.27, 0.08, 8, [0.75, 0.62, 0.42]); }
-  }
-  if (!layout.isVillage) for (const s of [-1, 1]) {
-    k.box('setts', s * 12.6, 1.3, 52.5, 13.6, 1.92, 17, [0.95, 0.9, 0.82], 'u'); k.box('ashlar', s * 12.6, -1.2, 60.8, 13.9, 6.7, 0.9, [0.8, 0.76, 0.68]); k.box('ashlar', s * 12.6, 2.24, 60.8, 14.0, 0.14, 1.1);
-    k.box('ashlar', s * 19.5, -1.2, 53, 0.7, 6.7, 15.6, [0.8, 0.76, 0.68]);
-    for (let i = 0; i < 4; i++) { k.cyl('iron', s * (6.9 + i * 3.6), 2.3, 60.6, 0.21, 0.15, 0.48, 16); k.cyl('iron', s * (6.9 + i * 3.6), 2.78, 60.6, 0.15, 0.22, 0.07, 16); k.cyl('iron', s * (6.9 + i * 3.6), 2.85, 60.6, 0.22, 0.17, 0.09, 16); }
-  }
-  k.poly('setts', [[-4.6, top, 45.2], [4.6, top, 45.2], [4.6, TOWN_Y + 0.02, 41.8], [-4.6, TOWN_Y + 0.02, 41.8]], [0, 1, 0]);
-  return k.build(scene, parent, `harbour_${layout.portId}`);
 }

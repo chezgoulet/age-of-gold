@@ -5,6 +5,7 @@
 import { TransformNode, Vector3, ParticleSystem, DynamicTexture, Color4 } from '@babylonjs/core';
 import { Herd, animalsReady } from './herd.js';
 import { RNG, clamp } from '../core/rng.js';
+import { deckAt } from './quays.js';
 
 const TAU = Math.PI * 2;
 // What each kind of coast keeps and what lives wild on it: goats and iguanas on
@@ -33,7 +34,7 @@ export function createTownFauna(scene, root, layout, profile, { quality = 'high'
   const rng = new RNG(layout.portId, `fauna-${profile.wealth}-${profile.defense}`), counts = profile.animalsCount || {}, local = coastLife(layout), cap = quality === 'high' ? 1 : quality === 'medium' ? 0.65 : 0.4;
   const herd = animalsReady() ? new Herd(scene) : null, animals = [], seaLife = [], town = !layout.isVillage && !layout.isMission, H = (x, z) => layout.heightAt(x, z);
   const inside = (x, z, pad) => layout.buildings.some((b) => !b.open && Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad) || (layout.clutter || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + pad * 0.5);
-  const ground = (x, z) => (Math.abs(x) < 5.4 && z > 38 && z < 84 ? 1.62 : Math.abs(x) <= 19.4 && Math.abs(x) >= 5.4 && z >= 44 && z <= 61 ? 2.26 : H(x, z));
+  const ground = (x, z) => deckAt(layout, x, z)?.y ?? H(x, z);
   const P = layout.plateau || 78;
 
   const add = (kind, x, z, { y = null, name = animals.length, ...o } = {}) => {

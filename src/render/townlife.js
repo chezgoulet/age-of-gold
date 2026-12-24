@@ -73,7 +73,7 @@ export function townSpots(layout, prof, seats, nav, rng) {
     add('yard', x, z, yaw, st, { long: true }); }); }
   const church = by('church'); if (church) for (const [lx, o] of [[-2.2, 2.6], [2.4, 3], [0, 4.6]]) { const [x, z, q] = front(church, lx, o); add('church', x, z, q + Math.PI, lx ? 'idle' : 'armsFolded'); }
   for (const { type, x, z, yaw, state, ...o } of layout.spots || []) add(type, x, z, yaw, state, o);
-  for (const x of [-17, -11.5, -7.5, 8, 12, 16]) add('sea', x, 60.1, rng.float(-0.3, 0.3), 'armsFolded');
+  for (const d of layout.quay?.decks || []) for (let i = 0, n = Math.floor((d.x1 - d.x0) / 4.2); i < n; i++) add('sea', d.x0 + (i + 0.5 + rng.float(-0.2, 0.2)) * (d.x1 - d.x0) / n, d.z1 - 0.9, rng.float(-0.3, 0.3), 'armsFolded');
   for (const [x, z] of [[-2.5, 79], [2.6, 73], [-2.4, 64], [2.5, 60]]) add('cargo', x, z, x < 0 ? -1.57 : 1.57, 'workFix', { load: true });
   for (const [t, lx] of [['market', 6], ['tavern', -6], ['shipwright', 5], ['warehouse', 0], ['merchant', 0]]) { const b = by(t); if (b) { const [x, z, q] = front(b, lx, 2.2); add('store', x, z, q + Math.PI, 'interact', { unload: true }); } }
   const w = layout.plan.well; if (w) { const R = ((layout.clutter || []).find((c) => c.x === w.x && c.z === w.z)?.r || 1.2) + 0.85; add('well', w.x + R, w.z, -Math.PI / 2, 'interact'); add('well', w.x, w.z + R, Math.PI, 'talk'); }
