@@ -351,6 +351,23 @@ function createRiggedCharacter(scene, opts, cfg) {
   let baseState = 'idle';
   let autoLocomotion = true;
   let returnState = 'idle';
+  let reaching = null, reachHook = null;
+  /** Turn a bone so that its child lies towards `to`, by a share `w`. */
+  const aimBone = (bone, child, to, w) => {
+    const inv = Matrix.Invert(bone.parent.computeWorldMatrix(true)), at = bone.computeWorldMatrix(true) && bone.getAbsolutePosition(), now = Vector3.TransformNormal(child.computeWorldMatrix(true) && child.getAbsolutePosition().subtract(at), inv).normalize(), want = Vector3.TransformNormal(to.subtract(at), inv).normalize();
+    const dot = Vector3.Dot(now, want); if (dot < -0.999 || !bone.rotationQuaternion) return; const x = Vector3.Cross(now, want), q = new Quaternion(x.x, x.y, x.z, 1 + dot).normalize();
+    bone.rotationQuaternion = Quaternion.Slerp(bone.rotationQuaternion, q.multiply(bone.rotationQuaternion), w); bone.computeWorldMatrix(true);
+  };
+  function applyReach() {
+    if (animPaused || !root.isEnabled()) return;
+    for (const s of ['l', 'r']) {
+      const r = reaching[s]; if (r.w < 0.01 || !r.p) continue; const U = boneNode(`upperarm_${s}`), L = boneNode(`lowerarm_${s}`), H = boneNode(`hand_${s}`); if (!U || !L || !H) return;
+      root.computeWorldMatrix(true); for (const b of [U, L, H]) b.computeWorldMatrix(true);
+      const A = U.getAbsolutePosition().clone(), a = Vector3.Distance(A, L.getAbsolutePosition()), b = Vector3.Distance(L.getAbsolutePosition(), H.getAbsolutePosition()), dir = r.p.subtract(A), d = Math.max(Math.abs(a - b) + 0.02, Math.min(a + b - 0.01, dir.length())); dir.normalize();
+      const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x)), down = new Vector3(0, -1, 0); down.subtractInPlace(dir.scale(Vector3.Dot(down, dir))); if (down.lengthSquared() < 1e-4) down.set(dir.z, 0, -dir.x); down.normalize(); // the elbow hangs
+      aimBone(U, L, A.add(dir.scale(x)).add(down.scale(h)), r.w); aimBone(L, H, r.p, r.w);
+    }
+  }
   let oneShotTimer = 0;
   let actionSeq = 0;
   let t = 0;
@@ -510,7 +527,10 @@ function createRiggedCharacter(scene, opts, cfg) {
     holsterWeapon,
     setTraining(moving = 0) { curBaseMoving = moving; },
     face: inst.face || null,
+    /** Hold a hand out to a point in the world, over whatever the clip is doing; null lets it fall. */
+    reach(side, point) { const r = (reaching ||= { l: { w: 0, p: null, on: false }, r: { w: 0, p: null, on: false } })[side]; r.on = !!point; if (point) r.p = point.clone(); reachHook ||= scene.onAfterAnimationsObservable.add(applyReach); },
     update(dt, moving = 0, talking = 0) {
+      if (reaching) for (const r of [reaching.l, reaching.r]) r.w += ((r.on ? 1 : 0) - r.w) * Math.min(1, dt * 7);
       if (inst.drape && !inst.face.off) { const m = root.computeWorldMatrix().m; inst.drape.update(dt, m[12], m[14], Math.atan2(m[8], m[10])); }
       if (inst.face) inst.face.update(dt, talking > 0.5 || state === 'talk', state);
       if (animPaused) return;
@@ -576,6 +596,7 @@ function createRiggedCharacter(scene, opts, cfg) {
       };
     },
     dispose() {
+      if (reachHook) scene.onAfterAnimationsObservable.remove(reachHook);
       stopCurrent();
       for (const g of groups.values()) { try { g.dispose(); } catch { /* ignore */ } }
       groups.clear();

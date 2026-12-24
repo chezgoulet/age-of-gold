@@ -2,7 +2,7 @@
 // ship body and every gameplay mode (sailing, naval battle, boarding, deck duel,
 // port exploration, market/tavern/shipwright/governor, courtship dance, stealth,
 // land battle, treasure digging, lost cities, retirement and dynasty).
-import { prisonerIn, describePrisoner, deliverPrisoner, papersIn, readPapers } from '../sim/raids.js';
+import { prisonerIn, describePrisoner, deliverPrisoner, papersIn, readPapers, villainNews } from '../sim/raids.js';
 import {
   Vector3, Matrix, Plane, Color3, MeshBuilder, StandardMaterial, Ray,
   ParticleSystem, DynamicTexture, Color4, TransformNode, PointLight,
@@ -76,7 +76,7 @@ import { sailFoe, captainSkill, bears, reloadTime, ESCAPE_RANGE } from '../sim/s
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
 import { resolveBroadside, deedWorth, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
-import { DanceState, applyDanceResult, marry, marryThreshold } from '../sim/dance.js';
+import { DanceState, GIFTS, LEAD_IN, applyDanceResult, marry, marryThreshold } from '../sim/dance.js';
 import { StealthState } from '../sim/stealth.js';
 import { LandBattle } from '../sim/landbattle.js';
 import { DigState, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, cityChainStatus } from '../sim/treasure.js';
@@ -572,7 +572,7 @@ export class Game {
     if (this.mode !== 'sail' && this.mode !== 'battle' && this.world.weather.fog) this.world.weather.fog = 0;
     const skyState = this.sky.update(dt, this.world, this.camera, this.world.playerPos);
     // Indoors, daylight stays outside and the candles do the work.
-    if (this.danceScene && this.mode === 'dance') { this.sky.sunLight.intensity = 0; this.sky.hemi.intensity = 0.34; this.scene.environmentIntensity = (this.sky.dayEnv ?? 0.42) * 0.45; this.sky._eyes = null; }
+    if (this.danceScene && (this.mode === 'dance' || this.duelContext?.context === 'rival' && this.duel)) { this.sky.sunLight.intensity = 0; this.sky.hemi.intensity = 0.55; this.scene.environmentIntensity = (this.sky.dayEnv ?? 0.42) * 0.55; this.sky._eyes = null; }
     setBreeze(this.world.weather.windDir, this.danceScene ? 0 : this.world.weather.windSpeed, performance.now() / 1000);
     if (this.mode === 'sail' || this.mode === 'battle') { const lit = this.lampLit(); if (lit !== this._farLit) { this._farLit = lit; lightWindows(this.scene, lit); } } else this._farLit = null;
     this.updateWorldDressing(dt);
@@ -598,7 +598,7 @@ export class Game {
       default: break;
     }
     if (this.mode !== this._shownMode) { this._shownMode = this.mode; this.renderer.wake?.(); if (this.mode !== 'port') this.ui.speech([], null, this.scene, this.camera); }
-    if (!paused) this.updateAI(dt, paused);
+    if (!paused && !this.danceScene) this.updateAI(dt, paused);
     this.updateProjectiles(dt);
     this.updateEnvironmentVisuals(dt);
     this.lightShip();
@@ -815,7 +815,7 @@ export class Game {
     if (this.mode === 'port') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>V</kbd> 1st/3rd person · <kbd>Q</kbd> sword · <kbd>F</kbd> shoot · <kbd>Space</kbd> strike/shoot · <kbd>R</kbd> reload · <kbd>E</kbd> interact · <kbd>M</kbd> chart · <kbd>Esc</kbd> pause';
     if (this.mode === 'battle') return 'hold <kbd>Space</kbd> lay guns, let go to fire · <kbd>W</kbd>/<kbd>S</kbd> high/low · <kbd>C</kbd> take cover · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>R</kbd>/<kbd>F</kbd> sails · <kbd>E</kbd> board · <kbd>G</kbd> fleet';
     if (this.mode === 'duel') return '<kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>U</kbd><kbd>O</kbd> strike · <kbd>H</kbd> parry · <kbd>N</kbd> feint · <kbd>P</kbd> pistol · <kbd>B</kbd> kick · <kbd>V</kbd> dodge · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt · <kbd>WASD</kbd> guard · <kbd>Esc</kbd> pause';
-    if (this.mode === 'dance') return '<kbd>WASD</kbd> in time with the music';
+    if (this.mode === 'dance') return '<kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye';
     if (this.mode === 'stealth') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run (loud) · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> take down, work a lock, board · <kbd>G</kbd> throw a stone';
     if (this.mode === 'land') return '<kbd>1</kbd>-<kbd>4</kbd> squad · click send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike';
     if (this.mode === 'treasure') return this.hunt && !this.hunt.found ? '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>E</kbd> try the ground · <kbd>Esc</kbd> leave' : '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
@@ -860,7 +860,14 @@ export class Game {
     const q = this.naval.shake ** 2 * 0.7; if (q > 0.001) cam.target.addInPlaceFromFloats((Math.random() - 0.5) * q, (Math.random() - 0.5) * q, (Math.random() - 0.5) * q);
   }
 
+  /** Behind a ballroom's walls the sea and the town are neither drawn, lit nor added to. */
+  shutOut(on) {
+    for (const v of [...this.islandVisuals.values(), ...this.aiVisuals.values(), this.portVisual]) v?.root.setEnabled(!on);
+    this.playerVisual?.root.setEnabled(!on); if (!on) this.setAllDistantIslandsVisible(false);
+  }
+
   ensureIslandVisuals() {
+    if (this.danceScene) return;
     const pos = this.world.playerPos;
     const active = new Set(), due = [];
     for (const port of Object.values(this.world.ports)) {
@@ -2199,9 +2206,9 @@ export class Game {
       if (deckVis?.floorAt) { pPos.y = deckVis.floorAt(pPos.x, pPos.z); ePos.y = deckVis.floorAt(ePos.x, ePos.z); }
     }
     if (!this.duelPlayerChar) this.duelPlayerChar = createCharacter(this.scene, { kind: 'captain', name: 'duelPlayer' });
-    const foeKind = deckOf?.nemesisId ? NEMESIS_LOOK[deckOf.nemesisId] || 'pirate' : (deckOf?.classId || deckOf?.shipClass) === 'war_canoe' ? 'native' : deckOf?.kind === 'navy' || context === 'watch' ? 'guard' : this._guardianDuel ? 'native' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
+    const foeKind = deckOf?.nemesisId ? NEMESIS_LOOK[deckOf.nemesisId] || 'pirate' : (deckOf?.classId || deckOf?.shipClass) === 'war_canoe' ? 'native' : deckOf?.kind === 'navy' || context === 'watch' ? 'guard' : context === 'rival' ? 'courtier' : this._guardianDuel ? 'native' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
     this.duelEnemyChar?.root.setEnabled(false);
-    this.duelEnemyChar = (foes[foeKind] ||= createCharacter(this.scene, { kind: foeKind, name: `duelEnemy_${foeKind}` }));
+    this.duelEnemyChar = (foes[foeKind] ||= createCharacter(this.scene, { kind: foeKind, female: false, name: `duelEnemy_${foeKind}` }));
     this.duelPlayerChar.root.setEnabled(true);
     this.duelEnemyChar.root.setEnabled(true);
     this.duelPlayerChar.setAnimationActive?.(true);
@@ -2210,7 +2217,7 @@ export class Game {
     this.duelPlayerChar.equipWeapon?.('sword', lo?.sword?.id || 'cutlass');
     this.duelPlayerChar.equipWeapon?.('firearm', lo?.firearm?.id || 'flintlock_pistol');
     this.duelPlayerChar.drawWeapon?.('sword');
-    const enemyWeapons = deckOf?.kind === 'navy' ? ['broadsword', 'carbine'] : deckOf?.kind === 'nemesis' ? ['rapier', 'duelling_pistol'] : ['cutlass', 'flintlock_pistol'];
+    const enemyWeapons = deckOf?.kind === 'navy' ? ['broadsword', 'carbine'] : deckOf?.kind === 'nemesis' || context === 'rival' ? ['rapier', 'duelling_pistol'] : ['cutlass', 'flintlock_pistol'];
     this.duelEnemyChar.equipWeapon?.('sword', enemyWeapons[0]);
     this.duelEnemyChar.equipWeapon?.('firearm', enemyWeapons[1]);
     this.duelEnemyChar.drawWeapon?.('sword');
@@ -2272,6 +2279,7 @@ export class Game {
       const eye = a.subtract(f.scale(V.back)).add(r.scale(V.out + sway)).add(new Vector3(0, V.up, 0)), look = Vector3.Lerp(a, b, 0.72).add(new Vector3(0, 1.18, 0));
       cam.lowerRadiusLimit = 1; cam.target = look; const d = eye.subtract(look); cam.radius = d.length(); cam.alpha = Math.atan2(d.z, d.x); cam.beta = Math.acos(d.y / d.length());
     }
+    this.danceScene?.update(dt, this.dance, true);
     this.updateMelee(dt);
     this.stunts?.update(dt);
     this.duelPlayerChar?.update(dt, 0.4);
@@ -2490,14 +2498,17 @@ export class Game {
       difficulty: w.difficulty === 'hard' ? 1.3 : 1,
       rng: w.rng.next.bind(w.rng),
       player: w.player,
-      hasLute,
+      hasLute, visits: w.relations[daughter.id]?.danced || 0, nation: port.owner,
     });
     this.dance = dance;
     this.preDanceMode = this.mode;
     this.mode = 'dance';
     this.ui.hideScreen();
     this.ui.clearModeHud();
-    this.danceScene = buildBallroom(this.scene, port, daughter);
+    this.danceScene = buildBallroom(this.scene, port, daughter); this.shutOut(true);
+    this._danceShown = null; this._danceDone = this._danceOver = false; this._danceCam = null; this._tuneHeld = false;
+    if (dance.rival) { // made ready behind the card
+      const c = ((this._duelFoes ||= {}).courtier ||= createCharacter(this.scene, { kind: 'courtier', female: false, name: 'duelEnemy_courtier' })); c.root.setEnabled(false); this.duelPlayerChar ||= createCharacter(this.scene, { kind: 'captain', name: 'duelPlayer' }); this.duelPlayerChar.root.setEnabled(false); }
     dance.start();
     this.ui.danceUI(dance);
     this.ui.setControls(this.controlsHint());
@@ -2507,7 +2518,6 @@ export class Game {
       rel.met = true;
       this.ui.toast(`${port.governor} presents his daughter, ${daughter.name}.`, 'info', 5000);
     }
-    this.danceStart = performance.now() / 1000;
     this.ui.banner(`A dance with ${daughter.name}`, 2200);
     this.ui.prompt(null);
   }
@@ -2515,45 +2525,76 @@ export class Game {
   updateDance(dt, paused) {
     const dance = this.dance;
     if (!dance) { this.mode = 'sail'; return; }
-    this.danceScene?.update(dt, dance);
-    const cam = this.camera;
-    const origin = this.danceScene.origin;
-    cam.target = new Vector3(origin.x, origin.y + 1.35, origin.z);
-    cam.alpha = -Math.PI / 2 + Math.sin((performance.now() / 1000 - this.danceStart) * 0.12) * 0.22;
-    cam.beta = 1.33;
-    cam.radius = 7.2;
-    if (paused) { this.ui.updateDanceUI(dance); return; }
+    if (paused) { if (dance.phase === 'dancing' && !this._tuneHeld) { this._tuneHeld = true; this.audio.score?.hush(); } this.danceScene?.update(dt, dance); this.danceCamera(dt, dance); this.ui.updateDanceUI(dance); return; }
+    if (this.input.consume('pause')) { this.openPause(); return; }
+    if (this.crossing) { this.danceScene?.update(dt, dance); this.danceCamera(1, dance); return; } // nobody strikes up until the card lifts
     if (dance.phase === 'dancing') {
-      if (this.input.consume('danceUp')) this.danceHit('up');
-      if (this.input.consume('danceDown')) this.danceHit('down');
-      if (this.input.consume('danceLeft')) this.danceHit('left');
-      if (this.input.consume('danceRight')) this.danceHit('right');
+      this.keepTime(dt, dance);
+      const inp = this.input, pad = (this._padSteps ||= {});
+      for (const [dir, act, b] of [['up', 'danceUp', 12], ['down', 'danceDown', 13], ['left', 'danceLeft', 14], ['right', 'danceRight', 15]]) {
+        const held = !!inp._gpPrev?.has(b), press = held && !pad[dir]; pad[dir] = held;
+        if (inp.consume(act) || press) this.danceHit(dir); else if (dance.holding?.dir === dir && !held && !inp.isDown(act)) dance.release(dir);
+      }
+      if (inp.consume('fire') || inp.consumeMouse(0)) dance.hit('look');
       dance.update(dt);
+      for (const e of dance.events.splice(0)) { this.ui.danceEvent(e); if (e.type === 'miss' || e.type === 'wrong') { this.danceScene.stumble(); this.audio.sfx('miss'); } else if (e.type === 'look' || e.type === 'turned') this.audio.sfx('dance'); }
       this.ui.updateDanceUI(dance);
-      if (this._danceLastGrace && Math.abs(this._danceLastGrace - dance.grace) > 3) this.audio.sfx(this._danceLastGrace > dance.grace ? 'miss' : 'dance');
-      this._danceLastGrace = dance.grace;
-    } else if (dance.phase === 'dialogue' && !this._danceDialogueShown) {
-      this._danceDialogueShown = true;
-      this.ui.danceDialogue(dance);
-    } else if (dance.phase === 'interlude' && !this._danceInterludeShown) {
-      this._danceInterludeShown = true;
-      this.ui.showScreen(`
-        <div class="dialogue-card">
-          <div class="speaker">${dance.daughter.name}</div>
-          <p class="line">"${dance.log[dance.log.length - 1]?.reply || 'Shall we continue?'}"</p>
-          <div class="actions"><button class="btn primary" data-action="dance-continue">Continue dancing</button>
-          <button class="btn ghost" data-action="dance-gift">Offer a gift</button></div>
-        </div>`, { id: 'dance-interlude', className: 'dialogue-screen' });
+    } else if (dance.phase === 'dialogue' && this._danceShown !== `talk${dance.movement}`) {
+      this._danceShown = `talk${dance.movement}`; this.ui.modeHud.classList.add('hidden');
+      setTimeout(() => { if (this.dance === dance && dance.phase === 'dialogue') this.ui.danceDialogue(dance); }, 900);
+    } else if (this._danceOver && !this.crossing && !this.ui.currentPanel) { // the last word has been said
+      this.cross('The last dance', this.world.ports[this.world.flags.atPort]?.name, () => this.leaveBall());
     } else if (dance.phase === 'done' && !this._danceDone) {
-      this._danceDone = true;
-      this.cross('The last dance', this.world.ports[this.world.flags.atPort]?.name, () => this.finishDance());
+      this._danceDone = true; this.ui.hideScreen(); this.audio.score?.hush();
+      if (dance.outcome.duel) this.danceDuel(dance); else setTimeout(() => { if (this.dance === dance) this.finishDance(); }, 700);
     }
+    this.danceScene?.update(dt, dance); this.danceCamera(dt, dance);
+  }
+
+  /** The feet and the fiddles keep one clock: the tune's, whenever it can be heard. */
+  keepTime(dt, dance) {
+    const score = this.audio.started && this.audio.score; if (!score) return;
+    const start = () => { this._danceTune = dance.movement; this._tuneHeld = false; score.perform(dance.dance.tune, { pace: dance.dance.pace, delay: LEAD_IN - dance.time }); };
+    if (this._danceTune !== dance.movement || this._tuneHeld) { start(); return; }
+    const at = score.position(); if (at == null) return; const off = at + LEAD_IN - dance.time;
+    if (Math.abs(off) > 0.3) start(); else dance.time += off * Math.min(1, dt * 4);
+  }
+
+  /** With the couple while they dance; over his shoulder while they talk. */
+  danceCamera(dt, dance) {
+    const sc = this.danceScene; if (!sc) return; const o = sc.origin, talk = dance.phase === 'dialogue' || dance.phase === 'interlude', c = sc.couple, sway = Math.sin(performance.now() / 1000 * 0.16) * 0.7;
+    const eye = talk ? [-1.42, 1.78, -1.02] : [c.x * 0.5 + sway, 2.0, c.z * 0.4 - 4.5], at = talk ? [0.42, 1.3, 0.06] : [c.x * 0.6, 0.86, c.z * 0.55];
+    const k = this._danceCam ? 1 - Math.exp(-dt * (talk ? 3.2 : 2.4)) : 1, C = (this._danceCam ||= { eye: [0, 0, 0], at: [0, 0, 0] }); for (let i = 0; i < 3; i++) { C.eye[i] += (eye[i] - C.eye[i]) * k; C.at[i] += (at[i] - C.at[i]) * k; }
+    const dx = C.eye[0] - C.at[0], dy = C.eye[1] - C.at[1], dz = C.eye[2] - C.at[2], r = Math.hypot(dx, dy, dz), cam = this.camera; cam.lowerRadiusLimit = 1;
+    cam.target = new Vector3(o.x + C.at[0], o.y + C.at[1], o.z + C.at[2]); cam.radius = r; cam.beta = Math.acos(dy / r); cam.alpha = Math.atan2(dz, dx);
   }
 
   danceHit(dir) {
-    const res = this.dance.hit(dir);
-    if (res?.result === 'perfect') { this.audio.sfx('dance'); }
-    else if (res?.result === 'wrong') this.audio.sfx('miss');
+    return this.dance.hit(dir);
+  }
+
+  /** Between dances: her answer, then a gift if you have one, then whoever is waiting to cut in. */
+  danceInterlude(said = null) {
+    const dance = this.dance; if (!dance) return; if (said) this._danceSaid = said;
+    if (dance.rivalWaits && this._danceAnswered) { dance.rival.met = true; this.ui.danceRival(dance); return; }
+    this.ui.danceInterlude(dance, this._danceSaid, this.presents().length);
+  }
+  /** Anything in the chest that could be given to a lady. Never the coat off your back. */
+  presents() { const items = this.world.player.items; return Object.keys(items).filter((id) => items[id] > 0 && ITEM_BY_ID.get(id) && (['gift', 'curio'].includes(ITEM_BY_ID.get(id).type) || id.includes(this.dance.daughter.likes))); }
+  danceOn() {
+    this.ui.hideScreen(); this._danceAnswered = false; if (!this.dance?.nextMovement()) return;
+    this.ui.danceUI(this.dance); this.ui.banner(this.dance.dance.name, 1500);
+  }
+
+  /** Swords on the ballroom floor, to first blood. */
+  danceDuel(dance) {
+    const w = this.world, sc = this.danceScene, o = sc.origin, rival = dance.outcome.duel; this.ui.clearModeHud();
+    const duel = new DuelState({ player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina }, modifiers: w.modifiers, loadout: effectiveLoadout(w.player, w.modifiers), crateAvailable: false, enemy: { skill: 5 + Math.min(4, Math.floor((w.player.fame || 0) / 25)), hp: 55, name: rival[0].toUpperCase() + rival.slice(1) }, rng: w.rng.next.bind(w.rng) });
+    this.ui.toast(`The floor clears. \u201CTo first blood,\u201D says ${rival}.`, 'info', 4500);
+    this.startDuelMode({ duel, context: 'rival', title: 'To First Blood', stage: { player: new Vector3(o.x - 1.15, o.y, o.z), enemy: new Vector3(o.x + 1.15, o.y, o.z) }, onEnd: (res) => {
+      const won = res.outcome === 'win', q = dance.outcome; q.fought = won ? 'won' : 'lost'; q.affection = Math.max(0, Math.min(100, q.affection + (won ? 8 : -6))); if (!won) q.success = false;
+      this.mode = 'dance'; this.cross(won ? 'First blood' : 'Blood on the marble', won ? `${rival} asks for a surgeon.` : 'Two of his friends help you up.', () => this.finishDance());
+    } });
   }
 
   finishDance() {
@@ -2572,34 +2613,35 @@ export class Game {
       if (dance.log.length) w.player.log.push({ day: w.time.day, year: w.time.year, text: `You danced with ${daughter.name}. Grace ${outcome.grace}, affection ${outcome.affection}.`, kind: 'romance' });
       if (outcome.info.length) {
         for (const info of outcome.info) {
-          if (info.kind === 'treasure') {
-            const t = TREASURES[Math.floor(w.rng.next() * TREASURES.length)];
-            giveChart(w, t.id);
-          }
-          if (info.kind === 'city') {
-            const f = promisedFragment(w); if (f && noteLead(w, f.id)) this.ui.toast(`She tells you where to ask. ${f.clue}`, 'gold', 9000);
-          }
-          this.ui.toast(info.text, 'gold', 8000);
+          let text = null;
+          if (info.kind === 'treasure') { const lost = TREASURES.filter((t) => !w.treasureState[t.id]?.found && !(w.quests.maps || []).some((m) => m.treasureId === t.id)), t = lost[Math.floor(w.rng.next() * lost.length)]; if (t && giveChart(w, t.id) !== false) text = '\u201CThis was in my grandfather\u2019s prayer book.\u201D A chart, folded small, passes from her glove to yours.'; }
+          if (info.kind === 'city') { const f = promisedFragment(w); if (f && noteLead(w, f.id)) text = `She tells you where to ask. ${f.clue}`; }
+          if (info.kind === 'villain' || !text) text = villainNews(w) || text;
+          if (!text) continue;
+          this.ui.toast(text, 'gold', 9000);
         }
       }
       if (rel.marriageReady) this.ui.toast(`${daughter.name} would look favourably on a proposal.`, 'gold', 8000);
     }
     this._danceEndChoice = { daughterId: daughter.id, rel };
     this.ui.showScreen(`
-      <div class="dialogue-card">
+      <div class="dialogue-card dance-card">
         <div class="speaker">${daughter.name}</div>
-        <p class="line">${outcome.success ? '"You dance better than you talk, captain. Come back when the moon is up."' : '"You are kind, captain. Now if you will excuse me."'}</p>
-        ${outcome.reputation || outcome.scandal?.length ? `<p class="muted">${[outcome.reputation ? `The court thinks ${outcome.reputation > 0 ? 'better' : 'worse'} of you (${outcome.reputation > 0 ? '+' : ''}${outcome.reputation} standing).` : '', outcome.scandal?.includes('a married captain') ? 'A married captain, dancing. There is talk.' : outcome.scandal?.length ? `Word will reach ${outcome.scandal.join(' and ')}.` : ''].filter(Boolean).join(' ')}</p>` : ''}
+        <p class="line">${outcome.fought === 'lost' ? '\u201CThat was foolish, captain. Have the arm seen to.\u201D' : outcome.success ? '\u201CYou dance better than you talk, captain, and you talk well enough. Come back when the moon is up.\u201D' : outcome.why === 'words' ? '\u201CYour feet are very accomplished, captain.\u201D She does not mention the rest of you.' : '\u201CYou are kind, captain. Now, if you will excuse me, I should like to sit down.\u201D She is looking at her shoes.'}</p>
+        ${outcome.reputation || outcome.scandal?.length ? `<p class="muted">${[outcome.reputation ? `The court thinks ${outcome.reputation > 0 ? 'better' : 'worse'} of you (${outcome.reputation > 0 ? '+' : ''}${outcome.reputation} standing).` : '', outcome.duel ? `Steel was drawn in the governor\u2019s house over ${daughter.name}, and by morning everyone will have seen it.` : outcome.courtesy ? 'Your manners were remarked on.' : '', outcome.scandal?.includes('a married captain') ? 'A married captain, dancing. There is talk.' : outcome.scandal?.length ? `Word will reach ${outcome.scandal.join(' and ')}.` : ''].filter(Boolean).join(' ')}</p>` : ''}
         <div class="actions">
           ${outcome.success && rel.affection >= marryThreshold(w) ? '<button class="btn primary" data-action="dance-end">Ask for her hand</button>' : '<button class="btn" data-action="dance-end">Take your leave</button>'}
         </div>
-      </div>`, { id: 'dance-end', className: 'dialogue-screen' });
+      </div>`, { id: 'dance-end', className: 'dialogue-screen dance-talk' });
+    this._danceOver = true;
+  }
+
+  leaveBall() {
     this.mode = 'port';
     this.audio.setMode('port', 0.4);
     this.danceScene?.dispose();
-    this.danceScene = null;
+    this.danceScene = null; this.shutOut(false);
     this.dance = null;
-    this._danceLastGrace = null;
   }
 
   // ---------- Stealth ----------
@@ -3742,34 +3784,16 @@ export class Game {
         this.closePanel();
         break;
       }
-      case 'dance-choice': {
-        const idx = Number(value);
-        this.dance?.chooseOption(idx);
-        this._danceDialogueShown = false;
-        this.ui.hideScreen();
-        if (this.dance) {
-          this.ui.showScreen(`<div class="dialogue-card"><div class="speaker">${this.dance.daughter.name}</div><p class="line">"${this.dance.log[this.dance.log.length - 1]?.reply || '...'}"</p>
-            <div class="actions"><button class="btn primary" data-action="dance-next">Continue dancing</button></div></div>`, { id: 'dance-next', className: 'dialogue-screen' });
-        }
-        break;
+      case 'dance-choice': { const r = this.dance?.chooseOption(Number(value)); if (r) { this.audio.sfx(r.tone === 'chilled' ? 'miss' : 'dance'); this._danceAnswered = false; this.danceInterlude(r.reply); } break; }
+      case 'dance-next': case 'dance-continue': if (!this.dance) break; this._danceAnswered = true; if (this.dance.rivalWaits) this.danceInterlude(); else this.danceOn(); break;
+      case 'dance-gift': if (this.dance) this.ui.danceGifts(this.dance, this.presents().map((id) => ({ id, name: ITEM_BY_ID.get(id).name, n: w.player.items[id] }))); break;
+      case 'dance-back': this.danceInterlude(); break;
+      case 'dance-give': {
+        if (!this.dance || !this.presents().includes(value)) break; const res = this.dance.giveGift(value.replace('gift_', '')); if (!res.ok) { this.ui.toast(res.reason, 'bad'); break; }
+        if (--w.player.items[value] <= 0) delete w.player.items[value]; this.audio.sfx(res.liked ? 'discover' : 'dance');
+        this.danceInterlude(res.liked ? `She opens it, and for a moment she is not anybody\u2019s daughter. \u201CHow did you know?\u201D` : 'She thanks you very nicely and gives it to a footman to hold.'); break;
       }
-      case 'dance-next': this._danceInterludeShown = false; this.ui.hideScreen(); this.dance?.nextMovement(); break;
-      case 'dance-continue': this._danceInterludeShown = false; this.ui.hideScreen(); this.dance?.nextMovement(); break;
-      case 'dance-gift': {
-        if (!this.dance) break;
-        const daughter = this.dance.daughter;
-        const available = Object.keys(w.player.items).filter((id) => ITEM_BY_ID.get(id) && (['gift', 'curio'].includes(ITEM_BY_ID.get(id).type) || id.includes(daughter.likes))); // never the coat off your back
-        if (!available.length) { this.ui.toast('You have nothing suitable to offer. A chandler sells presents.', 'bad'); break; }
-        const liked = available.find((id) => id.includes(daughter.likes)) || available[0];
-        const res = this.dance.giveGift(liked.replace('gift_', ''));
-        w.player.items[liked] = (w.player.items[liked] || 0) - 1;
-        if (w.player.items[liked] <= 0) delete w.player.items[liked];
-        this.ui.toast(res.ok ? `You offer ${res.name}. ${res.liked ? 'Her eyes light up.' : 'She accepts it politely.'}` : res.reason, res.ok ? 'good' : 'bad', 5000);
-        this._danceInterludeShown = false;
-        this.ui.hideScreen();
-        this.dance.nextMovement();
-        break;
-      }
+      case 'dance-rival': { const r = this.dance?.answerRival(value); if (!r) break; this.audio.sfx(r.won === false ? 'miss' : 'dance'); if (this.dance.phase === 'done') { this.ui.hideScreen(); this.ui.toast(r.text, 'info', 7000); } else this.danceInterlude(r.text); break; }
       case 'dance-end': {
         this.ui.hideDialogue();
         this.ui.hideScreen();

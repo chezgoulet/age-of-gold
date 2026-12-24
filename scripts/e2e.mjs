@@ -352,23 +352,27 @@ try {
   await page.waitForTimeout(1400);
 
   await calm(); console.log('• dance scoring');
-  const dance = await page.evaluate(async () => {
+  await page.evaluate(async () => {
     const g = window.__GAME__.game;
     await window.__GAME__.sailTo('tortuga'); await window.__GAME__.step(1 / 30, 5); await window.__GAME__.dock();
     await window.__GAME__.step(1 / 30, 5);
     g.startDance('tortuga');
-    const d = g.dance;
-    const note = d.notes[0];
-    const hit = d.hit(note.dir, note.time);
-    d.notes = []; d.grace = 95; d.affection = 50; d.movement = 3; d.movementEnd = d.time;
-    await window.__GAME__.step(1 / 30, 5);
-    await new Promise((r) => setTimeout(r, 800));
-    await new Promise((r) => setTimeout(r, 500));
-    const rel = g.world.relations[d.daughter.id];
-    return { hit, phase: d.phase, rel: rel?.affection, mode: g.mode, outcome: g._danceEndChoice ? true : false };
+    g.dance.rival = null; return null;
   });
-  check('dance notes and romance progress', dance.hit.result === 'perfect' && dance.rel > 0 && dance.phase === 'done', JSON.stringify(dance));
-  await page.evaluate(() => window.__GAME__.click('dance-end'));
+  // Dance the whole evening with real keys and real answers.
+  const KEYS = { up: 'KeyW', down: 'ArrowDown', left: 'KeyA', right: 'ArrowRight', look: 'Space' }; let held = null, dances = 0; const until = Date.now() + 130000;
+  while (Date.now() < until) {
+    const s = await page.evaluate(() => { const g = window.__GAME__.game, d = g.dance, q = d?.notes.find((n) => !n.judged); return d && { ph: d.phase, m: d.movement, t: d.time, q: q && [q.dir, q.time, q.hold], talk: d.pendingDialogue?.findIndex((o) => o.tone === 'pleased'), up: document.querySelector('[data-screen]')?.dataset.screen }; });
+    if (!s || s.up === 'dance-end') break; dances = Math.max(dances, s.m);
+    if (held && s.t >= held[1]) { await page.keyboard.up(held[0]); held = null; }
+    if (s.ph === 'dancing' && s.q && s.t >= s.q[1] - 0.03) { if (held) { await page.keyboard.up(held[0]); held = null; } const k = KEYS[s.q[0]]; await page.keyboard.down(k); if (s.q[2]) held = [k, s.q[1] + s.q[2] + 0.05]; else await page.keyboard.up(k); }
+    if (s.up === 'dance-dialogue') await page.click(`[data-action="dance-choice"][data-value="${s.talk}"]`); else if (s.up === 'dance-interlude') await page.click('[data-action="dance-continue"]');
+    await page.waitForTimeout(8);
+  }
+  const dance = await page.evaluate(() => { const g = window.__GAME__.game, o = g.dance?.outcome; return { ok: o?.success, grace: o?.grace, hits: o?.hits, looks: o?.looks, rel: g.world.relations[o?.daughter.id]?.affection }; });
+  check('a ball danced and talked through with real keys', dances === 3 && dance.ok === true && dance.rel > 20, JSON.stringify(dance));
+  await page.evaluate(() => window.__GAME__.click('dance-end')); await page.waitForTimeout(4000);
+  const out = await page.evaluate(() => ({ mode: window.__GAME__.game.mode, ball: !!window.__GAME__.game.danceScene })); check('the ball ends back in the town', out.mode === 'port' && !out.ball, JSON.stringify(out));
 
   await calm(); console.log('• all six eras + representative ports');
   const eras = await page.evaluate(async () => {

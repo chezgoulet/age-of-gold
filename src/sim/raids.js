@@ -38,6 +38,12 @@ export function deliverPrisoner(world, portId, p = prisonerIn(world, portId)) {
 
 /** Is there anything new on the governor\u2019s desk? */
 export const papersIn = (world, portId) => { const d = world.ports[portId]?.papersDay; return d == null || world.time.totalDays - d >= DESK; };
+/** What a governor's daughter hears at breakfast about the worst man on the Main. */
+export function villainNews(world) {
+  for (const e of world.entities || []) { const n = e.alive && e.nemesisId && NEMESES.find((x) => x.id === e.nemesisId), st = n && world.nemesisState?.[n.id]; if (!st || st.defeated) continue; const d = directions({ x: e.x, z: e.z }); st.lastSeen = d.port || st.lastSeen; return `\u201C${n.name} was sighted this week ${d.text}. Father burned the letter. I had read it.\u201D`; }
+  const n = NEMESES.find((x) => { const st = world.nemesisState?.[x.id]; return st && !st.defeated && st.lastSeen && PORT_BY_ID.get(st.lastSeen); });
+  return n ? `\u201C${n.name} has been putting in at ${PORT_BY_ID.get(world.nemesisState[n.id].lastSeen).name}. You did not hear it from me.\u201D` : null;
+}
 /** Read them. Every line can be acted on. */
 export function readPapers(world, portId) {
   const port = world.ports[portId]; if (!papersIn(world, portId)) return null; port.papersDay = world.time.totalDays;

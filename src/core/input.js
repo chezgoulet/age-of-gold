@@ -43,10 +43,10 @@ export const DEFAULT_BINDINGS = {
   takeDown: ['KeyE'],
   dig: ['KeyE'],
   photo: ['KeyF2'],
-  danceUp: ['KeyW'],
-  danceDown: ['KeyS'],
-  danceLeft: ['KeyA'],
-  danceRight: ['KeyD'],
+  danceUp: ['KeyW', 'ArrowUp'],
+  danceDown: ['KeyS', 'ArrowDown'],
+  danceLeft: ['KeyA', 'ArrowLeft'],
+  danceRight: ['KeyD', 'ArrowRight'],
 };
 
 const GAMEPAD_MAP = {

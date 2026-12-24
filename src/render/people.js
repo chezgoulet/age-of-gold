@@ -213,7 +213,7 @@ ${f('deep')}=1.0+sk*1.1*(1.0-smoothstep(0.03,0.20,dot(surfaceAlbedo,${V3}(0.333)
 ${f('iris')}=wet*(1.0-smoothstep(0.10,0.38,dot(surfaceAlbedo,${V3}(0.33,0.34,0.33))));finalDiffuse=mix(finalDiffuse,${V3}(1.7,1.15,0.72)*finalDiffuse.r,iris);finalAmbient=mix(finalAmbient,${V3}(2.0,1.4,0.9)*finalAmbient.r,iris)*(1.0+wet*0.25);
 // Hair: dark between the locks, and a band of light that lies across the strands, not a wet spot.
 ${f('strand')}=sin(q.x*0.31+sin(q.y*0.05)*1.5)*0.5+sin(q.x*0.87+q.y*0.03)*0.3+sin(q.y*0.29+sin(q.x*0.05)*1.5)*0.2;
-finalDiffuse*=1.0+hairy*strand*0.24;finalAmbient*=1.0+hairy*strand*0.24;
+finalDiffuse*=1.0+hairy*strand*0.24;finalAmbient*=1.0+hairy*strand*0.24;finalDiffuse=mix(finalDiffuse,finalDiffuse/(${V3}(1.0)+finalDiffuse*1.3),hairy);
 #if defined(LIGHT1) && defined(DIRLIGHT1)
 {${v3('lie')}=normalize(${V3}(0.0,1.0,0.0)-normalW*normalW.y+${V3}(0.001,0.0,0.0)+normalW*strand*0.10);${v3('hv')}=normalize(viewDirectionW-light1.vLightData.xyz);
 ${f('th')}=dot(lie,hv);${f('across')}=sqrt(max(0.0,1.0-th*th));${f('face1')}=smoothstep(-0.15,0.45,dot(normalW,-light1.vLightData.xyz));

@@ -146,7 +146,7 @@ describe('controls help tells the truth', () => {
     expect(html).not.toContain('<kbd>C</kbd> charge');
     expect(html).not.toContain('<kbd>H</kbd> hold');
     expect(html).not.toContain('<kbd>B</kbd> bombard');
-    expect(html).toContain('<kbd>WASD</kbd> in time with the music');
+    expect(html).toContain('<kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye');
     expect(html).not.toContain('Arrow keys /');
     expect(html).toContain('Attack a hostile town');
     expect(html).toContain('<kbd>Ctrl</kbd> / <kbd>C</kbd> crouch');
@@ -190,7 +190,7 @@ describe('controls help tells the truth', () => {
     expect(hint('sail')).not.toContain('Space');
     expect(hint('battle')).toContain('<kbd>R</kbd>/<kbd>F</kbd> sails');
     expect(hint('battle')).not.toContain('yards');
-    expect(hint('dance')).toBe('<kbd>WASD</kbd> in time with the music');
+    expect(hint('dance')).toBe('<kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye');
     expect(hint('stealth')).toContain('<kbd>Ctrl</kbd>/<kbd>C</kbd> crouch');
     expect(hint('land')).toContain('<kbd>Ctrl</kbd>/<kbd>C</kbd> hold');
     expect(hint('land')).toContain('<kbd>Q</kbd> charge');

@@ -344,7 +344,7 @@ export class UI {
 
   // ---- Screens ----
   showScreen(html, { id = 'screen', className = '', closeable = false, escapeAction = null, closeAction = 'close-panel' } = {}) {
-    this.overlay.classList.remove('hidden');
+    this.overlay.classList.remove('hidden'); this.overlay.classList[className.includes('dance-talk') ? 'add' : 'remove']('aside');
     this.overlay.innerHTML = `<div class="screen ${className}" data-screen="${id}">${closeable ? `<button class="close-x" data-action="${closeAction}" aria-label="Close">✕</button>` : ''}${html}</div>`;
     this.overlay.scrollTop = 0;
     this.currentPanel = id;
@@ -482,7 +482,7 @@ export class UI {
             <li><span><kbd>E</kbd></span><span>Talk / trade / enter / dig / takedown / free prisoner</span></li>
             <li><span>Stealth</span><span><kbd>Ctrl</kbd> / <kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach your boat, then <kbd>E</kbd> to leave</span></li>
             <li><span>Land battle</span><span><kbd>1</kbd>–<kbd>4</kbd> select squad · click sends it · <kbd>F</kbd> follow me · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd> / <kbd>C</kbd> hold · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike</span></li>
-            <li><span>Dance</span><span><kbd>WASD</kbd> in time with the music</span></li>
+            <li><span>Dance</span><span><kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye</span></li>
           </ul>
         </section>
         <section>
@@ -709,66 +709,67 @@ export class UI {
       ${b('paroled', 'Free him on his word', `${nation ? `${n.nation} will think better of you.` : 'The Brethren admire a gesture.'} He may keep his word. He may not.`)}`, { id: 'mercy', className: 'mercy-screen', closeable: true });
   }
 
+  /** The tune, written out: notes run along the staff to the ring, and each says which way to step. */
   danceUI(dance) {
-    const notes = dance.notes || [];
-    const lanes = ['up', 'left', 'down', 'right'];
-    const html = `
+    this.modeHud.classList.remove('hidden');
+    this.modeHud.innerHTML = `
       <div class="dance-wrap">
         <div class="dance-head">
-          <div><span class="label">Dancing with</span><strong>${esc(dance.daughter.name)}</strong></div>
-          <div class="grace"><span class="label">Grace</span><div class="bar"><div id="dance-grace" style="width:${dance.grace}%"></div></div><span id="dance-grace-num">${Math.round(dance.grace)}</span></div>
-          <div><span class="label">Movement</span><strong id="dance-move">${dance.movement}/3</strong></div>
+          <div><span class="label">${esc(dance.dance.name)}, ${dance.movement} of 3</span><strong>${esc(dance.daughter.name)}</strong></div>
+          <div class="grace"><span class="label">Grace</span><div class="bar"><div id="dance-grace"></div></div></div>
+          <div class="grace fond"><span class="label">Her regard</span><div class="bar"><div id="dance-fond"></div></div></div>
         </div>
-        <div class="dance-lanes" id="dance-lanes">
-          ${lanes.map((l) => `<div class="lane" data-lane="${l}"><div class="lane-arrow">${l === 'up' ? '▲' : l === 'down' ? '▼' : l === 'left' ? '◀' : '▶'}</div><div class="lane-notes" data-lane-notes="${l}"></div><div class="hit-line"></div></div>`).join('')}
-        </div>
-        <p class="dance-hint" id="dance-hint">Use the arrow keys or WASD in time with the music.</p>
+        <div class="staff" id="dance-staff"><i></i><i></i><i></i><i></i><i></i><div class="ring" id="dance-ring"></div><div class="judge" id="dance-judge"></div></div>
+        <p class="dance-hint">${dance.movement === 1 ? 'Step as each note meets the ring. <b>Hold</b> a long note to turn her. <kbd>Space</kbd> when she looks at you.' : '&nbsp;'}</p>
       </div>`;
-    this.modeHud.classList.remove('hidden');
-    this.modeHud.innerHTML = html;
-    this._danceLanes = [...this.modeHud.querySelectorAll('[data-lane-notes]')];
-    this._danceNoteNodes = new Map();
+    this._danceNotes = new Map(); this._staff = this.modeHud.querySelector('#dance-staff'); this._ring = this.modeHud.querySelector('#dance-ring');
   }
 
   updateDanceUI(dance) {
-    if (!this._danceLanes) return;
-    const laneMap = { up: 0, left: 1, down: 2, right: 3 };
-    const now = dance.time;
-    const horizon = 2.2;
+    if (!this._staff?.isConnected) return; const PX = 185, X0 = 92, W = this._staff.clientWidth;
     for (const n of dance.notes) {
-      if (n.judged) continue;
-      const dt = n.time - now;
-      if (dt > horizon || dt < -0.4) continue;
-      let node = this._danceNoteNodes.get(n);
-      if (!node) {
-        node = document.createElement('div');
-        node.className = 'note';
-        this._danceLanes[laneMap[n.dir]]?.appendChild(node);
-        this._danceNoteNodes.set(n, node);
-      }
-      const pct = 1 - Math.max(0, dt) / horizon;
-      node.style.top = `${8 + pct * 82}%`;
-      node.style.opacity = dt < -0.2 ? 0.2 : 1;
+      const dt = n.time - dance.time, held = dance.holding === n, x = X0 + dt * PX, tail = n.hold * PX; let el = this._danceNotes.get(n);
+      const gone = n.judged && !held && n.result !== 'miss' || x + tail < -30; if (gone || x > W + 30) { if (el) { el.remove(); this._danceNotes.delete(n); } continue; }
+      if (!el) { el = document.createElement('div'); el.className = `step ${n.dir}${n.hold ? ' long' : ''}`; el.innerHTML = `${n.hold ? `<u style="width:${tail}px"></u>` : ''}<b>${{ up: '\u25B2', down: '\u25BC', left: '\u25C0', right: '\u25B6', look: '\u2665' }[n.dir]}</b>`; this._staff.appendChild(el); this._danceNotes.set(n, el); }
+      el.style.transform = `translate(${held ? X0 : x}px,-50%)`; if (held) el.firstChild.style.width = `${Math.max(0, (n.time + n.hold - dance.time) * PX)}px`;
+      el.classList.toggle('held', held); el.classList.toggle('miss', n.result === 'miss');
     }
-    const g = this.modeHud.querySelector('#dance-grace');
-    if (g) g.style.width = `${dance.grace}%`;
-    const gn = this.modeHud.querySelector('#dance-grace-num');
-    if (gn) gn.textContent = Math.round(dance.grace);
-    const mv = this.modeHud.querySelector('#dance-move');
-    if (mv) mv.textContent = `${dance.movement}/3`;
+    const set = (id, v) => { const e = this.modeHud.querySelector(id); if (e) e.style.width = `${v}%`; }; set('#dance-grace', dance.grace); set('#dance-fond', dance.affection);
+    this._ring.style.setProperty('--beat', Math.max(0, 1 - ((dance.time - 2.2) / dance.spb % 1 + 1) % 1 * 2.5));
+  }
+
+  danceEvent(e) {
+    const el = this.modeHud.querySelector('#dance-judge'), say = { hit: { perfect: 'Exactly', good: 'Good', late: 'Just' }[e.result], miss: 'Missed', wrong: 'Wrong foot', look: 'She smiles', turned: 'A fine turn', dropped: 'Her hand slips' }[e.type]; if (!el || !say) return;
+    el.textContent = e.combo >= 6 && e.type === 'hit' ? `${say} \u00B7 ${e.combo}` : say; el.className = `judge ${['miss', 'wrong', 'dropped'].includes(e.type) ? 'bad' : e.type === 'look' ? 'look' : ''}`; void el.offsetWidth; el.classList.add('show');
   }
 
   danceDialogue(dance) {
     const opts = dance.pendingDialogue || [], best = Math.max(...opts.map((o) => o.delta || 0));
     this.showScreen(`
-      <div class="dialogue-card">
+      <div class="dialogue-card dance-card">
         <div class="speaker">${esc(dance.daughter.name)}</div>
-        <p class="line">${esc(opts[0]?.text || '"Shall we continue?"')}</p>
+        <p class="line">${esc(dance.line || 'Shall we continue?')}</p>
         <div class="choices">
-          ${opts.map((o, i) => `<button class="choice-btn" data-action="dance-choice" data-value="${i}">${esc(o.text)}${dance.insight ? `<span class="sub">${o.delta === best ? 'She will like this best.' : o.delta > 0 ? 'This will please her.' : 'This will not please her.'}</span>` : ''}</button>`).join('')}
+          ${opts.map((o, i) => `<button class="choice-btn" data-action="dance-choice" data-value="${i}">${esc(o.text)}${dance.insight ? `<span class="sub">${o.delta === best ? 'She will like this best.' : o.delta > 0 ? 'This will pass.' : 'This will not please her.'}</span>` : ''}</button>`).join('')}
         </div>
-        <p class="hint">Your grace is ${Math.round(dance.grace)}. Choose what kind of captain you are.</p>
-      </div>`, { id: 'dance-dialogue', className: 'dialogue-screen' });
+      </div>`, { id: 'dance-dialogue', className: 'dialogue-screen dance-talk' });
+  }
+  danceInterlude(dance, said, presents) {
+    const gift = !dance.giftOffered && presents;
+    this.showScreen(`<div class="dialogue-card dance-card"><div class="speaker">${esc(dance.daughter.name)}</div><p class="line">${esc(said || 'The players turn their pages.')}</p>
+      ${dance.hint && !dance.giftOffered ? `<p class="muted">${esc(dance.hint)}</p>` : ''}
+      <div class="actions"><button class="btn primary" data-action="dance-continue">Give her your hand</button>${gift ? '<button class="btn ghost" data-action="dance-gift">Offer a gift</button>' : ''}</div></div>`, { id: 'dance-interlude', className: 'dialogue-screen dance-talk' });
+  }
+  danceGifts(dance, items) {
+    this.showScreen(`<div class="dialogue-card dance-card"><div class="speaker">What have you brought her?</div>${dance.hint ? `<p class="muted">${esc(dance.hint)}</p>` : '<p class="muted">She has not said what she likes. One gift an evening.</p>'}
+      <div class="choices">${items.map((i) => `<button class="choice-btn" data-action="dance-give" data-value="${i.id}">${esc(i.name)}${i.n > 1 ? ` <span class="sub">${i.n} in the chest</span>` : ''}</button>`).join('')}</div>
+      <div class="actions"><button class="btn ghost" data-action="dance-back">Not tonight</button></div></div>`, { id: 'dance-gifts', className: 'dialogue-screen dance-talk' });
+  }
+  danceRival(dance) {
+    const r = dance.rival; this.showScreen(`<div class="dialogue-card dance-card"><div class="speaker">${esc(r.name[0].toUpperCase() + r.name.slice(1))}</div><p class="line">\u201CForgive me, captain. The last dance is promised to me.\u201D He is already holding out his hand. ${esc(dance.daughter.name)} looks at you, not at him.</p>
+      <div class="choices"><button class="choice-btn" data-action="dance-rival" data-value="yield">Bow, and give way.<span class="sub">Good manners. The governor will notice, and so will she.</span></button>
+      <button class="choice-btn" data-action="dance-rival" data-value="wit">Turn him away with a joke.<span class="sub">Charm, and how well you have danced, decide whether it lands.</span></button>
+      <button class="choice-btn" data-action="dance-rival" data-value="duel">\u201CPromised? Then break it with steel.\u201D<span class="sub">Finish the dance, then fight to first blood. The court will not like it. She may.</span></button></div></div>`, { id: 'dance-rival', className: 'dialogue-screen dance-talk' });
   }
 
   duelUI(duel, enemyName) {

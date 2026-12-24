@@ -69,9 +69,9 @@ export const SETS = {
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
 /** One performance as plain events: [time s, instrument, midi, seconds, gain, pan]. */
-export function arrange(set, piece, { intensity = 0.4, seed = 0 } = {}) {
+export function arrange(set, piece, { intensity = 0.4, seed = 0, times = 0 } = {}) {
   const rng = new RNG('score', `${piece.name}:${seed}`), spb = 60 / (piece.bpm * set.slow), ev = [], total = piece.melody.reduce((a, n) => a + n[1], 0);
-  const passes = piece.name === 'The Dark Lantern' || total > 90 ? 1 : 2;
+  const passes = times || (piece.name === 'The Dark Lantern' || total > 90 ? 1 : 2);
   for (let p = 0; p < passes; p++) {
     const t0 = p * total * spb, lead = set.lead[p % set.lead.length]; let b = 0;
     for (const [m, d] of piece.melody) {
@@ -166,6 +166,16 @@ export class Score {
     this.next = now + (!was ? 0.2 : mode === 'combat' || mode === 'dance' ? 0.3 : 2.2); this.playing = null;
   }
   _leave(now, tail) { const s = this.stage; if (!s) return; for (const g of [s.dry, s.wet]) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, tail / 3); } setTimeout(() => { s.dry.disconnect(); s.wet.disconnect(); }, tail * 1000 + 3500); this.stage = null; }
+  /** Play one tune once through, for dancing to: it begins `delay` seconds from now, or part-way if that is past. */
+  perform(name, { pace = 1, delay = 0 } = {}) {
+    if (!TUNES[name] || !SETS.dance) return; const now = this.ctx.currentTime, set = { ...SETS.dance, slow: pace };
+    this._leave(now, 0.25); this.mode = 'dance'; this.set = set; this.next = now;
+    const dry = this.ctx.createGain(), wet = this.ctx.createGain(); dry.connect(this.dry); wet.connect(this.send); this.stage = { dry, wet };
+    this.playing = { ...arrange(set, TUNES[name], { intensity: this.intensity, seed: this.round++, times: 1 }), name, at: now + delay, i: 0 }; this.tick();
+  }
+  /** Seconds into the tune as it is heard, or null when nothing can be heard. */
+  position() { return this.playing && this.ctx.state === 'running' ? this.ctx.currentTime - this.playing.at - (this.ctx.outputLatency || 0) : null; }
+  hush() { this._leave(this.ctx.currentTime, 0.3); this.playing = null; this.next = Infinity; }
   /** Call often; schedules a little way ahead of the clock. */
   tick() {
     if (!this.set || this.ctx.state === 'suspended') return;

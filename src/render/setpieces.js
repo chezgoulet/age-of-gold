@@ -1,7 +1,7 @@
 // Interiors and wild places away from the ports: the governor's ballroom, the
 // lost cities and the treasure beaches. Lost cities and beaches are real
 // islands made by the same terrain, forest and rock systems as the towns.
-import { Vector3, TransformNode, PointLight, Color3, DynamicTexture, MeshBuilder, StandardMaterial, Texture } from '@babylonjs/core';
+import { Vector3, TransformNode, PBRMaterial, PointLight, Color3, DynamicTexture, MeshBuilder, StandardMaterial, Texture } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
 import { Mat } from './materials.js';
@@ -14,6 +14,7 @@ import { rocksReady, scatterRocks } from './rocks.js';
 import { buildTerrain, gridHeight, paintTownMask, terrainParams, terrainReady, coastDistance, rawHeight } from './terrain.js';
 import { gallery, canvasUrl } from './gallery.js';
 import { planHunt } from '../sim/hunt.js';
+import { danceAt, DANCES, LEAD_IN } from '../sim/dance.js';
 import { planRuin, FLANK, GAP } from '../sim/ruins.js';
 
 const TAU = Math.PI * 2, lin = (hex) => { const c = Color3.FromHexString(hex).toLinearSpace(); return [c.r, c.g, c.b]; };
@@ -50,7 +51,7 @@ export function buildBallroom(scene, port, daughter) {
   const wall = lin(WALL[port.owner] || WALL.Spain), drape = lin(DRAPE[port.owner] || DRAPE.Spain), walnut = [0.42, 0.27, 0.17], ivory = [1.1, 1.04, 0.92];
   // Marble chequer floor with a plain border.
   for (let i = 0; i < W; i++) for (let j = 0; j < D; j++) {
-    const x = i - hw, z = j - hd, edge = i === 0 || j === 0 || i === W - 1 || j === D - 1, t = edge ? [0.5, 0.3, 0.22] : (i + j) % 2 ? [0.13, 0.12, 0.12] : [1, 0.98, 0.94], v = 0.9 + rng.next() * 0.16;
+    const x = i - hw, z = j - hd, edge = i === 0 || j === 0 || i === W - 1 || j === D - 1, t = edge ? [0.42, 0.26, 0.19] : (i + j) % 2 ? [0.15, 0.13, 0.12] : [0.62, 0.58, 0.51], v = 0.9 + rng.next() * 0.16;
     k.poly('marble', [[x + 0.01, 0, z + 0.01], [x + 0.99, 0, z + 0.01], [x + 0.99, 0, z + 0.99], [x + 0.01, 0, z + 0.99]], [0, 1, 0], mul(t, v));
   }
   k.box('marble', 0, -0.08, 0, W, 0.12, D, [0.1, 0.09, 0.08]);
@@ -118,6 +119,8 @@ export function buildBallroom(scene, port, daughter) {
   const lights = [-6.5, 6.5].map((x, i) => { const l = new PointLight(`ballLight${i}`, new Vector3(x, 4.5, 0), scene); l.parent = root; l.diffuse = new Color3(1, 0.74, 0.45); l.intensity = 95; l.range = 34; return l; });
   const giveBack = claimLights(scene, lights);
 
+  // The ball is after dark, and the panes are seen from the lit side: they show the night, not the lamps.
+  const pane = new PBRMaterial('ballPane', scene); pane.metallic = 0; pane.roughness = 0.12; pane.albedoColor = new Color3(0.012, 0.018, 0.03); pane.emissiveColor = new Color3(0.012, 0.02, 0.042); for (const m of meshes) if (m.material?.name === 'arch_glass') m.material = pane;
   const throng = peopleReady() ? new Crowd(scene) : null, person = (o) => (throng ? throng.actor(o) : createCharacter(scene, { ...o, minimalGear: true }));
   const place = (c, x, y, z, yaw, state) => { c.root.parent = root; c.setPosition(x, y, z); c.setRotation(yaw); c.setBaseState?.(state); return c; };
   const musicians = [-2, 0.2, 2.4].map((x, i) => place(person({ kind: i === 1 ? 'courtier' : 'patrician', name: `mus${i}_${port.id}`, female: i === 1 }), x, 0.34, i === 1 ? 8.3 : 7.8, Math.PI + (i - 1) * 0.25, i === 1 ? 'sit' : 'talk'));
@@ -127,26 +130,59 @@ export function buildBallroom(scene, port, daughter) {
   spots.forEach(([x, z, yaw], i) => guests.push({ c: place(person({ kind: ['governor', 'courtier', 'merchant', 'patrician', 'courtier'][i % 5], name: `guest${i}_${port.id}`, female: i % 5 === 1 || i % 5 === 4 }), x, 0, z, yaw, i % 3 === 0 ? 'armsFolded' : 'talk') }));
   const daughterChar = place(createCharacter(scene, { kind: 'daughter', name: `dance_${port.id}`, female: true, minimalGear: false }), 0, 0, -1, 0, 'idle');
   const playerChar = place(createCharacter(scene, { kind: 'captain', name: 'dancePlayer' }), 0, 0, 1, Math.PI, 'idle');
-  const face = (c, x, z, X, Z) => { c.setPosition(x, 0, z); c.setRotation(Math.atan2(X - x, Z - z)); };
   const envWas = scene.environmentIntensity; scene.environmentIntensity = envWas * 0.45;
-  let t = 0, was = null;
+  // Where the next steps fall, drawn on the marble in gold.
+  const markMat = new StandardMaterial('stepMark', scene); markMat.disableLighting = true; markMat.emissiveColor = new Color3(1, 0.72, 0.3); markMat.backFaceCulling = false;
+  const marks = Array.from({ length: 4 }, (_, i) => { const m = MeshBuilder.CreateDisc(`stepMark${i}`, { radius: 0.13, tessellation: 4 }, scene); m.rotation.x = Math.PI / 2; m.parent = root; m.material = markMat; m.isPickable = false; m.setEnabled(false); return m; });
+  // One dancer: walks to where the figure puts them, faces the way they go, and turns to their partner when they stop.
+  const walker = (c) => ({ c, x: 0, z: 0, yaw: 0, state: null, v: 0 });
+  const you = walker(playerChar), she = walker(daughterChar); for (const g of guests) if (g.pair != null) g.w = walker(g.c);
+  const tread = (w, x, z, fx, fz, dt, spin = 0) => {
+    const dx = x - w.x, dz = z - w.z, v = dt > 1e-4 ? Math.hypot(dx, dz) / dt : 0; w.v += (Math.min(3, v) - w.v) * Math.min(1, dt * 9); w.x = x; w.z = z;
+    const go = w.v > 0.28, want = go && v > 0.05 ? Math.atan2(dx, dz) : Math.atan2(fx - x, fz - z); let d = (want - w.yaw) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; w.yaw += d * Math.min(1, dt * 6.5);
+    const st = go ? 'walk' : 'idle'; if (st !== w.state) { w.state = st; w.c.setBaseState?.(st); } w.c.setPosition(x, 0, z); w.c.setRotation(w.yaw + spin);
+  };
+  const say = (w, st) => { if (w.state !== st) { w.state = st; w.c.setBaseState?.(st); } };
+  const PAIRS = [[-6.6, 1.6], [6.6, 1.6], [-3.7, 4.7], [3.7, 4.7]];
+  for (const m of root.getChildMeshes()) m.alwaysSelectAsActiveMesh = true; // one room: compile and draw it whole, so turning round never stalls
+  let t = 0, slip = 0, spun = 0; const hand = new Vector3();
   return {
-    root, origin, floor: meshes[0], daughterChar, playerChar, musicians, guests, throng, interior: true,
+    root, origin, floor: meshes[0], daughterChar, playerChar, musicians, guests, throng, interior: true, couple: new Vector3(),
     camera: { alpha: -Math.PI / 2, beta: 1.18, radius: 9.5, target: origin.add(new Vector3(0, 1.6, 0)) },
-    update(dt, dance) {
-      t += dt; const on = !!dance && dance.phase !== 'done' && dance.phase !== 'dialogue';
-      if (on !== was) { was = on; playerChar.setBaseState?.(on ? 'dance' : 'idle'); daughterChar.setBaseState?.(on ? 'dance' : dance?.phase === 'dialogue' ? 'talk' : 'idle'); }
-      // Couples circle behind the captain, clear of the camera, turning about each other.
-      for (const g of guests) { if (g.pair != null) { const a = t * 0.16 + g.pair * TAU / 4, s = t * 0.7 + g.pair, cx = Math.cos(a) * 7.4, cz = Math.sin(a) * 2 + 4.1, d = g.e ? 1 : -1; face(g.c, cx + Math.cos(s) * 0.62 * d, cz + Math.sin(s) * 0.62 * d, cx, cz); } g.c.update(dt, 0, 0); }
+    /** A step missed: the captain is a moment behind until he finds it again. */
+    stumble() { slip = 1; },
+    update(dt, dance, quarrel = false) {
+      t += dt; slip = Math.max(0, slip - dt * 1.4); const on = dance?.phase === 'dancing';
+      const q = on ? dance.dance : DANCES[0], clock = on ? dance.time : LEAD_IN + (t % 24), F = danceAt(q, clock, { mirror: dance?.mirror || 1 });
+      for (const g of guests) {
+        if (g.pair != null) { // the other couples dance the same figure, each about its own spot
+          const [cx, cz] = PAIRS[g.pair], P = g.e ? F.her : F.me, O = g.e ? F.me : F.her, k = 0.82;
+          if (quarrel) { const e = g.e ? 1 : -1; if (!g.stood) { g.stood = true; g.w.x = cx + e * 0.6; g.w.z = cz; } tread(g.w, g.w.x, g.w.z, 0, 0, dt); } else tread(g.w, cx + P.x * k, cz + P.z * k, cx + O.x * k, cz + O.z * k, dt);
+        }
+        g.c.update(dt, 0, 0);
+      }
       for (const m of musicians) m.update(dt, 0, 0);
-      const a = (on ? dance.time || t : 0) * 0.55, R = 0.85, x = Math.sin(a) * R, z = Math.cos(a) * R; face(playerChar, x, z, 0, 0); face(daughterChar, -x, -z, 0, 0);
+      playerChar.root.setEnabled(!quarrel);
+      if (quarrel) { tread(she, 0.4, 3.1, 0, 0, dt); say(she, 'idle'); daughterChar.reach?.('l', null); daughterChar.reach?.('r', null); } else {
+        const late = on && slip > 0 ? danceAt(q, clock - 0.32 * slip, { mirror: dance.mirror }) : F, me = on ? late.me : { x: -0.62, z: 0 }, her = on ? F.her : { x: 0.62, z: 0 }, turn = on && dance.holding;
+        if (turn) spun = Math.min(1, (dance.time - turn.time) / turn.hold); else if (spun > 0) spun = spun > 0.5 ? Math.min(1, spun + dt * 2.5) : Math.max(0, spun - dt * 2.5); if (!turn && spun >= 1) spun = 0;
+        const ease = spun * spun * (3 - 2 * spun);
+        tread(you, me.x, me.z, her.x, her.z, dt); tread(she, her.x, her.z, me.x, me.z, dt, ease * TAU);
+        if (!on) { say(you, dance?.phase === 'dialogue' ? 'idle' : 'talk'); say(she, dance?.phase === 'dialogue' ? 'talk' : 'idle'); }
+        // Hands joined between them, and lifted over her head for a turn.
+        const join = on && (F.hands || spun > 0) && Math.hypot(me.x - her.x, me.z - her.z) < 1.75; hand.set((me.x + her.x) / 2, 1.3, (me.z + her.z) / 2); if (spun > 0) { hand.set(me.x * 0.3 + her.x * 0.7, 1.3 + Math.sin(Math.min(1, spun * 1.2) * Math.PI) * 0.62, me.z * 0.3 + her.z * 0.7); } hand.addInPlace(origin);
+        for (const [w, o] of [[you, her], [she, me]]) { const yaw = w.yaw + (w === she ? ease * TAU : 0), side = (o.x - w.x) * Math.cos(yaw) - (o.z - w.z) * Math.sin(yaw) >= 0 ? 'r' : 'l'; if (!w.side || spun === 0 && Math.abs((o.x - w.x) * Math.cos(yaw) - (o.z - w.z) * Math.sin(yaw)) > 0.5) w.side = side; for (const s of ['l', 'r']) w.c.reach?.(s, join && s === w.side ? hand : null); }
+        this.couple.set((me.x + her.x) / 2, 0, (me.z + her.z) / 2);
+      }
+      const next = on ? dance.notes.filter((n) => !n.judged && n.dir !== 'look' && n.time - dance.time < 2.2).slice(0, 4) : [];
+      marks.forEach((m, i) => { const n = next[i]; m.setEnabled(!!n); if (!n) return; const near = 1 - Math.max(0, n.time - dance.time) / 2.2; m.position.set(n.x, 0.012 + i * 0.001, n.z); m.scaling.setAll(0.45 + near * 0.8); m.visibility = 0.12 + near * near * 0.8; });
       playerChar.update(dt, 0, 0); daughterChar.update(dt, 0, 0);
       lights.forEach((l, i) => { l.intensity = 95 * (1 + Math.sin(t * 9 + i * 2) * 0.02 + Math.sin(t * 23 + i) * 0.015); });
       throng?.render(scene.activeCamera, 60);
     },
     dispose() {
       scene.environmentIntensity = envWas; if (throng) throng.dispose(); else for (const c of [...musicians, ...guests.map((g) => g.c)]) c.dispose?.();
-      daughterChar.dispose?.(); playerChar.dispose?.(); for (const l of lights) l.dispose(); giveBack(); root.dispose(false, false); for (const m of canvases) m.dispose(false, true);
+      daughterChar.dispose?.(); playerChar.dispose?.(); for (const m of marks) m.dispose(); markMat.dispose(); pane.dispose(); for (const l of lights) l.dispose(); giveBack(); root.dispose(false, false); for (const m of canvases) m.dispose(false, true);
     },
   };
 }
