@@ -1,0 +1,173 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy==2.4.2", "scipy==1.17.0", "pillow==12.0.0"]
+# ///
+"""Grow loose locks on the cast's hair, so a hairline is hair and not the rim of a cap.
+
+Run last, after build-world-people.py and build-world-faces.py:
+    uv run --script tools/build-world-hair.py public/assets/world/people [names...]
+Each lock is a thin tapering ribbon laid along the way the hair is combed. Locks are
+added to the close-up body only, and faces.bin / kin.bin gain matching rows. The mesh
+remembers how many vertices it had before (extras.bare), so running twice is safe.
+"""
+import gzip, io, json, struct, sys
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from scipy.spatial import cKDTree
+
+COMB = {'captain': 'tied', 'sailor': 'tied', 'merchant': 'tied', 'gentleman': 'tied', 'soldier': 'tied', 'maid': 'tied', 'goodwife': 'tied', 'lady': 'tied', 'daughter': 'tied',
+        'pirate': 'long', 'buccaneer': 'long', 'kalinago': 'long', 'islander': 'long', 'topman': 'short', 'docker': 'short', 'smith': 'short', 'publican': 'short', 'carpenter': 'short',
+        'fisher': 'short', 'beggar': 'short', 'boy': 'short', 'market': 'curl'}
+CLUBBED = {'sailor'}
+KIND = {5126: 'f4', 5123: 'u2', 5125: 'u4', 5121: 'u1'}
+WIDE = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
+unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
+
+
+class Glb:
+    def __init__(self, path):
+        b = Path(path).read_bytes(); n = struct.unpack('<I', b[12:16])[0]
+        self.j = json.loads(b[20:20 + n]); body = b[28 + n:]
+        self.views = [body[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']] for v in self.j['bufferViews']]
+
+    def get(self, i):
+        a = self.j['accessors'][i]; t = np.dtype(KIND[a['componentType']]); k = WIDE[a['type']]; v = self.j['bufferViews'][a['bufferView']]
+        assert v.get('byteStride', t.itemsize * k) == t.itemsize * k and not a.get('byteOffset')
+        return np.frombuffer(self.views[a['bufferView']], t, a['count'] * k).reshape(-1, k)
+
+    def put(self, i, x):
+        a = self.j['accessors'][i]; self.views[a['bufferView']] = x.astype(KIND[a['componentType']]).tobytes(); a['count'] = len(x)
+        if 'min' in a: a['min'], a['max'] = x.min(0).tolist(), x.max(0).tolist()
+
+    def image(self, t):
+        t = self.j['textures'][t['index']]; s = t.get('source', t.get('extensions', {}).get('EXT_texture_webp', {}).get('source'))
+        return np.array(Image.open(io.BytesIO(self.views[self.j['images'][s]['bufferView']])).convert('RGBA')) / 255
+
+    def save(self, path):
+        out = b''
+        for v, d in zip(self.j['bufferViews'], self.views):
+            v['byteOffset'], v['byteLength'] = len(out), len(d); out += d + b'\0' * (-len(d) % 4)
+        self.j['buffers'][0]['byteLength'] = len(out)
+        js = json.dumps(self.j, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
+        Path(path).write_bytes(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(out)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(out), b'BIN\0') + out)
+
+
+def look(img, uv):
+    h, w = img.shape[:2]; return img[(uv[:, 1] % 1 * h).astype(int) % h, (uv[:, 0] % 1 * w).astype(int) % w]
+
+
+def grow(P, N, U, T, albedo, rough, tag, comb, rng):
+    """Returns ribbons: positions, normals, uv, triangles, the vertex each point copies, and its tag."""
+    top = P[:, 1].max()
+    ids = look(rough, U[T].mean(1))[:, 0]
+    skin_top = P[T[ids > .9]][..., 1].max(); high = P[T][..., 1].mean(1) > skin_top - .34
+    T, ids = T[high], ids[high]
+    area = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) / 2
+    n = int(area.sum() / 1.8e-6); f = rng.choice(len(T), n, p=area / area.sum())
+    b = rng.dirichlet((1, 1, 1), n); mix = lambda A: (A[T[f]] * b[..., None]).sum(1)
+    p, m, uv = mix(P), unit(mix(N)), mix(U); what = look(rough, uv)[:, 0]; there = look(albedo, uv)[:, 3] > .42
+    near = T[f, b.argmax(1)]; t = tag[near]
+    keep = there & (what > .4) & ((what < .6) | (what > .9)); hatp = p[there & (t == 1)]
+    p, m, uv, what, near, t = (x[keep & (t < 3) & (t != 1)] for x in (p, m, uv, what, near, t))
+    hair = what < .6
+    if hair.sum() < 500: return None
+    tree = cKDTree(p[hair]); ph = p[hair]
+    # Skin under hair is not a hairline: look straight up from each point for a lock over it.
+    over = np.zeros(len(p), bool)
+    for lift in (.002, .004, .007, .011): d, _ = tree.query(p + m * lift, distance_upper_bound=.006, workers=-1); over |= (d < .0016) & ~hair
+    if len(hatp):
+        ht = cKDTree(hatp); under = np.zeros(len(p), bool)
+        for lift in (.001, .003, .006, .010, .016): d, _ = ht.query(p + m * lift, distance_upper_bound=.006, workers=-1); under |= d < .004
+        under &= t != 2
+    else: under = np.zeros(len(p), bool)
+    # Nothing grows on an ear: it stands proud of the side of the head.
+    ears = ~hair & (np.abs(p[:, 0]) > np.percentile(np.abs(p[~hair & (p[:, 1] > skin_top - .2)][:, 0]), 97.5) - .002) & (p[:, 1] < skin_top - .07) & (p[:, 1] > skin_top - .18)
+    ear = cKDTree(p[ears]) if ears.any() else None
+    seen = ~over
+    bare = seen & ~hair & ~under
+    front = cKDTree(p[bare]); d, _ = front.query(p, distance_upper_bound=.004, workers=-1); rim = hair & ~under & (d < .003) & (p[:, 1] > skin_top - .15)
+    head = p[~hair & (p[:, 1] > skin_top - .2)]; mid = np.array([0, skin_top - .08, (head[:, 2].min() + head[:, 2].max()) / 2 - .01])
+    back = head[:, 2].min(); tie = np.array([0, skin_top - .055, back - .02]); whorl = np.array([.012, skin_top + .02, back + .035])
+
+    def way(q, k):
+        if comb == 'tied':
+            w = tie - q; tail = q[:, 2] < back - .012; w[tail] = (0, -1, -.12); return unit(w)
+        if comb == 'long':
+            w = np.stack([np.sign(q[:, 0]) * np.clip(.9 - (skin_top - q[:, 1]) * 12, 0, .9), -np.ones(len(q)), -.35 * np.ones(len(q))], 1); return unit(w)
+        if comb == 'curl': return unit(k)
+        w = q - whorl; w[:, 1] -= .05; return unit(w)
+
+    s = cKDTree(p[seen]); sp, sm, sn = p[seen], m[seen], near[seen]
+    def pick(mask, want, gap):
+        i = rng.permutation(np.flatnonzero(mask))[:want * 12]; out = []; cell = set()
+        for a in i:
+            c = tuple((p[a] / gap).astype(int))
+            if c in cell: continue
+            cell.add(c); out.append(a)
+            if len(out) == want: break
+        return np.array(out, int)
+    clear = np.ones(len(p), bool) if ear is None else ear.query(p, distance_upper_bound=.02, workers=-1)[0] > (.012 if comb == 'short' else .005)
+    rim &= clear; shade = look(albedo, uv)[:, :3]; off = np.abs(shade - np.median(shade[hair], 0)).sum(1); good = np.flatnonzero(hair & (off < np.percentile(off[hair], 45))); lit = cKDTree(p[good])
+    # Nor out of brows, lashes or a stray painted fleck on the cheek.
+    crowded = np.array(tree.query_ball_point(p, .008, workers=-1, return_length=True)); thick = crowded > np.median(crowded[hair]) * .3
+    face = (np.abs(p[:, 0]) < .062) & (p[:, 1] < skin_top - .06) & (p[:, 2] > mid[2] + .03); clear &= thick & ~face; rim &= clear
+    edge, crown = pick(rim, 420, .0022), pick(hair & ~under & thick & ~face, 420, .006)
+    V, M, W, F, C, G = [], [], [], [], [], []; at = 0
+    for group, isrim in ((edge, True), (crown, False)):
+        if not len(group): continue
+        r = len(group); q = p[group].copy(); jit = unit(m[group] + rng.normal(0, .35, (r, 3)))
+        length = rng.uniform(.010, .021, r) if isrim and comb == 'short' else rng.uniform(.016, .034, r) if isrim else rng.uniform(.022, .05, r)
+        wide = rng.uniform(.0008, .0016, r) if isrim else rng.uniform(.0012, .0026, r)
+        lift = rng.uniform(.0006, .0016, r) if isrim else rng.uniform(.0008, .0028, r)
+        d0 = way(q, m[group]); d0 = unit(d0 + rng.normal(0, .16, (r, 3)))
+        if isrim: q -= unit(d0 - m[group] * (d0 * m[group]).sum(1, keepdims=True)) * (rng.uniform(.001, .007, r)[:, None] if comb != 'short' else rng.uniform(-.004, .003, r)[:, None])
+        rows = []; steps = 4
+        for k in range(steps + 1):
+            _, i = s.query(q, workers=-1); nn = sm[i]; on = q - nn * ((q - sp[i]) * nn).sum(1, keepdims=True); far = np.linalg.norm(q - sp[i], axis=1) > .012; on[far] = q[far]
+            u = k / steps; rise = np.sin(np.pi * min(1, u * 1.15 + .05)) * lift + (.0004 + u * u * lift * .8)
+            d = way(on, nn); d = unit(d + (d0 - way(p[group], m[group])) * .8)
+            if comb != 'curl': d = unit(d - nn * (d * nn).sum(1, keepdims=True))
+            side = unit(np.cross(d, nn if comb != 'curl' else jit)); w = wide * (.35 + 1.1 * u if u < .5 else 1.8 * (1 - u) + .02)
+            c = on + nn * rise[:, None]; rows.append((c - side * w[:, None], c + side * w[:, None], unit(nn + side * -.35), unit(nn + side * .35), sn[i])); q = on + d * (length / steps)[:, None]
+        L = 2 * (steps + 1); v = np.stack([x for a in rows for x in a[:2]], 1); nm = np.stack([x for a in rows for x in a[2:4]], 1); cp = np.stack([a[4] for a in rows for _ in (0, 1)], 1)
+        own = lit.query(p[group] + rng.normal(0, .004, (r, 3)))[1]; hu = uv[good[own]]
+        V.append(v.reshape(-1, 3)); M.append(nm.reshape(-1, 3)); W.append(np.repeat(hu, L, 0)); C.append(cp.reshape(-1)); G.append(np.repeat(t[group], L))
+        quad = np.array([[2 * k, 2 * k + 1, 2 * k + 3, 2 * k, 2 * k + 3, 2 * k + 2] for k in range(steps)]).reshape(-1, 3)
+        F.append((quad[None] + (at + np.arange(r) * L)[:, None, None]).reshape(-1, 3)); at += r * L
+    return tuple(np.concatenate(x) for x in (V, M, W, F, C, G))
+
+
+def main():
+    out = Path(sys.argv[1]); only = set(sys.argv[2:])
+    faces = json.loads((out / 'faces.json').read_text()); shapes = np.frombuffer((out / 'faces.bin').read_bytes(), 'i1'); kin = np.frombuffer(gzip.decompress((out / 'kin.bin').read_bytes()), 'i1')
+    A, B, oa, ob = [], [], 0, 0
+    for name, fc in faces['people'].items():
+        g = Glb(out / f'{name}.glb'); mesh = next(m for m in g.j['meshes'] if m['name'].startswith('lod0')); pr = mesh['primitives'][0]; at = pr['attributes']; n = fc['count']
+        sh = shapes[fc['offset']:fc['offset'] + n * 16].reshape(4, n, 4); kn = kin[fc['kin']:fc['kin'] + n * 24].reshape(6, n, 4); far = kin[fc['kin'] + n * 24:fc['kin'] + n * 24 + fc['far'] * 4]
+        data = {k: g.get(i) for k, i in at.items()}; tri = g.get(pr['indices']).reshape(-1, 3).astype(int); assert len(data['POSITION']) == n, name
+        if not only or name in only:
+            bare = mesh.get('extras', {}).get('bare', [n, len(tri)]); n0 = bare[0]; data = {k: v[:n0] for k, v in data.items()}; tri = tri[:bare[1]]; sh, kn = sh[:, :n0], kn[:, :n0]
+            pbr = g.j['materials'][pr['material']]['pbrMetallicRoughness']; tag = kn[0, :, 3]
+            if name in CLUBBED: # the queue goes up under the cap with the rest
+                P0, U0 = data['POSITION'], data['TEXCOORD_0']; mr = g.image(pbr['metallicRoughnessTexture']); skin = P0[look(mr, U0)[:, 0] > .9]; top = skin[:, 1].max(); behind = skin[skin[:, 1] > top - .16][:, 2].min() - .006
+                l1 = next(m for m in g.j['meshes'] if m['name'].startswith('lod1'))['primitives'][0]['attributes']; P1, U1 = g.get(l1['POSITION']), g.get(l1['TEXCOORD_0'])
+                kn, far = kn.copy(), far.copy(); tag = kn[0, :, 3]
+                far4 = far.reshape(-1, 4); T1 = g.get(next(m for m in g.j['meshes'] if m['name'].startswith('lod1'))['primitives'][0]['indices']).reshape(-1, 3).astype(int)
+                for P_, U_, T_, t_ in ((P0, U0, tri, tag), (P1, U1, T1, far4[:, 3])):
+                    q = T_[(np.abs(look(mr, U_[T_].mean(1))[:, 0] - .5) < .1) & (P_[T_][..., 2].min(1) < behind)].ravel(); t_[q[t_[q] == 0]] = 2
+            got = grow(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, g.image(pbr['baseColorTexture']), g.image(pbr['metallicRoughnessTexture']), tag, COMB[name], np.random.default_rng(len(name) * 977 + n0)) if name in COMB else None
+            if got:
+                V, M, W, F, C, G = got; new = {'POSITION': V, 'NORMAL': M, 'TEXCOORD_0': W}
+                data = {k: np.concatenate([v, new.get(k, v[C])]) for k, v in data.items()}; tri = np.concatenate([tri, F + n0])
+                add = kn[:, C].copy(); add[0, :, 3] = G; kn = np.concatenate([kn, add], 1); sh = np.concatenate([sh, sh[:, C]], 1)
+            mesh['extras'] = {**mesh.get('extras', {}), 'bare': bare}
+            assert len(data['POSITION']) < 65536
+            for k, i in at.items(): g.put(i, data[k])
+            g.put(pr['indices'], tri.reshape(-1, 1)); g.save(out / f'{name}.glb'); print(name, n0, '->', len(data['POSITION']), 'vertices', bare[1], '->', len(tri), 'triangles')
+        fc.update(offset=oa, count=sh.shape[1], kin=ob); A.append(sh.tobytes()); B.append(kn.tobytes() + far.tobytes()); oa += len(A[-1]); ob += len(B[-1])
+    (out / 'faces.bin').write_bytes(b''.join(A)); (out / 'kin.bin').write_bytes(gzip.compress(b''.join(B), 9, mtime=0)); (out / 'faces.json').write_text(json.dumps(faces, indent=1))
+
+
+main()

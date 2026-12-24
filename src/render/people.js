@@ -174,13 +174,13 @@ worldPos.xyz+=vec3(gaSway.x*cw+sin(ph)*fl,length(gaSway.xy)*cw*0.3,gaSway.y*cw+c
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=fragmentInputs.vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3f(0.01));
       #endif
-      surfaceAlbedo=surfaceAlbedo*mix(vec3f(1.0),dc,dm);}` }
+      surfaceAlbedo=surfaceAlbedo*mix(vec3f(1.0),dc,dm);surfaceAlbedo+=vec3f(0.003)*exp(-dot(surfaceAlbedo,vec3f(14.0)));}` }
       : { CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(false), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(false), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
       float dm=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);vec3 dc=gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3(0.01));
       #endif
-      surfaceAlbedo=surfaceAlbedo*mix(vec3(1.0),dc,dm);}` };
+      surfaceAlbedo=surfaceAlbedo*mix(vec3(1.0),dc,dm);surfaceAlbedo+=vec3(0.003)*exp(-dot(surfaceAlbedo,vec3(14.0)));}` };
   }
 }
 
@@ -208,7 +208,9 @@ ${f('weave')}=sin(q.x+q.y)*0.55+sin(q.x)*sin(q.y)*0.45;${f('pore')}=sin(q.x*0.83
 ${f('blot')}=sin(q.x*0.027+sin(q.y*0.019)*2.0)*sin(q.y*0.031+sin(q.x*0.023)*2.0);${f('rub')}=sin(q.x*0.11+blot*2.0)*sin(q.y*0.13-blot*1.7);
 ${f('grain')}=(1.0+fine*(cloth*weave*0.10+sk*pore*0.05))*(1.0+cloth*(blot*0.11+rub*0.045));${f('sunned')}=cloth*smoothstep(0.35,0.95,normalW.y)*0.16;
 finalDiffuse=mix(finalDiffuse*grain,${V3}(dot(finalDiffuse,${V3}(0.3,0.5,0.2)))*${V3}(1.12,1.08,0.98),sunned);finalAmbient*=grain;
-{${v3('tone')}=mix(${V3}(1.0),${V3}(1.0+ka*0.44+kb*0.10,1.0+ka*0.50-kb*0.07,1.0+ka*0.58-kb*0.14),own*step(0.9,id))*mix(${V3}(1.0),exp2(ka*3.8+0.35)*${V3}(1.0+kb*0.5,1.0,1.0-kb*0.5),own*hairy);finalDiffuse*=tone;finalAmbient*=tone;}
+{${v3('felt')}=(1.0-hairy)*(1.0-sk)*(1.0-wet)*exp(-dot(surfaceAlbedo,${V3}(14.0)))*${V3}(0.018,0.0165,0.015)/max(surfaceAlbedo,${V3}(0.002));finalDiffuse+=finalDiffuse*felt;finalAmbient+=finalAmbient*felt;}
+{${f('scalp')}=sk*(1.0-smoothstep(0.16,0.34,(surfaceAlbedo.r-surfaceAlbedo.b)/(surfaceAlbedo.r+0.003)));
+${v3('tone')}=mix(${V3}(1.0),${V3}(1.0+ka*0.44+kb*0.10,1.0+ka*0.50-kb*0.07,1.0+ka*0.58-kb*0.14),own*step(0.9,id))*mix(${V3}(1.0),exp2(ka*3.8+0.35)*${V3}(1.0+max(kb,-0.08)*0.5,1.0,1.0-max(kb,-0.08)*0.5),own*max(hairy,scalp));finalDiffuse*=tone;finalAmbient*=tone;}
 {${f('sky')}=dot(finalAmbient,${V3}(0.333))/(dot(surfaceAlbedo,${V3}(0.333))+0.004);${f('graze')}=1.0-clamp(dot(normalW,viewDirectionW),0.0,1.0);
 ${f('deep')}=1.0+sk*1.1*(1.0-smoothstep(0.03,0.20,dot(surfaceAlbedo,${V3}(0.333))));finalDiffuse*=deep;finalAmbient*=deep*(1.0+sk*(0.14+0.30*clamp(0.5-0.5*normalW.y,0.0,1.0)));finalAmbient+=sk*min(sky,3.0)*(0.020+0.085*graze*graze*graze)*${V3}(0.94,0.97,1.0)*(0.75+0.25*normalW.y);}
 ${f('iris')}=wet*(1.0-smoothstep(0.10,0.38,dot(surfaceAlbedo,${V3}(0.33,0.34,0.33))));finalDiffuse=mix(finalDiffuse,${V3}(1.7,1.15,0.72)*finalDiffuse.r,iris);finalAmbient=mix(finalAmbient,${V3}(2.0,1.4,0.9)*finalAmbient.r,iris)*(1.0+wet*0.25);

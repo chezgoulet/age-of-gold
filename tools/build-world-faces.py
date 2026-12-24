@@ -5,6 +5,7 @@
 
 Rebuilds each body, reads MakeHuman's CC0 expression units (jaw, eyelids, smile,
 brows) and carries their offsets onto the finished lod0 mesh, beards included.
+Run build-world-hair.py afterwards.
 Writes faces.bin: per person, one signed RGBA8 row set per shape, indexed by
 vertex, plus faces.json with offsets. kin.bin (gzip) holds the family shapes the
 same way: nose, jaw, chin, cheeks and mouth, mixed per person so no two are twins, with the
