@@ -4,6 +4,7 @@
 // the same rules the player fights by, and can be lost.
 import { World } from './world.js';
 import { CREW, SHIP, TIME } from './config.js';
+import { KIN_IDS, kinKnown, isHome, kinPlace, bringHome, nemesisYields } from './kin.js';
 import { GOODS, GOOD_BY_ID, SHIP_BY_ID, CITIES, NEMESES, NEMESIS_BY_ID } from './content.js';
 import { portPosition } from './geography.js';
 import { trade, quoteFor, victual, borrow, repay, deposit, withdraw, fortune } from './economy.js';
@@ -103,7 +104,7 @@ class Career {
       const prize = addPrizeToFleet(w, { ...e, hull: Math.max(1, e.hull) }); this.prize = prize.ok; res = 'taken';
     } else if (res === 'sunk') salvageShip(w, e); else { this.fights.fled++; return 'fled'; }
     this.fights.won++; if (e.kind !== 'pirate' && e.nation !== 'Pirate') w.addReputation(e.nation, -4);
-    if (n) { w.nemesisState[n.id].defeated = true; w.awardFame(8, `Defeated ${n.name}`); const f = w.player.family[n.family]; if (f && !f.rescued) { f.rescued = true; w.awardFame(10, `Rescued ${n.family}`); } }
+    if (n) { w.nemesisState[n.id].defeated = true; w.awardFame(8, `Defeated ${n.name}`); nemesisYields(w, n.id); }
     return res;
   }
   beaten() { this.fights.lost++; this.sunk = true; const port = this.friendly()[0] || this.here; shipwreck(this.w, port); this.at = port.id; this.w.flags.atPort = port.id; this.pass(1); return 'lost'; }
@@ -180,6 +181,12 @@ function privateer(c) {
 }
 /** When the ship is fit for it, go after the men who took your family. */
 function hunt(c) {
+  const lost = KIN_IDS.find((id) => kinKnown(c.w, id) && !isHome(c.w, id)); // go where he said, and fetch them
+  if (lost && !(c.lastFetch && c.nights - c.lastFetch < 15) && c.w.ship.hull > c.w.ship.hullMax * 0.6) {
+    c.lastFetch = Math.max(1, c.nights); const at = kinPlace(c.w, lost), p = portPosition(c.w.ports[at]);
+    if (!c.w.shunned(c.w.ports[at].owner)) { if (c.sailTo(at)) bringHome(c.w, lost); } else if (c.sailOut(p)) { c.pass(1); bringHome(c.w, lost); c.putIn(p); }
+    return;
+  }
   const w = c.w, s = w.ship; if (SHIP_BY_ID.get(s.classId).maxGuns < 20 || s.crew < s.crewMax * 0.7 || s.hull < s.hullMax * 0.8 || (c.lastHunt && c.nights - c.lastHunt < 20)) return;
   const n = NEMESES.filter((x) => !w.nemesisState[x.id].defeated && w.player.fame > x.fame).sort((a, b) => a.fame - b.fame)[0]; if (!n) return; c.lastHunt = c.nights; if (!c.sailTo(c.friendly()[0].id)) return;
   const e = w.ai.spawnShip({ kind: 'nemesis', nation: n.nation, x: 0, z: 0, classId: n.flagship, name: n.name, valuable: n.gold }); e.hull = e.hullMax = e.hull * n.strength; e.crew = Math.round(e.crewMax * 0.9);

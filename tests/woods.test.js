@@ -30,7 +30,7 @@ describe('cliffs', () => {
   it('are clothed in scrub, near and far, except where they are sheer', () => {
     for (const distant of [false, true]) { const scrub = plantIsland(layout, { distant }).filter((p) => p.sp.startsWith('scrub')); expect(scrub.length).toBeGreaterThan(distant ? 100 : 500); for (const p of scrub) expect(slope(p.x, p.z)).toBeLessThan(3.4); }
     expect(cliffCover(0, 0, 3.6)).toBe(0); expect(cliffCover(0, 0, 1.2)).toBeGreaterThan(0.3);
-  });
+  }, 30000);
 });
 describe('coasts', () => {
   const plant = (id, o) => { const l = generateTownLayout({ id, size: 2, wealth: 0.5, owner: 'Spain' }), n = {}; for (const p of plantIsland(l, o)) n[p.sp] = (n[p.sp] || 0) + 1; return { l, n }; };

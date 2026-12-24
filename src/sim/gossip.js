@@ -1,6 +1,7 @@
 // What people in the street talk about: hand-written lore for the port and the
 // trade, mixed with news read straight from the running simulation. Pure logic.
 import lore from '../data/lore.json' with { type: 'json' };
+import { kinNews } from './kin.js';
 import { GOODS, NEMESES, PORT_BY_ID, DAUGHTER_BY_ID } from './content.js';
 import { priceFor } from './economy.js';
 
@@ -59,6 +60,7 @@ export function townNews(world, port) {
   if (rep < -25) add('player', 3, `You've a nerve, walking about under ${owner}'s guns.`);
   else if (rep > 40) add('player', 2, 'Captain! Your money\u2019s no good here. I say that, but do leave some.');
   if (port.governor) add('governor', 0.8, `${port.governor.replace(/^Governor /, 'Old ')} walks the wall at dusk and counts the ships. Counts them twice, if he's worried.`);
+  for (const t of world.player?.family ? kinNews(world, port.id) : []) add('daughter', 3, t);
   const d = DAUGHTER_BY_ID.get(port.daughterId);
   if (d) add('daughter', 0.8, `${d.name} at the governor's house has turned down three captains and a bishop's nephew.`);
   return out;

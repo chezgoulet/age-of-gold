@@ -1,4 +1,5 @@
 // The captain's chart: an ink-and-wash sheet drawn from the real coastlines.
+import { KIN, KIN_IDS, isHome, kinKnown, kinPlace, bearing } from '../sim/kin.js';
 import { markedSail } from '../sim/landmarks.js';
 import { WORLD } from '../sim/config.js';
 import { CITIES } from '../sim/content.js';
@@ -61,6 +62,17 @@ export function drawChart(canvas, world) {
     boxes.push(best.b, [x - 6, y - 6, 12, 12]); c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(232,214,172,.9)'; c.strokeText(p.name, best.b[0], best.b[1] + 10); c.fillStyle = '#33210f'; c.fillText(p.name, best.b[0], best.b[1] + 10);
   }
   for (const q of CITIES) { if (!world.cityState?.[q.id]?.discovered) continue; const at = cityPosition(q), x = X(at.x), y = Y(at.z); c.strokeStyle = c.fillStyle = '#92341f'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 11, y + 7); c.lineTo(x, y - 10); c.lineTo(x + 11, y + 7); c.closePath(); c.moveTo(x - 6, y); c.lineTo(x + 6, y); c.stroke(); c.font = 'italic 17px Georgia'; c.fillText(q.name.split(',')[0], x + 15, y); }
+  // Word of the family: a line from every town that had any, and a ring once there is no doubt.
+  for (const id of KIN_IDS) {
+    if (!world.player?.family || isHome(world, id)) continue; const ink = '#7a2f63', name = KIN[id].name; c.save(); c.beginPath(); c.rect(M, M, W - M * 2, H - M * 2); c.clip(); c.strokeStyle = c.fillStyle = ink; c.font = 'italic 600 20px Georgia'; c.textAlign = 'center';
+    if (kinKnown(world, id)) { const at = portPosition(world.ports[kinPlace(world, id)]), x = X(at.x), y = Y(at.z) + 6; c.lineWidth = 3; c.beginPath(); c.ellipse(x, y, 24, 20, -0.2, 0, TAU); c.stroke(); c.lineWidth = 4; c.strokeStyle = 'rgba(232,214,172,.9)'; c.strokeText(name, x, y + 36); c.fillText(name, x, y + 36); }
+    else for (const from of world.player.family[id].notes || []) {
+      const b = bearing(world, id, from), p = portPosition(world.ports[from]), x = X(p.x), y = Y(p.z) + 6, len = [0.2, 0.42, 1][b.reach] * W, ux = Math.sin(b.a), uy = -Math.cos(b.a);
+      c.setLineDash(id === 'mother' ? [12, 7] : [3, 6]); c.lineWidth = 2.5; c.beginPath(); c.moveTo(x + ux * 14, y + uy * 14); c.lineTo(x + ux * len, y + uy * len); c.stroke(); c.setLineDash([]);
+      const q = Math.min(len * 0.5, 150); c.save(); c.translate(x + ux * q, y + uy * q); let t = Math.atan2(uy, ux); if (Math.abs(t) > Math.PI / 2) t += Math.PI; c.rotate(t); c.lineWidth = 4; c.strokeStyle = 'rgba(232,214,172,.9)'; c.strokeText(name, 0, -9); c.fillText(name, 0, -9); c.restore();
+    }
+    c.restore();
+  }
   // What this captain can see and reckon: sails in sight, and hoards with a map in hand.
   const mods = world.modifiers || {}, me = world.playerPos;
   if (me) for (const e of world.entities || []) {

@@ -99,7 +99,7 @@ export class NightWatch {
     }
     // The freed prisoner keeps at your heels.
     if (this.stealth.prisonerFreed && this.visual.throng) {
-      const f = (this.freed ||= (() => { const p = this.stealth.prison, c = this.visual.throng.actor({ kind: 'beggar', name: 'freed_prisoner' }); c.root.parent = this.visual.root; return { c, x: p.x, z: p.z, yaw: 0, trail: [] }; })());
+      const f = (this.freed ||= (() => { const p = this.stealth.prison, c = this.visual.throng.actor({ kind: 'beggar', ...this.stealth.prisoner?.look, name: this.stealth.prisoner?.kin ? `kin_${this.stealth.prisoner.kin}` : 'freed_prisoner' }); c.root.parent = this.visual.root; return { c, x: p.x, z: p.z, yaw: 0, trail: [] }; })());
       const last = f.trail[f.trail.length - 1]; if (!last || Math.hypot(last.x - player.x, last.z - player.z) > 0.7) f.trail.push({ x: player.x, z: player.z });
       let v = 0; if (Math.hypot(player.x - f.x, player.z - f.z) > 1.7 && f.trail.length) {
         const t = f.trail[0], dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz); if (d < 0.5) f.trail.shift(); else { v = f.trail.length > 8 ? 6.4 : 4.4; const s = Math.min(d, v * dt); f.x += dx / d * s; f.z += dz / d * s; f.yaw = turnTo(f.yaw, Math.atan2(dx, dz), dt * 10); }

@@ -4,6 +4,7 @@ import { hashString } from '../core/rng.js';
 import { NEMESES, PORT_BY_ID } from './content.js';
 import { townName } from './gossip.js';
 import { directions, giveChart, noteLead, rumourLead } from './clues.js';
+import { bringHome, kinPrisoner } from './kin.js';
 import { unfoundTreasures } from './treasure.js';
 
 const GAOL = 90, DESK = 120; // days before the cells fill, and before there is anything new to read
@@ -11,7 +12,7 @@ const GAOL = 90, DESK = 120; // days before the cells fill, and before there is 
 /** The man in the cell tonight, or null while it stands empty. */
 export function prisonerIn(world, portId) {
   const port = world.ports[portId], day = world.time.totalDays; if (!port) return null;
-  const quest = (world.quests?.active || []).some((q) => q.type === 'rescue' && q.dest === portId);
+  const quest = (world.quests?.active || []).some((q) => q.type === 'rescue' && q.dest === portId), kin = kinPrisoner(world, portId); if (kin) return { ...kin, quest };
   if (port.gaolDay != null && day - port.gaolDay < GAOL && !quest) return null;
   const h = hashString(`${world.seed}:${portId}:${Math.floor((port.gaolDay ?? 0))}`), kind = ['hand', 'heir', 'smuggler', 'hand'][h % 4];
   return { name: townName(world.player.nation, false, h >>> 3), kind, quest };
@@ -21,11 +22,12 @@ const WHO = {
   heir: 'a merchant\u2019s son, held until his father remembers to pay',
   smuggler: 'a smuggler who knows one thing too many',
 };
-export const describePrisoner = (p) => `${p.name}, ${WHO[p.kind]}`;
+export const describePrisoner = (p) => (p.kin ? `${p.name}, your own ${p.kin}` : `${p.name}, ${WHO[p.kind]}`);
 
 /** He is aboard. Pay what is owed. */
 export function deliverPrisoner(world, portId, p = prisonerIn(world, portId)) {
   if (!p) return null;
+  if (p.kin) return { ...p, home: bringHome(world, p.kin, 'raid'), text: `${p.name} is in the boat, and does not let go of your sleeve.` };
   world.ports[portId].gaolDay = world.time.totalDays; const ship = world.ship;
   if (p.kind === 'heir') { const gold = 500 + hashString(p.name) % 7 * 100; world.player.gold += gold; return { ...p, text: `${p.name}\u2019s father pays ${gold} gold to have him back, and asks no questions about the damp.` }; }
   if (p.kind === 'smuggler') {

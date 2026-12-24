@@ -20,6 +20,7 @@ import { repairCost, damageReport, SHOT_TYPES } from '../sim/combat.js';
 import { questSummary } from '../sim/quests.js';
 import { HALL_OF_FAME, hallOfFame } from '../sim/player.js';
 import { knownMaps, cityChainStatus } from '../sim/treasure.js';
+import { KIN, KIN_IDS, reunionOf, kinRows, kinNotes, kinDesc, kinKnown, isHome } from '../sim/kin.js';
 import { fragmentsAt, termsFor, chartForSale, knownLeads, doorNotes, hoardDirections, cityDirections } from '../sim/clues.js';
 import { portPosition, cityPosition } from '../sim/geography.js';
 import { weaponStockFor, weaponSummaryText, weaponLoadout, RARITY_LABEL, slotForItem, allWeapons } from '../sim/weapons.js';
@@ -555,8 +556,12 @@ export class UI {
   }
 
   /** Whatever is held in this room for a captain on the trail of a lost city. */
+  kinHTML(world, port, room) {
+    return kinRows(world, port, room).map((r) => `<div class="list-row kin-row"><div><strong>${esc(r.ask)}</strong><span>${esc(r.note)}</span></div><button class="btn small" data-action="kin" data-value="${r.id}" ${world.player.gold < r.cost ? 'disabled' : ''}>${r.cost ? `${fmt(r.cost)}g` : 'Ask'}</button></div>`).join('');
+  }
+
   askHTML(world, port, room) {
-    return fragmentsAt(world, port.id, room).map((f) => { const t = termsFor(world, f); return `<div class="list-row"><div><strong>${esc(t.ask)}</strong><span>${t.shut ? 'Mend matters with this flag first.' : 'A third part of an old map.'}</span></div>${t.shut ? '' : `<button class="btn small" data-action="ask-fragment" data-value="${f.id}" ${world.player.gold < t.cost ? 'disabled' : ''}>${t.cost ? `${t.cost}g` : 'Ask'}</button>`}</div>`; }).join('');
+    return this.kinHTML(world, port, room) + fragmentsAt(world, port.id, room).map((f) => { const t = termsFor(world, f); return `<div class="list-row"><div><strong>${esc(t.ask)}</strong><span>${t.shut ? 'Mend matters with this flag first.' : 'A third part of an old map.'}</span></div>${t.shut ? '' : `<button class="btn small" data-action="ask-fragment" data-value="${f.id}" ${world.player.gold < t.cost ? 'disabled' : ''}>${t.cost ? `${t.cost}g` : 'Ask'}</button>`}</div>`; }).join('');
   }
 
   tavernPanel(game, world, port) {
@@ -914,11 +919,12 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
 
   logbook(world, tab = 'journal') {
     const p = world.player;
-    const tabs = ['journal', 'quests', 'trails', 'crew', 'skills', 'hold', 'relations', 'tales', 'legacy'];
+    const tabs = ['journal', 'family', 'quests', 'trails', 'crew', 'skills', 'hold', 'relations', 'tales', 'legacy'];
     const content = {
       journal: `<div class="journal">${[...p.log].reverse().slice(0, 40).map((l) => `<p><span class="date">${l.day}/${l.year}</span> ${esc(l.text)}</p>`).join('') || '<p class="muted">Nothing yet worth writing down.</p>'}</div>`,
       quests: `<div class="quest-list">${world.quests.active.map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g · ${Math.max(0, Math.ceil(q.deadlineDay - world.time.totalDays))} weeks left</span></div>`).join('') || '<p class="muted">No active commissions.</p>'}
         <h3>Available</h3>${world.quests.available.slice(0, 8).map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p></div>`).join('')}</div>`,
+      family: this.familyHTML(world),
       trails: this.trailsHTML(world),
       crew: this.crewHTML(world),
       skills: this.skillTreeHTML(world),
@@ -934,6 +940,17 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       <div class="log-body">${content}</div>
       <div class="actions"><button class="btn" data-action="open-map">Chart Table</button>
         <button class="btn" data-action="open-theatre">Battle Theatre</button><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'log', className: 'log-screen', closeable: true });
+  }
+
+  familyHTML(world) {
+    return `<div class="family">${KIN_IDS.map((id) => `<div class="kin-card ${isHome(world, id) ? 'home' : ''}"><h3>${esc(KIN[id].name)} <span>your ${id}</span></h3><p class="muted">${esc(kinDesc(id))}</p><p>${esc(kinNotes(world, id))}</p><em>${isHome(world, id) ? 'Aboard' : kinKnown(world, id) ? 'Found' : 'Missing'}</em></div>`).join('')}</div>`;
+  }
+  /** Somebody you had given up, standing in your own cabin. */
+  reunionPanel(world, id, road = null, said = null) {
+    const R = reunionOf(world, id), pick = said != null ? R.choices[said] : null;
+    return this.showScreen(`${this.panelHeader(KIN[id].name, `Your ${id}`)}
+      ${pick ? `<p class="flavor">\u201C${esc(pick[0])}\u201D</p><p class="kin-says">\u201C${esc(pick[1])}\u201D</p><p class="muted">${esc(KIN[id].gives)}</p>${road ? `<p class="flavor">${esc(road)}</p>` : ''}${this.actions([{ action: 'close-panel', label: KIN_IDS.every((k) => isHome(world, k)) ? 'Everyone is here' : 'Make sail', kind: 'primary' }])}`
+    : `<p class="flavor">${esc(R.first)}</p><p class="kin-says">\u201C${esc(R.line)}\u201D</p><div class="choices">${R.choices.map((c, i) => `<button class="choice-btn" data-action="kin-say" data-value="${i}">${esc(c[0])}</button>`).join('')}</div>`}`, { id: 'kin', className: 'mercy-screen', closeable: !!pick });
   }
 
   /** Charts bought, marks heard of, and what the priests cut on each door. */
@@ -1000,7 +1017,6 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
     });
     return `<div class="relations">${rows.join('') || '<p class="muted">You have not met anyone worth remembering.</p>'}
       <h3>Nations</h3>${['England', 'France', 'Spain', 'Netherlands'].map((n) => `<p>${n}: ${Math.round(world.reputation(n))} ${world.isHostile(n, world.player.nation) ? '· at war' : '· at peace'}</p>`).join('')}
-      <h3>Family</h3>${NEMESES.map((n) => `<p>${esc(n.family)}: ${world.player.family[n.family]?.rescued ? 'rescued' : `held by ${esc(n.name)}`}</p>`).join('')}
       </div>`;
   }
 

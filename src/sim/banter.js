@@ -1,6 +1,7 @@
 // What the hands say to one another on watch. The ship's own troubles come
 // first; when there are none, they talk about each other.
 import lines from '../data/banter.json';
+import { kinTalk } from './kin.js';
 import { musterHands } from './hands.js';
 
 export const BANTER = lines;
@@ -28,6 +29,7 @@ export function subjects(world, at = {}) {
 export function overheard(world, at, rng = Math.random) {
   const hands = musterHands(world.ship, world.rng); if (hands.length < 2) return null;
   const pick = (l) => l[Math.floor(rng() * l.length)], a = pick(hands), b = pick(hands.filter((x) => x !== a)), subject = pick(subjects(world, at));
+  const kin = subject !== 'storm' && rng() < 0.22 && kinTalk(world, a.name, rng); if (kin) return kin;
   const said = (world.flags.banter ||= {}), used = said[subject]?.length < lines[subject].length ? said[subject] : [];
   const n = pick(lines[subject].map((_, i) => i).filter((i) => !used.includes(i))); said[subject] = [...used, n];
   // Talk about a hand's habits is answered by that hand.

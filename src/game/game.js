@@ -83,6 +83,7 @@ import { DigState, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasur
 import { useLandmark, landmarkOffer, SPOTS } from '../sim/landmarks.js';
 import { deckAt } from '../render/quays.js';
 import { shoreDeck, shoreSpot, stairBlocks, onTower } from '../render/shoreline.js';
+import { KIN, kinAct, bringHome, nemesisYields, fatherBehind } from '../sim/kin.js';
 import { fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFragment, noteLead, doorOf, doorNotes, buyChart, chartAmongPapers, giveChart, hoardDirections, cityDirections } from '../sim/clues.js';
 import { governorMissions, acceptQuest, questMarkers, notifyQuest, localErrand } from '../sim/quests.js';
 import { capturePort, factionsAtWar } from '../sim/politics.js';
@@ -523,6 +524,9 @@ export class Game {
     this.ui.fadeIn(600);
   }
 
+  /** Run this once nothing else has the player's attention. */
+  whenQuiet(fn, tries = 240) { if (!this.crossing && this.mode === 'sail' && !this.ui.currentPanel && !this.uiPaused && !this.dialogueOpen) fn(); else if (tries > 0) setTimeout(() => this.whenQuiet(fn, tries - 1), 500); }
+
   /** Resolves once frames run smooth and nothing is left to compile, or after `limit` ms whatever happens. */
   settled({ calm = 24, least = 700, limit = 9000 } = {}) {
     const engine = this.scene.getEngine(), start = performance.now();
@@ -657,13 +661,13 @@ export class Game {
     if (this.world?.flags.forcedRetirement && !this.world.player.retired) this._ageCall = 'forced'; // also after a reload
     if (this._ageCall && ['sail', 'port'].includes(this.mode) && !this.ui.currentPanel && !this.uiPaused) { const forced = this._ageCall === 'forced'; this._ageCall = null; this.ui.agePanel(this.world, forced); }
     if (this._mercyFor && performance.now() > this._mercyAt && this.mode === 'sail' && !this.ui.currentPanel) { const id = this._mercyFor; this._mercyFor = null; this.openMercy(id); }
-    const panel = this.ui.currentPanel, aft = panel === 'mercy' || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
+    const panel = this.ui.currentPanel, aft = panel === 'mercy' || panel === 'kin' || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${panel === 'kin' ? this._home?.id : this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
     const kind = aft ? 'cabin' : port ? roomFor(panel, port) : null;
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
       if (kind) {
-        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day, guest: panel === 'mercy' ? this._guest : null });
-        this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(this.room.line); if (kind !== 'cabin') this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
+        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day, guest: panel === 'mercy' || panel === 'kin' ? this._guest : null });
+        this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin') this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
       }
     }
     if (!this.room) return;
@@ -1220,19 +1224,29 @@ export class Game {
     const again = !this.world.nemesisState[enemy.nemesisId].first;
     this.world.awardFame(again ? 3 : 8, `Defeated ${n.name}`);
     notifyQuest(this.world, 'nemesisDefeated', { nemesisId: enemy.nemesisId });
-    if (n.family && this.world.player.family[n.family] && !this.world.player.family[n.family].rescued) {
-      this.world.player.family[n.family].rescued = true;
-      this.world.player.story.rescuedCount++;
-      this.world.player.stats.familyRescued = this.world.player.story.rescuedCount;
-      this.world.awardFame(10, `Rescued ${n.family}`);
-      this.ui.banner(`${n.name} is beaten. Your ${n.family} is free.`);
-      this.ui.toast(`${n.defeat} Your ${n.family} is rescued.`, 'gold', 9000);
+    const word = nemesisYields(this.world, n.id);
+    if (word) {
+      this.ui.banner(`${n.name} is beaten`);
+      this.ui.toast(n.defeat, 'gold', 7000); this.ui.toast(word.text, 'gold', 12000);
     } else {
       this.ui.toast(n.defeat, 'gold', 7000);
     }
     this.world.log(`${n.name} is defeated.`, 'story');
     this.sceneSavesNemesis = true;
     this._mercyFor = n.id; this._mercyAt = performance.now() + 2600;
+  }
+
+  /** Ask after them, buy them out, or read what was left behind the candlestick. */
+  kinDo(id) {
+    const w = this.world, at = w.flags.atPort, r = kinAct(w, at, id); if (!r.ok) { this.ui.toast(r.reason, 'bad'); return; }
+    if (r.home) { this.reunion(r.home); return; }
+    this.audio.sfx(r.miss ? 'click' : 'discover'); this.ui.hideScreen(); this.leaveRoom();
+    this.ui.dialogue({ speaker: { ask: 'The Tavern', letter: 'The Priest', sister: 'The Friar' }[id] || 'A Stranger', text: r.text, choices: [{ text: r.miss ? 'Somewhere else, then.' : 'Put it in the log.' }] }); this.autosave?.();
+  }
+  /** One of the family is aboard: see them in the cabin before anything else. */
+  reunion(home) {
+    if (!home) return; this._home = home; const look = KIN[home.id].look; this._guest = { ...look, kin: home.id }; this.leaveRoom();
+    this.audio.sfx('discover'); this.ui.reunionPanel(this.world, home.id); this.autosave?.();
   }
 
   /** He is brought aft in irons, and the captain decides. */
@@ -2136,7 +2150,7 @@ export class Game {
       <div class="actions">
         <button class="btn" data-action="church-bless" data-value="${portId}" ${w.player.gold < cost ? 'disabled' : ''}>Make an offering (${cost}g) · +crew morale</button>
         <button class="btn" data-action="church-gossip" data-value="${portId}">Ask about the town</button>
-        ${this.ui.askHTML(w, port, 'church')}
+        </div>${this.ui.askHTML(w, port, 'church')}<div class="actions">
         <button class="btn ghost" data-action="close-panel">Leave</button>
       </div>`, { id: 'church', className: 'church-screen', closeable: true });
   }
@@ -2147,6 +2161,7 @@ export class Game {
     this.ui.showScreen(`
       ${this.ui.panelHeader('The Prison', `${port.name} · ${hostile ? 'hostile soil' : 'lawful'}`)}
       <p class="flavor">${hostile ? 'The jailer counts his keys and does not look up. Somewhere below, a prisoner is singing an old Spanish song.' : 'The jailer is bored, the cells are half empty, and the prisoners are mostly debtors.'}</p>
+      ${hostile ? '' : this.ui.kinHTML(w, port, 'prison')}
       <div class="actions">
         ${hostile ? `<button class="btn" data-action="start-stealth" data-value="${portId}">Sneak in after dark and free a prisoner</button>` : `<button class="btn" data-action="bribe-jailer" data-value="${portId}">Bribe the jailer (${Math.round(500 * (1 - (w.modifiers.bribe || 0)))}g)</button>`}
         <button class="btn ghost" data-action="close-panel">Leave</button>
@@ -2756,7 +2771,7 @@ export class Game {
     }
     if (ev.type === 'lost') { this.ui.toast('They have lost you. The lanterns go back to their beats, slowly.', 'good', 4000); }
     if (ev.type === 'prisonerFreed') {
-      this.audio.sfx('discover'); this.ui.banner('The prisoner is free'); w.awardFame(4, 'Freed a prisoner', 'prisoner');
+      const kin = stealth.prisoner?.kin; this.audio.sfx('discover'); this.ui.banner(kin ? `${stealth.prisoner.name}!` : 'The prisoner is free'); w.awardFame(4, 'Freed a prisoner', 'prisoner');
       notifyQuest(w, 'prisonerFreed', { portId: this.stealthPortId }); w.player.stats.stealthRuns++;
       this.ui.toast(`${stealth.prisoner?.name || 'The prisoner'} keeps at your heels. Make for the boat.`, 'gold', 6000);
     }
@@ -2781,7 +2796,7 @@ export class Game {
     this.setAllDistantIslandsVisible(true);
     if (success) {
       this.ui.banner(alarmed ? 'Away, and only just' : 'Away clean');
-      const paid = deliverPrisoner(w, this.stealthPortId, prisoner); this.ui.toast(paid?.text || 'You row back to the ship with a freed prisoner and a story worth telling.', 'good', 9000);
+      const paid = deliverPrisoner(w, this.stealthPortId, prisoner); if (paid?.home) { const h = paid.home; setTimeout(() => this.whenQuiet(() => this.reunion(h)), 1800); } this.ui.toast(paid?.text || 'You row back to the ship with a freed prisoner and a story worth telling.', 'good', 9000);
       w.awardFame(2, 'Escaped a hostile port', 'escape');
     }
     this.autosave();
@@ -2954,6 +2969,7 @@ export class Game {
       this.audio.sfx('bell');
       this.ui.toast(`${this.world.ports[this.landPortId].name} flies your flag.`, 'gold', 8000);
       this.placeShipAt(this.landPortId, 0.6);
+      if (fatherBehind(this.world, this.landPortId)) { const h = bringHome(this.world, 'father', 'storm'); this.ui.toast('Behind the town there is a hacienda with a wall round it, and one door bolted on the outside.', 'gold', 9000); setTimeout(() => this.whenQuiet(() => this.reunion(h)), 2600); }
       this.autosave();
     } else {
       this.ui.banner('The landing fails');
@@ -3784,6 +3800,8 @@ export class Game {
         this.closePanel();
         break;
       }
+      case 'kin': this.kinDo(value); break;
+      case 'kin-say': if (this._home) this.ui.reunionPanel(w, this._home.id, this._home.road, Number(value)); break;
       case 'dance-choice': { const r = this.dance?.chooseOption(Number(value)); if (r) { this.audio.sfx(r.tone === 'chilled' ? 'miss' : 'dance'); this._danceAnswered = false; this.danceInterlude(r.reply); } break; }
       case 'dance-next': case 'dance-continue': if (!this.dance) break; this._danceAnswered = true; if (this.dance.rivalWaits) this.danceInterlude(); else this.danceOn(); break;
       case 'dance-gift': if (this.dance) this.ui.danceGifts(this.dance, this.presents().map((id) => ({ id, name: ITEM_BY_ID.get(id).name, n: w.player.items[id] }))); break;

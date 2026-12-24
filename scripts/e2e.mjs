@@ -414,12 +414,19 @@ try {
   const nem = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
     w.player.fame = 90;
-    const e = { id: 'nemtest', kind: 'nemesis', nemesisId: 'montalban', alive: true, name: 'Le Courroux' };
+    const e = { id: 'nemtest', kind: 'nemesis', nemesisId: 'montalban', alive: true, name: 'Le Courroux', x: g.body.x + 900, z: g.body.z };
     w.entities.push(e);
-    g.onNemesisDefeated(e);
-    return { defeated: w.nemesisState.montalban.defeated, father: w.player.family.father.rescued, rescued: w.player.story.rescuedCount, fame: w.player.fame };
+    g.onNemesisDefeated(e); w.entities = w.entities.filter((q) => q !== e);
+    return { defeated: w.nemesisState.montalban.defeated, father: w.player.family.father.rescued, known: w.player.family.father.known, rescued: w.player.story.rescuedCount, fame: w.player.fame };
   });
-  check('nemesis defeat rescues family', nem.defeated && nem.father && nem.rescued === 1, JSON.stringify(nem));
+  check('a beaten nemesis says where the father is, and does not hand him over', nem.defeated && nem.known && !nem.father && nem.rescued === 0, JSON.stringify(nem));
+  // Buy the brother out of gaol with real clicks, and meet him in the cabin.
+  await page.evaluate(async () => { const G = window.__GAME__, g = G.game, w = g.world, K = await import('/src/sim/kin.js'), at = K.kinPlace(w, 'brother'); g._mercyFor = null; w.player.gold += 3000; w.politics.reputations[w.ports[at].owner] = 40; await G.sailTo(at); await G.step(1 / 30, 5); await G.dock(); await new Promise((r) => setTimeout(r, 1500)); g.ui.hideDialogue(); g.openPrison(at); });
+  await page.click('[data-action="kin"][data-value="brother"]', { timeout: 6000 }).catch(() => {}); await page.waitForTimeout(1500);
+  const cabin = await page.evaluate(() => ({ panel: window.__GAME__.game.ui.currentPanel, room: window.__GAME__.game.room?.kind }));
+  await page.click('[data-action="kin-say"][data-value="2"]', { timeout: 4000 }).catch(() => {}); await page.click('.actions [data-action="close-panel"]', { timeout: 4000 }).catch(() => {});
+  const home = await page.evaluate(() => ({ brother: window.__GAME__.world.player.family.brother.rescued, n: window.__GAME__.world.player.story.rescuedCount, open: window.__GAME__.game.ui.currentPanel }));
+  check('the brother is bought out of gaol and met in the cabin', cabin.panel === 'kin' && cabin.room === 'cabin' && home.brother && home.n === 1 && !home.open, JSON.stringify({ cabin, home }));
 
   await calm(); console.log('• governorship after conquest');
   const gov2 = await page.evaluate(() => {

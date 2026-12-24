@@ -5,6 +5,7 @@ import { SKILL_NODES, ITEM_BY_ID, SHIP_BY_ID, NEMESIS_BY_ID } from './content.js
 import { FATE_TEXT } from './fates.js';
 import { SPECIALIST_BY_ID } from './crew.js';
 import { handEffects } from './hands.js';
+import { kinBoons, EPILOGUE } from './kin.js';
 
 export function createPlayer({ name = 'Diego Valdez', specialty = 'Swordfighting', nation = 'England', era, seed }) {
   return {
@@ -80,6 +81,7 @@ export function derivedStats(player, ship) {
   for (const [id, n] of Object.entries(player?.items || {})) { const it = n > 0 && !worn.has(id) && ITEM_BY_ID.get(id); if (it && ['tool', 'instrument', 'social', 'curio'].includes(it.type)) apply(it.effect); }
   for (const id of ship?.upgrades || []) apply(ITEM_BY_ID.get(id)?.effect);
   for (const id of Object.keys(ship?.specialists || {})) apply(SPECIALIST_BY_ID.get(id)?.effect); // the hired hands earn their wages
+  for (const b of kinBoons(player)) apply(b); // a family aboard is worth more than company
   apply(startPoints.specialty[player?.specialty]);
   apply(handEffects(ship));
   const years = agingPenalty(player || {}); // the body keeps its own accounts
@@ -226,6 +228,7 @@ export function retirementSummary(world) {
   parts.push(`${p.name}, ${fameTitle(fame)}, retired in ${world.time.year} at the age of ${p.age}.`);
   if (familyRescued.length) parts.push(`You rescued ${familyRescued.length} of your family: ${familyRescued.join(', ')}.`);
   else parts.push('Your family was never found. The sea keeps its own.');
+  for (const id of familyRescued) if (EPILOGUE[id]) parts.push(EPILOGUE[id]);
   if (defeated.length) parts.push(`You brought down ${defeated.length} of your enemies, including ${defeated.map((d) => d.replace(/_/g, ' ')).join(', ')}.`);
   for (const d of defeated) { const n = NEMESIS_BY_ID.get(d), t = FATE_TEXT[nemeses[d].atLarge ? 'escaped' : nemeses[d].fate]; if (n && t) parts.push(t(n, nemeses[d])); }
   if (p.marriedTo) parts.push(`You married ${p.marriedTo} and the bells rang across the harbour.`);

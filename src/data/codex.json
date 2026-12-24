@@ -44,6 +44,12 @@
       "text": "A cooper halves spoilage. A cook lifts morale. A surgeon speeds healing. A gunner improves reload and accuracy. A navigator finds the wind. A carpenter patches the hull. A quartermaster bargains for supplies. A musician raises spirits at sea. Hire them in taverns; their effects are immediate and visible."
     },
     {
+      "id": "family",
+      "category": "Story",
+      "title": "The People He Took",
+      "text": "Four villains hold four of your family, and beating a villain only tells you where to look. Ask in taverns: each town that has heard something gives you a line on the chart, and where two lines cross is a town worth visiting. Your mother and brother can be bought out where you are received, or carried off by night where you are not. Your sister has escaped, and leaves riddles with priests. Your father is behind walls, and only the other three, or Montalban himself, can tell you which. The Family page of the log keeps what you know. Each of them is worth having aboard."
+    },
+    {
       "id": "dance",
       "category": "Courtship",
       "title": "The Governor's Daughter",

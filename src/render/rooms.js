@@ -163,7 +163,9 @@ const ROOMS = {
     globe(k, 2.9, 0, 1.4, 0.3); f.add('chest', 2.8, 0, -0.5, -Math.PI / 2); f.add('cannon', 3.5, 0, -2.0, Math.PI / 2, 0.8); f.add('barrel', -3.4, 0, -2.1, 0, 0.8);
     shelf(k, W / 2, 1.5, 0.5, 1.8, 3); books(k, W / 2 - 0.15, 1.52, 0.5, 1.5, rng, 3); for (let i = 0; i < 3; i++) { k.beam('iron', [-W / 2 + 0.08, 1.3 + i * 0.24, -1.7], [-W / 2 + 0.08, 1.5 + i * 0.24, -0.7], 0.03); k.cyl('gilt', -W / 2 + 0.1, 1.27 + i * 0.24, -1.7, 0.06, 0.06, 0.05, 8); }
     r.hang(-0.9, 0.1, 1.95);
-    if (guest) {
+    if (guest?.kin) {
+      const c = person(guest.kind, 0.15, 0.55, Math.PI + 0.1, 'talk', { host: true, female: guest.female, name: `kin_${guest.kin}` }); r.guestChar = c; person('crew', -1.5, 1.5, Math.PI - 0.7, 'armsFolded');
+    } else if (guest) {
       person(guest.kind, 0.1, 0.75, Math.PI, 'idle', { host: true }); person('crew', -0.75, 1.05, Math.PI - 0.6, 'armsFolded'); person('pirate', 1.0, 1.1, Math.PI + 0.5, 'armsFolded');
     } else person('crew', 0.2, 1.15, Math.PI, 'idle', { host: true });
   },
