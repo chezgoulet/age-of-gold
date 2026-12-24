@@ -11,7 +11,8 @@ import { createRenderer, QualityController } from '../render/scene.js';
 import { FFTOcean } from '../render/ocean.js';
 import { SkySystem } from '../render/sky.js';
 import { buildShipMesh, ShipBody, pointOfSail } from '../render/ship.js';
-import { buildPortVisuals, buildDistantIsland, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
+import { advance, finish } from '../core/steps.js';
+import { buildPortVisuals, distantIslandSteps, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, prewarmCharacters } from '../render/character.js';
 import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
@@ -304,6 +305,7 @@ export class Game {
     this.ui.banner(`The ${world.time.year} season. Your family is gone. Take the sea.`);
     pushLog(world, `You took command of the ${world.ship.name} at ${home.name}. The Montalban debt is unpaid.`, 'story');
     this.audio.start().then(() => this.audio.setMode('sail', 0.4));
+    await this.raiseShores();
     this._showIntroDialogue();
     this.ui.showLoading(false);
     return world;
@@ -330,7 +332,7 @@ export class Game {
     this.portVisuals.clear();
     // Dispose old scene content except ocean/sky.
     this.consorts.clear(); for (const key of [...this.aiVisuals.keys()]) { this.aiVisuals.get(key).dispose?.(); this.aiVisuals.delete(key); }
-    for (const key of [...this.islandVisuals.keys()]) { this.islandVisuals.get(key).dispose(); this.islandVisuals.delete(key); }
+    this.stopRaising(); for (const key of [...this.islandVisuals.keys()]) { this.islandVisuals.get(key).dispose(); this.islandVisuals.delete(key); }
     if (this.portVisual) { this.portVisual.dispose(); this.portVisual = null; }
     if (this.playerVisual) { this.playerVisual.dispose(); this.playerVisual = null; }
     if (this.playerChar) { this.playerChar.dispose(); this.playerChar = null; }
@@ -532,7 +534,7 @@ export class Game {
     // Advance simulation when appropriate.
     if (!paused) {
       const simModes = new Set(['sail', 'battle', 'port', 'stealth', 'land']);
-      if (simModes.has(this.mode)) this.world.advance(dt, { paused: false });
+      if (simModes.has(this.mode) && !this._loading) this.world.advance(dt, { paused: false });
     }
     // Weather, sky, ocean every frame.
     this.ocean.update(dt, { wind: { dir: this.world.weather.windDir + Math.PI, speed: this.world.weather.windSpeed } });
@@ -817,19 +819,46 @@ export class Game {
         }
       }
     }
-    // Raise them one a frame, nearest first: a whole horizon at once is a second's freeze.
-    due.sort((a, b) => a.d - b.d); this._islandsDue = Math.max(0, due.length - 1);
-    if (due.length) {
-      const { port, pp } = due[0], vis = buildDistantIsland(this.scene, port);
-      vis.root.position.set(pp.x, 0, pp.z);
-      vis.root.computeWorldMatrix(true);
-      for (const m of vis.root.getChildMeshes()) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
-      this.islandVisuals.set(port.id, vis);
+    // Raise them nearest first, a few milliseconds a frame: one island in one go is a dropped frame
+    // or five in the middle of a chase. Behind a title card, or right under the bows, get on with it.
+    due.sort((a, b) => a.d - b.d);
+    if (this._raising && !active.has(this._raising.id)) this.stopRaising();
+    if (due[0]?.d < 1300 && this._raising && this._raising.id !== due[0].port.id) this.stopRaising();
+    if (due.length && !this._raising) {
+      const { port, pp } = due[0], steps = distantIslandSteps(this.scene, port), root = steps.next().value;
+      root.position.set(pp.x, 0, pp.z); this._raising = { id: port.id, steps, root };
     }
+    if (this._raising) {
+      const { id, steps, root } = this._raising, near = due.find((q) => q.port.id === id)?.d < 1300, s = this.crossing || near ? { done: true, value: finish(steps) } : advance(steps, 2.5);
+      if (s.done) {
+        root.computeWorldMatrix(true); for (const m of root.getChildMeshes()) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
+        this.islandVisuals.set(id, s.value); this._raising = null;
+      }
+    }
+    this._islandsDue = due.length - (due.length && !this._raising ? 1 : 0);
     for (const [id, vis] of this.islandVisuals) {
       if (!active.has(id)) { vis.dispose(); this.islandVisuals.delete(id); }
     }
   }
+
+  /** Raise the shores in sight and compile what they are made of, while something still covers the screen. The world waits until it is done. */
+  async raiseShores() {
+    if (!this.world.playerPos) this.world.playerPos = { x: this.body.x, z: this.body.z }; // a save fresh off the shelf
+    const frame = () => new Promise((r) => requestAnimationFrame(r)), was = this.crossing; this.crossing = this.crossing || 'dark'; this._loading = true;
+    try {
+      if (this.mode === 'sail') for (let i = 0; i < 40; i++) { this.ensureIslandVisuals(); if (!this._islandsDue) break; await frame(); }
+      await frame(); const seen = new Set(), jobs = []; // new materials learn their light count as a frame begins
+      for (const v of this.islandVisuals.values()) for (const m of v.root.getChildMeshes()) {
+        const key = m.material?.name.replace(/^terrain_.*/, 'terrain'); if (!key || seen.has(key)) continue; seen.add(key);
+        jobs.push(m.material.forceCompilationAsync(m, { useInstances: !!m.hasThinInstances }).catch(() => {})); await frame();
+      }
+      await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 6000))]);
+      await this.settled({ limit: 5000 });
+    } finally { this.crossing = was; this._loading = false; }
+  }
+
+  /** Give up on a half-raised island. */
+  stopRaising() { this._raising?.root.dispose(false, false); this._raising = null; }
 
   // The sea samples real terrain depth for colour, surf and calm water.
   bindBathymetry() {
@@ -3215,11 +3244,14 @@ export class Game {
     try {
       const data = await this.saves.load(slot);
       this._panelReturn = null;
+      this.ui.showLoading(true, 'Raising the Caribbean…'); await new Promise((r) => setTimeout(r, 50));
       this.applyLoadedState(data);
       this.ui.hideScreen();
+      await this.raiseShores(); this.ui.showLoading(false);
       this.ui.toast(t('save.loaded'), 'good');
       this.audio.start().then(() => this.audio.setMode('sail', 0.4));
     } catch (err) {
+      this.ui.showLoading(false);
       this.lastLoadError = err.stack || err.message;
       console.error('[load]', err);
       this.ui.toast(`Could not load: ${err.message}`, 'bad');

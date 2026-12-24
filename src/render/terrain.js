@@ -3,6 +3,7 @@
 // that both the mesh and character grounding read, so feet meet the ground
 // exactly. Shading is a PBR material whose albedo, normal and roughness are
 // splatted from a texture array of photoscanned ground.
+import { finish } from '../core/steps.js';
 import {
   Mesh, VertexData, VertexBuffer, PBRMaterial, MaterialPluginBase, RawTexture2DArray,
   DynamicTexture, Texture, Constants, Color3, Vector4,
@@ -119,10 +120,11 @@ export function gridHeight(g, x, z) {
   return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
 }
 
-export function bakeGrid(t, n) {
+export function bakeGrid(t, n) { return finish(gridSteps(t, n)); }
+function* gridSteps(t, n) {
   const half = t.islandRadius * 1.36, cell = (half * 2) / n, w = n + 1;
   const h = new Float32Array(w * w);
-  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) h[j * w + i] = rawHeight(t, -half + i * cell, -half + j * cell);
+  for (let j = 0; j < w; j++) { for (let i = 0; i < w; i++) h[j * w + i] = rawHeight(t, -half + i * cell, -half + j * cell); if (j % 8 === 7) yield; }
   return { n, half, cell, h };
 }
 
@@ -343,13 +345,15 @@ export function paintTownMask(scene, layout) {
   return tex;
 }
 
-export function buildTerrain(scene, layout, { segments = 232, mask = null, name = null } = {}) {
-  const t = layout.terra, g = bakeGrid(t, segments), w = g.n + 1;
+export function buildTerrain(scene, layout, o) { return finish(terrainSteps(scene, layout, o)); }
+export function* terrainSteps(scene, layout, { segments = 232, mask = null, name = null } = {}) {
+  const t = layout.terra, g = yield* gridSteps(t, segments), w = g.n + 1;
   layout.grid = g;
   const count = w * w;
   const pos = new Float32Array(count * 3), nrm = new Float32Array(count * 3), info = new Float32Array(count * 2);
   const keep = new Uint8Array(count);
   for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+    if (!i && j % 8 === 7) yield;
     const k = j * w + i, x = -g.half + i * g.cell, z = -g.half + j * g.cell, H = g.h;
     pos[k * 3] = x; pos[k * 3 + 1] = H[k]; pos[k * 3 + 2] = z;
     const l = H[k - (i > 0 ? 1 : 0)], r = H[k + (i < g.n ? 1 : 0)], d = H[k - (j > 0 ? w : 0)], u = H[k + (j < g.n ? w : 0)];
@@ -365,6 +369,7 @@ export function buildTerrain(scene, layout, { segments = 232, mask = null, name 
     if (!(keep[a] | keep[b] | keep[c] | keep[d])) continue;
     idx.push(a, b, c, b, d, c);
   }
+  yield;
   const mesh = new Mesh(name || `island_${layout.portId}`, scene);
   const vd = new VertexData();
   vd.positions = pos; vd.normals = nrm; vd.indices = new Uint32Array(idx);

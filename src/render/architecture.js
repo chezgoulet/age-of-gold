@@ -2,6 +2,7 @@
 // walls with recessed openings, framed windows, louvred shutters, balconies,
 // galleries, arcades, overhanging eaves and bell towers. A town compiles to one
 // mesh per material. Local frame: +z is the street front, y=0 is ground.
+import { finish } from '../core/steps.js';
 import { Mesh, VertexData, PBRMaterial, Texture, Color3, MaterialPluginBase } from '@babylonjs/core';
 import { RNG, clamp } from '../core/rng.js';
 import { TOWN_Y } from './terrain.js';
@@ -139,7 +140,8 @@ export class Kit {
     const P = (o, i, j) => [0, 1, 2].map((k) => o[k] + S[k] * h * i + T[k] * h * j);
     for (const [i0, j0, i1, j1, n] of [[-1, 1, 1, 1, T], [-1, -1, 1, -1, T.map((v) => -v)], [1, -1, 1, 1, S], [-1, -1, -1, 1, S.map((v) => -v)]]) this.poly(slot, [P(a, i0, j0), P(a, i1, j1), P(b, i1, j1), P(b, i0, j0)], n, tint);
   }
-  build(scene, parent, name) {
+  build(scene, parent, name) { return finish(this.buildSteps(scene, parent, name)); }
+  * buildSteps(scene, parent, name) {
     const out = [];
     for (const [slot, g] of this.parts) {
       if (!g.i.length) continue;
@@ -148,7 +150,7 @@ export class Kit {
       vd.applyToMesh(m);
       m.material = surfaceMaterial(scene, slot); m.useVertexColors = true; m.hasVertexAlpha = false;
       m.parent = parent; m.isPickable = false; m.receiveShadows = true; m.metadata = { noMerge: true }; m.gaArch = true;
-      out.push(m);
+      out.push(m); yield;
     }
     return out;
   }
@@ -464,10 +466,11 @@ function bohio(k, W, D, S, H = 2.5) {
   }
 }
 
-export function buildArchitecture(scene, layout, parent, { wealth = 2, defense = 2, detail = 2, stalls = 4, breach = 0 } = {}) {
+export function buildArchitecture(scene, layout, parent, o) { return finish(architectureSteps(scene, layout, parent, o)); }
+export function* architectureSteps(scene, layout, parent, { wealth = 2, defense = 2, detail = 2, stalls = 4, breach = 0 } = {}) {
   const k = new Kit(), signs = [], lamps = [], forts = [];
   for (const b of layout.buildings) {
-    const rng = new RNG(`${layout.portId}:${b.id}`, 'arch'), q = b.face || 0, W = q % 2 ? b.d : b.w, D = q % 2 ? b.w : b.d;
+    yield; const rng = new RNG(`${layout.portId}:${b.id}`, 'arch'), q = b.face || 0, W = q % 2 ? b.d : b.w, D = q % 2 ? b.w : b.d;
     if (b.open) { if (detail) marketStalls(k.place(b.x, TOWN_Y, b.z), rng, stalls, wealth, lamps); continue; }
     k.place(b.x, TOWN_Y, b.z, q);
     const S = styleOf(layout, b, rng, wealth, detail);
@@ -493,7 +496,7 @@ export function buildArchitecture(scene, layout, parent, { wealth = 2, defense =
     if (b.grand) b.flag = world(0, r.H + r.rise, 0);
     lamps.push(world(r.doorX + 1.05, 2.7, r.front + 0.2));
   }
-  return { meshes: [...k.build(scene, parent, `arch_${layout.portId}`), ...forts.flatMap((f) => f.meshes)], signs, lamps, forts };
+  return { meshes: [...(yield* k.buildSteps(scene, parent, `arch_${layout.portId}`)), ...forts.flatMap((f) => f.meshes)], signs, lamps, forts };
 }
 
 function marketStalls(k, rng, count, wealth, lamps) {

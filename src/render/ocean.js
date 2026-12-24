@@ -231,7 +231,7 @@ export class FFTOcean {
     this.data = new Uint16Array(this.res * this.res * 4);
     this.wind = { dir: 0.8, speed: 12 };
     this._allocSpectrum();
-    this._initSpectrum();
+    this._initSpectrum(); this._normalise(); // or the sea has no height until the wind first shifts
     this.texture = new RawTexture(this.data, this.res, this.res, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT);
     // Significant wave height multiplier relative to the normalised field.
     this.amp = 0.3;

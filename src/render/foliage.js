@@ -2,6 +2,7 @@
 // from photoscanned trees (tools/build-world-foliage.py), so a species is one
 // draw call per chunk. Plants are thin-instanced in chunks that swap between a
 // full and a reduced mesh by camera distance, and sway in a shared wind.
+import { finish } from '../core/steps.js';
 import { shadeTrees } from './furnish.js';
 import {
   Mesh, VertexData, VertexBuffer, PBRMaterial, MaterialPluginBase, Texture, Color3, Matrix, Quaternion, Vector3, TransformNode,
@@ -504,7 +505,8 @@ export function treeFor(land, k, yaw, wet, s) {
   return k < (wet ? 0.05 : 0.2) ? palm : k < 0.42 ? 'tree1' : k < 0.6 ? 'tree0' : k < 0.72 ? 'tree4' : k < 0.86 ? 'tree5' : k < 0.95 || s < 70 ? 'tree2' : 'tree3';
 }
 
-export function plantIsland(layout, { distant = false, density = 1 } = {}) {
+export function plantIsland(layout, o) { return finish(plantSteps(layout, o)); }
+export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
   const t = layout.terra, land = t.land || 'high', dry = land === 'dry', r = new RNG(layout.portId, distant ? 'floraFar' : 'flora'), out = [];
   const R = t.islandRadius * 1.1, height = layout.heightAt || ((x, z) => rawHeight(t, x, z));
   const blocked = (x, z, pad) => layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad)
@@ -514,6 +516,7 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
   const slopeAt = (x, z) => Math.hypot(height(x + 2, z) - height(x - 2, z), height(x, z + 2) - height(x, z - 2)) / 4;
   const step = (distant ? 9.5 : 6.6) / Math.sqrt(density);
   for (let gz = -R; gz < R; gz += step) for (let gx = -R; gx < R; gx += step) {
+    if (gx === -R) yield;
     const x = gx + r.float(0, step), z = gz + r.float(0, step), roll = r.next(), f = forestDensity(t, x, z);
     const s = coastDistance(t, x, z);
     if (s < 5) continue;
@@ -542,6 +545,7 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
   // Cliffs are green too: scrub takes every crack and ledge, and leaves the sheerest faces bare.
   const C = (distant ? 6.5 : 3.1) / Math.sqrt(density);
   for (let gz = -R; gz < R; gz += C) for (let gx = -R; gx < R; gx += C) {
+    if (gx === -R) yield;
     const x = gx + r.float(0, C), z = gz + r.float(0, C), k = r.next(), size = r.float(1.1, 2.5), yaw = r.float(0, 6.28), c = dry ? tone(tint(r, 0.95), STRAW) : tint(r, 0.92);
     if (Math.hypot(x, z) < t.plateau * 0.98 || coastDistance(t, x, z) < 20) continue; const slope = slopeAt(x, z); if (slope < 0.75) continue;
     if (k > cliffCover(x, z, slope) * (dry ? 0.45 : 1)) continue;
@@ -550,6 +554,7 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
   if (land === 'low') { // mangrove closes in along every shore but the harbour's
     const M = distant ? 5.5 : 3.6;
     for (let gz = -R; gz < R; gz += M) for (let gx = -R; gx < R; gx += M) {
+    if (gx === -R) yield;
       const x = gx + r.float(0, M), z = gz + r.float(0, M), k = r.next(), yaw = r.float(0, 6.28), s = coastDistance(t, x, z);
       if (s < -7 || s > 7 || (Math.abs(x) < 95 && z > 0)) continue;
       if (Math.sin(x * 0.045 + t.p1) + Math.sin(z * 0.052 + t.p2) < -0.35 || k > 0.8) continue;
@@ -559,6 +564,7 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
   if (land === 'cane') { // fields in blocks, with a cart's width between them
     const F = 40, step = distant ? 3.4 : 1.7, road = layout.trodden || (() => 0);
     for (let cz = -R; cz < R; cz += F) for (let cx = -R; cx < R; cx += F) {
+    if (cx === -R) yield;
       if (r.next() > 0.62) continue;
       const mx = cx + F / 2, mz = cz + F / 2; if (Math.hypot(mx, mz) < t.plateau * 1.18 || coastDistance(t, mx, mz) < 46 || slopeAt(mx, mz) > 0.6) continue;
       const ripe = r.float(0.8, 1.12), cut = r.next() < 0.25 ? r.float(0.3, 0.6) : 1; // some already half cut
@@ -612,7 +618,8 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
   return layout.clear?.length ? out.filter((p) => !kept(p.x, p.z)) : out;
 }
 
-export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
+export function buildFoliage(scene, plan, parent, o) { return finish(foliageSteps(scene, plan, parent, o)); }
+export function* foliageSteps(scene, plan, parent, { distant = false } = {}) {
   const root = new TransformNode('flora', scene); root.parent = parent;
   const size = distant ? 4000 : 44, turf = 26, chunks = new Map();
   for (const p of plan) {
@@ -623,7 +630,7 @@ export function buildFoliage(scene, plan, parent, { distant = false } = {}) {
   }
   const items = [], pools = new Map();
   for (const c of chunks.values()) {
-    const S = SPECIES[c.sp], n = c.list.length;
+    yield; const S = SPECIES[c.sp], n = c.list.length;
     // Far trees are drawn as one mesh per species and region, not per cell:
     // the region's instance buffer is repacked whenever a cell changes detail.
     const pooled = !distant && S.lod.length > 1 && S.far > 1e8;

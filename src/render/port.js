@@ -15,9 +15,9 @@ import {
 import { RNG, hashString, clamp } from '../core/rng.js';
 import { createCharacter, createCrowd } from './character.js';
 import { createTownFauna } from './fauna.js';
-import { terrainParams, rawHeight, gridHeight, coastDistance, buildTerrain, paintTownMask, TOWN_Y } from './terrain.js';
-import { plantIsland, buildFoliage, NearFade } from './foliage.js';
-import { Kit, buildArchitecture, buildHarbour, surfaceMaterial } from './architecture.js';
+import { terrainParams, rawHeight, gridHeight, coastDistance, buildTerrain, terrainSteps, paintTownMask, TOWN_Y } from './terrain.js';
+import { plantIsland, plantSteps, buildFoliage, foliageSteps, NearFade } from './foliage.js';
+import { Kit, buildArchitecture, architectureSteps, buildHarbour, surfaceMaterial } from './architecture.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
 import { Crowd, peopleReady } from './people.js';
@@ -436,20 +436,23 @@ function mat(scene, name, hex, gloss = 0.08, opts = {}) {
   return m;
 }
 
-export function buildDistantIsland(scene, port) {
+/** Raise an island on the horizon a little at a time. The first thing yielded is its root, to be put in place. */
+export function* distantIslandSteps(scene, port) {
   const layout = generateTownLayout(port);
   layout.nation = port.owner || port.nation;
   const root = new TransformNode(`far_${port.id}`, scene);
+  yield root;
   const style = layout.style;
-  const terrain = buildTerrain(scene, layout, { segments: 104, name: `farTerrain_${port.id}` });
-  terrain.parent = root;
+  const terrain = yield* terrainSteps(scene, layout, { segments: 104, name: `farTerrain_${port.id}` });
+  terrain.parent = root; yield;
   // The same buildings that stand ashore, at reduced detail, so nothing pops.
   const prof = townProfile(port);
   const town = new TransformNode(`farTown_${port.id}`, scene); town.parent = root;
-  buildArchitecture(scene, layout, town, { wealth: prof.wealth, defense: prof.defense, detail: 0 });
-  buildHarbour(scene, layout, town, { detail: 0 });
-  const shore = buildShore(scene, layout, root, { detail: 0 });
-  const flora = buildFoliage(scene, plantIsland(layout, { distant: true }), root, { distant: true });
+  yield* architectureSteps(scene, layout, town, { wealth: prof.wealth, defense: prof.defense, detail: 0 });
+  buildHarbour(scene, layout, town, { detail: 0 }); yield;
+  const shore = buildShore(scene, layout, root, { detail: 0 }); yield;
+  const flora = yield* foliageSteps(scene, yield* plantSteps(layout, { distant: true }), root, { distant: true });
+  yield;
   if (rocksReady()) scatterRocks(scene, { ...layout, rocks: [] }, root); // a pilot must see what the surf is breaking on
   return {
     root, layout, flora,
