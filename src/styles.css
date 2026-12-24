@@ -403,7 +403,7 @@ em{font-style:normal;opacity:.7}
 .ruin-hp i { display: block; height: 100%; border-radius: 3px; background: #b8503c; }
 .stealth-hud{position:absolute;left:50%;top:20px;transform:translateX(-50%);width:min(520px,90vw);text-align:center}
 .suspicion span{font-size:9.5px;letter-spacing:.22em;color:#9fb0b8}
-.suspicion .bar{height:8px;background:rgba(255,255,255,.1);border-radius:4px;overflow:hidden;margin:5px 0 8px}
+.suspicion .bar{height:8px;background:rgba(6,14,20,.72);box-shadow:0 0 0 1px rgba(255,255,255,.14);border-radius:4px;overflow:hidden;margin:5px 0 8px}
 #stealth-meter{height:100%;background:#7fc78c;transition:width .2s,background .2s}
 #stealth-goal{font-size:12px;color:#c8d2d6;background:rgba(10,22,31,.75);padding:7px 12px;border-radius:4px;display:inline-block}
 .land-hud{position:absolute;left:18px;right:18px;bottom:18px;display:flex;justify-content:space-between;align-items:flex-end}
@@ -541,3 +541,9 @@ html[data-reduce-motion=true] #overlay.inroom{animation:none}
 #fade .travel p{font-family:var(--serif);font-style:italic;font-size:17px;color:#b9c4c8;margin:0;max-width:44ch}
 
 #battle-range.rake{color:#ffd98a;font-weight:600}
+
+#stealth-goal .wayto{display:inline-block;font-style:normal;color:#ffe19a;margin:0 4px}
+#stealth-light{display:table;margin:5px auto 0;padding:3px 12px;border-radius:4px;background:rgba(10,22,31,.7);font:italic 13px/1.4 Georgia,'Times New Roman',serif;color:#a9c4b0;text-shadow:0 1px 3px #000}
+#stealth-light.warn{color:#f0c878}#stealth-light.bad{color:#f08a7a}
+.job{display:inline-block;width:120px;height:6px;margin-left:8px;border-radius:3px;background:rgba(0,0,0,.55);vertical-align:middle;overflow:hidden}
+.job i{display:block;height:100%;background:#ffe19a}

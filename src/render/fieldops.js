@@ -1,7 +1,7 @@
 // Armed business ashore: watchmen with lanterns for night raids, and drilled
 // companies for landings. Bodies come from the town's own crowd, so a hundred
 // soldiers cost a handful of draws. The simulation decides; this shows it.
-import { Mesh, Matrix, Vector3, Quaternion, VertexData, StandardMaterial, Color3, MeshBuilder } from '@babylonjs/core';
+import { DynamicTexture, Mesh, Matrix, Vector3, Quaternion, VertexData, StandardMaterial, Color3, MeshBuilder } from '@babylonjs/core';
 import { buildWeaponMesh } from './weapons.js';
 import { createFlag } from './flags.js';
 import { Mat } from './materials.js';
@@ -11,10 +11,11 @@ const turnTo = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) 
 
 /** Send the townsfolk indoors while there is fighting or a curfew. Returns undo. */
 export function clearStreets(visual) {
-  const away = [];
-  for (const a of visual.throng?.actors || []) if (a.root.isEnabled()) { a.root.setEnabled(false); away.push(a); }
-  visual.curfew = true;
-  return () => { visual.curfew = false; for (const a of away) a.root.setEnabled(true); };
+  const away = new Set();
+  // People still arrive for a few frames after the town is raised, so it is swept again now and then.
+  const sweep = (mine) => { for (const a of visual.throng?.actors || []) if (!mine?.has(a) && a.root.isEnabled()) { a.root.setEnabled(false); away.add(a); } };
+  sweep(); visual.curfew = true;
+  const undo = () => { visual.curfew = false; for (const a of away) a.root.setEnabled(true); }; undo.sweep = sweep; return undo;
 }
 
 /** Many copies of one weapon, laid in hands. */
@@ -53,27 +54,45 @@ export class NightWatch {
     this.men = stealth.guards.map((g, i) => {
       const body = visual.throng?.actor({ kind: visual.layout.isVillage ? 'native' : 'guard', name: `watch_${i}`, color }) || null; if (body) body.root.parent = visual.root;
       const light = MeshBuilder.CreateCylinder('watchLantern', { height: 0.2, diameterTop: 0.1, diameterBottom: 0.13, tessellation: 6 }, scene); light.material = lamp; light.parent = visual.root; light.isPickable = false;
+      const halo = MeshBuilder.CreatePlane('watchHalo', { size: 1.5 }, scene); halo.material = this.haloMat ||= this.halo(); halo.billboardMode = 7; halo.parent = light; halo.isPickable = false; halo.renderingGroupId = 1;
       const fan = new Mesh('watchFan', scene), vd = new VertexData(), n = RAYS + 2, idx = []; for (let k = 0; k <= RAYS - 1; k++) idx.push(0, k + 1, k + 2);
       const pos = new Float32Array(n * 3), col = new Float32Array(n * 4); vd.positions = pos; vd.colors = col; vd.indices = idx; vd.normals = new Float32Array(n * 3).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)); vd.applyToMesh(fan, true);
       fan.material = glow; fan.hasVertexAlpha = true; fan.parent = visual.root; fan.isPickable = false; fan.alwaysSelectAsActiveMesh = true;
-      return { g, body, light, fan, pos, col, px: g.x, pz: g.z, yaw: g.heading, down: false };
+      const marks = ['?', '!'].map((c) => { const p = MeshBuilder.CreatePlane('watchMark', { size: 0.55 }, scene); p.material = this.sign(c); p.billboardMode = 7; p.parent = visual.root; p.isPickable = false; p.renderingGroupId = 1; p.setEnabled(false); return p; });
+      return { marks, g, body, light, fan, pos, col, px: g.x, pz: g.z, yaw: g.heading, down: false };
     });
     this.freed = null;
   }
+  halo() {
+    const t = new DynamicTexture('watchHalo', 64, this.scene, true), g = t.getContext(), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,196,110,0.95)'); r.addColorStop(0.25, 'rgba(255,160,70,0.4)'); r.addColorStop(1, 'rgba(255,140,50,0)');
+    g.clearRect(0, 0, 64, 64); g.fillStyle = r; g.fillRect(0, 0, 64, 64); t.hasAlpha = true; t.update();
+    const m = new StandardMaterial('watchHalo', this.scene); m.disableLighting = true; m.emissiveTexture = t; m.opacityTexture = t; m.alphaMode = 1; m.backFaceCulling = false; return m;
+  }
+  /** A chalked mark on nothing. */
+  sign(c) {
+    const S = (this.signs ||= {}); if (S[c]) return S[c]; const t = new DynamicTexture(`watchSign${c}`, 128, this.scene, true), g = t.getContext(); g.clearRect(0, 0, 128, 128);
+    g.font = 'bold 112px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 12; g.strokeStyle = 'rgba(10,12,16,0.85)'; g.strokeText(c, 64, 66); g.fillStyle = c === '?' ? '#ffdf8a' : '#ff7a5c'; g.fillText(c, 64, 66); t.hasAlpha = true; t.update();
+    const m = new StandardMaterial(`watchSign${c}`, this.scene); m.disableLighting = true; m.emissiveTexture = t; m.opacityTexture = t; m.backFaceCulling = false; return (S[c] = m);
+  }
   update(dt, player) {
+    if ((this.sweepT = (this.sweepT || 0) - dt) <= 0) { this.sweepT = 0.4; this.restore.sweep(new Set([...this.men.map((m) => m.body), this.freed?.c])); }
     this.clock += dt; const beat = this.clock > 0.06; if (beat) this.clock = 0;
     for (const m of this.men) {
       const { g, body } = m, y = this.heightAt(g.x, g.z), v = Math.hypot(g.x - m.px, g.z - m.pz) / Math.max(dt, 1e-3); m.px = g.x; m.pz = g.z; m.yaw = turnTo(m.yaw, g.heading, dt * 9);
       if (g.knockedOut && !m.down) { m.down = true; body?.playAction('death'); m.light.setEnabled(false); m.fan.setEnabled(false); }
       if (body) { body.setPosition(g.x, y, g.z); body.setRotation(m.yaw); body.update(dt, m.down ? 0 : v > 3 ? 0.9 : v > 0.2 ? 0.45 : 0); }
+      if (!g.knockedOut && m.down) { m.down = false; body?.setIdleMode(); m.light.setEnabled(true); m.fan.setEnabled(true); }
+      // What is in his mind, over his head: a question, or a shout.
+      const mood = m.down ? 0 : g.state === 'alert' ? 2 : g.state === 'suspicious' ? 1 : 0; for (const k of [1, 2]) m.marks[k - 1].setEnabled(mood === k);
+      if (mood) m.marks[mood - 1].position.set(g.x, y + 2.25 + (mood === 2 ? Math.abs(Math.sin(performance.now() * 0.008)) * 0.12 : 0), g.z);
       if (m.down) continue;
       if (body) { const h = body.handMatrix('r', m1).getTranslation(); m.light.position.set(h.x - this.visual.root.position.x, h.y - 0.16, h.z - this.visual.root.position.z); } else m.light.position.set(g.x, y + 1, g.z);
       if (!beat) continue;
       // What he can see, shaded by how well, and stopped by walls.
-      const far = this.stealth.sightRange(g), hot = Math.min(1, Math.max(g.alertness, g.state === 'alert' ? 1 : 0)); m.pos.set([g.x, y + 0.07, g.z], 0); m.col.set([1, 1 - hot * 0.75, 1 - hot * 0.8, 0.24], 0);
+      const far = this.stealth.sightRange(g), hot = Math.min(1, Math.max(g.alertness, g.state === 'alert' ? 1 : 0)); m.pos.set([g.x, y + 0.07, g.z], 0); m.col.set([1, 1 - hot * 0.75, 1 - hot * 0.8, 0.29], 0);
       for (let k = 0; k <= RAYS; k++) {
         const a = g.heading + (k / RAYS - 0.5) * g.fov, dx = Math.sin(a), dz = Math.cos(a), d = sightTo(this.stealth.obstacles, g.x, g.z, dx, dz, far), x = g.x + dx * d, z = g.z + dz * d, edge = 1 - Math.abs(k / RAYS - 0.5) * 2;
-        m.pos.set([x, Math.max(y, this.heightAt(x, z)) + 0.07, z], (k + 1) * 3); m.col.set([1, 1 - hot * 0.75, 1 - hot * 0.8, 0.24 * Math.max(0, 1 - d / far) * Math.min(1, edge * 3)], (k + 1) * 4);
+        m.pos.set([x, Math.max(y, this.heightAt(x, z)) + 0.07, z], (k + 1) * 3); m.col.set([1, 1 - hot * 0.75, 1 - hot * 0.8, 0.29 * Math.max(0, 1 - d / far) * Math.min(1, edge * 3)], (k + 1) * 4);
       }
       m.fan.updateVerticesData('position', m.pos); m.fan.updateVerticesData('color', m.col);
     }
@@ -84,10 +103,12 @@ export class NightWatch {
       let v = 0; if (Math.hypot(player.x - f.x, player.z - f.z) > 1.7 && f.trail.length) {
         const t = f.trail[0], dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz); if (d < 0.5) f.trail.shift(); else { v = f.trail.length > 8 ? 6.4 : 4.4; const s = Math.min(d, v * dt); f.x += dx / d * s; f.z += dz / d * s; f.yaw = turnTo(f.yaw, Math.atan2(dx, dz), dt * 10); }
       }
-      f.c.setPosition(f.x, this.heightAt(f.x, f.z), f.z); f.c.setRotation(f.yaw); f.c.update(dt, v > 0 ? 0.9 : 0);
+      f.c.setPosition(f.x, this.heightAt(f.x, f.z), f.z); f.c.setRotation(f.yaw);
+      const pose = player.crouch ? (v > 0 ? 'crouchWalk' : 'crouch') : null; if (pose !== f.pose) { f.pose = pose; if (pose) f.c.setBaseState(pose); else f.c.setIdleMode(); } // he does as you do
+      f.c.update(dt, v > 0 ? 0.9 : 0);
     }
   }
-  dispose() { for (const m of this.men) { m.body?.dispose(); m.light.dispose(); m.fan.dispose(); } this.freed?.c.dispose(); this.glow.dispose(); this.lamp.dispose(); this.restore(); }
+  dispose() { for (const m of this.men) { m.body?.dispose(); m.light.dispose(); m.fan.dispose(); for (const p of m.marks) p.dispose(); } for (const s of Object.values(this.signs || {})) s.dispose(false, true); this.freed?.c.dispose(); this.haloMat?.dispose(false, true); this.glow.dispose(); this.lamp.dispose(); this.restore(); }
 }
 
 // ------------------------------------------------------------ companies
@@ -135,6 +156,7 @@ export class Companies {
   foeNear(x, z, r) { let hit = null; for (const v of this.squads) if (v.s.side === 'enemy' && !v.gone) for (const m of v.men) if (!m.dead) { const d = Math.hypot(m.x - x, m.z - z); if (d < r) { r = d; hit = { m, v }; } } return hit; }
 
   update(dt) {
+    if ((this.sweepT = (this.sweepT || 0) - dt) <= 0) { this.sweepT = 0.5; this.restore.sweep(new Set([...this.squads.flatMap((q) => q.men.map((m) => m.c)), ...this.fallen.map((f) => f.c || f)])); }
     this.t += dt; if (this.later.length) this.later = this.later.filter((e) => { if (e.at > this.t) return true; e.run(); return false; });
     this.muskets.begin(); this.blades.begin();
     if ((this.markLeft -= dt) <= 0) this.mark.setEnabled(false); else this.mark.scaling.x = this.mark.scaling.z = 0.2 + this.markLeft * 0.12;

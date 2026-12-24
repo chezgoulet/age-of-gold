@@ -2,6 +2,7 @@
 // ship body and every gameplay mode (sailing, naval battle, boarding, deck duel,
 // port exploration, market/tavern/shipwright/governor, courtship dance, stealth,
 // land battle, treasure digging, lost cities, retirement and dynasty).
+import { prisonerIn, describePrisoner, deliverPrisoner, papersIn, readPapers } from '../sim/raids.js';
 import {
   Vector3, Matrix, Plane, Color3, MeshBuilder, StandardMaterial, Ray,
   ParticleSystem, DynamicTexture, Color4, TransformNode, PointLight,
@@ -99,6 +100,14 @@ export function hillRise(heightAt, target, yaw, reach, clear = 0.7) {
   let up = -Math.PI / 2;
   for (let i = 2; i <= 9; i++) { const d = reach * i / 9; up = Math.max(up, Math.atan2(heightAt(target.x - Math.sin(yaw) * d, target.z - Math.cos(yaw) * d) + clear - target.y, d)); }
   return up;
+}
+
+/** What to do next on a night raid, and where it lies. */
+function stealthGoal(st) {
+  if (st.alarm) return { text: 'Break their line of sight, or make the boat', at: st.exit };
+  if (!st.prisonerFreed && !st.empty) return { text: st.camp ? 'Reach the prisoner' : st.keys ? 'Open the cell' : 'Reach the gaol', at: st.prison };
+  if (!st.papers && st.desk && !st.prisonerFreed) return { text: 'The governor\u2019s papers', at: st.desk };
+  return { text: 'Back to the boat', at: st.exit };
 }
 
 export class Game {
@@ -239,7 +248,7 @@ export class Game {
     this.world = world;
     world.events = world.events || new (class { on() {} emit() {} })();
     const bus = world.events;
-    bus.on('worldEvent', ({ text, kind }) => this.ui?.toast(text, kind === 'war' ? 'bad' : 'info', 6000));
+    bus.on('worldEvent', ({ text, kind }) => !this.stealth && this.ui?.toast(text, kind === 'war' ? 'bad' : 'info', 6000));
     // Ships of state are news in the waters they cross, or when the captain paid for them.
     bus.on('specialShip', ({ id, message }) => queueMicrotask(() => { const e = this.world?.entities.find((x) => x.id === id), p = this.world?.playerPos, to = e && this.world.ports[e.goalPort]; if (!e || e.sponsored) return; const q = to && portPosition(to); if (p && (Math.hypot(p.x - e.x, p.z - e.z) < 900 || (q && Math.hypot(p.x - q.x, p.z - q.z) < 700))) this.ui?.toast(message, 'info', 7000); }));
     bus.on('questFailed', ({ quest }) => this.ui?.toast(`Commission lost: ${quest.title}.`, 'bad', 6000));
@@ -539,7 +548,7 @@ export class Game {
     // Advance simulation when appropriate.
     if (!paused) {
       const simModes = new Set(['sail', 'battle', 'port', 'stealth', 'land']);
-      if (simModes.has(this.mode) && !this._loading) this.world.advance(dt, { paused: false });
+      if (simModes.has(this.mode) && !this._loading) this.world.advance(this.stealth ? dt * 0.08 : dt, { paused: false }); // a raid is one night: the clock crawls until you are back aboard
     }
     // Weather, sky, ocean every frame.
     this.ocean.update(dt, { wind: { dir: this.world.weather.windDir + Math.PI, speed: this.world.weather.windSpeed } });
@@ -791,7 +800,7 @@ export class Game {
     if (this.mode === 'battle') return '<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> shot · <kbd>Space</kbd> broadside · <kbd>R</kbd>/<kbd>F</kbd> sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>Q</kbd>/<kbd>Z</kbd> brace · <kbd>E</kbd> board · <kbd>G</kbd> fleet · <kbd>M</kbd> chart · <kbd>Esc</kbd> pause';
     if (this.mode === 'duel') return '<kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>U</kbd><kbd>O</kbd> strike · <kbd>H</kbd> parry · <kbd>N</kbd> feint · <kbd>P</kbd> pistol · <kbd>B</kbd> kick · <kbd>V</kbd> dodge · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt · <kbd>WASD</kbd> guard · <kbd>Esc</kbd> pause';
     if (this.mode === 'dance') return '<kbd>WASD</kbd> in time with the music';
-    if (this.mode === 'stealth') return '<kbd>WASD</kbd> move · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach the boat, then <kbd>E</kbd> to leave';
+    if (this.mode === 'stealth') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run (loud) · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> take down, work a lock, board · <kbd>G</kbd> throw a stone';
     if (this.mode === 'land') return '<kbd>1</kbd>-<kbd>4</kbd> squad · click send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike';
     if (this.mode === 'treasure') return this.hunt && !this.hunt.found ? '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>E</kbd> try the ground · <kbd>Esc</kbd> leave' : '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
     if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>Shift</kbd> run · <kbd>E</kbd> press a glyph · <kbd>Esc</kbd> leave';
@@ -2534,12 +2543,13 @@ export class Game {
     const lamps = [...layout.lanterns, ...layout.buildings.filter((b) => ['tavern', 'governor', 'prison'].includes(b.type)).map((b) => layout.points[b.type])].filter(Boolean);
     const stealth = new StealthState({
       world: w, guards: layout.guards, obstacles: layout.obstacles, nav: this.portVisual.life?.nav || null, lights: lamps, start: { x: layout.points.dock.x, z: layout.points.dock.z },
-      prison: layout.points.prison || layout.points.chief || { x: 0, z: -30 },
+      prison: layout.points.prison || layout.points.chief || { x: 0, z: -30 }, desk: papersIn(w, portId) ? layout.points.governor || null : null, turnkey: true,
+      cover: layout.clutter || [], wary: port.suspicion || 0, burned: !!w.flags.burned?.[portId],
       exit: layout.points.dock, difficulty: w.difficulty === 'hard' ? 1.4 : 1,
       disguise: (w.player.items.disguise_moustache ? 0.2 : 0) + (w.player.items.disguise_monk ? 0.35 : 0) + (w.modifiers.disguise || 0),
       night: true, rng: w.rng.next.bind(w.rng),
     });
-    this.stealth = stealth;
+    this.stealth = stealth; stealth.prisoner = prisonerIn(w, portId); stealth.empty = !stealth.prisoner; stealth.camp = !layout.points.prison; stealth.haul = [];
     this.stealthPortId = portId;
     this.mode = 'stealth';
     this.cameraYaw = Math.PI; this.cameraPitch = 0.12;
@@ -2573,7 +2583,8 @@ export class Game {
     this.cameraYaw = Math.PI;
     this.ui.banner('A hostile town at night');
     this.watch = new NightWatch(this.scene, this.portVisual, stealth, { heightAt: (x, z) => walkHeightAt(layout, x, z), color: layout.isVillage ? null : townProf.ownerColors?.coat });
-    this.ui.toast('Keep out of the lantern light. Reach the prison at the far side of town.', 'info', 7000);
+    this.ui.toast(stealth.prisoner ? stealth.camp ? `Tied up by the big house: ${describePrisoner(stealth.prisoner)}. One guard never goes far from the door.` : `In the cells: ${describePrisoner(stealth.prisoner)}. The turnkey walks up and down outside with the keys at his belt.` : `Nobody is held here this month.${stealth.desk ? ' The governor\u2019s papers may still be worth the walk.' : ''}`, 'info', 9000);
+    if ((port.suspicion || 0) > 0.3) this.ui.toast('They remember the last time here. The watch is sharper.', 'bad', 6000);
   }
 
   updateStealth(dt, paused) {
@@ -2581,51 +2592,68 @@ export class Game {
     if (!stealth) { this.mode = 'sail'; return; }
     if (paused) return;
     if (this.input.consume('pause')) { this.openPause(); return; }
-    const low = this.input.isDown('crouch');
-    this.updateCharacterWalk(dt, { speed: low ? 1.7 : 5, bounds: true, crouch: low });
-    const player = { x: this.charPos.x, z: this.charPos.z, heading: this.playerChar.root.rotation.y, crouch: this.input.isDown('crouch'), moving: !!this.portPlayerMoving, lockpick: !!this.world.modifiers.lockpick };
-    if (this.input.consume('interact')) {
-      const nearGuard = stealth.guards.find((g) => !g.knockedOut && Math.hypot(g.x - this.charPos.x, g.z - this.charPos.z) < 4);
-      if (nearGuard) {
-        const res = stealth.takedown(player, nearGuard.id);
-        this.ui.toast(res.ok ? 'A quiet takedown.' : res.reason, res.ok ? 'good' : 'bad');
-        if (res.ok) this.audio.sfx('hit');
-      } else {
-        const res = stealth.freePrisoner(player);
-        if (res.ok) {
-          this.ui.banner('The prisoner is free');
-          this.world.awardFame(4, 'Freed a prisoner', 'prisoner');
-          notifyQuest(this.world, 'prisonerFreed', { portId: this.stealthPortId });
-          this.world.player.stats.stealthRuns++;
-          this.audio.sfx('discover');
-          this.ui.toast('You slip back into the shadows with the prisoner. Make for the boat.', 'gold', 7000);
-        } else this.ui.toast(res.reason, 'bad', 2000);
+    const low = this.input.isDown('crouch'), input = this.input;
+    const busy = this._stealthBusy > 0; if (busy) { this._stealthBusy -= dt; this.playerChar.update(dt, 0); if (this._stealthBusy <= 0) this.playerChar.setIdleMode?.(); }
+    this.updateCharacterWalk(busy ? 0 : dt, { speed: busy ? 0 : low ? 1.7 : 4.3, bounds: true, crouch: low });
+    const moving = !!this.portPlayerMoving, player = { x: this.charPos.x, z: this.charPos.z, heading: this.charHeading, crouch: low, moving, sprint: moving && !!this._portSprint, lockpick: !!this.world.modifiers.lockpick };
+    const atBoat = Math.hypot(player.x - stealth.exit.x, player.z - stealth.exit.z) < 9, foe = stealth.reach(player), task = stealth.task(player);
+    // One key, one meaning at a time: the man in reach, then the work in hand, then the boat.
+    if (input.consume('throwCrate') || input.consume('radial')) {
+      const at = stealth.throwStone(player, this.cameraYaw); if (at) { const gy = walkHeightAt(this.portVisual.layout, at.x, at.z); this.audio.sfx('clash'); this.naval?.pebble?.(new Vector3(this.portOrigin.x + at.x, gy + 0.1, this.portOrigin.z + at.z)); this.ui.toast(at.heard ? 'It clatters. Somebody goes to look.' : 'It clatters away. Nobody near enough to care.', 'info', 2200); }
+    }
+    let prompt = null;
+    if (foe) {
+      const clean = stealth.isBehind(foe, player) || !(foe.sees || foe.state === 'alert');
+      prompt = clean ? `<kbd>E</kbd> Put him to sleep${foe.turnkey && !stealth.keys ? (stealth.camp ? ' and take his knife' : ' and take his keys') : ''}` : 'He is looking straight at you';
+      if (input.consume('interact')) {
+        const res = stealth.takedown(player, foe.id); this.playerChar.playAction?.('kick'); this._stealthBusy = 0.7;
+        if (res.ok) { this.audio.sfx('hit'); this.ui.toast(res.keys ? `He folds up without a word, and ${stealth.camp ? 'his knife is' : 'the keys are'} yours.` : 'He folds up without a word. He will wake before long.', 'good', 3000); } else { this.audio.sfx('clash'); this.ui.toast(`${res.reason}!`, 'bad', 2500); }
       }
-    }
-    const events = stealth.update(dt, player);
-    for (const ev of events) {
-      if (ev.type === 'spotted') { this.audio.sfx('error'); this.ui.toast('A guard shouts! Run!', 'bad', 3000); }
-      if (ev.type === 'caught') { this.onStealthCaught(); return; }
-      if (ev.type === 'escaped') { /* escape handled below */ }
-    }
-    if (!this.stealth) return; // caught: already marched off
-    this.watch?.update(dt, player);
-    this.ui.updateStealthUI(stealth);
-    // Escape by returning to the dock.
-    const distExit = Math.hypot(this.charPos.x - stealth.exit.x, this.charPos.z - stealth.exit.z);
-    if (distExit < 9) {
-      this.ui.prompt(stealth.prisonerFreed ? '<kbd>E</kbd> Away in the boat with him' : '<kbd>E</kbd> Give it up and leave by boat');
-      if (this.input.consume('interact')) this.cross(this.world.ship.name, 'You pull for the ship.', () => this.finishStealth(stealth.prisonerFreed));
-    } else if (stealth.prisonerFreed) {
-      this.ui.prompt(`Prisoner freed — reach the boat. Suspicion ${Math.round(stealth.suspicion * 100)}%`);
+    } else if (task) {
+      const label = task.id === 'desk' ? 'Slip in and read the governor\u2019s papers' : (stealth.camp ? { keys: 'Cut his ropes', picks: 'Cut his ropes', force: 'Hack through his ropes (loud)' } : { keys: 'Unlock the cell', picks: 'Pick the lock', force: 'Force the lock (loud)' })[task.how];
+      prompt = `Hold <kbd>E</kbd> ${label}`;
+      if (input.isDown('interact') && !moving) {
+        const res = stealth.work(dt, player); if (res?.reason) prompt = res.reason;
+        else if (res && !res.done) prompt = `${label} <span class="job"><i style="width:${Math.round(res.u * 100)}%"></i></span>`;
+      } else stealth.job = null;
+      input.consume('interact');
     } else {
-      this.ui.prompt(`Reach the prison. Suspicion ${Math.round(stealth.suspicion * 100)}%`);
+      stealth.job = null;
+      if (atBoat) {
+        prompt = stealth.prisonerFreed ? '<kbd>E</kbd> Away in the boat with him' : '<kbd>E</kbd> Leave by boat';
+        if (input.consume('interact')) { this.cross(this.world.ship.name, 'You pull for the ship.', () => this.finishStealth(stealth.prisonerFreed)); return; }
+      } else input.consume('interact');
     }
-    this.audio.setMode('tense', Math.max(0.3, stealth.suspicion));
+    for (const ev of stealth.update(dt, player)) this.stealthEvent(ev, stealth);
+    if (stealth.status === 'caught') { this.onStealthCaught(); return; }
+    this.watch?.update(dt, player);
+    this.ui.updateStealthUI(stealth, player, stealthGoal(stealth), this.cameraYaw);
+    this.ui.prompt(prompt);
+    this.audio.setMode(stealth.alarm ? 'combat' : 'tense', stealth.alarm ? 0.9 : Math.max(0.3, stealth.suspicion));
+  }
+
+  stealthEvent(ev, stealth) {
+    const w = this.world, port = w.ports[this.stealthPortId], remember = (n) => { if (port) port.suspicion = Math.min(1.5, (port.suspicion || 0) + n); };
+    if (ev.type === 'spotted') { this.audio.sfx('error'); this.ui.toast('\u201cWho goes there?\u201d', 'bad', 2500); }
+    if (ev.type === 'bang') this.audio.sfx('hit');
+    if (ev.type === 'found') this.ui.toast('They have found one of their own in the street.', 'bad', 3500);
+    if (ev.type === 'woke') this.ui.toast('Somebody is waking up with a sore head.', 'bad', 3000);
+    if (ev.type === 'alarm') {
+      this.audio.sfx('bell'); this.ui.banner('The alarm is up'); remember(0.3); this.ui.toast('Run! Get out of their sight and stay out of it, or make the boat.', 'bad', 5000);
+      if (stealth.disguise > 0) { (w.flags.burned ||= {})[this.stealthPortId] = 1; stealth.burned = true; }
+    }
+    if (ev.type === 'lost') { this.ui.toast('They have lost you. The lanterns go back to their beats, slowly.', 'good', 4000); }
+    if (ev.type === 'prisonerFreed') {
+      this.audio.sfx('discover'); this.ui.banner('The prisoner is free'); w.awardFame(4, 'Freed a prisoner', 'prisoner');
+      notifyQuest(w, 'prisonerFreed', { portId: this.stealthPortId }); w.player.stats.stealthRuns++;
+      this.ui.toast(`${stealth.prisoner?.name || 'The prisoner'} keeps at your heels. Make for the boat.`, 'gold', 6000);
+    }
+    if (ev.type === 'papers') { const r = readPapers(w, this.stealthPortId); if (r) { this.audio.sfx('discover'); stealth.haul.push(...r.lines); this.ui.toast(r.lines.join(' '), 'gold', 14000); } }
   }
 
   finishStealth(success) {
     const w = this.world;
+    const prisoner = this.stealth?.prisoner || null, alarmed = !!this.stealth?.alarm; this._stealthBusy = 0;
     this.mode = 'sail';
     this.ui.clearModeHud();
     this.ui.prompt(null);
@@ -2640,8 +2668,8 @@ export class Game {
     this.portVisual = null;
     this.setAllDistantIslandsVisible(true);
     if (success) {
-      this.ui.banner('Away clean');
-      this.ui.toast('You row back to the ship with a freed prisoner and a story worth telling.', 'good', 7000);
+      this.ui.banner(alarmed ? 'Away, and only just' : 'Away clean');
+      const paid = deliverPrisoner(w, this.stealthPortId, prisoner); this.ui.toast(paid?.text || 'You row back to the ship with a freed prisoner and a story worth telling.', 'good', 9000);
       w.awardFame(2, 'Escaped a hostile port', 'escape');
     }
     this.autosave();
@@ -3884,7 +3912,7 @@ export class Game {
   }
 
   _tutorialHtml() {
-    if (!this.settings.data.showTutorial || this._tutorialStep > 5) return null;
+    if (!this.settings.data.showTutorial || this._tutorialStep > 5 || !['sail', 'battle', 'port'].includes(this.mode)) return null; // nobody wants sailing lessons in a dark alley
     const steps = [
       'Sail with <kbd>A</kbd>/<kbd>D</kbd>. <kbd>R</kbd>/<kbd>F</kbd> raise/lower sails. Watch the point-of-sail gauge — green is fast.',
       'Approach a port and press <kbd>E</kbd> to go ashore. The market, tavern, shipwright and governor are all in the town.',

@@ -72,6 +72,8 @@ export class NavalEffects {
     const sx = -Math.sin(a), sz = Math.cos(a), at = new Vector3(), dir = new Vector3();
     for (let i = 0, n = 26 + 24 * k; i < n; i++) { const u = R(-1, 1), w = u * (2.6 + 2.2 * k), up = (1 - u * u) * R(4, 10) * k; at.set(x + sx * w, 0.4, z + sz * w); dir.set(Math.cos(a) * R(0.4, 2.2) + sx * u * 2.4 + this.wind.x * 0.12, up + 1, Math.sin(a) * R(0.4, 2.2) + sz * u * 2.4 + this.wind.z * 0.12); this._put(i % 3 ? this.surf : this.water, 1, at, dir, 0.7, 0.5); }
   }
+  /** A thrown stone skittering to rest. */
+  pebble(at) { this._put(this.wood, 5, at, new Vector3(0, 2.2, 0), 1.2, 0.05); this._put(this.haze, 2, at, new Vector3(0, 0.4, 0), 0.3, 0.05); }
   /** A tongue of fire from a hole in the floor, fed for as long as it burns. */
   jet(at, dt) { let n = dt * 46; while (n > 0) { if (Math.random() < n) this._put(this.vent, 1, at, new Vector3(0, 3.6, 0), 0.45, 0.12); n--; } if (Math.random() < dt * 0.9) this._put(this.soot, 1, new Vector3(at.x, at.y + 2.2, at.z), new Vector3(0, 1, 0), 0.3, 0.2); }
   splash(at) { for (let i = 0; i < 20; i++) this._put(this.water, 1, at, new Vector3(0, R(4, 14), 0), 1.4, 0.35); }

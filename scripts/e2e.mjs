@@ -197,9 +197,12 @@ try {
     const res = st.freePrisoner({ x: g.charPos.x, z: g.charPos.z });
     g.charPos = { x: st.exit.x, z: st.exit.z };
     await window.__GAME__.step(1 / 30, 2);
-    g.finishStealth(true);
-    return { res, mode: g.mode, fame: w.player.fame, runs: w.player.stats.stealthRuns };
+    await window.__GAME__.step(1 / 30, 2);
+    return { res };
   });
+  await page.keyboard.press('e'); // the boat, by the key a player would press
+  await page.waitForFunction(() => window.__GAME__.game.mode === 'sail', null, { timeout: 30000 }).catch(() => {});
+  stealth.mode = await page.evaluate(() => window.__GAME__.game.mode);
   check('prisoner freed', stealth.res.ok && stealth.mode === 'sail', JSON.stringify(stealth));
 
   await calm(); console.log('• land battle to victory');

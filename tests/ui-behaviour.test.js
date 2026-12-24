@@ -96,7 +96,7 @@ function tutorialHtml() {
   const game = Object.create(Game.prototype);
   Object.assign(game, {
     settings: { data: { showTutorial: true } },
-    _tutorialStep: 0,
+    mode: 'sail', _tutorialStep: 0,
   });
   return [0, 1, 2, 3, 4].map((step) => {
     game._tutorialStep = step;

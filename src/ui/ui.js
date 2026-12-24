@@ -252,7 +252,7 @@ export class UI {
       const gauge = document.getElementById('sail-gauge');
       if (gauge) gauge.style.display = (mode === 'sail' || mode === 'battle') ? 'block' : 'none';
       this.setControls(controls);
-      if (extras.tutorial) this._showTutorial(extras.tutorial);
+      if (extras.tutorial) this._showTutorial(extras.tutorial); else this.hideTutorial();
     }
     // Minimap only needs ~10 Hz; redraw when the player moved/heading changed.
     const now = performance.now();
@@ -838,12 +838,19 @@ export class UI {
     this.modeHud.innerHTML = `
       <div class="stealth-hud">
         <div class="suspicion"><span>SUSPICION</span><div class="bar"><div id="stealth-meter" style="width:0%"></div></div></div>
-        <div id="stealth-goal">Reach the prison. Free the prisoner. Do not be seen.</div>
+        <div id="stealth-goal"></div><div id="stealth-light"></div>
       </div>`;
   }
-  updateStealthUI(state) {
-    const m = document.getElementById('stealth-meter');
-    if (m) { m.style.width = `${Math.round(state.suspicion * 100)}%`; m.style.background = state.suspicion > 0.7 ? '#cf5b5b' : state.suspicion > 0.35 ? '#e0a44a' : '#7fc78c'; }
+  /** How suspicious they are, how well you are hidden, and which way to go. */
+  updateStealthUI(state, player, goal, yaw = 0) {
+    const m = document.getElementById('stealth-meter'); if (!m) return;
+    m.style.width = `${Math.round(Math.min(1, state.suspicion) * 100)}%`; m.style.background = state.suspicion > 0.7 ? '#cf5b5b' : state.suspicion > 0.35 ? '#e0a44a' : '#7fc78c';
+    if (!player || !goal) return;
+    const d = Math.hypot(goal.at.x - player.x, goal.at.z - player.z), turn = (Math.atan2(goal.at.x - player.x, goal.at.z - player.z) - yaw) * 180 / Math.PI;
+    const g = document.getElementById('stealth-goal'), text = `${esc(goal.text)} <i class="wayto" style="transform:rotate(${Math.round(turn / 5) * 5}deg)">\u2191</i> ${Math.round(d)} m`; if (g._t !== text) { g._t = text; g.innerHTML = text; }
+    const lit = state.exposure(player.x, player.z), seen = state.guards.some((x) => x.sees && !x.knockedOut), pass = state.passing(player) > 0.2;
+    const how = [seen ? (pass ? 'They take you for a local, for now' : 'You are seen') : lit > 0.7 ? 'In the lamplight' : player.crouch ? 'Low, in the dark' : 'In the dark', player.sprint ? 'running: they will hear you' : player.crouch ? 'silent' : player.moving ? 'soft steps' : ''].filter(Boolean).join(' \u00b7 ');
+    const l = document.getElementById('stealth-light'); if (l.textContent !== how) { l.textContent = how; l.className = seen && !pass ? 'bad' : lit > 0.7 || player.sprint ? 'warn' : ''; }
   }
 
   landUI(battle) {
