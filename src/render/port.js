@@ -27,7 +27,7 @@ import { Hearths } from './commons.js';
 import { planTown, planCommons, frontOf, localSize } from './townplan.js';
 import { townName } from '../sim/gossip.js';
 import { rocksReady, scatterRocks } from './rocks.js';
-import { planShore, buildShore } from './shoreline.js';
+import { planShore, buildShore, shoreDeck } from './shoreline.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
 const MAT_CACHE = new Map();
@@ -396,7 +396,7 @@ export function islandHeightAt(layout, x, z) {
 export function walkHeightAt(layout, x, z) {
   if (Math.abs(x) < 5.4 && z > 38 && z < 84) return Math.max(1.62, islandHeightAt(layout, x, z)); // deck, or the shore where it still stands higher
   if (Math.abs(x) >= 5.4 && Math.abs(x) <= 19.4 && z >= 44 && z <= 61) return 2.26; // stone quays
-  return Math.max(0.05, islandHeightAt(layout, x, z));
+  return Math.max(0.05, shoreDeck(layout, x, z) ?? -9, islandHeightAt(layout, x, z));
 }
 
 const SIMPLE_MAT_CACHE = new Map();

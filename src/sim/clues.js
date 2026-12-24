@@ -112,7 +112,7 @@ export function chartAmongPapers(world, enemy) {
 }
 
 // ---- Sailing directions ----
-const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+export const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 /** "south-east of Havana, half a day's sail" */
 export function directions(at) {
   let best = null, bd = Infinity; for (const p of PORTS) { const q = portPosition(p), d = Math.hypot(at.x - q.x, at.z - q.z); if (d < bd) { bd = d; best = { p, q }; } }

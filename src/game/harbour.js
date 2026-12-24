@@ -19,7 +19,7 @@ export function moorShips({ scene, port, layout, origin, flagship, ocean, qualit
   const kinds = TRADERS[port.owner] || TRADERS.England, want = Math.min(detail, 1 + Math.round((port.wealth ?? 2) * 0.6));
   for (let i = 0, tries = 0; i < want && tries < 60; tries++) {
     const x = rng.pick([-1, 1]) * rng.float(34, 120), z = rng.float(105, 215), id = kinds[(i + rng.int(0, 2)) % kinds.length], cls = SHIP_BY_ID.get(id);
-    if (!cls || depth(x, z) < 4 || moored.some((m) => Math.hypot(m.x - origin.x - x, m.z - origin.z - z) < 52)) continue;
+    if (!cls || depth(x, z) < 4 || (layout.shore || []).some((f) => f.pts?.some((p) => Math.hypot(p.x - x, p.z - z) < 14 + cls.length * 0.6)) || moored.some((m) => Math.hypot(m.x - origin.x - x, m.z - origin.z - z) < 52)) continue;
     put(buildSimpleShip(scene, id, { nation: port.owner, key: `moor_${port.id}_${i}`, quality }), x, z, rng.float(-0.5, 0.5) + (rng.next() < 0.4 ? Math.PI : 0), false); i++;
   }
   for (const m of moored) m.vis.stow?.();

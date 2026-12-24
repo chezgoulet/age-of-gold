@@ -51,6 +51,28 @@ export function planShore(layout) {
   return out;
 }
 
+/** Height of a made surface under foot (mole, stilt deck, plank way, salt pan), or null. */
+export function shoreDeck(layout, x, z) {
+  for (const f of layout.shore || []) {
+    if (f.kind === 'salt') { if (Math.abs(x - f.x) < 17.6 && Math.abs(z - f.z) < 13.9) return f.y + 0.12; }
+    else if (f.kind === 'mole') {
+      const e = f.pts[f.pts.length - 1]; if (Math.hypot(x - e.x, z - e.z) < 4.4) return 2.46;
+      for (let i = 1; i < f.pts.length; i++) { const a = f.pts[i - 1], b = f.pts[i], dx = b.x - a.x, dz = b.z - a.z, u = ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz); if (u >= -0.05 && u <= 1.05 && Math.hypot(x - a.x - dx * u, z - a.z - dz * u) < 2.2) return 2.17; }
+    } else if (f.kind === 'stilts') for (let n = 0; n < f.huts.length; n++) {
+      const h = f.huts[n], side = h.yaw % 2, W = h.w / 2 + 0.6, D = h.w * 0.41 + 0.6; if (Math.abs(x - h.x) < (side ? D : W) && Math.abs(z - h.z) < (side ? W : D)) return 1.82;
+      if (n % 2 === 0) { if (Math.abs(z - h.z) < 0.6 && (x - h.x) * (x - h.shore) < 0) return 1.8; }
+      else { const p = f.huts[n - 1], u = (z - p.z) / (h.z - p.z); if (u > 0 && u < 1 && Math.abs(x - p.x - (h.x - p.x) * u) < 0.6) return 1.8; }
+    }
+  }
+  return null;
+}
+/** Where a captain stands to deal with a landmark. */
+export function shoreSpot(f) {
+  if (f.kind === 'mole') { const e = f.pts[f.pts.length - 1]; return { x: e.x, z: e.z, r: 5 }; }
+  if (f.kind === 'stilts') return { x: f.huts[0].x, z: f.huts[0].z, r: 6 };
+  return { x: f.x, z: f.z, r: { wreck: 11, salt: 19, mill: 8, tower: 8 }[f.kind] };
+}
+
 const OLD = [1.05, 0.97, 0.86], GREY = [1.15, 1.12, 1.05], STONE = [0.86, 0.82, 0.74], WET = [0.42, 0.42, 0.36], SALT = [0.92, 0.92, 0.94];
 
 function mole(k, f, detail) {

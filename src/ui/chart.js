@@ -1,4 +1,5 @@
 // The captain's chart: an ink-and-wash sheet drawn from the real coastlines.
+import { markedSail } from '../sim/landmarks.js';
 import { WORLD } from '../sim/config.js';
 import { CITIES } from '../sim/content.js';
 import { portPosition, cityPosition } from '../sim/geography.js';
@@ -54,7 +55,7 @@ export function drawChart(canvas, world) {
   // What this captain can see and reckon: sails in sight, and hoards with a map in hand.
   const mods = world.modifiers || {}, me = world.playerPos;
   if (me) for (const e of world.entities || []) {
-    if (!e.alive || Math.hypot(e.x - me.x, e.z - me.z) > 600 * Math.max(1, mods.sight || 1)) continue;
+    if (!e.alive || (Math.hypot(e.x - me.x, e.z - me.z) > 600 * Math.max(1, mods.sight || 1) && !markedSail(world, e.id))) continue;
     const x = X(e.x), y = Y(e.z); c.fillStyle = mods.charts ? FLAG[e.nation] || INK : INK; c.beginPath(); c.moveTo(x, y - 9); c.lineTo(x + 6, y + 3); c.lineTo(x - 6, y + 3); c.closePath(); c.fill();
     if (mods.charts && e.name) { c.font = 'italic 13px Georgia'; c.fillText(e.name, x + 9, y); }
   }

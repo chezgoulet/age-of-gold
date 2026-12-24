@@ -53,7 +53,7 @@ import { RNG, clamp, fmt } from '../core/rng.js';
 import { World } from '../sim/world.js';
 import { portPosition, islandReach, toOpenWater } from '../sim/geography.js';
 import { PLAYER, WORLD, TIME, SHIP, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
-import {
+import { GOOD_BY_ID,
   SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS,
   ITEM_BY_ID, GOODS, CITIES, TREASURES,
 } from '../sim/content.js';
@@ -71,6 +71,8 @@ import { DanceState, applyDanceResult, marry, marryThreshold } from '../sim/danc
 import { StealthState } from '../sim/stealth.js';
 import { LandBattle } from '../sim/landbattle.js';
 import { DigState, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, cityChainStatus } from '../sim/treasure.js';
+import { useLandmark, landmarkOffer, SPOTS } from '../sim/landmarks.js';
+import { shoreDeck, shoreSpot } from '../render/shoreline.js';
 import { fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFragment, noteLead, doorOf, doorNotes, buyChart, chartAmongPapers, giveChart, hoardDirections, cityDirections } from '../sim/clues.js';
 import { governorMissions, acceptQuest, questMarkers, notifyQuest, localErrand } from '../sim/quests.js';
 import { capturePort, factionsAtWar } from '../sim/politics.js';
@@ -1428,8 +1430,16 @@ export class Game {
     this.autosave();
   }
 
+  /** The view from the top of a tower, turning slowly along the horizon. */
+  viewFromTop(dt) {
+    const v = this._vista, cam = this.camera; if (this.freeCamera) return;
+    v.t += dt; const a = v.yaw + Math.sin(v.t * 0.12) * 0.9, lift = 13 - 9 * Math.exp(-v.t * 1.6), eye = [this.portOrigin.x + v.x + Math.sin(a) * 4, v.y + lift, this.portOrigin.z + v.z + Math.cos(a) * 4];
+    cam.lowerRadiusLimit = 1; cam.target = new Vector3(eye[0] + Math.sin(a) * 6, eye[1] - 0.6, eye[2] + Math.cos(a) * 6); cam.radius = 6; cam.alpha = Math.atan2(-Math.cos(a), -Math.sin(a)); cam.beta = 1.47;
+  }
+
   updatePort(dt, paused) {
-    if (paused) return;
+    if (paused) { if (this._vista) this.viewFromTop(dt); return; }
+    this._vista = this._deal = null;
     const w = this.world;
     const port = w.ports[w.flags.atPort];
     if (!port) { this.mode = 'sail'; return; }
@@ -1765,11 +1775,12 @@ export class Game {
         const r = Math.hypot(next.x, next.z);
         const onPier = Math.abs(next.x) < 5.4 && next.z > 38 && next.z < 84;
         const onQuay = Math.abs(next.x) >= 5.4 && Math.abs(next.x) <= 19.4 && next.z >= 44 && next.z <= 61;
-        if (!onPier && !onQuay && islandHeightAt(layout, next.x, next.z) < 0.22) ok = false; // no walking into the sea
+        const onDeck = shoreDeck(layout, next.x, next.z) != null || shoreDeck(layout, this.charPos.x, this.charPos.z) != null;
+        if (!onPier && !onQuay && shoreDeck(layout, next.x, next.z) == null && islandHeightAt(layout, next.x, next.z) < 0.22) ok = false; // no walking into the sea
         if (r > layout.islandRadius * 1.15) ok = false;
         // Cliffs and boulder slopes are too steep to climb.
         const step = Math.hypot(next.x - this.charPos.x, next.z - this.charPos.z);
-        if (!onPier && !onQuay && r > layout.plateau && step > 1e-4
+        if (!onPier && !onQuay && !onDeck && r > layout.plateau && step > 1e-4
           && (islandHeightAt(layout, next.x, next.z) - islandHeightAt(layout, this.charPos.x, this.charPos.z)) / step > 1.25) ok = false;
       }
       if (ok) { this.charPos.x = next.x; this.charPos.z = next.z; }
@@ -1877,6 +1888,7 @@ export class Game {
     // Daughter, and the governor's door.
     const daughter = DAUGHTER_BY_ID.get(port.daughterId);
     if (daughter) candidates.push({ id: 'daughter', label: daughter.name, x: points.daughter?.x || 0, z: points.daughter?.z || 0, r: 3.5 });
+    for (const f of layout.shore || []) candidates.push({ id: `shore:${f.kind}`, label: SPOTS[f.kind], ...shoreSpot(f) });
     let best = null, bd = Infinity;
     for (const c of candidates) {
       const d = Math.hypot(c.x - this.charPos.x, c.z - this.charPos.z);
@@ -1905,13 +1917,14 @@ export class Game {
         mark: part ? `${termsFor(this.world, part).ask}${termsFor(this.world, part).cost ? ` (${termsFor(this.world, part).cost}g)` : ''}` : '',
         plaza: 'ask an old hand for the story of the place', chief: 'Speak to the cacique', mission: 'Visit the mission', shaman: 'Speak to the shaman',
       };
-      this.ui.prompt(`<b>${best.label}</b> — ${labels[best.id] || 'interact'} <kbd>E</kbd>`);
+      this.ui.prompt(`<b>${best.label}</b> — ${labels[best.id] || (best.id.startsWith('shore:') ? landmarkOffer(this.world, port.id, best.id.slice(6)).ask : 'interact')} <kbd>E</kbd>`);
       if (this.input.consume('interact')) this.interact(best.id, port);
     } else this.ui.prompt(null);
   }
 
   interact(id, port) {
     const w = this.world;
+    if (id.startsWith('shore:')) { this.useShore(id.slice(6), port); return; }
     switch (id) {
       case 'market': this.openMarket(port.id); break;
       case 'tavern': this.openTavern(port.id); break;
@@ -1925,6 +1938,22 @@ export class Game {
       case 'dock': this.cross(this.world.ship.name, 'Back aboard.', () => this.leavePort()); break;
       default: this.ui.toast('Nothing here but gulls and gossip.', 'info'); break;
     }
+  }
+
+  /** Search the wreck, climb the tower, deal at the pans. */
+  useShore(kind, port, share = 0) {
+    const o = landmarkOffer(this.world, port.id, kind);
+    if (o.good && o.ready && o.qty > 0 && !share) {
+      const half = Math.max(1, Math.floor(o.qty / 2)), full = GOOD_BY_ID.get(o.good).name.toLowerCase(); this._deal = { kind, port, half: o.qty > 1 };
+      this.ui.dialogue({ speaker: SPOTS[kind], text: `“${o.qty} tons of ${full} I can let you have, at ${o.price} gold the ton. You will not see that price in town.”`, choices: [{ text: `Take ${o.qty} tons for ${o.cost} gold.` }, ...(o.qty > 1 ? [{ text: `Take ${half} for ${half * o.price} gold.` }] : []), { text: 'Not today.' }] });
+      return;
+    }
+    const res = useLandmark(this.world, port.id, kind, share || 1); if (!res.ok) { this.ui.toast(res.text, 'info', 4000); return; }
+    this.audio.sfx(res.chart || kind === 'wreck' ? 'discover' : res.cost ? 'coin' : 'click');
+    if (kind === 'tower' || kind === 'mole') { const f = this.portVisual.layout.shore.find((q) => q.kind === kind), e = f.pts?.at(-1) || f; this._vista = { x: e.x, y: f.pts ? 0 : f.y, z: e.z, t: 0, yaw: Math.atan2(e.x * 0.6, e.z + 40) }; }
+    this.ui.dialogue({ speaker: SPOTS[kind], text: res.text, choices: [{ text: kind === 'tower' ? 'Down again.' : kind === 'mole' ? 'Much obliged.' : 'Good.' }] });
+    if (res.sails?.length) this.ui.toast('Pricked on your chart for three days.', 'info', 4000);
+    this.autosave?.();
   }
 
   /** Be shown a part of a map, and told who has the next. */
@@ -3656,6 +3685,7 @@ export class Game {
   }
 
   handleDialogueChoice(idx) {
+    if (this._deal) { const { kind, port, half } = this._deal; this._deal = null; this.ui.hideDialogue(); if (idx === 0 || (idx === 1 && half)) this.useShore(kind, port, idx ? 0.5 : 1); return; }
     if (this._tale) {
       const { port, speaker, told } = this._tale; this._tale = null;
       if (!told && idx === 0) this.tellTale(port, speaker); else this.ui.hideDialogue();
