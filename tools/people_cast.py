@@ -5,7 +5,7 @@ pattern serves many townsfolk.
 """
 EYES = ('eyes', 'low-poly', {'cap': 400, 'rough': 0.15})
 def hair(n, **k): return ('hair', n, {'cap': k.pop('cap', 2200), **k})
-def brow(n='eyebrow010', **k): return ('eyebrows', n, {'cap': 200, **k})
+def brow(n='eyebrow010', **k): return ('eyebrows', n, {'cap': 200, 'gain': (1.7, 1.4, 1.2), **k})
 def tache(**k): return ('clothes', 'rehmanpolanski_moustac', {'cap': 500, 'open': True, **k})
 def beard(n='rehmanpolanski_beard', **k): return ('clothes', n, {'cap': 1200, 'open': True, **k})
 def man(**k): return dict(dict(gender=1.0, age=0.5, muscle=0.55, weight=0.5, proportions=0.6, height=0.52), **k)

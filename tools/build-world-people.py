@@ -12,6 +12,7 @@ import bpy, bmesh, sys, os, json, math, struct, importlib, io
 import numpy as np
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 from mathutils import noise as mnoise
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -188,7 +189,7 @@ class Body:
             t = (np.array(co), np.array(no), np.array(ar), np.array(le), w, F2, UV2)
         s.cache[group] = t; return t
 
-    def cut(s, group, keep, offset, name, mat, wrinkle=0.004, smooth=0, rim=0.004, subdiv=0, z=(), arm=(), leg=(), snap=None):
+    def cut(s, group, keep, offset, name, mat, wrinkle=0.004, smooth=0, rim=0.004, subdiv=0, z=(), arm=(), leg=(), snap=None, carve=None):
         """Lift faces of a helper group off the body into a garment. Edges near the given heights or limb stations are cut there exactly."""
         CO, NO, AR, LE, WT, FA, UV = s.topo(group); s.cw = WT; idx = {}; faces = []; uvs = []
         for f, u in zip(FA, UV):
@@ -218,7 +219,21 @@ class Body:
         o = obj_from(co, faces, name, gr); o.data.materials.append(mat)
         uv = o.data.uv_layers.new(name='src')
         for i, q in enumerate(uvs): uv.data[i].uv = q
+        if carve: s.slit(o, *carve)
         s.finish(o, smooth, rim, subdiv); return o
+
+    @staticmethod
+    def slit(o, vz, lean, half, top, fy):
+        """Open the neck of a garment with straight cuts: a V down the breast to vz, and level with top behind."""
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        chest = lambda f: (c := f.calc_center_median()).y < fy + 0.02 and c.z > vz - 0.06 and abs(c.x) < 0.16
+        for sg in (1, -1): # the line x = sg * ((z - vz) * lean + half)
+            g = [f for f in bm.faces if chest(f)]; g += list({e for f in g for e in f.edges}) + list({v for f in g for v in f.verts})
+            bmesh.ops.bisect_plane(bm, geom=g, plane_co=Vector((sg * half, 0, vz)), plane_no=Vector((sg, 0, -lean)).normalized(), dist=1e-4)
+        bmesh.ops.bisect_plane(bm, geom=list(bm.faces) + list(bm.edges) + list(bm.verts), plane_co=Vector((0, fy + 0.02, 0)), plane_no=Vector((0, 1, 0)), dist=1e-4) # square behind the neck
+        if top: bmesh.ops.bisect_plane(bm, geom=list(bm.faces) + list(bm.edges) + list(bm.verts), plane_co=Vector((0, 0, top)), plane_no=Vector((0, 0, 1)), dist=1e-4)
+        gone = [f for f in bm.faces if (chest(f) and abs((c := f.calc_center_median()).x) < (c.z - vz) * lean + half) or (top and f.calc_center_median().z > top)]
+        bmesh.ops.delete(bm, geom=gone, context='FACES'); bm.to_mesh(o.data); bm.free()
 
     def panel(s, name, mat, top, bot, half, offset, wrinkle=0.005, rim=0.004, nu=18, nv=26):
         """A squared cloth hung over the front of the skirt helper: its own grid, so the edges are cut straight. half(z) is the half width in metres."""
@@ -393,11 +408,11 @@ def dress(B, spec):
         def keep(c, a, l, f):
             if l > 0.3 or c[2] < W - 0.07 * k: return False
             if a > ln: return False
-            return not (front(c) and c[2] > vz and abs(c[0]) < (c[2] - vz) * 0.62 + 0.012)
-        add(B.cut('helper-tights', keep, lambda p, a, l: 0.006 + 0.004 * max(0, a) if 'coat' in g and a < g['coat'].get('sleeve', 1.74) - 0.04 else 0.010 + (0.017 * s.get('puff', 1) * bell(a, 0.2, ln + 0.02) if a > 0 else 0.004), 'shirt', material('shirt', s['color'], kind=s.get('kind', 'linen'), tint=s.get('tint', 0), stripe=s.get('stripe')), wrinkle=0.002 if 'coat' in g else 0.008, smooth=1, arm=(ln,)))
+            return True
+        add(B.cut('helper-tights', keep, lambda p, a, l: 0.006 + 0.004 * max(0, a) if 'coat' in g and a < g['coat'].get('sleeve', 1.74) - 0.04 else 0.010 + (0.017 * s.get('puff', 1) * bell(a, 0.2, ln + 0.02) if a > 0 else 0.004), 'shirt', material('shirt', s['color'], kind=s.get('kind', 'linen'), tint=s.get('tint', 0), stripe=s.get('stripe')), wrinkle=0.002 if 'coat' in g else 0.008, smooth=1, arm=(ln,), carve=(vz, 0.62, 0.012, None, J['neck_01'][1])))
     if 'waistcoat' in g:
         vz = NK - 0.17 * k; hem = C + 0.02 * k
-        add(B.cut('helper-tights', lambda c, a, l, f: a < 0.09 and c[2] > hem and c[2] < NK + 0.0 and not (front(c) and c[2] > vz and abs(c[0]) < (c[2] - vz) * 0.55 + 0.01), lambda p, a, l: 0.021 + 0.02 * max(0, W - p[2]) * 3, 'waistcoat', material('waistcoat', g['waistcoat'], kind=g.get('waistkind', 'wool'), tint=g.get('waisttint', 0), stripe=g.get('waiststripe')), wrinkle=0.003, smooth=2, z=(hem,)))
+        add(B.cut('helper-tights', lambda c, a, l, f: a < 0.09 and c[2] > hem and c[2] < NK + 0.06, lambda p, a, l: 0.021 + 0.02 * max(0, W - p[2]) * 3, 'waistcoat', material('waistcoat', g['waistcoat'], kind=g.get('waistkind', 'wool'), tint=g.get('waisttint', 0), stripe=g.get('waiststripe')), wrinkle=0.003, smooth=2, z=(hem,), arm=(0.09,), carve=(vz, 0.55, 0.01, NK + 0.04, J['neck_01'][1] + 0.045)))
     if 'coat' in g:
         s = g['coat']; cm = material('coat', s['color'], kind=s.get('kind', 'wool'), tint=s.get('tint', 1)); hem = s.get('hem', KN + 0.05); ln = s.get('sleeve', 1.74); open_ = s.get('open', 0.055) * k
         gap = lambda z: open_ * (0.75 + max(0, W + 0.1 - z) * 1.1 + max(0, z - (NK - 0.12 * k)) * 1.6)
@@ -463,18 +478,23 @@ def dress(B, spec):
         add(B.cut('body', lambda c, a, l, f: NK - 0.012 < c[2] < NK + 0.052 * k and a < 0.02 and abs(c[0]) < 0.09, lambda p, a, l: 0.017, 'collar', material('collar', g['cravat'], kind='linen', dirt=0), wrinkle=0.003, rim=0.004))
     if g.get('baldric'):
         # Up the chest from the right hip, over the left shoulder by the neck, and down the back.
-        trees = [BVHTree.FromPolygons([v.co for v in o.data.vertices], [q.vertices for q in o.data.polygons]) for o in out]; cy = J['spine_03'][1]; sg = 1 if J['hand_l'][0] > 0 else -1
-        def hit(o0, d): hs = [h for t in trees if (h := t.ray_cast(Vector(o0), Vector(d), 1.2)[0]) is not None]; return np.array(min(hs, key=lambda h: (h - Vector(o0)).length)) if hs else None
+        trees = [BVHTree.FromPolygons([v.co for v in o.data.vertices], [q.vertices for q in o.data.polygons]) for o in out] + [BVHTree.FromPolygons([Vector(c) for c in B.co], [f for f in B.topo('body')[5] if all(B.arm[i] < 0.1 for i in f)])]; cy = J['spine_03'][1]; sg = 1 if J['hand_l'][0] > 0 else -1
+        def hit(o0, d):
+            hs = [h for t in trees if (h := t.ray_cast(Vector(o0), Vector(d), 1.2))[0] is not None]
+            if not hs: return None
+            h = min(hs, key=lambda h: h[3]); m = np.array(h[1]); return np.array(h[0]), m if np.dot(m, d) < 0 else -m
         way = []
         for t in np.linspace(0, 1, 15): way.append(((sg * (-0.13 + 0.225 * t) * k, -1, W + (NK - 0.045 * k - W) * t), (0, 1, 0)))
         for y in np.linspace(-0.045, 0.055, 6): way.append(((sg * 0.098 * k, cy + y * k, NK + 0.25), (0, 0, -1)))
         for t in np.linspace(1, 0, 15): way.append(((sg * (-0.13 + 0.225 * t) * k, 1, W + (NK - 0.045 * k - W) * t), (0, -1, 0)))
         for y in np.linspace(0.05, -0.05, 4): way.append(((-sg * 0.27 * k, J['spine_01'][1] + y * k, W), (sg, 0, 0)))
-        pts = [(h, -np.array(d, float)) for o0, d in way if (h := hit(o0, d)) is not None]; n = len(pts); P = np.array([h + d * 0.006 for h, d in pts])
-        for _ in range(3): Q = (np.roll(P, 1, 0) + 2 * P + np.roll(P, -1, 0)) / 4; D = np.array([d for _, d in pts]); P = P + D * np.maximum(0, ((Q - P) * D).sum(1))[:, None] + (Q - P - D * ((Q - P) * D).sum(1)[:, None])
+        hs = [(h[0], -np.array(d, float), h[1]) for o0, d in way if (h := hit(o0, d)) is not None]; pts = [h[:2] for h in hs]; n = len(pts); lie = np.array([h[2] for h in hs])
+        for _ in range(3): lie = np.roll(lie, 1, 0) + 2 * lie + np.roll(lie, -1, 0); lie /= np.linalg.norm(lie, axis=1)[:, None]
+        P = np.array([h + d * 0.006 for h, d in pts])
+        for _ in range(16): Q = (np.roll(P, 1, 0) + 2 * P + np.roll(P, -1, 0)) / 4; D = np.array([d for _, d in pts]); P = P + D * np.maximum(0, ((Q - P) * D).sum(1))[:, None] + (Q - P - D * ((Q - P) * D).sum(1)[:, None])
         T = np.roll(P, -1, 0) - np.roll(P, 1, 0); V = []
         for i in range(n):
-            nn = pts[i][1]; w = np.cross(T[i], nn); w = w / (np.linalg.norm(w) + 1e-9) * 0.021 * k; V += [tuple(P[i] + w), tuple(P[i] - w)]
+            nn = lie[i]; w = np.cross(T[i], nn); w = w / (np.linalg.norm(w) + 1e-9) * 0.021 * k; V += [tuple(P[i] + w), tuple(P[i] - w)]
         F = [(2 * i, 2 * i + 1, 2 * ((i + 1) % n) + 1, 2 * ((i + 1) % n)) for i in range(n)]
         nrm = np.cross(np.array(V[1]) - np.array(V[0]), np.array(V[3]) - np.array(V[0]))
         if np.dot(nrm, pts[0][1]) < 0: F = [f[::-1] for f in F]
@@ -774,14 +794,23 @@ def split(o, thr, lap=0.0):
 
 def arrays(o):
     """Split to unique (vertex, uv) corners. Also says which part each belongs to."""
-    me = o.data; pt = me.uv_layers.get('part'); T = []; me.calc_loop_triangles(); uv = me.uv_layers['atlas'].data; gn = [g.name for g in o.vertex_groups]; key = {}; P, N, U, W, I = [], [], [], [], []
+    me = o.data; pt = me.uv_layers.get('part'); T = []; me.calc_loop_triangles(); uv = me.uv_layers['atlas'].data; gn = [g.name for g in o.vertex_groups]; key = {}; P, N, U, W, I, M = [], [], [], [], [], []
     cn = me.corner_normals
     for t in me.loop_triangles:
         for li in t.loops:
             vi = me.loops[li].vertex_index; q = uv[li].uv; nn = cn[li].vector; k = (vi, round(q.x, 5), round(q.y, 5), round(nn.x, 2), round(nn.y, 2), round(nn.z, 2)); j = key.get(k)
-            if j is None: j = key[k] = len(P); v = me.vertices[vi]; P.append(v.co[:]); N.append(nn[:]); U.append((q.x, 1 - q.y)); W.append({gn[g.group]: g.weight for g in v.groups if g.weight > 1e-4}); T.append(round(pt.data[li].uv.x * 8) if pt else 0)
+            if j is None: j = key[k] = len(P); v = me.vertices[vi]; P.append(v.co[:]); N.append(nn[:]); U.append((q.x, 1 - q.y)); W.append({gn[g.group]: g.weight for g in v.groups if g.weight > 1e-4}); T.append(round(pt.data[li].uv.x * 8) if pt else 0); M.append(me.materials[t.material_index].name.split('_')[0].split('.')[0])
             I.append(j)
-    o['tags'] = T; return np.array(P), np.array(N), np.array(U, np.float32), W, np.array(I, np.uint32)
+    N = np.array(N); kind = np.array(M)
+    for q in ('hair', 'skin'):
+        ix = np.nonzero(kind == q)[0]
+        if not len(ix): continue
+        tree = KDTree(len(ix))
+        for n, i in enumerate(ix): tree.insert(P[i], n)
+        tree.balance(); old = N.copy()
+        for i in ix:
+            near = [ix[n] for _, n, _ in tree.find_range(P[i], 0.0015)]; near = [n for n in near if old[n] @ old[i] > 0.3]; v = old[near].sum(0); N[i] = v / (np.linalg.norm(v) + 1e-9)
+    o['tags'] = T; return np.array(P), N, np.array(U, np.float32), W, np.array(I, np.uint32)
 
 
 def write_glb(path, lods, imgs, names, parent, G, D):
@@ -916,6 +945,10 @@ def make(name, spec, rig):
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin=0.003, margin_method='FRACTION'); bpy.ops.object.mode_set(mode='OBJECT')
     im = bake(o, name)
     sound = spread(o, tag, lambda t: t == 'skin'); others = spread(o, tag, lambda t: t != 'skin') & ~sound; mended = 0
+    uv = me.uv_layers['atlas']; brows = spread(o, tag, lambda t: t == 'eyebrows'); face = np.array([p.index for p in me.polygons if tag[me.materials[p.material_index].name] == 'skin' and p.center.z > B.head()[0][2] - 0.05 and p.center.y < B.head()[0][1] - 0.05])
+    if brows.any() and len(face):
+        at = np.array([np.mean([uv.data[li].uv[:] for li in me.polygons[f].loop_indices], 0) for f in face]) * ATLAS; tone = np.median(im['color'][np.clip(ATLAS - at[:, 1], 0, ATLAS - 1).astype(int), np.clip(at[:, 0], 0, ATLAS - 1).astype(int)], 0)
+        a = im['alpha'][brows]; w = np.clip((a - 0.15) / 0.75, 0, 1)[:, None]; im['color'][brows] = im['color'][brows] * w + tone * 0.8 * (1 - w); im['alpha'][brows] = np.where(a > 0.22, 1, 0)
     names, parent, G = rig; lods = {}; tris = {}; tags = b''
     for lod, cap in (('lod0', spec.get('tris', 11000) + (2600 if loose else 0)), ('lod1', 2900 if loose else 2400)):
         c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c); n = sum(len(p.vertices) - 2 for p in c.data.polygons)
