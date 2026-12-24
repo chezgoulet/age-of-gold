@@ -33,7 +33,7 @@ export class DuelState {
       weapon: weapon || sword || null,
       sword: sword || null,
       firearm: firearm || null,
-      recover: 0, lastStance: null, crate: crateAvailable, rope: ropeAvailable, ropeTimer: 0, tauntTimer: 0,
+      recover: 0, parryLock: 0, lastStance: null, crate: crateAvailable, rope: ropeAvailable, ropeTimer: 0, tauntTimer: 0,
       exhaustFlash: 0,
     };
     this.enemy = {
@@ -71,7 +71,8 @@ export class DuelState {
     const p = this.player, e = this.enemy;
     p.ropeTimer = Math.max(0, (p.ropeTimer || 0) - dt); p.tauntTimer = Math.max(0, (p.tauntTimer || 0) - dt);
     p.recover = Math.max(0, (p.recover || 0) - dt);
-    p.parryTimer = Math.max(0, p.parryTimer - dt);
+    p.parryLock = Math.max(0, (p.parryLock || 0) - dt);
+    if (p.parryTimer > 0) { p.parryTimer = Math.max(0, p.parryTimer - dt); if (p.parryTimer <= 0) p.parryLock = 0.45; } // a parry at nothing leaves the blade out of line
     p.dodgeTimer = Math.max(0, p.dodgeTimer - dt);
     p.stagger = Math.max(0, p.stagger - dt);
     p.guardBroken = Math.max(0, p.guardBroken - dt);
@@ -100,6 +101,7 @@ export class DuelState {
         }
       }
     }
+    if (this.raider) this.updateRaider(dt);
     // Resolve a telegraphed attack.
     if (e.attackQueued) {
       e.windup -= dt;
@@ -126,8 +128,26 @@ export class DuelState {
     e.windupMax = clamp(1.05 - e.skill * 0.04 - this.difficulty * 0.05, 0.45, 1.1);
     e.windup = e.windupMax;
     e.stamina = Math.max(0, e.stamina - 12);
-    e.feint = e.skill > 7 && this.rng.next() < (e.skill - 7) * 0.09; // masters show you one line and cut another
-    this.emit('telegraph', { stance, windup: e.windupMax });
+    e.chain = false; e.heavy = e.skill >= 5 && this.rng.next() < 0.1 + (e.skill - 5) * 0.025; if (e.heavy) e.windup = e.windupMax = e.windupMax * 1.2;
+    e.feint = !e.heavy && e.skill > 7 && this.rng.next() < (e.skill - 7) * 0.09; // masters show you one line and cut another
+    this.emit('telegraph', { stance, windup: e.windupMax, heavy: e.heavy });
+  }
+  /** A second cut straight after the first, on another line. */
+  chainAttack(from) {
+    const e = this.enemy, other = STANCES.filter((q) => q !== from); e.attackQueued = true; e.feint = e.heavy = false; e.chain = true; e.telegraphStance = other[Math.floor(this.rng.next() * other.length)]; e.windup = e.windupMax = 0.72 - e.skill * 0.02; e.stamina = Math.max(0, e.stamina - 8);
+    this.emit('telegraph', { stance: e.telegraphStance, windup: e.windupMax, chain: true });
+  }
+
+  /** Somebody else's blade: a sailor comes at you from the side while you are busy. */
+  sendRaider(side = this.rng.next() < 0.5 ? 'left' : 'right') {
+    if (!this.active || this.raider || this.enemy.attackQueued) return false;
+    this.raider = { stance: side, windup: 1.15, max: 1.15 }; this.enemy.actionTimer = Math.max(this.enemy.actionTimer, 1.7); this.emit('raider', { stance: side }); return true;
+  }
+  updateRaider(dt) {
+    const p = this.player, r = this.raider; if ((r.windup -= dt) > 0) return; this.raider = null;
+    const met = p.dodgeTimer > 0 ? 'dodged' : p.guard === r.stance && p.guardBroken <= 0 ? 'beaten' : null; if (p.parryTimer > 0) p.parryTimer = p.parryLock = 0;
+    if (met) { if (met === 'beaten') p.stamina = Math.max(0, p.stamina - 6); this.emit('raiderMet', { how: met, stance: r.stance }); return; }
+    const damage = Math.round(8 * this.difficulty + this.rng.next() * 5); p.hp = Math.max(0, p.hp - damage); this.emit('raiderHit', { damage, stance: r.stance });
   }
 
   resolveEnemyAttack() {
@@ -138,9 +158,9 @@ export class DuelState {
     if (p.dodgeTimer > 0) {
       result = 'dodged';
       this.emit('dodged', { stance });
-    } else if (p.parryTimer > 0) {
+    } else if (p.parryTimer > 0 && p.guard === stance) {
       result = 'parried';
-      p.parries++;
+      p.parries++; p.parryLock = 0;
       e.stagger = 1.1;
       e.stamina = Math.max(0, e.stamina - 22);
       p.stamina = Math.max(0, p.stamina - 10);
@@ -150,6 +170,10 @@ export class DuelState {
         e.hp = Math.max(0, e.hp - 8);
         this.emit('riposte', { damage: 8 });
       }
+      p.parryTimer = 0;
+    } else if (p.guard === stance && p.guardBroken <= 0 && e.heavy) {
+      result = 'smashed'; const dmg = Math.round(this.enemyDamage() * 0.5); // a blow like that goes through a guard: parry it or be elsewhere
+      p.hp = Math.max(0, p.hp - dmg); p.stamina = Math.max(0, p.stamina - 24); p.guardBroken = 0.9; this.emit('smashed', { damage: dmg, stance });
     } else if (p.guard === stance && p.guardBroken <= 0) {
       result = 'blocked';
       p.stamina = Math.max(0, p.stamina - 14);
@@ -157,13 +181,15 @@ export class DuelState {
       if (p.stamina <= 0) { p.guardBroken = 1.2; this.emit('guardBroken'); }
     } else {
       result = 'hit';
-      const dmg = this.enemyDamage();
+      const wrong = p.parryTimer > 0; if (wrong) { p.parryTimer = 0; p.parryLock = 0.45; }
+      const dmg = Math.round(this.enemyDamage() * (e.heavy ? 1.35 : e.chain ? 0.7 : 1));
       p.hp = Math.max(0, p.hp - dmg);
       e.hits++;
-      this.emit('hit', { damage: dmg, stance, hp: p.hp });
+      this.emit('hit', { damage: dmg, stance, hp: p.hp, wrong });
     }
+    const again = (result === 'blocked' || result === 'dodged') && !e.chain && e.skill >= 6 && e.stamina > 20 && this.rng.next() < (e.skill - 5) * 0.09;
     e.actionTimer = this.rng.float(0.7, 1.9);
-    e.telegraphStance = null;
+    e.telegraphStance = null; e.heavy = false; if (again) this.chainAttack(stance);
     this.history.push({ t: this.time, attacker: 'enemy', result, stance });
     return result;
   }
@@ -226,7 +252,7 @@ export class DuelState {
   }
 
   parry() {
-    if (!this.active || this.player.stagger > 0) return false;
+    if (!this.active || this.player.stagger > 0 || this.player.parryLock > 0) return false;
     if (!this.spendStamina(8)) return false;
     const sw = this.player.sword || this.player.weapon || {};
     const window = clamp(0.42 + (sw.parryWindow || 0), 0.35, 0.9);

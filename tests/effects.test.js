@@ -88,7 +88,7 @@ describe('promised effects', () => {
     const wins = (mods, foe, hp = 230) => { let n = 0; for (let s = 0; s < 120; s++) {
       const r = new RNG(s), pl = { skills: [], items: { cutlass: 1 }, equipped: { weapon: 'cutlass' }, stats: {} };
       const d = new DuelState({ player: { skill: duelSkill(pl, mods), stamina: mods.stamina }, enemy: { skill: foe, hp }, rng: r.next.bind(r), loadout: effectiveLoadout(pl, mods), modifiers: mods });
-      for (let i = 0; i < 3000 && d.active; i++) { d.update(1 / 20); if (d.enemy.attackQueued && d.enemy.windup < 0.25 && d.player.parryTimer <= 0 && r.next() < 0.12) d.parry(); else if (d.player.recover <= 0 && d.player.stamina > 30 && r.next() < 0.12) d.attack(['high', 'mid', 'low', 'left', 'right'][Math.floor(r.next() * 5)]); }
+      for (let i = 0; i < 3000 && d.active; i++) { d.update(1 / 20); if (d.enemy.attackQueued && d.enemy.windup < 0.25 && d.player.parryTimer <= 0 && r.next() < 0.12) { d.setGuard(d.enemy.telegraphStance); d.parry(); } else if (d.player.recover <= 0 && d.player.stamina > 30 && r.next() < 0.12) d.attack(['high', 'mid', 'low', 'left', 'right'][Math.floor(r.next() * 5)]); }
       if (d.outcome === 'win') n++; } return n; };
     const foe = captainSkillFor({ kind: 'pirate' }), none = wins({}, foe);
     expect(wins(derivedStats({ specialty: 'Swordfighting', skills: [], items: {} }, null), foe)).toBeGreaterThan(none);

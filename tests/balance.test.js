@@ -10,8 +10,8 @@ function bout(du, rng, good) {
   let cd = 0, answered = false;
   for (let i = 0; i < 6000 && du.active; i++) {
     cd -= 0.05; const e = du.enemy;
-    if (e.attackQueued && e.windup < (good ? 0.32 : 0.4) && e.windup > 0 && !answered) { answered = true; const r = rng.next(); if (r < (good ? 0.72 : 0.38)) du.parry(); else if (r < (good ? 0.85 : 0.5)) du.setGuard(e.telegraphStance); }
-    if (!e.attackQueued) answered = false;
+    if (e.attackQueued && e.windup < (good ? 0.32 : 0.4) && e.windup > 0 && !answered) { answered = true; const r = rng.next(); if (r < (good ? 0.72 : 0.38)) { du.setGuard(e.telegraphStance); du.parry(); } else if (r < (good ? 0.85 : 0.5)) du.setGuard(e.telegraphStance); }
+    if (!e.attackQueued) { answered = false; du.setGuard('mid'); }
     if (cd <= 0 && !(good && e.attackQueued) && du.player.stamina > (good ? 35 : 22)) {
       cd = (good ? 0.6 : 0.5) + rng.next() * (good ? 0.3 : 0.7); const s = ['high', 'mid', 'low', 'left', 'right'].filter((q) => q !== e.guard);
       if (good && rng.next() < 0.22 && e.guardBroken <= 0) { du.feint(); cd = 0.25; } else du.attack(s[Math.floor(rng.next() * 4)]);

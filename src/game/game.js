@@ -65,15 +65,16 @@ import { GOOD_BY_ID,
 } from '../sim/content.js';
 import { addFame, derivedStats, learnSkill, retirementSummary, createHeir, pushLog } from '../sim/player.js';
 import { trade, priceFor, victual, borrow, repay, deposit, withdraw, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, buyItem, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
-import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder } from '../sim/crew.js';
+import { hireCrew, hireSpecialist, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder, crewVigour } from '../sim/crew.js';
 import { strikeAngle } from '../sim/combat.js';
 import { Consorts } from './consorts.js';
 import { SeaGuns } from './seaguns.js';
+import { DeckFight, mettleOf } from '../sim/deckfight.js';
 import { battery } from '../sim/gunnery.js';
 import { lightWindows } from '../render/architecture.js';
 import { sailFoe, captainSkill, bears, reloadTime, ESCAPE_RANGE } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
-import { resolveBroadside, resolveBoarding, deedWorth, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
+import { resolveBroadside, deedWorth, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
 import { DanceState, applyDanceResult, marry, marryThreshold } from '../sim/dance.js';
 import { StealthState } from '../sim/stealth.js';
@@ -92,6 +93,8 @@ import { t, setLocale } from '../core/i18n.js';
 
 const NATION_COLORS = { England: '#c9463f', France: '#4a6fbf', Spain: '#d8b13c', Netherlands: '#e08a3c', Pirate: '#6c6c6c', Native: '#5f8a4c' };
 
+/** Which way a cut on each line swings. */
+const CUT = { high: 'swordHeavy', mid: 'swordAttackC', low: 'swordAttackB', left: 'swordAttackB', right: 'swordAttack' };
 const TAUNTS = ['You fence like a clerk!', 'Is that a sword or a soup spoon?', 'My grandmother parries better, and she is dead!', 'Strike, sir, or strike your colours!', 'I have had harder fights with a hammock!', 'Shall I wait while you find the sharp end?'];
 
 // How each story rival is cast.
@@ -544,7 +547,7 @@ export class Game {
     const dialogueOpen = !!this.ui.dialogueEl && !this.ui.dialogueEl.classList.contains('hidden');
     this.uiPaused = uiOpen || dialogueOpen;
     // The mouse steers the eye on foot and nowhere else, and is handed back the moment there is something to click.
-    this.input.wantLock = !this.uiPaused && !this.crossing && !this.room && ['port', 'stealth', 'city', 'treasure'].includes(this.mode); // not in a land battle: there the pointer gives the orders
+    this.input.wantLock = !this.uiPaused && !this.crossing && !this.room && ['port', 'stealth', 'city', 'treasure', 'duel'].includes(this.mode); // not in a land battle: there the pointer gives the orders
     if (this.input.pointerLocked && !this.input.wantLock) this.input.releaseLock();
     if (this.mode === 'title' || this.mode === 'boot') {
       this.sky?.update(dt, this.world || makeDummyWorld(), this.camera, { x: 0, z: 0 });
@@ -1294,18 +1297,18 @@ export class Game {
     const loadout = effectiveLoadout(w.player, w.modifiers);
     const duel = new DuelState({
       player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina },
-      enemy: { skill: captainSkillFor(enemy), name: `Captain of the ${enemy.name}`, hp: 80 + enemy.crewMax * 0.3 },
+      enemy: { skill: captainSkillFor(enemy), name: `Captain of the ${enemy.name}`, hp: 150 + enemy.crewMax * 0.35 },
       rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy,
       loadout, modifiers: w.modifiers,
       crateAvailable: true,
     });
-    // Crew melee first.
-    const bomb = w.player.items.grenado > 0; if (bomb) { if (--w.player.items.grenado <= 0) delete w.player.items.grenado; this.ui.toast('A grenado goes over the rail ahead of you.', 'info', 2600); }
-    const boarding = resolveBoarding(w, w.ship, enemy, { modifiers: w.modifiers, rng: w.rng, stunned: bomb });
-    this.ui.toast(`Grappling hooks bite. Your crew takes ${boarding.atkLoss}, the enemy ${boarding.defLoss}.`, 'info', 5000);
+    const their = mettleOf(enemy), hands = w.ship.hands || [];
+    const fight = new DeckFight({ rng: w.rng, front: clamp(Math.round((SHIP_BY_ID.get(enemy.shipClass || enemy.classId)?.beam || 6) * 1.3), 6, 14),
+      mine: { crew: Math.max(1, w.ship.crew - 1), hands, skill: 1 + (w.modifiers.crewFight || 0), nerve: 34 + (w.ship.morale ?? 50) * 0.42, vigour: crewVigour(w.ship) }, theirs: { crew: enemy.crew, ...their } });
+    this.ui.toast('Grappling hooks bite, and your people go over the rail with you!', 'info', 4000);
     this.audio.sfx('board');
     this.replay?.event('board', `Boarding the ${enemy.name}`);
-    this.boardContext = { enemy, boarding };
+    this.boardContext = { enemy, fight, crew0: w.ship.crew };
     this.startDuelMode({
       duel,
       context: 'boarding',
@@ -1319,12 +1322,11 @@ export class Game {
   finishBoarding(result) {
     const ctx = this.boardContext;
     if (!ctx) { this.mode = 'sail'; return; }
-    const { enemy } = ctx; this._battleLost = (this._battleLost || 0) + (ctx.boarding.atkLoss || 0); this.reviveFallen();
+    const { enemy } = ctx; this.reviveFallen(); this.countTheDead(ctx, result.outcome === 'win');
     if (result.outcome === 'win') {
       this.ui.banner(`${enemy.name} is taken!`);
       this.audio.sfx('treasure');
       this.world.awardFame(3 * deedWorth(this.world, enemy), `Boarded ${enemy.name}`, 'boarded');
-      this.world.ship.crew = Math.max(1, this.world.ship.crew - Math.floor((ctx.boarding.atkLoss || 0) * 0.5));
       const loot = salvageShip(this.world, enemy, { playerWon: true }); this.praise();
       const prize = addPrizeToFleet(this.world, { ...enemy, hull: Math.max(1, enemy.hull) });
       this.lastBoarding = { ok: prize.ok, reason: prize.reason, fleet: this.world.fleet.length };
@@ -1347,7 +1349,7 @@ export class Game {
       this.audio.setMode('sail', 0.4);
     } else {
       this.ui.banner('You are driven back!');
-      this.world.ship.crew = Math.max(1, Math.floor(this.world.ship.crew * 0.7));
+      this.world.ship.crew = Math.max(1, Math.floor(this.world.ship.crew * 0.88)); // some never got back over the rail
       this.world.ship.morale = Math.max(0, this.world.ship.morale - 12);
       this.world.player.gold = Math.floor(this.world.player.gold * 0.9);
       this.ui.toast('You are carried back to your own deck, bleeding and beaten. The prize escapes.', 'bad', 7000);
@@ -1357,6 +1359,39 @@ export class Game {
       this.audio.setMode('tense', 0.3);
     }
     this.boardContext = null;
+  }
+
+  /** The butcher's bill, by name where there is a name. */
+  countTheDead(ctx, won) {
+    const f = ctx.fight; if (!f) return; const s = this.world.ship, mine = f.losses(0); ctx.enemy.crew = Math.max(won ? 1 : 0, f.standing(1));
+    const gone = Math.min(mine.down, Math.max(0, s.crew - 1)); s.crew -= gone; s.wounded = (s.wounded || 0) + mine.wounded * 0.85; this._battleLost = (this._battleLost || 0) + gone;
+    const dead = mine.named.filter((n) => n.dead).map((n) => n.name), names = (s.hands || []).filter((h) => dead.includes(h.name));
+    if (names.length) { s.hands = s.hands.filter((h) => !names.includes(h)); (s.fallen ||= []).push(...names); }
+    if (gone) this.ui.toast(`${mine.dead} dead and ${mine.wounded} hurt${names.length ? `. You lost ${names.map((h) => h.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : ''}.`, 'bad', 7000);
+  }
+  /** The fight going on round the captain, and what it does to him. */
+  updateDeckFight(dt) {
+    const c = this.boardContext, f = c?.fight, d = this.duel; if (!f || !d?.active || this.duelContext?.context !== 'boarding') return;
+    if (this.input.consume('shotRound') && f.setOrder('press')) this.ui.toast('\u201CPress them! Drive them aft!\u201D', 'gold', 1800);
+    if (this.input.consume('shotChain') && f.setOrder(f.order === 'hold' ? 'steady' : 'hold')) this.ui.toast(f.order === 'hold' ? '\u201CClose up! Stand together!\u201D' : '\u201CSteady, all!\u201D', 'gold', 1800);
+    if (this.input.consume('shotGrape')) { const it = this.world.player.items; if (it.grenado > 0 && f.broken == null) { if (--it.grenado <= 0) delete it.grenado; const n = f.grenado(); this.grenadoAt(); this.ui.toast(`A grenado bursts among them. ${n} down.`, 'gold', 2400); } else if (!(it.grenado > 0)) this.ui.toast('You have no grenadoes.', 'bad', 1200); }
+    for (const e of f.update(dt)) {
+      this.meleeEvent(e);
+      if (e.type === 'down' && e.side === 0 && e.name) this.ui.toast(`${e.name} is ${e.dead ? 'killed' : 'down'}!`, 'bad', 2600);
+      if (e.type === 'raider') { if (d.sendRaider()) this.raiderComes(d.raider.stance); }
+      if (e.type === 'aid') { d.enemy.stagger = Math.max(d.enemy.stagger, 0.9); d.enemy.hp = Math.max(1, d.enemy.hp - 6); this.duelEnemyChar?.playAction?.('hit'); this.ui.toast(`${e.name || 'One of yours'} gets in a blow at him. Now!`, 'good', 1600); }
+      if (e.type === 'broken') {
+        if (e.side === 1) { this.ui.banner('Their crew throw down their arms'); d.enemy.skill = Math.max(1, d.enemy.skill - 3); c.strikes = 7; } else { this.ui.toast('Your people are driven back to the rail! Finish it, or it is finished.', 'bad', 5000); c.overrun = 26; }
+        this.audio.sfx('board');
+      }
+    }
+    if (c.strikes != null && (c.strikes -= dt) <= 0 && !d.enemy.attackQueued) { c.strikes = null; this.ui.toast('He looks round at an empty deck, and gives you his sword.', 'gold', 5000); d.struck = true; d.finish('win'); }
+    if (c.overrun != null && (c.overrun -= dt) <= 0) { c.overrun = null; d.finish('loss'); }
+  }
+  /** What a stroke of the captains' does to the crews who see it. */
+  heartens(ev) {
+    const f = this.boardContext?.fight; if (!f || this.duelContext?.context !== 'boarding') return; const k = { enemyHit: 0.7, parried: 0.9, riposte: 0.6, pistol: ev.fired ? 3 : 0, crate: ev.connected ? 2 : 0, swing: ev.connected ? 4 : 0, taunt: 1.5 }[ev.type];
+    if (k) f.captain(0, k); if (ev.type === 'hit' || ev.type === 'smashed') f.captain(1, 1.8); if (ev.type === 'raiderHit') f.captain(1, 1); if (ev.type === 'raiderMet' && ev.how === 'beaten') f.raiderDown();
   }
 
   isEnemyEntity(e) {
@@ -2150,7 +2185,7 @@ export class Game {
     this.duelTitle = title;
     this.duelContext = { context, onEnd, deckOf };
     this.ui.clearModeHud();
-    this.ui.duelUI(duel, deckOf?.nemesisId ? NEMESIS_BY_ID.get(deckOf.nemesisId).name : deckOf?.name ? `Captain of the ${deckOf.name.replace(/^The /, '')}` : duel.enemy?.name || 'Your enemy');
+    this.ui.duelUI(duel, deckOf?.nemesisId ? NEMESIS_BY_ID.get(deckOf.nemesisId).name : deckOf?.name ? `Captain of ${/^(Le|La|Les|El|Los|Las|L'|De) ?/.test(deckOf.name) ? '' : 'the '}${deckOf.name.replace(/^The /, '')}` : duel.enemy?.name || 'Your enemy');
     this.ui.setControls('');
     this.ui.prompt(null);
     this.audio.setMode('combat', 1);
@@ -2217,13 +2252,15 @@ export class Game {
       if (this.input.consume('throwCrate')) this.duelAction('crate');
       if (this.input.consume('swingRope')) this.duelAction('swing');
       if (this.input.consume('taunt')) this.duelAction('taunt');
-      // Guard direction via movement keys.
-      if (this.input.isDown('left')) duel.setGuard('left');
-      if (this.input.isDown('right')) duel.setGuard('right');
-      if (this.input.isDown('forward')) duel.setGuard('high');
-      if (this.input.isDown('back')) duel.setGuard('low');
+      // The guard follows the hand: a held key, or a flick of the mouse. Let go and it comes back to the middle.
+      const inp = this.input, look = inp.lookDelta(dt), G = (this._guard ||= { x: 0, y: 0, hold: 0, at: null }), key = inp.isDown('left') ? 'left' : inp.isDown('right') ? 'right' : inp.isDown('forward') ? 'high' : inp.isDown('back') ? 'low' : null;
+      G.x = G.x * Math.exp(-dt * 7) + look.dx; G.y = G.y * Math.exp(-dt * 7) + look.dy; if (Math.hypot(G.x, G.y) > 0.045) { G.at = Math.abs(G.x) > Math.abs(G.y) ? (G.x < 0 ? 'left' : 'right') : G.y < 0 ? 'high' : 'low'; G.hold = 0.9; G.x = G.y = 0; }
+      G.hold -= dt; if (G.hold <= 0) G.at = null; duel.setGuard(key || G.at || 'mid');
+      if (inp.consume('fire') || (inp.pointerLocked && inp.consumeMouse(0))) this.duelAction('attack', duel.player.guard);
+      if (inp.consumeMouse(2)) this.duelAction('parry');
+      this.updateDeckFight(dt);
       const events = duel.update(dt);
-      for (const ev of events) this.onDuelEvent(ev);
+      for (const ev of events) { this.onDuelEvent(ev); this.heartens(ev); }
     }
     // Camera circles the pair, leaning in.
     const t = performance.now() / 1000 - (this.duelStart || 0);
@@ -2239,7 +2276,7 @@ export class Game {
     this.stunts?.update(dt);
     this.duelPlayerChar?.update(dt, 0.4);
     this.duelEnemyChar?.update(dt, 0.4);
-    this.ui.updateDuelUI(duel);
+    this.ui.updateDuelUI(duel, this.boardContext?.fight && this.duelContext?.context === 'boarding' ? this.boardContext : null, this.duelAnchor());
     if (!duel.active && !this._duelEnded) {
       this._duelEnded = true;
       const endingDuel = duel;
@@ -2262,7 +2299,7 @@ export class Game {
     if (!duel) return;
     let result;
     switch (kind) {
-      case 'attack': result = duel.attack(stance); this.duelPlayerChar?.setCombatStance?.('sword'); this.duelPlayerChar?.playAction?.('swordAttack'); this.audio.sfx(result === 'hit' ? 'sword' : 'clash'); break;
+      case 'attack': result = duel.attack(stance); this.duelPlayerChar?.setCombatStance?.('sword'); this.duelPlayerChar?.playAction?.(CUT[stance] || 'swordAttack'); this.audio.sfx(result === 'hit' ? 'sword' : 'clash'); break;
       case 'parry': result = duel.parry(); this.duelPlayerChar?.playAction?.('parry'); this.audio.sfx('clash'); break;
       case 'feint': result = duel.feint(); this.duelPlayerChar?.playAction?.('feint'); this.audio.sfx('sword'); break;
       case 'crate': if (this.stunts?.busy || !duel.player.crate) { result = false; break; } { const hit = duel.throwCrate(); this.stunts?.throw(hit); this.duelPlayerChar?.playAction?.('swordAttackB'); } break;
@@ -2289,16 +2326,20 @@ export class Game {
   }
 
   onDuelEvent(ev) {
-    if (ev.type === 'hit') { this.audio.sfx('hit'); this.duelPlayerChar?.playAction?.('hit'); this.ui.toast(`You are struck for ${ev.damage}.`, 'bad', 1400); }
+    if (ev.type === 'hit') { this.audio.sfx('hit'); this.duelPlayerChar?.playAction?.('hit'); this.ui.toast(ev.wrong ? `Wrong line! Struck for ${ev.damage}.` : `You are struck for ${ev.damage}.`, 'bad', 1400); }
+    if (ev.type === 'smashed') { this.audio.sfx('clash'); this.duelPlayerChar?.playAction?.('hit'); this.ui.toast(`He beats down your guard: ${ev.damage}. Parry the heavy ones, or be elsewhere.`, 'bad', 2200); }
+    if (ev.type === 'blocked') { this.audio.sfx('clash'); this.duelPlayerChar?.playAction?.('block'); }
+    if (ev.type === 'raiderHit') { this.audio.sfx('hit'); this.duelPlayerChar?.playAction?.('hit'); this.raiderGoes(false); this.ui.toast(`A boarder cuts you for ${ev.damage}!`, 'bad', 1600); }
+    if (ev.type === 'raiderMet') { this.audio.sfx('clash'); if (ev.how === 'beaten') this.duelPlayerChar?.playAction?.('parry'); this.raiderGoes(ev.how === 'beaten'); this.ui.toast(ev.how === 'beaten' ? 'You cut him down as he comes.' : 'He goes past you.', 'good', 1400); }
     if (ev.type === 'enemyHit') { this.audio.sfx('sword'); this.duelEnemyChar?.setCombatStance?.('sword'); this.duelEnemyChar?.playAction?.('hit'); }
     if (ev.type === 'parried') { this.audio.sfx('clash'); this.duelEnemyChar?.playAction?.('parry'); this.ui.toast('Parried!', 'good', 1200); }
     if (ev.type === 'crate' || ev.type === 'swing') setTimeout(() => { if (!this.duel) return; if (ev.connected) { this.audio.sfx('hit'); if (this.duel.active) this.duelEnemyChar?.playAction?.('hit'); } this.ui.toast(ev.type === 'crate' ? (ev.connected ? 'The crate bursts on him.' : 'He sidesteps the crate.') : ev.connected ? 'Both boots, full in the chest!' : 'You swing wide.', ev.connected ? 'good' : 'bad', 1400); }, ev.type === 'crate' ? 420 : 860);
     if (ev.type === 'enemyFeint') { this.duelEnemyChar?.playAction?.('feint'); this.ui.toast('A feint! The blow comes elsewhere!', 'bad', 900); }
     if (ev.type === 'feintRead') this.ui.toast('You read his feint.', 'good', 900);
-    if (ev.type === 'telegraph') { this.duelEnemyChar?.drawWeapon?.('sword'); this.duelEnemyChar?.playAction?.('swordHeavy'); this.ui.toast('He winds up — parry!', 'bad', 900); }
+    if (ev.type === 'telegraph') { this.duelEnemyChar?.drawWeapon?.('sword'); this.duelEnemyChar?.playAction?.(ev.heavy ? 'swordHeavy' : CUT[ev.stance] || 'swordAttack'); if (ev.heavy) this.ui.toast('A great swinging blow! A guard will not stop it.', 'bad', 1300); }
     if (ev.type === 'enemyBlocked') { this.duelEnemyChar?.playAction?.('block'); }
     if (ev.type === 'pistol' && ev.fired) { this.duelEnemyChar?.playAction?.('hit'); this.duelPlayerChar?.playAction?.('hit'); }
-    if (ev.type === 'victory') { this.duelEnemyChar?.setCombatStance?.(null); this.duelEnemyChar?.playAction?.('death'); }
+    if (ev.type === 'victory') { this.duelEnemyChar?.setCombatStance?.(null); if (!this.duel?.struck) this.duelEnemyChar?.playAction?.('death'); }
     if (ev.type === 'defeat') { this.duelPlayerChar?.setCombatStance?.(null); this.duelPlayerChar?.playAction?.('death'); }
     if (ev.type === 'victory') this.ui.banner('Victory');
     if (ev.type === 'defeat') this.ui.banner('You are beaten');
@@ -2314,16 +2355,21 @@ export class Game {
     Object.assign(this.body, { x: enemy.x + Math.cos(h) * gap, z: enemy.z - Math.sin(h) * gap, heading: h, speed: 0, sailState: 0 });
     this.grappled = { enemy, gap }; enemy.speed = 0;
     const foe = enemy.kind === 'navy' ? 'soldier' : 'pirate', pool = (this._boarders ||= []), low = this.renderer.quality === 'low';
-    // Pairs fight wherever there is room: on her deck first, then on ours.
-    const mid = Vector3.Center(this.duelMarks[0], this.duelMarks[1]), room = (vis) => (vis?.clearings?.(1.9, 7) || []).map((c) => ({ vis, c }));
-    const spots = [...room(deckVis).filter(({ c }) => c[1] - mid.z < -3.1 || c[1] - mid.z > 5.2), ...room(own)].slice(0, low ? 1 : 4);
+    // Pairs fight wherever there is room, and first of all where the captain can see them over his enemy's shoulder.
+    const [a, b] = this.duelMarks, f = b.subtract(a).normalize(), M = deckVis.root.computeWorldMatrix(true), inv = Matrix.Invert(M), mine = own ? own.root.computeWorldMatrix(true).multiply(inv) : null;
+    if (own) { const x = enemy.x + Math.cos(h) * gap, z = enemy.z - Math.sin(h) * gap; own.root.position.x = x; own.root.position.z = z; own.root.rotation.set(0, h, 0, 'YXZ'); own.root.computeWorldMatrix(true).multiplyToRef(inv, mine); }
+    const cam = a.subtract(f.scale(2.1)), room = (vis, m) => (vis?.clearings?.(1.7, 24) || []).map((c) => {
+      const p = new Vector3(c[0], c[2], c[1]), q = m ? Vector3.TransformCoordinates(p, m) : p, d = q.subtract(cam), far = Math.hypot(d.x, d.z), ahead = (d.x * f.x + d.z * f.z) / Math.max(0.1, far), near = Math.min(Math.hypot(q.x - a.x, q.z - a.z), Math.hypot(q.x - b.x, q.z - b.z));
+      return { vis, c, near, score: (ahead > 0.8 ? 0 : ahead > 0.5 ? 14 : 40) + Math.abs(far - 7) + (m ? 5 : 0) };
+    });
+    const spots = []; for (const s of [...room(deckVis), ...room(own, mine)].filter((s) => s.near > 2.3).sort((p, q) => p.score - q.score)) { if (spots.length >= (low ? 2 : 7)) break; if (spots.every((o) => o.vis !== s.vis || Math.hypot(o.c[0] - s.c[0], o.c[1] - s.c[1]) > 1.9)) spots.push(s); }
     this.melee = spots.map(({ vis, c }, i) => {
       const pair = pool[i] ||= [0, 1].map((k) => { const ch = createCharacter(this.scene, { kind: k ? foe : 'crew', name: `boarder${i}${k}` }); ch.equipWeapon?.('sword', ['cutlass', 'boarding_axe', 'cutlass'][(i + k) % 3]); return ch; });
       pair.forEach((ch, k) => {
         const z = c[1] + (k ? -0.7 : 0.7); ch.root.parent = vis.root; ch.setPosition(c[0], vis.floorAt?.(c[0], z) ?? c[2], z); ch.setRotation(k ? 0 : Math.PI);
         ch.root.setEnabled(true); ch.setAnimationActive?.(true); ch.drawWeapon?.('sword');
       });
-      return { pair, next: Math.random() * 0.8, turn: i % 2 };
+      return { pair, vis, x: c[0], y: c[2], z: [c[1] + 0.7, c[1] - 0.7], gone: [0, 0], in: [0, 0], fresh: true };
     });
     // Grapnels hold her alongside.
     const L = Math.min(own?.cls?.length || 24, deckVis.cls?.length || 24) * 0.32;
@@ -2341,17 +2387,37 @@ export class Game {
       Object.assign(this.body, { x, z, heading: h }); r.position.set(x, this.ocean.sampleHeight(x, z), z); r.rotation.set(0, h, 0, 'YXZ');
       this.playerVisual.update(dt, { sailState: 0, time: performance.now() / 1000, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
     }
-    for (const m of this.melee || []) {
-      if ((m.next -= dt) <= 0) {
-        m.next = 0.75 + Math.random() * 0.9; const a = m.pair[m.turn], b = m.pair[1 - m.turn]; a.playAction?.('swordAttack'); const r = Math.random(); b.playAction?.(r < 0.65 ? 'parry' : r < 0.85 ? 'dodge' : 'hit');
-        if (Math.random() < 0.6) m.turn = 1 - m.turn; if (r < 0.65 && Math.random() < 0.4) this.audio.sfx('clash', { pos: a.root.getAbsolutePosition() });
-      }
-      for (const ch of m.pair) ch.update(dt, 0);
-    }
+    for (const m of this.melee || []) m.pair.forEach((ch, k) => {
+      if (m.gone[k] > 0 && (m.gone[k] -= dt) <= 0) { if (!m.fresh) { m.gone[k] = 0.4; } else { m.in[k] = 1; ch.playAction?.('swordIdle'); } } // the next man steps over him
+      if (m.in[k] > 0) m.in[k] = Math.max(0, m.in[k] - dt * 1.5);
+      const z = m.z[k] + (k ? -1 : 1) * m.in[k] * 1.7; ch.setPosition(m.x, m.vis.floorAt?.(m.x, z) ?? m.y, z); ch.update(dt, m.in[k] > 0 ? 0.5 : 0);
+    });
+    const q = this.raider; if (q?.on) { q.t += dt; const u = q.leaving ? Math.max(0, 1 - q.t * 1.2) : Math.min(1, q.t / 0.8), p = Vector3.Lerp(q.from, q.to, q.dead ? 1 : u); q.ch.setPosition(p.x, p.y, p.z); q.ch.update(dt, !q.dead && u < 1 ? 0.6 : 0); if ((q.leaving && q.t > 0.9) || (q.dead && q.t > 3)) { q.on = false; q.ch.root.setEnabled(false); q.ch.setAnimationActive?.(false); } }
+  }
+  /** The men you can see are the men who are fighting. */
+  meleeEvent(e) {
+    const m = this.melee?.[e.pair]; if (e.type === 'broken') { for (const x of this.melee || []) { const ch = x.pair[e.side ? 1 : 0], o = x.pair[e.side ? 0 : 1]; if (x.gone[e.side ? 1 : 0] <= 0) ch.playAction?.('hit'); if (x.gone[e.side ? 0 : 1] <= 0) o.playAction?.('cheer'); } return; }
+    if (!m) return; if (e.type === 'meet') { m.fresh = true; return; }
+    if (e.type === 'blow') { const a = m.pair[e.by], b = m.pair[1 - e.by]; if (m.gone[e.by] > 0 || m.gone[1 - e.by] > 0) return; a.playAction?.(['swordAttack', 'swordAttackB', 'swordHeavy'][Math.floor(Math.random() * 3)]); if (e.result !== 'down') b.playAction?.(e.result === 'parry' ? 'parry' : 'dodge'); if (e.result === 'parry' && Math.random() < 0.5) this.audio.sfx('clash', { pos: a.root.getAbsolutePosition() }); }
+    if (e.type === 'down') { const k = e.side; if (m.gone[k] > 0) return; m.pair[k].playAction?.('death'); m.gone[k] = 2.4; m.fresh = false; this.audio.sfx('hit', { pos: m.pair[k].root.getAbsolutePosition() }); }
+  }
+  /** A sailor breaks from the press and comes at the captain. */
+  raiderComes(side) {
+    if (!this.duelRoot || !this.duelMarks) return; const q = (this.raider ||= { ch: createCharacter(this.scene, { kind: 'pirate', name: 'raider' }) }), [a, b] = this.duelMarks, f = b.subtract(a).normalize(), rt = new Vector3(f.z, 0, -f.x).scale(side === 'left' ? -1 : 1), vis = [...this.aiVisuals.values(), this.playerVisual].find((v) => v?.root === this.duelRoot);
+    const at = (u, w) => { const p = a.add(rt.scale(u)).add(f.scale(w)); p.y = vis?.floorAt?.(p.x, p.z) ?? a.y; return Math.abs(p.y - a.y) > 0.6 ? null : p; }; const to = at(1.05, 0.5), from = at(2, 2.6) || to; if (!to) return;
+    Object.assign(q, { on: true, t: 0, from, to, dead: false, leaving: false }); q.ch.root.parent = this.duelRoot; q.ch.root.setEnabled(true); q.ch.setAnimationActive?.(true); q.ch.equipWeapon?.('sword', 'cutlass'); q.ch.drawWeapon?.('sword'); q.ch.setRotation(Math.atan2(a.x - to.x, a.z - to.z)); q.ch.playAction?.('swordHeavy');
+  }
+  raiderGoes(dead) { const q = this.raider; if (!q?.on) return; q.t = 0; if (dead) { q.dead = true; q.ch.playAction?.('death'); } else q.leaving = true; }
+  grenadoAt() { const m = this.melee?.[0]; const p = m ? m.pair[1].root.getAbsolutePosition().add(new Vector3(0, 0.4, 0)) : null; if (p) { this.naval.blast(p); this.naval.shake = 0.8; } this.audio.sfx('cannon', p ? { pos: p } : undefined); }
+  /** Where the enemy's chest is on the glass, for the guard rose. */
+  duelAnchor() {
+    if (!this.duelMarks || !this.scene.activeCamera) return null; const M = this.duelRoot?.getWorldMatrix(), p = this.duelMarks[1].add(new Vector3(0, 1.25, 0)), v = Vector3.TransformCoordinates(M ? Vector3.TransformCoordinates(p, M) : p, this.scene.getTransformMatrix());
+    return v.z > 0 && v.z < 1 ? { x: (v.x * 0.5 + 0.5) * 100, y: (0.5 - v.y * 0.5) * 100 } : null;
   }
 
   endMelee() {
-    for (const m of this.melee || []) for (const ch of m.pair) { ch.root.parent = null; ch.root.setEnabled(false); ch.setAnimationActive?.(false); }
+    if (this.raider) { this.raider.on = false; this.raider.ch.root.parent = null; this.raider.ch.root.setEnabled(false); this.raider.ch.setAnimationActive?.(false); }
+    for (const m of this.melee || []) for (const ch of m.pair) { ch.playAction?.('swordIdle'); ch.root.parent = null; ch.root.setEnabled(false); ch.setAnimationActive?.(false); }
     for (const m of this.grapnels || []) m.dispose();
     // Cast off with sea room between the hulls.
     if (this.grappled) { const h = this.body.heading; this.body.x += Math.cos(h) * 9; this.body.z -= Math.sin(h) * 9; this.body.sailState = 1; }
@@ -3322,7 +3388,7 @@ export class Game {
         context: this.duelContext?.context || 'test',
         board: this.boardContext ? {
           enemy: JSON.parse(JSON.stringify(this.boardContext.enemy)),
-          boarding: JSON.parse(JSON.stringify(this.boardContext.boarding)),
+          fight: this.boardContext.fight?.serialize(),
         } : null,
       };
     }
@@ -3404,7 +3470,7 @@ export class Game {
   restoreDuel(saved) {
     const w = this.world;
     if (saved.board) {
-      this.boardContext = { enemy: saved.board.enemy, boarding: saved.board.boarding };
+      this.boardContext = { enemy: saved.board.enemy, fight: DeckFight.from(saved.board.fight, w.rng) };
     }
     const duel = DuelState.from(saved.snapshot, { rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy });
     const context = saved.context || 'duel';

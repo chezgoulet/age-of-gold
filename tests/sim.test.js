@@ -186,7 +186,7 @@ describe('directional duelling', () => {
     // Guarded attack is blocked.
     duel.enemy.guard = 'mid'; duel.enemy.stagger = 0; duel.enemy.guardBroken = 0;
     expect(duel.attack('mid')).toBe('blocked');
-    expect(duel.parry()).toBe(true);
+    duel.setGuard('high'); expect(duel.parry()).toBe(true);
     duel.enemy.attackQueued = true; duel.enemy.telegraphStance = 'high'; duel.enemy.windup = 0.001;
     duel.update(0.05);
     expect(duel.player.parries).toBeGreaterThan(0);

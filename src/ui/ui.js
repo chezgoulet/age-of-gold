@@ -467,7 +467,9 @@ export class UI {
             <li><span><kbd>R</kbd> / <kbd>F</kbd></span><span>Raise / lower sails in battle</span></li>
             <li><span><kbd>E</kbd></span><span>Board a battered enemy when alongside</span></li>
             <li><span><kbd>G</kbd></span><span>Fleet hold / engage</span></li>
-            <li><span>Deck duel</span><span><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> strike · <kbd>H</kbd> parry · <kbd>N</kbd> feint · <kbd>P</kbd> pistol · <kbd>B</kbd> kick · <kbd>V</kbd> dodge · <kbd>G</kbd> throw a crate · <kbd>Y</kbd> swing on a line · <kbd>T</kbd> taunt · <kbd>WASD</kbd> guard high / left / low / right</span></li>
+            <li><span>Deck duel</span><span>Hold <kbd>WASD</kbd> or flick the mouse to set your guard; let go for the middle · <kbd>Space</kbd> or click strikes on that line · <kbd>H</kbd> or right click parries it, and only it · <kbd>V</kbd> dodge · <kbd>N</kbd> feint · <kbd>B</kbd> kick · <kbd>P</kbd> pistol · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt (<kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> still strike directly)</span></li>
+            <li><span>The colours</span><span>Gold is your guard, white is the enemy's, red is a blow coming. Orange blows break a guard: parry or dodge. Purple is another sailor coming at you</span></li>
+            <li><span>Boarding orders</span><span><kbd>1</kbd> press · <kbd>2</kbd> close up, or steady · <kbd>3</kbd> throw a grenado</span></li>
           </ul>
         </section>
         <section>
@@ -776,35 +778,49 @@ export class UI {
         <div class="duel-side player">
           <strong>You</strong>
           <div class="bar big"><div id="duel-php" class="fill hull" style="width:${100 * duel.player.hp / duel.player.maxHp}%"></div></div>
-          <div class="bar small"><div id="duel-pst" class="fill stamina" style="width:100%"></div></div>
+          <div class="bar small"><div id="duel-pst" class="fill breath" style="width:100%"></div></div>
           <div class="duel-sub" id="duel-pistols">Pistols: ${duel.player.pistolShots}</div>
         </div>
-        <div class="duel-center" id="duel-telegraph"><span>⚔</span></div>
+<div></div>
         <div class="duel-side enemy">
           <strong>${esc(enemyName)}</strong>
           <div class="bar big"><div id="duel-ehp" class="fill" style="background:#a8323a;width:100%"></div></div>
           <div class="duel-sub" id="duel-stance">Guard: ${duel.enemy.guard}</div>
         </div>
       </div>
+      ${this.guardRose()}
+      <div id="deck-fight" class="deck-fight hidden"></div>
       <div class="duel-keys">
-        <span><kbd>I</kbd> high</span><span><kbd>J</kbd> mid</span><span><kbd>K</kbd> low</span><span><kbd>U</kbd> left</span><span><kbd>O</kbd> right</span>
-        <span><kbd>H</kbd> parry</span><span><kbd>N</kbd> feint</span><span><kbd>B</kbd> kick</span><span><kbd>V</kbd> dodge</span><span><kbd>P</kbd> pistol</span>${duel.player.crate ? '<span><kbd>G</kbd> crate</span>' : ''}${duel.player.rope ? '<span><kbd>Y</kbd> swing</span>' : ''}<span><kbd>T</kbd> taunt</span>
+        <span><kbd>WASD</kbd> or mouse: guard</span><span><kbd>Space</kbd> or click: strike there</span><span><kbd>H</kbd> or right click: parry on that line</span><span><kbd>V</kbd> dodge</span><span><kbd>N</kbd> feint</span><span><kbd>B</kbd> kick</span><span><kbd>P</kbd> pistol</span>${duel.player.crate ? '<span><kbd>G</kbd> crate</span>' : ''}${duel.player.rope ? '<span><kbd>Y</kbd> swing</span>' : ''}<span><kbd>T</kbd> taunt</span>
       </div>`;
   }
-  updateDuelUI(duel) {
+  /** Five lines of attack drawn round the enemy: your guard in gold, his in white, his blow in red. */
+  guardRose() {
+    const arc = (a0, a1, r0 = 62, r1 = 78) => { const p = (a, r) => `${(100 + Math.sin(a) * r).toFixed(1)} ${(100 - Math.cos(a) * r).toFixed(1)}`; return `M${p(a0, r0)}A${r0} ${r0} 0 0 1 ${p(a1, r0)}L${p(a1, r1)}A${r1} ${r1} 0 0 0 ${p(a0, r1)}Z`; }, q = Math.PI / 4 - 0.07;
+    const at = { high: 0, right: Math.PI / 2, low: Math.PI, left: -Math.PI / 2 }, seg = Object.entries(at).map(([s, a]) => `<g data-s="${s}"><path class="his" d="${arc(a - q, a + q, 58, 64)}"/><path class="mine" d="${arc(a - q, a + q, 80, 86)}"/><path class="blow" d="${arc(a - q, a + q, 66, 78)}"/></g>`).join('');
+    return `<svg id="guard-rose" viewBox="0 0 200 200">${seg}<g data-s="mid"><path class="his" d="M100 80L120 100L100 120L80 100Z"/><path class="mine" d="M100 74L126 100L100 126L74 100Z"/><path class="blow" d="M100 86L114 100L100 114L86 100Z"/></g></svg>`;
+  }
+  updateDuelUI(duel, board = null, anchor = null) {
+    const rose = document.getElementById('guard-rose');
+    if (rose) {
+      const e = duel.enemy, r = duel.raider, open = e.guardBroken > 0 || e.stagger > 0; rose.style.display = anchor && duel.active ? '' : 'none';
+      if (anchor) { rose.style.left = `${anchor.x}%`; rose.style.top = `${anchor.y}%`; }
+      for (const g of rose.children) { const s = g.dataset.s, his = e.attackQueued && e.telegraphStance === s, raid = r?.stance === s, u = his ? 1 - e.windup / Math.max(0.01, e.windupMax) : raid ? 1 - r.windup / r.max : 0;
+        g.setAttribute('class', `${duel.player.guard === s ? 'g-mine' : ''} ${!open && !e.attackQueued && e.guard === s ? 'g-his' : ''} ${his || raid ? 'g-blow' : ''} ${his && e.heavy ? 'g-heavy' : ''} ${raid ? 'g-raid' : ''} ${(his || raid) && (1 - u) * (his ? e.windupMax : r.max) < 0.34 ? 'g-now' : ''}`); g.style.setProperty('--u', (0.3 + 0.7 * u).toFixed(2)); }
+      rose.classList.toggle('open', open); rose.classList.toggle('parrying', duel.player.parryTimer > 0);
+    }
+    const df = document.getElementById('deck-fight');
+    if (df) { df.classList.toggle('hidden', !board); if (board) {
+      const [a, b] = board.fight.report(), key = `${a.men}|${a.word}|${b.men}|${b.word}|${board.fight.order}`; const share = Math.round(100 * (a.nerve + 6) / (a.nerve + b.nerve + 12));
+      if (df.dataset.k !== key) { df.dataset.k = key; df.innerHTML = `<div class="df-row"><span><b>${a.men}</b> yours, ${a.word}</span><span>theirs, ${b.word} <b>${b.men}</b></span></div><div class="df-bar"><i></i></div><div class="df-orders"><span class="${board.fight.order === 'press' ? 'on' : ''}"><kbd>1</kbd> press</span><span class="${board.fight.order === 'hold' ? 'on' : ''}"><kbd>2</kbd> close up</span><span><kbd>3</kbd> grenado</span></div>`; }
+      df.querySelector('.df-bar i').style.width = `${share}%`;
+    } }
     const set = (id, w) => { const n = document.getElementById(id); if (n) n.style.width = `${Math.max(0, Math.min(100, w))}%`; };
     set('duel-php', 100 * duel.player.hp / duel.player.maxHp);
     set('duel-pst', 100 * duel.player.stamina / duel.player.maxStamina);
     set('duel-ehp', 100 * duel.enemy.hp / duel.enemy.maxHp);
     const p = document.getElementById('duel-pistols'); if (p) p.textContent = `Pistols: ${duel.player.pistolShots}`;
-    const s = document.getElementById('duel-stance'); if (s) s.textContent = `Guard: ${duel.enemy.guard}`;
-    const t = document.getElementById('duel-telegraph');
-    if (t) {
-      if (duel.enemy.attackQueued) {
-        t.className = `duel-center danger ${duel.enemy.telegraphStance}`;
-        t.innerHTML = `<span>${duel.enemy.telegraphStance?.toUpperCase()}</span><small>PARRY!</small>`;
-      } else { t.className = 'duel-center'; t.innerHTML = '<span>⚔</span>'; }
-    }
+const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.enemy.stagger > 0 ? 'Reeling. Strike!' : duel.enemy.guardBroken > 0 ? 'Guard open' : duel.enemy.attackQueued ? (duel.enemy.heavy ? 'A heavy blow' : 'Striking') : 'On guard';
   }
 
   battleUI(game, world, enemy) {

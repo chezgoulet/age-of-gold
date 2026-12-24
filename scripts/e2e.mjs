@@ -311,6 +311,14 @@ try {
   await page.waitForTimeout(1500);
   check('duel attacks and parries resolve', duel.hits > 20 && duel.parried, JSON.stringify(duel));
 
+  await page.evaluate(async () => { await window.__GAME__.startDuel({ enemySkill: 2, enemyHp: 5000 }); });
+  await page.waitForTimeout(400); await page.keyboard.down('a');
+  await page.waitForTimeout(120); const met = await page.evaluate(() => { const d = window.__GAME__.game.duel; Object.assign(d.enemy, { attackQueued: true, telegraphStance: 'left', windup: 0.35, windupMax: 0.9, feint: false, heavy: false }); return d.player.guard; });
+  await page.waitForTimeout(120); await page.keyboard.press('h'); await page.waitForTimeout(500);
+  const line = await page.evaluate(() => { const d = window.__GAME__.game.duel; return { parries: d.player.parries, rose: !!document.querySelector('#guard-rose .g-mine') }; }); await page.keyboard.up('a');
+  check('a held key sets the guard, and a parry on that line meets the blow', met === 'left' && line.parries === 1 && line.rose, JSON.stringify({ met, line }));
+  await page.evaluate(() => window.__GAME__.winDuel()); await page.waitForTimeout(1500);
+
   await calm(); console.log('• mid-duel and mid-boarding save/load');
   const midsave = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;

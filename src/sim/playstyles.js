@@ -112,7 +112,7 @@ class Career {
     const w = this.w, rng = w.rng, du = new DuelState({ player: { skill: duelSkill(w.player, w.modifiers), stamina: w.modifiers.stamina }, enemy: { skill, hp }, difficulty: w.difficultyData.enemyAccuracy, rng: rng.next.bind(rng), loadout: effectiveLoadout(w.player, w.modifiers), modifiers: w.modifiers });
     let cd = 0, answered = false;
     for (let i = 0; i < 5000 && du.active; i++) {
-      cd -= 0.05; const e = du.enemy; if (e.attackQueued && e.windup < 0.4 && e.windup > 0 && !answered) { answered = true; const r = rng.next(); if (r < 0.42) du.parry(); else if (r < 0.6) du.dodge(); } if (!e.attackQueued) answered = false;
+      cd -= 0.05; const e = du.enemy; if (e.attackQueued && e.windup < 0.4 && e.windup > 0 && !answered) { answered = true; const r = rng.next(); if (r < 0.42) { du.setGuard(e.telegraphStance); du.parry(); } else if (r < 0.6) du.dodge(); } if (!e.attackQueued) { answered = false; du.setGuard('mid'); }
       if (cd <= 0 && du.player.stamina > 25) { cd = 0.5 + rng.next() * 0.6; const s = ['high', 'mid', 'low', 'left', 'right'].filter((q) => q !== e.guard); du.attack(s[Math.floor(rng.next() * 4)]); }
       du.update(0.05);
     }
