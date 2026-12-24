@@ -13,6 +13,7 @@ import { SkySystem } from '../render/sky.js';
 import { buildShipMesh, ShipBody, pointOfSail } from '../render/ship.js';
 import { currentAt, OUTER } from '../sim/currents.js';
 import { overheard } from '../sim/banter.js';
+import { Hunt, compassPoint, degrees } from '../sim/hunt.js';
 import { advance, finish } from '../core/steps.js';
 import { buildPortVisuals, distantIslandSteps, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
@@ -474,7 +475,7 @@ export class Game {
 
   /** After dark the flagship carries real fire: one lamp over the stern, one amidships. */
   lightShip() {
-    if (this.mode === 'treasure' && this.digScene && this.lampLit()) { shipLamps(this.scene, [Object.assign(this.digScene.lantern.clone(), { power: 5 + Math.sin(performance.now() * 0.013) * 0.25 }), Object.assign(this.digScene.lantern.clone(), { power: 0 })]); return; }
+    if (this.mode === 'treasure' && this.digScene && this.lampLit()) { const p = this.playerChar.root.position, at = new Vector3(p.x + 0.5, p.y + 1.1, p.z); shipLamps(this.scene, [Object.assign(at, { power: 5 + Math.sin(performance.now() * 0.013) * 0.25 }), Object.assign(at.clone(), { power: 0 })]); return; }
     const at = this.playerVisual?.root, spots = at?.gaLamps;
     if (!spots || !['sail', 'battle', 'duel'].includes(this.mode) || !at.isEnabled()) { shipLamps(this.scene, null); return; }
     const lit = this.lampLit() ? 1 : 0, M = at.computeWorldMatrix(true), flick = 1 + Math.sin(performance.now() * 0.011) * 0.04 + Math.sin(performance.now() * 0.0273) * 0.03;
@@ -791,7 +792,7 @@ export class Game {
     if (this.mode === 'dance') return '<kbd>WASD</kbd> in time with the music';
     if (this.mode === 'stealth') return '<kbd>WASD</kbd> move · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach the boat, then <kbd>E</kbd> to leave';
     if (this.mode === 'land') return '<kbd>1</kbd>-<kbd>4</kbd> squad · click send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike';
-    if (this.mode === 'treasure') return '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
+    if (this.mode === 'treasure') return this.hunt && !this.hunt.found ? '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>E</kbd> try the ground · <kbd>Esc</kbd> leave' : '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
     if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>E</kbd> advance · <kbd>Esc</kbd> leave';
     return '';
   }
@@ -2830,11 +2831,37 @@ export class Game {
     this.digScene = buildDigSite(this.scene, treasure);
     if (!this.playerChar) this.playerChar = createCharacter(this.scene, { kind: 'captain', name: 'player' });
     this.playerChar.root.setEnabled(true);
-    { const p = this.digScene.stand; this.playerChar.setPosition(p.x, p.y, p.z); this.playerChar.setRotation(p.yaw); this.playerChar.setBaseState?.('workHarvest'); }
-    this.digChar = this.playerChar;
-    this.ui.banner(treasure.name, 2600);
-    this.ui.prompt('<kbd>Space</kbd> dig');
+    const { spot, landing } = this.digScene.hunt; this.hunt = new Hunt(this.digScene.hunt, this.world.difficulty); this._soundT = 0;
+    this.huntPos = { ...landing }; this.cameraYaw = Math.atan2(spot.x - landing.x, spot.z - landing.z); this.cameraPitch = 0.05;
+    this.playerChar.setPosition(this.digScene.base.x + landing.x, this.digScene.heightAt(landing.x, landing.z), this.digScene.base.z + landing.z); this.playerChar.setRotation(this.cameraYaw); this.playerChar.setIdleMode?.();
+    this.ui.banner(treasure.name, 2600); this.ui.setControls(this.controlsHint());
     this.audio.setMode('tense', 0.2);
+    this.ui.modeHud.classList.remove('hidden'); this.ui.huntChart(treasure, this.hunt.chart);
+  }
+
+  /** Ashore with the chart: walk, take bearings, try the ground. */
+  updateHunt(dt) {
+    const h = this.hunt, s = this.digScene; s.update(dt, 0);
+    const reef = h.plan.marks.find((m) => m.kind === 'reef'); if (reef && (this._reefT = (this._reefT || 0) - dt) < 0) { this._reefT = 1.4 + Math.random() * 2.2; const x = s.base.x + reef.x + (Math.random() - 0.5) * 20, z = s.base.z + reef.z; this.naval.breaker(x, z, Math.PI / 2, 0.3 + Math.random() * 0.3); this.audio.sfx('breaker', { pos: { x, y: 1, z }, volume: 0.5 }); }
+    if (this._soundT > 0) { // the spade is in
+      this._soundT -= dt; this.playerChar.update(dt, 0); if (this._soundT > 0) return;
+      this.playerChar.setIdleMode?.(); const r = h.sound(this.huntPos);
+      if (r.found) { this.beginDig(); return; }
+      s.scar(this.huntPos.x, this.huntPos.z); this.world.advanceClock(TIME.secondsPerDay / 72); this.ui.toast(r.say, 'info', 9000); this.audio.sfx('miss');
+    }
+    this.updateRuinWalk(dt, s, this.huntPos, s.base);
+    const facing = ((this.cameraYaw * 180 / Math.PI) % 360 + 360) % 360, sight = h.sighted(this.huntPos, facing);
+    this.ui.huntCompass(`${compassPoint(facing)} ${degrees(facing)}`, sight);
+    this.ui.prompt('<kbd>E</kbd> try the ground here');
+    if (this.input.consume('interact') || this.input.consume('fire')) { this._soundT = 1.5; this.playerChar.setBaseState?.('workHarvest'); this.audio.sfx('hit'); this.ui.prompt(null); }
+  }
+
+  /** The spade has struck something. */
+  beginDig() {
+    this.hunt.found = true; const treasure = this.dig.treasure, p = this.digScene.stand;
+    this.playerChar.setPosition(p.x, p.y, p.z); this.playerChar.setRotation(p.yaw); this.playerChar.setBaseState?.('workHarvest');
+    this.ui.toast('Loose sand, and something under it. This is the place.', 'gold', 5000); this.input.pressedSet.clear();
+    this.ui.prompt('<kbd>Space</kbd> dig'); this.ui.setControls(this.controlsHint());
     this.ui.modeHud.classList.remove('hidden');
     this.ui.modeHud.innerHTML = `<div class="dance-wrap"><div class="dance-head"><div><span class="label">Digging</span><strong>${treasure.name}</strong></div><div class="grace"><span class="label">Depth</span><div class="bar"><div id="dig-progress" style="width:0%"></div></div></div><div><span class="label">Strikes</span><strong id="dig-strikes">0</strong></div></div><div class="dig-swing"><i></i><b id="dig-swing"></b></div><p class="dance-hint">Strike as the spade comes over the hole. ${treasure.clue}</p></div>`;
   }
@@ -2842,6 +2869,7 @@ export class Game {
   updateTreasure(dt, paused) {
     if (paused) return;
     if (this.input.consume('pause')) { this.cross(this.world.ship.name, 'You leave the spade in the sand.', () => this.finishTreasure(false)); return; }
+    if (!this.hunt.found && this.dig.status !== 'found') { this.updateHunt(dt); return; }
     this.dig.update(dt); { const m = document.getElementById('dig-swing'); if (m) m.style.left = `${50 + 50 * this.dig.swing}%`; }
     this.digScene.update(dt, this.dig.status === 'found' ? 1 : this.dig.progress / this.dig.required);
     this.playerChar.update(dt, 0);
@@ -2852,7 +2880,6 @@ export class Game {
       this._treasureClaimed = true;
       const claim = claimTreasure(this.world, this.dig.treasure);
       this.ui.banner(`${this.dig.treasure.name} — ${fmt(claim.gold)} gold!`);
-      this.ui.toast(this.dig.treasure.clue, 'gold', 9000);
       notifyQuest(this.world, 'treasureFound', { treasure: this.dig.treasure });
       const relic = rollWeaponDiscovery(this.world, { source: 'treasure', chance: 0.6 });
       if (relic) {
@@ -2867,6 +2894,7 @@ export class Game {
       const before = this.dig.progress, res = this.dig.strike(), gain = this.dig.progress - before;
       this.audio.sfx(gain > 0 ? 'hit' : 'miss');
       this.ui.toast(gain >= 1 ? 'The spade bites.' : gain > 0 ? 'A glancing cut.' : 'Too soon. The sand slides back.', gain > 0 ? 'info' : 'bad', 900);
+      const part = Math.floor(3 * this.dig.progress / this.dig.required); if (part > (this._digPart || 0) && part < 3) this.ui.toast(part === 1 ? 'Bones. They buried one of the diggers with it, to keep the secret.' : 'The spade rings on iron!', 'gold', 4500); this._digPart = part;
       const p = document.getElementById('dig-progress');
       if (p) p.style.width = `${100 * this.dig.progress / this.dig.required}%`;
       const s = document.getElementById('dig-strikes');
@@ -2881,7 +2909,7 @@ export class Game {
     this.ui.prompt(null);
     this.digScene?.dispose();
     this.digScene = null;
-    this.dig = null;
+    this.dig = null; this.hunt = null; this._digPart = 0;
     this.playerChar?.setIdleMode?.();
     this.playerChar?.root.setEnabled(false);
     this.audio.setMode('sail', 0.4);
@@ -2918,7 +2946,7 @@ export class Game {
     this._cityDone = false;
   }
 
-  updateRuinWalk(dt) {
+  updateRuinWalk(dt, site = this.cityScene, pos = this.cityCharPos, origin = site.origin) {
     const input = this.input;
     input.invertY = !!this.settings.data.invertY;
     const look = input.lookDelta(dt);
@@ -2938,24 +2966,24 @@ export class Game {
       mx /= len; mz /= len;
       const fwd = { x: Math.sin(this.cameraYaw), z: Math.cos(this.cameraYaw) };
       const right = { x: Math.cos(this.cameraYaw), z: -Math.sin(this.cameraYaw) };
-      this.cityCharPos.x += (fwd.x * mz + right.x * mx) * speed * dt;
-      this.cityCharPos.z += (fwd.z * mz + right.z * mx) * speed * dt;
-      this.cityCharPos = this.cityScene.resolve(this.cityCharPos, this.cityRun?.status);
+      pos.x += (fwd.x * mz + right.x * mx) * speed * dt;
+      pos.z += (fwd.z * mz + right.z * mx) * speed * dt;
+      Object.assign(pos, site.resolve(pos, this.cityRun?.status));
       this.playerChar.setRotation(Math.atan2(fwd.x * mz + right.x * mx, fwd.z * mz + right.z * mx));
       moving = input.isDown('sprint') ? 0.92 : 0.7;
     }
-    const origin = this.cityScene.origin;
-    const ground = this.cityScene.heightAt(this.cityCharPos.x, this.cityCharPos.z);
-    this.playerChar.setPosition(origin.x + this.cityCharPos.x, ground, origin.z + this.cityCharPos.z);
+    const ground = site.heightAt(pos.x, pos.z);
+    this.playerChar.setPosition(origin.x + pos.x, ground, origin.z + pos.z);
     this.playerChar.update(dt, moving);
     const cam = this.camera;
-    const target = new Vector3(origin.x + this.cityCharPos.x, ground + 1.5, origin.z + this.cityCharPos.z);
+    if (this.freeCamera) return moving;
+    const target = new Vector3(origin.x + pos.x, ground + 1.5, origin.z + pos.z);
     if (!cam.target) cam.target = target.clone();
     cam.target.copyFrom(target);
     cam.alpha = -this.cameraYaw - Math.PI / 2;
     cam.beta = clamp(1.42 + this.cameraPitch, 0.5, 1.62);
     cam.radius = 5.4;
-    this.ocean.follow({ x: origin.x + this.cityCharPos.x, z: origin.z + this.cityCharPos.z });
+    this.ocean.follow({ x: origin.x + pos.x, z: origin.z + pos.z });
     return moving;
   }
 

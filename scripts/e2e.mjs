@@ -122,6 +122,9 @@ try {
     const g = window.__GAME__.game, w = g.world;
     w.quests.maps.push({ treasureId: 'treasure_1', clue: 'test', nearPort: 'tortuga' });
     window.__GAME__.startTreasure('treasure_1');
+    const wrong = g.hunt.sound(g.huntPos).found; Object.assign(g.huntPos, g.hunt.plan.spot);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e' })); await window.__GAME__.step(1 / 30, 2); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', key: 'e' }));
+    await window.__GAME__.step(1 / 30, 60); if (wrong || !g.hunt.found) return { found: false, why: 'hunt' };
     for (let i = 0; i < 8; i++) {
       const d = g.dig; if (!d || d.status !== 'digging') break;
       g.dig.strike(0.9);

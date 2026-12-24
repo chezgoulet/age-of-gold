@@ -11,22 +11,24 @@ import { PropField, propsReady } from './dressing.js';
 import { dugout } from './commons.js';
 import { buildFoliage, plantIsland } from './foliage.js';
 import { rocksReady, scatterRocks } from './rocks.js';
-import { buildTerrain, gridHeight, paintTownMask, terrainParams, terrainReady, coastDistance } from './terrain.js';
+import { buildTerrain, gridHeight, paintTownMask, terrainParams, terrainReady, coastDistance, rawHeight } from './terrain.js';
 import { gallery, canvasUrl } from './gallery.js';
+import { planHunt } from '../sim/hunt.js';
 
 const TAU = Math.PI * 2, lin = (hex) => { const c = Color3.FromHexString(hex).toLinearSpace(); return [c.r, c.g, c.b]; };
 const mul = (c, k) => c.map((v) => v * k);
 // Off the western edge of the chart, where no ship can sail.
 const FAR = -4000;
 
+export const wildTerrain = (id, plateau) => ({ ...terrainParams({ id, size: 1, lat: 17, lon: -85 }), plateau });
 /** An uninhabited island. `plan` and `buildings` keep the forest off clearings. */
-function wildIsland(scene, id, origin, { plateau, plan, buildings = [], rocks = [], density = 1, keep = () => true }) {
+function wildIsland(scene, id, origin, { plateau, plan, buildings = [], rocks = [], density = 1, keep = () => true, extra = () => [] }) {
   const root = new TransformNode(`wild_${id}`, scene); root.position.copyFrom(origin);
-  const terra = { ...terrainParams({ id, size: 1, lat: 17, lon: -85 }), plateau };
+  const terra = wildTerrain(id, plateau);
   const layout = { portId: id, terra, islandRadius: terra.islandRadius, plateau, buildings, rocks, seaStacks: [], paths: [], plan: { squares: [], streets: [], trees: [], dirt: true, ...plan } };
   const mask = paintTownMask(scene, layout), terrain = buildTerrain(scene, layout, { mask }); terrain.parent = root;
   layout.heightAt = (x, z) => gridHeight(layout.grid, x, z);
-  const flora = buildFoliage(scene, plantIsland(layout, { density }).filter(keep), root); flora.freeze?.();
+  const planted = plantIsland(layout, { density }).filter(keep), flora = buildFoliage(scene, planted.concat(extra(planted, layout.heightAt)), root); flora.freeze?.();
   if (rocksReady()) scatterRocks(scene, layout, root);
   return { root, layout, flora, heightAt: layout.heightAt };
 }
@@ -232,35 +234,73 @@ export function buildRuinScene(scene, city) {
 }
 
 // ---- Treasure beaches ----
+const BONE = [1.05, 0.98, 0.84];
+/** The things a chart steers by, each built about its own foot. Ground heights come from `at`, relative to it. */
+const LANDMARK = {
+  cannon(k) { k.cyl('iron', 0, -0.4, 0, 0.36, 0.27, 2.3, 14, [0.5, 0.5, 0.52]); for (const [y, r] of [[0.5, 0.36], [1.15, 0.34], [1.72, 0.33], [1.86, 0.36]]) k.cyl('iron', 0, y, 0, r, r, 0.09, 14, [0.42, 0.42, 0.44]); k.cyl('iron', 0, 1.9, 0, 0.15, 0.15, 0.012, 12, [0.02, 0.02, 0.02]); k.beam('iron', [-0.55, 0.8, 0], [0.55, 0.8, 0], 0.15, [0.45, 0.45, 0.47]); },
+  whale(k, at, r) {
+    const n = 11, z0 = -5.5, spine = (i) => { const z = z0 + i * 1.05; return [Math.sin(i * 0.35) * 0.35, at(0, z) + 0.35, z]; };
+    for (let i = 0; i < n + 4; i++) { const [x, y, z] = spine(i), w = i > n ? 0.2 : 0.3; k.box('plaster', x, y, z, w * 1.5, w, 0.5, BONE); k.box('plaster', x, y + 0.24, z, 0.09, 0.42, 0.24, BONE); }
+    for (let i = 1; i < n; i++) for (const e of [-1, 1]) { // ribs, the middle ones tallest, a few broken off
+      const [x, y, z] = spine(i), h = 1.5 + Math.sin(i / n * Math.PI) * 2.1, stop = r.next() < 0.22 ? r.int(3, 5) : 8; let was = [x + e * 0.2, y, z];
+      for (let s = 1; s <= stop; s++) { const t = s / 8, p = [x + e * (0.2 + Math.sin(t * 2.5) * h * 0.52), y + h * (1 - Math.cos(t * 2.2)) * 0.62, z + t * 0.35]; k.beam('plaster', was, p, 0.17 - t * 0.09, BONE); was = p; }
+    }
+    const y = at(0, z0 - 2) + 0.1; k.box('plaster', 0, y + 0.5, z0 - 1, 1.5, 0.9, 1.3, BONE); for (const e of [-1, 1]) { let was = [e * 0.65, y + 0.3, z0 - 1.4]; for (let s = 1; s <= 6; s++) { const t = s / 6, p = [e * (0.65 + Math.sin(t * Math.PI) * 0.75) * (1 - t * 0.35), y + 0.3 - t * 0.15, z0 - 1.4 - t * 4]; k.beam('plaster', was, p, 0.3 - t * 0.14, BONE); was = p; } k.beam('plaster', [e * 0.3, y + 0.75, z0 - 1.4], [e * 0.08, y + 0.25, z0 - 5], 0.24, BONE); }
+  },
+  posts(k, at, r) {
+    for (let i = 0; i < 3; i++) for (const e of [-1, 1]) { const x = e * 1.7, z = (i - 1) * 3.2, y = at(x, z), h = 2.6 + r.float(-0.5, 0.6); k.beam('timber', [x, y - 0.5, z], [x + r.float(-0.22, 0.22), y + h, z + r.float(-0.2, 0.2)], 0.36, [1.9, 1.65, 1.35]); k.cyl('cloth', x, y + 0.9, z, 0.27, 0.27, 0.34, 10, [0.62, 0.5, 0.33]); }
+    const y = at(0, -3.2); k.beam('timber', [-2.1, y + 2.1, -3.2], [2.1, y + 2.2, -3.2], 0.26, [2, 1.75, 1.4]);
+  },
+};
+
+/** A beach with a chest somewhere under it. The chart's landmarks stand where it says; nothing marks the place. */
 export function buildDigSite(scene, treasure) {
-  const r = new RNG(treasure.id, 'dig'), SX = r.float(-9, 9), SZ = 40, trees = [], rocks = [];
-  for (let i = 0; i < 80 && trees.length < 9; i++) { const x = SX + r.float(-22, 22), z = r.float(8, 32); if (Math.hypot(x - SX, z - SZ) > 9 && !(x > SX - 4 && x < SX + 12 && z > 24) && !trees.some((t) => Math.hypot(t.x - x, t.z - z) < 5)) trees.push({ x, z, bed: false }); }
-  for (let i = 0; i < 16; i++) { const x = SX + r.float(-34, 34), z = r.float(20, 54); if (Math.hypot(x - SX, z - SZ) > 7) rocks.push({ x, z, s: r.float(0.3, 1.5), yaw: r.float(0, 6), kind: r.int(0, 5) }); }
-  const base = new Vector3(FAR, 0, 4600), isle = wildIsland(scene, `dig_${treasure.id}`, base, { plateau: 30, rocks, buildings: [{ x: SX, z: SZ, w: 9, d: 9 }], plan: { trees },
-    keep: (p) => !(/palm|tree|banana/.test(p.sp) && p.x > SX - 5 && p.x < SX + 13 && p.z > SZ - 18 && p.z < SZ + 3) }); // clear of the camera
+  const id = `dig_${treasure.id}`, terra = wildTerrain(id, 30), hunt = planHunt(treasure, (x, z) => coastDistance(terra, x, z), (x, z) => rawHeight(terra, x, z));
+  const r = new RNG(treasure.id, 'dig'), { spot: { x: SX, z: SZ }, landing } = hunt, trees = [], rocks = [], blocks = [], near = (p, q, d) => Math.hypot(p.x - q.x, p.z - q.z) < d, seen = [hunt.spot, landing, ...hunt.marks];
+  for (let i = 0; i < 26; i++) { const p = { x: SX + r.float(-40, 40), z: SZ + r.float(-28, 26) }; if (!seen.some((q) => near(p, q, 8))) rocks.push({ ...p, s: r.float(0.3, 1.4), yaw: r.float(0, 6), kind: r.int(0, 5) }); }
+  for (const m of hunt.marks) {
+    if (m.kind === 'dog') { const a = r.float(0, 6.28), at = (d, side, s, kind) => rocks.push({ x: m.x + Math.sin(a) * d + Math.cos(a) * side, z: m.z + Math.cos(a) * d - Math.sin(a) * side, s, yaw: a, kind }); at(0, 0, 2.3, 1); at(-1.7, 0.4, 1.9, 1); at(2.7, 0, 1.15, 0); at(3.4, 1, 0.6, 2); at(3.4, -1, 0.6, 2); }
+    if (m.kind === 'reef') for (let i = 0; i < 13; i++) { const u = (i - 6) * 1.9; rocks.push({ x: m.x + u, z: m.z + Math.sin(i * 1.7) * 1.6, s: 1.5 + (i * 0.618 % 1) * 1.1, yaw: i * 2.1, kind: i }); }
+  }
+  for (const q of rocks) if (q.s > 0.5) blocks.push({ x: q.x, z: q.z, r: q.s * 0.85 }); for (const m of hunt.marks) if (m.kind === 'cannon') blocks.push({ x: m.x, z: m.z, r: 0.5 });
+  const wood = /palm|tree|banana|pine|divi|mangrove|cotton|cedar|mahog/, palm = hunt.marks.find((m) => m.kind === 'palm');
+  const base = new Vector3(FAR, 0, 4600), isle = wildIsland(scene, id, base, { plateau: 30, rocks, buildings: [{ x: SX, z: SZ, w: 5, d: 5 }], plan: { trees },
+    keep: (p) => { // open enough to take a sight through, and clear of the camera over the pit
+      if (seen.some((q) => near(p, q, q.kind ? 8 : 4)) || (palm && /palm/.test(p.sp) && near(p, palm, 17))) return false;
+      const tall = wood.test(p.sp); if (tall && ((p.x > SX - 5 && p.x < SX + 13 && p.z > SZ - 18 && p.z < SZ + 3) || (near(p, hunt.spot, 46) && Math.abs(p.x * 7.3 + p.z * 3.1) % 1 < 0.6))) return false;
+      if (tall && near(p, hunt.spot, 60)) blocks.push({ x: p.x, z: p.z, r: 0.45 }); return true;
+    },
+    extra: (have, h) => (palm ? [0, 1, 2].map((i) => { const a = 0.6 + (SX % 1), x = palm.x + Math.cos(a) * i * 4.2, z = palm.z + Math.sin(a) * i * 4.2; blocks.push({ x, z, r: 0.4 }); return { ...(have.find((p) => p.sp === 'palm0') || { c: [1, 1, 1] }), sp: 'palm0', x, y: h(x, z) - 0.2, z, s: i ? 0.95 : 1.35, yaw: i * 2 + 1 }; }) : []) });
   const { root, heightAt } = isle, Y = heightAt(SX, SZ), origin = base.add(new Vector3(SX, Y, SZ)), spot = new TransformNode('digSpot', scene); spot.parent = root; spot.position.set(SX, Y, SZ);
-  // The marker, and a pit whose rim of spoil grows as the captain digs.
-  const mark = new TransformNode('mark', scene); mark.parent = spot; const mk = new Kit(); for (const e of [-1, 1]) mk.beam('timber', [-0.95, 0.07, -0.95 * e], [0.95, 0.09, 0.95 * e], 0.13, [0.75, 0.66, 0.55]); mk.build(scene, mark, 'mark');
-  const mound = new TransformNode('mound', scene); mound.parent = spot; const pit = new Kit(), N = 22, ring = [[0, 0.05], [0.75, 0.07], [1.15, 0.42], [1.55, 0.5], [2.3, 0.02], [2.7, -0.15]], sand = [[0.2, 0.15, 0.1], [0.3, 0.23, 0.15], [0.62, 0.49, 0.33], [0.8, 0.66, 0.46], [0.86, 0.72, 0.52]], bump = Array.from({ length: N }, () => r.float(0.75, 1.3));
-  for (let i = 0; i < N; i++) for (let j = 0; j < 5; j++) { const P = (n, q) => { const a = n / N * TAU, w = q > 1 && q < 4 ? bump[n % N] : 1; return [Math.cos(a) * ring[q][0] * (q > 2 ? 0.94 + w * 0.06 : 1), ring[q][1] * w, Math.sin(a) * ring[q][0]]; }; const m = (i + 0.5) / N * TAU, inn = j < 2 ? -1 : 1; pit.poly('coral', [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], [Math.cos(m) * 0.5 * inn, 1, Math.sin(m) * 0.5 * inn], sand[j]); }
+  for (const m of hunt.marks) if (LANDMARK[m.kind]) { const n = new TransformNode(`mark_${m.kind}`, scene), k = new Kit(), y = heightAt(m.x, m.z); n.parent = root; n.position.set(m.x, y, m.z); LANDMARK[m.kind](k, (x, z) => heightAt(m.x + x, m.z + z) - y, r); k.build(scene, n, `mark_${m.kind}`); }
+  // A pit whose rim of spoil grows as the captain digs.
+  const mound = new TransformNode('mound', scene); mound.parent = spot; const pit = new Kit(), N = 22, ring = [[0, 0.05], [0.75, 0.07], [1.15, 0.42], [1.55, 0.5], [2.3, 0.02], [2.7, -0.15]], sand = [[0.13, 0.08, 0.045], [0.2, 0.125, 0.07], [0.4, 0.26, 0.15], [0.52, 0.35, 0.205], [0.55, 0.385, 0.235]], bump = Array.from({ length: N }, () => r.float(0.75, 1.3));
+  for (let i = 0; i < N; i++) for (let j = 0; j < 5; j++) { const P = (n, q) => { const a = n / N * TAU, w = q > 1 && q < 4 ? bump[n % N] : 1; return [Math.cos(a) * ring[q][0] * (q > 2 ? 0.94 + w * 0.06 : 1), ring[q][1] * w, Math.sin(a) * ring[q][0]]; }; const m = (i + 0.5) / N * TAU, inn = j < 2 ? -1 : 1, w = 0.86 + (i * 0.618 % 1) * 0.24; pit.poly('plaster', [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], [Math.cos(m) * 0.5 * inn, 1, Math.sin(m) * 0.5 * inn], mul(sand[j], w)); }
   pit.build(scene, mound, 'pit'); mound.scaling.setAll(0.01);
   const hoard = new TransformNode('hoard', scene); hoard.parent = spot; hoard.setEnabled(false);
-  if (propsReady()) { new PropField().add('chest', 0, 0, 0, 0.5, 1).build(scene, hoard, 'hoard'); const f = new PropField(); const at = (n, x, z, yaw, k = 1) => f.add(n, x, heightAt(SX + x, SZ + z) - Y - 0.03, z, yaw, k);
-    at('barrel', 3.4, -2.6, 1); at('lantern', 2.5, -2.2, 0.4); at('crate', 4.4, -2.1, 0.3); at('basket', 3.6, -1.5, 1); at('bucket', -2.6, -1.4, 0.7); at('bottles', 4.1, -3.2, 2); f.build(scene, spot, 'camp'); }
-  { // the longboat that brought them, run up above the tide
-    const boat = new TransformNode('longboat', scene), bx = SX - 6.5, bz = SZ + 5.5, b = new Kit(); boat.parent = root; boat.position.set(bx, Math.min(heightAt(bx, bz), (heightAt(bx + 0.9, bz + 2.6) + heightAt(bx - 0.9, bz - 2.6)) / 2) - 0.2, bz); boat.scaling.setAll(1.75);
+  if (propsReady()) { new PropField().add('chest', 0, 0, 0, 0.5, 1).build(scene, hoard, 'hoard'); const f = new PropField(), camp = { x: landing.x + (SX - landing.x) * 0.1 - 3.4, z: landing.z + (SZ - landing.z) * 0.1 + 2.4 }, at = (n, x, z, yaw, k = 1) => f.add(n, camp.x + x, heightAt(camp.x + x, camp.z + z) - 0.03, camp.z + z, yaw, k);
+    at('barrel', 3.4, -2.6, 1); at('lantern', 2.5, -2.2, 0.4); at('crate', 4.4, -2.1, 0.3); at('basket', 3.6, -1.5, 1); at('bucket', -2.6, -1.4, 0.7); at('bottles', 4.1, -3.2, 2); f.build(scene, root, 'camp'); }
+  { const L = Math.hypot(landing.x - SX, landing.z - SZ), ux = (landing.x - SX) / L, uz = (landing.z - SZ) / L; // the longboat that brought them, run up above the tide
+    const boat = new TransformNode('longboat', scene), bx = landing.x + ux * 1.2 + uz * 4.4, bz = landing.z + uz * 1.2 - ux * 4.4, b = new Kit(); boat.parent = root; boat.position.set(bx, Math.min(heightAt(bx, bz), (heightAt(bx + 0.9, bz + 2.6) + heightAt(bx - 0.9, bz - 2.6)) / 2) - 0.2, bz); boat.scaling.setAll(1.75);
     dugout(b, 3.4); for (const z of [-0.8, 0, 0.8]) b.box('planks', 0, 0.42, z, 0.72, 0.03, 0.16, [0.9, 0.75, 0.55]); for (const e of [-1, 1]) { b.beam('timber', [e * 0.16, 0.47, -1.2], [e * 0.2, 0.47, 1.25], 0.028, [1.1, 0.92, 0.68]); b.box('timber', e * 0.21, 0.47, 1.4, 0.09, 0.015, 0.34, [1.1, 0.92, 0.68]); }
-    b.build(scene, boat, 'longboat'); boat.rotation.set(Math.atan2(heightAt(bx, bz - 2) - heightAt(bx, bz + 2), 4), 0.35, 0.09);
+    b.build(scene, boat, 'longboat'); for (const e of [-2, 0, 2]) blocks.push({ x: bx + e * 0.34, z: bz + e * 0.94, r: 1 }); boat.rotation.set(Math.atan2(heightAt(bx, bz - 2) - heightAt(bx, bz + 2), 4), 0.35, 0.09);
   }
   let shown = 0;
   return {
-    lantern: new Vector3(origin.x + 2.5, base.y + heightAt(SX + 2.5, SZ - 2.2) + 0.9, origin.z - 2.2),
-    root, origin, mound, chest: hoard, flora: isle.flora, layout: isle.layout, heightAt,
+    root, origin, base, hunt, mound,
+    /** Leave a small spoil heap where somebody dug for nothing. */
+    scar(x, z) { const m = mound.clone('scar', root); m.position.set(x, heightAt(x, z), z); m.scaling.set(0.42, 0.45, 0.42); m.setEnabled(true); },
+    resolve(p) {
+      let { x, z } = p; for (const o of blocks) { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), R = o.r + 0.35; if (d < R) { x = o.x + dx / (d || 1) * R; z = o.z + dz / (d || 1) * R; } }
+      const d = Math.hypot(x - SX, z - SZ); if (d > 56) { x = SX + (x - SX) * 56 / d; z = SZ + (z - SZ) * 56 / d; }
+      return heightAt(x, z) < 0.15 ? { ...this._dry } : (this._dry = { x, z });
+    },
+    _dry: { ...landing }, chest: hoard, flora: isle.flora, layout: isle.layout, heightAt,
     /** Where the digger stands, in world space, and which way they face. */
     stand: { x: origin.x + 1.7, y: base.y + heightAt(SX + 1.7, SZ - 0.6), z: origin.z - 0.6, yaw: Math.atan2(-1.7, 0.6) },
     camera: { alpha: -Math.PI / 2, beta: 1.3, radius: 9, target: origin.add(new Vector3(0, 0.9, 0)) },
     update(dt, progress = 0) {
-      shown += (Math.min(1, progress) - shown) * Math.min(1, dt * 5); const s = 0.01 + 0.99 * Math.sqrt(shown); mound.scaling.set(s, Math.max(0.01, shown), s); mark.setEnabled(shown < 0.12);
+      shown += (Math.min(1, progress) - shown) * Math.min(1, dt * 5); const s = 0.01 + 0.99 * Math.sqrt(shown); mound.scaling.set(s, Math.max(0.01, shown), s);
       hoard.setEnabled(shown > 0.55); hoard.position.y = -0.55 + Math.max(0, shown - 0.55) * 1.4;
     },
     dispose() { root.dispose(false, false); },

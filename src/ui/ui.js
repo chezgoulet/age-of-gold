@@ -1,6 +1,7 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { bears } from '../sim/hunt.js';
 import { SHIP } from '../sim/config.js';
 import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
@@ -133,6 +134,19 @@ export class UI {
   }
 
   /** Words over people's heads, pinned to the speaker in the world. */
+  /** The treasure chart: how each landmark bears from the cross, north at the top. */
+  huntChart(treasure, marks) {
+    const at = (deg, d) => [100 + Math.sin(deg * Math.PI / 180) * d, 100 - Math.cos(deg * Math.PI / 180) * d].map((v) => v.toFixed(1));
+    const rose = Array.from({ length: 16 }, (_, i) => { const [x, y] = at(i * 22.5, 88), [u, v] = at(i * 22.5, i % 4 ? 83 : 78); return `<path d="M${x} ${y}L${u} ${v}"/>`; }).join('');
+    const rays = marks.map((m) => { const [x, y] = at(m.bearing, 72), [u, v] = at(m.bearing, 11); return `<path class="ray" d="M${u} ${v}L${x} ${y}"/><circle class="ray" cx="${x}" cy="${y}" r="4"/>`; }).join('');
+    const name = (s) => s[0].toUpperCase() + s.slice(1), deg = (b) => `${String(Math.round(b) % 360).padStart(3, '0')}\u00b0`;
+    this.modeHud.innerHTML = `<div class="hunt-chart"><h3>${esc(treasure.name)}</h3><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/>${rose}<text x="100" y="9">N</text>${rays}<path class="cross" d="M94 94L106 106M106 94L94 106"/></svg><p>From the cross:</p>${marks.map((m) => `<p><b>${esc(name(m.name))}</b> ${bears(m.kind)} <b>${deg(m.bearing)}</b>${m.paces ? `, ${m.paces} paces` : ''}</p>`).join('')}</div><div class="hunt-compass"><strong id="hunt-facing"></strong><span id="hunt-sight"></span></div>`;
+  }
+  huntCompass(facing, sight) {
+    const f = document.getElementById('hunt-facing'), s = document.getElementById('hunt-sight'); if (!f) return; const text = sight ? `${sight.name[0].toUpperCase()}${sight.name.slice(1)} ${bears(sight.kind)} ${String(Math.round(sight.bearing) % 360).padStart(3, '0')}\u00b0` : 'Look at a landmark to take its bearing';
+    if (f.textContent !== facing) f.textContent = facing; if (s.textContent !== text) { s.textContent = text; s.classList.toggle('on', !!sight); }
+  }
+
   /** Talk on deck, set like a subtitle: who, and what they said. */
   overhear(name, text, ms) {
     const n = this._overheard ||= (document.getElementById('hud') || document.body).appendChild(el('p')); n.id = 'overheard'; n.setAttribute('aria-live', 'polite');
