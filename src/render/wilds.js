@@ -37,6 +37,7 @@ class Flutter {
   }
 }
 
+const CRY = { seal: 'bark', deer: 'snort', tapir: 'snort', pig: 'snort' };
 export class Wilds {
   /**
    * `heightAt` the ground, `open(x, z)` whether a body may stand there, `trees` places a flock may perch in,
@@ -81,6 +82,7 @@ export class Wilds {
       if (!b.wings) { b.wings = this.herd.animal(w.wing, `${b.c.name || b.kind}_w${this.beasts.indexOf(b)}`, { scale: WINGED[b.kind] || 1 }); b.wings.root.parent = this.root; const d = DYE[`${b.kind}_w`] || DYE[b.kind]; if (d) b.wings.dye.set(...d); }
       b.state = 'air'; b.air = 0; b.dir = Math.atan2(b.x - px, b.z - pz) + this.rng.float(-0.5, 0.5); b.c.setEnabled(false); b.wings.setEnabled(true); b.wings.play('flap'); b.long = this.rng.float(11, 19); return;
     }
+    if (CRY[b.kind] && !(this.cried > this.t)) { this.cried = this.t + 2.5; this.events.push({ kind: 'cry', call: CRY[b.kind], x: b.x, z: b.z, rate: 1.12 - (w.size || 0.4) * 0.3 }); } // the first to see you tells the others
     b.state = 'bolt'; b.timer = w.toSea ? 12 : w.run > 4 ? 5 : 2.6; b.head = w.toSea ? this._seaward(b.x, b.z) : Math.atan2(b.x - px, b.z - pz) + this.rng.float(-0.45, 0.45); b.long = 0;
     if (!w.sideways && !w.toSea) for (const o of this.beasts) if (o !== b && o.kind === b.kind && o.hx === b.hx && o.state !== 'bolt' && Math.hypot(o.x - b.x, o.z - b.z) < 12) { o.timer = Math.min(o.timer, this.rng.float(0.1, 0.6)); o.fright = { x: px, z: pz }; } // the whole party goes a moment later
   }

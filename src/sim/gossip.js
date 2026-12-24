@@ -8,6 +8,7 @@ import { priceFor } from './economy.js';
 const LABEL = {
   dockworker: 'docker', vendor: 'stallholder', tavern: 'tavern hand', patrician: 'person of quality', courtier: 'courtier', scoundrel: 'rough customer', native: 'islander', refugee: 'refugee',
   pickpocket: 'loiterer', guard: 'sentry', smuggler: 'quiet trader', drunk: 'merry soul', fisher: 'fisher', keeper: 'keeper of the light', salter: 'salt raker', miller: 'mill hand', lookout: 'lookout',
+  clerk: 'harbour officer', fishwife: 'fishwife', angler: 'angler', carter: 'carter', rower: 'boatman',
 };
 export const tradeLabel = (role) => LABEL[role] || role;
 
@@ -94,3 +95,20 @@ export function townTalk(world, port, rng) {
   return local.length ? [pick(rng, local), pick(rng, REPLY.lore)] : ['A quiet day.', 'Don\u2019t say that. You\u2019ll wake it.'];
 }
 export const warning = (rng, role) => pick(rng, role === 'guard' || role === 'soldier' ? ['Steel away, Captain!', 'Drop that point or lose the hand!'] : ['Blade! Mind the blade!', 'Lord preserve us!', 'Not in the street!']);
+
+/** What the harbour officer has to tell a captain just off the boat: who is asking, then the most useful true thing about ship, hold or port. */
+export function harbourHail(world, port, village = false) {
+  const s = world.ship, owner = port.owner || port.nation, name = world.player?.name || 'Captain', out = [];
+  out.push(village ? `You are the captain of the ${s.name}. The children saw your sails before the lookout did.` : `Captain ${name}, of the ${s.name}. Welcome to ${port.name}. I have you down in the book.`);
+  const flag = world.player?.nation, war = (world.politics?.wars || []).some(([a, b]) => (a === owner && b === flag) || (b === owner && a === flag));
+  const say = (weight, text) => out.push({ weight, text });
+  if (s.hull / s.hullMax < 0.65) say(9, village ? 'Your ship drinks the sea. Our carvers know wood, but not that much wood.' : 'She\u2019s making water, sir. Have the shipwright look at that hull before you look at a tavern.');
+  if (s.crew / s.crewMax < 0.35) say(7, village ? 'So few hands for so big a boat.' : 'You\u2019re short of hands. The tavern\u2019s where they are, those that can still stand.');
+  if (port.blockade) say(8, 'How you got through the blockade I won\u2019t ask. I\u2019ll write down that it was foggy.');
+  if (war) say(6, `Your colours and ours are at war. I collect dues, not prisoners, but the garrison can read a flag as well as I can.`);
+  let best = null; for (const g of GOODS) { const have = s.cargo?.[g.id] || 0; if (!(have > 0)) continue; const here = priceFor(port, g.id, 'sell'), around = near(world, port).map((p) => priceFor(p, g.id, 'sell')).filter(Boolean), mean = around.reduce((a, b) => a + b, 0) / (around.length || 1), k = here / (mean || 1); if (!best || k > best.k) best = { g, k, here }; }
+  if (best?.k > 1.12) say(5, `Is that ${best.g.name.toLowerCase()} in your hold? They\u2019re paying ${Math.round(best.here)} a ton here, and that\u2019s better than most.`);
+  else if (best?.k < 0.85) say(4, `I\u2019d keep the ${best.g.name.toLowerCase()} aboard. They\u2019ve more than they want of it here.`);
+  if (!out.slice(1).length) { let dear = null; for (const g of GOODS) { const here = priceFor(port, g.id, 'sell'), around = near(world, port).map((p) => priceFor(p, g.id, 'sell')).filter(Boolean), k = here / (around.reduce((a, b) => a + b, 0) / (around.length || 1) || 1); if (here && (!dear || k > dear.k)) dear = { g, k, here }; } if (dear) say(1, `Next time, bring ${dear.g.name.toLowerCase()}. It\u2019s fetching ${Math.round(dear.here)} a ton.`); }
+  return [out[0], ...out.slice(1).sort((a, b) => b.weight - a.weight).slice(0, 2).map((e) => e.text)];
+}

@@ -81,14 +81,14 @@ function wattle(k, r, w, d) { // woven fence with a gap for the gate at +z
 }
 
 /** Dugout: a single hollowed trunk, square-ended and burnt inside. */
-export function dugout(k, len, slope = [0, 0]) {
+export function dugout(k, len, slope = [0, 0], paddle = true) {
   const N = 12, M = 5, P = (i, j, s, t) => { const e = Math.abs(i / N * 2 - 1), w = (0.42 - t) * (1 - e ** 3.5 * 0.55), a = j / M * 1.5, x = s * w * Math.sin(a), y = 0.04 + t + e ** 4 * 0.22 + (0.5 + e ** 4 * 0.12 - t) * (1 - Math.cos(a)), z = (i / N - 0.5) * (len - t * 2.4); return [x, y + x * slope[0] + z * slope[1], z]; };
   for (const s of [-1, 1]) for (let i = 0; i < N; i++) {
     for (let j = 0; j < M; j++) { k.poly('timber', [P(i, j, s, 0), P(i + 1, j, s, 0), P(i + 1, j + 1, s, 0), P(i, j + 1, s, 0)], [s, -0.6, 0], [1.25, 1.0, 0.76]); k.poly('timber', [P(i, j, s, 0.06), P(i + 1, j, s, 0.06), P(i + 1, j + 1, s, 0.06), P(i, j + 1, s, 0.06)], [-s, 0.6, 0], [0.5, 0.4, 0.32]); }
     k.poly('timber', [P(i, M, s, 0), P(i + 1, M, s, 0), P(i + 1, M, s, 0.06), P(i, M, s, 0.06)], [0, 1, 0], BARK);
   }
   for (const i of [0, N]) for (const s of [-1, 1]) for (let j = 0; j < M; j++) k.poly('timber', [P(i, j, s, 0), P(i, j + 1, s, 0), P(i, M, 0, 0)], [0, 0, i ? 1 : -1], BARK);
-  k.beam('timber', [0.1, 0.46 - len * 0.2 * slope[1], -len * 0.2], [0.16, 0.54 + len * 0.16 * slope[1], len * 0.16], 0.036, BARK); k.poly('planks', [[0.04, 0.55 + len * 0.16 * slope[1], len * 0.16], [0.28, 0.55 + len * 0.16 * slope[1], len * 0.16], [0.24, 0.56 + len * 0.26 * slope[1], len * 0.26], [0.08, 0.56 + len * 0.26 * slope[1], len * 0.26]], [0, 1, 0], [1.2, 1.1, 0.9]);
+  if (paddle) { k.beam('timber', [0.1, 0.46 - len * 0.2 * slope[1], -len * 0.2], [0.16, 0.54 + len * 0.16 * slope[1], len * 0.16], 0.036, BARK); k.poly('planks', [[0.04, 0.55 + len * 0.16 * slope[1], len * 0.16], [0.28, 0.55 + len * 0.16 * slope[1], len * 0.16], [0.24, 0.56 + len * 0.26 * slope[1], len * 0.26], [0.08, 0.56 + len * 0.26 * slope[1], len * 0.26]], [0, 1, 0], [1.2, 1.1, 0.9]); }
 }
 
 function torch(k) { k.beam('timber', [0, 0, 0], [0.05, 2.1, 0], 0.09, BARK); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; k.beam('timber', [0.05, 1.85, 0], [0.05 + Math.cos(a) * 0.12, 2.24, Math.sin(a) * 0.12], 0.025, DARK); } k.cyl('thatch', 0.05, 1.98, 0, 0.05, 0.1, 0.24, 7, [0.35, 0.28, 0.2]); }

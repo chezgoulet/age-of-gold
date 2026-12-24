@@ -29,6 +29,7 @@ import { Hearths } from './commons.js';
 import { planTown, planCommons, frontOf, localSize } from './townplan.js';
 import { townName } from '../sim/gossip.js';
 import { rocksReady, scatterRocks } from './rocks.js';
+import { HarbourBoats, planHarbour } from './harbourlife.js';
 import { planShore, buildShore, shoreDeck, shoreHands, shoreBlocks } from './shoreline.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
@@ -762,7 +763,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   for (const def of fixedList) pushFixedTask(def);
   if (fixedBatch.length) { const batch = fixedBatch; fixedBatch = []; peopleTasks.push(() => { for (const [kind, label, point, female, state] of batch) { if (!point) continue; const x = point.x + Math.cos(point.yaw || 0) * 1.3, z = point.z - Math.sin(point.yaw || 0) * 1.3; const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' }); c.setPosition(x, yAt(x, z), z); c.setRotation(point.yaw || 0); c.root.parent = root; c.setBaseState?.(state || 'idle'); npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind })); npcs[kind] = c; } }); }
 
-  const life = throng ? createTownLife({ scene, root, layout, prof, port, seats: dressing.seats, heightAt: (x, z) => walkHeightAt(layout, x, z), hits: hitsBuilding }) : null;
+  const harbour = throng ? planHarbour(layout, { rich: prof.wealth }) : null; if (harbour) layout.clutter.push(...harbour.clutter);
+  const life = throng ? createTownLife({ pieces: harbour.pieces,  scene, root, layout, prof, port, seats: dressing.seats, heightAt: (x, z) => walkHeightAt(layout, x, z), hits: hitsBuilding }) : null;
   // Zones where ambient townsfolk gather.
   const mkB = layout.buildings.find((b) => b.type === 'market');
   const zones = {
@@ -897,11 +899,12 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     if (deferPeople && !now) peopleTimer = setTimeout(runPeople, 5000); else runPeople();
   };
   // Fauna lives immediately so animals are visible from the first frame.
-  if (life) for (const [i, h] of shoreHands(layout).entries()) peopleTasks.push(() => { // the hands who work the landmarks
-    if (!h.posts.length) return; const kind = h.role === 'lookout' ? 'guard' : layout.isVillage ? 'native' : h.role, p0 = h.posts[0], c = makePerson({ kind, name: `${port.id}_${h.role}${i}`, female: !!h.female, scale: 1, quality, minimalGear: true, static: quality === 'low' });
+  if (life) for (const [i, h] of [...shoreHands(layout), ...(quality === 'low' ? harbour.hands.slice(-5) : harbour.hands)].entries()) peopleTasks.push(() => { // the hands who work the landmarks
+    if (!h.posts.length) return; const kind = h.kind ? h.kind : h.role === 'lookout' ? 'guard' : layout.isVillage ? 'native' : h.role, p0 = h.posts[0], c = makePerson({ kind, name: `${port.id}_${h.role}${i}`, female: !!h.female, scale: h.scale || 1, quality, minimalGear: true, static: quality === 'low' });
     c.setPosition(p0.x, walkHeightAt(layout, p0.x, p0.z), p0.z); c.root.parent = root;
-    crowd.push(life.add({ character: c, role: h.role, kind, x: p0.x, z: p0.z, homeX: p0.x, homeZ: p0.z, stationary: true, posts: h.posts, awake: h.awake, keeps: h.kind, name: townName(prof.owner, !!h.female, i * 11 + 5) }));
+    crowd.push(life.add({ character: c, role: h.role, kind, x: p0.x, z: p0.z, homeX: p0.x, homeZ: p0.z, stationary: true, posts: h.posts, awake: h.awake, hails: h.hails, basket: h.basket, keeps: h.kind, name: townName(prof.owner, !!h.female, i * 11 + 5) }));
   });
+  const boats = life && quality !== 'low' ? new HarbourBoats({ scene, root, layout, plan: harbour, makePerson }) : null;
   const fauna = createTownFauna(scene, root, layout, prof, { quality });
   const stage = life ? new Stage({ scene, root, layout, prof, port, life, fauna, makePerson, heightAt: (x, z) => walkHeightAt(layout, x, z) }) : null;
   timings.fauna = performance.now() - _t; _t = performance.now();
@@ -921,7 +924,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   let lastNight = null;
   const api = {
     buildTimings: timings,
-    root, layout, island, flora, flags, throng, life, stage, fires: furniture.hearths.filter((h) => h.fire), seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
+    root, layout, island, flora, flags, throng, life, stage, fires: furniture.hearths.filter((h) => h.fire), seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna, boats,
     profile: prof, profileSignature: PROFILE_SIG, reachable: true,
     get peopleReady() { return peopleMade && peopleProgress >= peopleTotal; },
     /** Knock the fort about: 0 whole, 1 cracked, 2 breached. */
@@ -1067,16 +1070,16 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       if (throng && camera) throng.render(camera, quality === 'low' ? 90 : 170);
       // Ambient life: fauna, pennants and banners.
       fauna?.update(dt, t, life?.ctx, camera);
-      shore.update(dt);
+      shore.update(dt); boats?.update(dt, life.ctx, camera);
       hearths.update(dt, portVisualNight, camera);
-      for (const b of furniture.afloat) for (const m of b.meshes) { m.position.set(b.x, -0.12 + Math.sin(t * 0.9 + b.x) * 0.07, b.z); m.rotation.set(Math.sin(t * 0.8 + b.z) * 0.025, b.yaw + Math.sin(t * 0.23 + b.x) * 0.06, Math.sin(t * 1.1 + b.x * 2) * 0.045); }
+      for (const b of furniture.afloat) for (const m of b.meshes) { m.position.set(b.x, (boats?.sea ? boats.sea(root.position.x + b.x, root.position.z + b.z) * 0.85 : 0) - 0.2 + Math.sin(t * 0.9 + b.x) * 0.03, b.z); m.rotation.set(Math.sin(t * 0.8 + b.z) * 0.025, b.yaw + Math.sin(t * 0.23 + b.x) * 0.06, Math.sin(t * 1.1 + b.x * 2) * 0.045); }
       for (const b of bannerMeshes) { b.mesh.rotation.y = 0.12 + Math.sin(t * 1.4 + b.phase) * 0.16; b.mesh.rotation.z = Math.sin(t * 2.1 + b.phase) * 0.025; }
     },
     get isDisposed() { return disposedFlag; },
     dispose() {
       disposedFlag = true;
       try { stage?.dispose(); life?.dispose(); } catch { /* ignore */ }
-      try { throng?.dispose(); } catch { /* ignore */ }
+      try { boats?.dispose(); throng?.dispose(); } catch { /* ignore */ }
       try { fauna?.dispose(); } catch { /* ignore */ }
       hearths.dispose();
       root.dispose(false, false);

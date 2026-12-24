@@ -5,7 +5,7 @@ import { localSize } from './townplan.js';
 import { Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
 import { propParts, stallSpots } from './dressing.js';
-import { townLine, townTalk, warning } from '../sim/gossip.js';
+import { harbourHail, townLine, townTalk, warning } from '../sim/gossip.js';
 import { TOOLS, pieceFor, toolFor, toolParts } from './tools.js';
 
 const CELL = 1.25;
@@ -121,8 +121,14 @@ export class Held {
 const turn = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
 const mL = new Matrix(), mR = new Matrix(), mO = new Matrix(), vS = new Vector3(), vP = new Vector3(), qR = new Quaternion();
 const SEAT_Y = 0.0;
+/** A rod held out over the water, and the line down to it. `sea` is the height of the surface. */
+export function castLine(held, c, yaw, sea) {
+  c.handMatrix('r', mR); mR.getTranslationToRef(vP); vS.setAll(1); Quaternion.RotationYawPitchRollToRef(yaw, -0.42, 0, qR); Matrix.ComposeToRef(vS, qR, vP, mO); held.put('rod', mO);
+  const tip = Vector3.TransformCoordinates(TIP, mO); vS.set(1, Math.max(0.1, tip.y - sea), 1); Matrix.ComposeToRef(vS, LEVEL, tip, mO); held.put('line', mO);
+}
+const TIP = new Vector3(0, -0.16, 3.15), LEVEL = Quaternion.Identity();
 
-export function createTownLife({ scene, root, layout, prof, port, seats, heightAt, hits }) {
+export function createTownLife({ scene, root, layout, prof, port, seats, heightAt, hits, pieces = [] }) {
   const rng = new RNG(layout.portId, 'life'), market = layout.buildings.find((b) => b.open), stalls = market ? stallSpots(market, prof.stalls) : [];
   const nav = new NavGrid((x, z) => heightAt(x, z) > 1.2 && !hits(x, z, 0.35)
     && !(layout.clutter || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.2)
@@ -173,7 +179,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
 
   function add(entry) {
     if (entry.posts) { entry.posts = entry.posts.map((p) => ({ type: 'post', user: null, ...p })); entry.posts[0].door = { ...entry.posts[0], type: 'home', state: 'interact', many: true, load: false, unload: false }; }
-    const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5, walkSpeed: entry.role === 'child' ? 1.5 : 1.15 + rng.next() * 0.35 });
+    const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.basket ?? (entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5), walkSpeed: entry.role === 'child' ? 1.5 : 1.15 + rng.next() * 0.35 });
     // Open on a town already in motion: start most people at their business.
     const s = choose(a); if (s && !s.many) { a.spot = s; a.last = s; s.user = a; arrive(a); a.left *= rng.next(); a.yaw = s.yaw; } else if (s && appetite(a.role, 'home', ctx.hour, ctx.storm) > 20) { a.mode = 'inside'; a.left = 20 + rng.next() * 60; a.character.setEnabled(false); a.x = s.x; a.z = s.z; }
     a.character.auto = false; // this file says what they are doing; left to itself a slow walker reads as standing still
@@ -199,6 +205,17 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     if (a.mode === 'inside') { a.left -= dt; if (a.left <= 0) { if (a.posts ? abed(a) : appetite(a.role, 'home', ctx.hour, ctx.storm) > 20) a.left = 30; else { a.inside = false; c.setEnabled(true); a.mode = 'think'; } } return; }
     // Steel in the street clears it.
     if (ctx.armed && pd < 7 && a.mode !== 'flee') { if (a.quiet < 10) say(a, warning(rng, a.role)); const dx = (a.x - p.x) / (pd || 1), dz = (a.z - p.z) / (pd || 1); leave(a); a.path = nav.path(a, { x: a.x + dx * 13, z: a.z + dz * 13 }) || []; a.mode = 'flee'; a.run = true; }
+    // The harbour officer goes to meet a captain who has just stepped ashore.
+    if (a.hails && ctx.world && !a.hailed && pd < 15 && !ctx.armed && a.mode !== 'flee') { a.hailed = true; a.lines = harbourHail(ctx.world, port, layout.isVillage); leave(a); a.mode = 'hail'; a.left = 0; a.quiet = 1e3; }
+    if (a.mode === 'hail') {
+      a.yawTo = p ? Math.atan2(p.x - a.x, p.z - a.z) : a.yaw; a.left -= dt;
+      if (pd > 2.1 && pd < 26 && a.lines.length) { // round the cargo, the way he walks everywhere else
+        a.seek = (a.seek || 0) - dt; if (a.seek <= 0) { a.seek = 0.8; a.path = nav.path(a, p) || [{ x: p.x, z: p.z }]; }
+        while (a.path.length > 1 && Math.hypot(a.path[0].x - a.x, a.path[0].z - a.z) < 0.35) a.path.shift();
+        const n = a.path[0] || p, d = Math.hypot(n.x - a.x, n.z - a.z) || 1, st = Math.min(d, 1.7 * dt); a.x += (n.x - a.x) / d * st; a.z += (n.z - a.z) / d * st; a.yawTo = Math.atan2(n.x - a.x, n.z - a.z); c.setState('walk');
+      }
+      else if (a.left <= 0) { const l = a.lines.shift(); if (!l || pd >= 26) { a.mode = 'think'; a.quiet = 12; } else { const long = 2.8 + l.length * 0.05; say(a, l, long); a.quiet = 1e3; a.left = long + 0.5; c.setState('talk'); } }
+    }
     if (a.mode === 'think') { if (paths < 2) { const s = choose(a); if (s) go(a, s); else { a.mode = 'do'; a.left = 4; } } c.update(dt, 0, 0); return; }
     if (a.mode === 'walk' || a.mode === 'flee') {
       const n = a.path[0];
@@ -212,9 +229,9 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
         const h = Math.hypot(hx, hz) || 1, st = Math.min(d, v * slow * dt), nx = a.x + (hx / h) * st, nz = a.z + (hz / h) * st;
         if (nav.free(nx, nz) || d < 1.6) { a.x = nx; a.z = nz; } else { a.x += (dx / (d || 1)) * st; a.z += (dz / (d || 1)) * st; }
         a.yawTo = Math.atan2(hx, hz); if (d < 0.35) a.path.shift();
-        c.setState(a.run ? 'run' : a.loaded ? 'workCarry' : a.role === 'salter' && a.spot?.type === 'post' ? 'workCarry' : 'walk');
+        c.setState(a.run ? 'run' : a.role === 'carter' ? 'workPush' : a.loaded ? 'workCarry' : a.role === 'salter' && a.spot?.type === 'post' ? 'workCarry' : 'walk');
       }
-    } else {
+    } else if (a.mode !== 'hail') {
       a.left -= dt;
       // Nobody lingers once the hour for it has passed.
       if (a.spot && a.left > 14 && (a.posts ? abed(a) : !appetite(a.role, a.spot.type, ctx.hour, ctx.storm))) a.left = ctx.storm > 0.55 ? rng.next() * 3 : rng.next() * 14;
@@ -230,11 +247,18 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     a.yaw = turn(a.yaw, a.yawTo, Math.min(1, dt * 7));
     const floor = heightAt(a.x, a.z); a.floor = Math.abs(floor - (a.floor ?? 1e9)) > 1.5 ? floor : a.floor + (floor - a.floor) * Math.min(1, dt * 12); // a stride takes a step smoothly
     c.setPosition(a.x, a.floor + 0.02 + (a.mode === 'do' && a.spot?.seat ? SEAT_Y : 0) + (a.mode === 'do' && a.spot?.lift || 0), a.z); c.setRotation(a.yaw);
-    c.update(dt, c.state === 'walk' ? 0.36 + (a.walkSpeed - 1.15) : c.state === 'run' ? 0.9 : 0, 0);
+    c.update(dt, c.state === 'walk' || c.state === 'workPush' ? 0.36 + (a.walkSpeed - 1.15) : c.state === 'run' ? 0.9 : 0, 0);
   }
 
   function hands(a) {
     const c = a.character; if (a.inside || c.distance > 60) return;
+    if (c.state === 'angle') { castLine(held, c, a.yaw, root.getAbsolutePosition().y); return; }
+    if (a.role === 'carter') {
+      const o = c.root.getAbsolutePosition(), moved = Math.hypot(a.x - (a.px ?? a.x), a.z - (a.pz ?? a.z)), s = Math.sin(a.yaw), k = Math.cos(a.yaw); a.px = a.x; a.pz = a.z; a.wheel = (a.wheel || 0) + moved / 0.42;
+      vS.setAll(1); Quaternion.RotationYawPitchRollToRef(a.yaw, 0, 0, qR); Matrix.ComposeToRef(vS, qR, o, mO); held.put('handcart', mO); if (a.loaded) held.put('cartload', mO);
+      Quaternion.RotationYawPitchRollToRef(a.yaw, a.wheel, 0, qR); for (const e of [-0.54, 0.54]) { vP.set(o.x + s * 1.62 + k * e, o.y + 0.43, o.z + k * 1.62 - s * e); Matrix.ComposeToRef(vS, qR, vP, mO); held.put('cartwheel', mO); } return;
+    }
+    if (a.role === 'clerk' && c.state !== 'armsFolded') { c.handMatrix('l', mL); mL.getTranslationToRef(vP); vP.y -= 0.07; vS.setAll(1); Quaternion.RotationYawPitchRollToRef(a.yaw, 0.15, 0, qR); Matrix.ComposeToRef(vS, qR, vP, mO); held.put('ledger', mO); return; }
     const tool = a.mode === 'flee' ? null : toolFor(a.role, a.spot, c.state, a.mode === 'walk');
     if (tool === 'hatchet' || tool === 'hammer') held.put(tool, c.gripMatrix('sword', mO));
     else if (tool === 'rake') {
@@ -255,6 +279,10 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
 
   const piece = (s, role) => { const id = pieceFor(s, role); if (!id) return; const o = root.getAbsolutePosition(); vP.set(o.x + s.x, o.y + heightAt(s.x, s.z), o.z + s.z); vS.setAll(1); Quaternion.RotationYawPitchRollToRef(s.yaw, 0, 0, qR); Matrix.ComposeToRef(vS, qR, vP, mO); held.put(id, mO); };
 
+  // Things set down for good: worked out once for where the town stands, drawn with the rest.
+  let set = null, setAt = null;
+  const settle = () => { const o = root.getAbsolutePosition(); if (setAt?.equals(o)) return set; setAt = o.clone(); return (set = pieces.map((p) => ({ id: p.id, m: Matrix.Compose(Vector3.One().scale(p.s || 1), Quaternion.RotationYawPitchRoll(p.yaw || 0, 0, 0), new Vector3(o.x + p.x, o.y + heightAt(p.x, p.z) + (p.y || 0), o.z + p.z)) }))); };
+
   return {
     agents, spots, nav, speech, ctx, add,
     update(dt) {
@@ -263,7 +291,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       for (let i = agents.length - 1; i >= 0; i--) if (agents[i].over) { agents[i].character.dispose?.(); agents.splice(i, 1); }
       talkGroups(dt);
       for (let i = speech.length - 1; i >= 0; i--) { speech[i].left -= dt; if (speech[i].left <= 0 || speech[i].agent.inside) speech.splice(i, 1); }
-      held.begin(); for (const a of agents) { hands(a); if (a.posts) for (const p of a.posts) piece(p, a.role); } for (const s of spots) piece(s); held.end();
+      held.begin(); for (const a of agents) { hands(a); if (a.posts) for (const p of a.posts) piece(p, a.role); } for (const s of spots) piece(s); for (const p of settle()) held.put(p.id, p.m); held.end();
     },
     /** The person the captain could address, if any. */
     addressable(p, r = 2.4) { let b = null, bd = r; for (const a of agents) { if (a.inside || a.mode === 'flee') continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; b = a; } } return b; },

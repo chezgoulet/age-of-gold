@@ -2,9 +2,48 @@
 // Drawn upright with the edge toward +z; HILT turns a hand tool to lie in the grip as weapons do.
 import { VertexData } from '@babylonjs/core';
 import { Kit, surfaceMaterial } from './architecture.js';
+import { sack } from './waterfront.js';
 
 const ASH = [1.5, 1.28, 1.0], STEEL = [2.2, 2.2, 2.3], TWINE = [0.62, 0.52, 0.38], CORK = [1.7, 1.2, 0.75];
+const FISH = [[0.17, 0.19, 0.21], [0.3, 0.085, 0.06], [0.13, 0.15, 0.1]], WICKER = [0.72, 0.58, 0.38], TAR = [0.62, 0.5, 0.4];
+/** A fish on its side, nose along `a`. */
+function fish(k, x, y, z, a, L, tint) {
+  const c = Math.cos(a), s = Math.sin(a), at = (u, v, h) => [x + (u * s + v * c) * L, y + h * L, z + (u * c - v * s) * L], W = [[-0.5, 0.01], [-0.3, 0.075], [0, 0.145], [0.28, 0.11], [0.44, 0.035]];
+  for (let i = 1; i < W.length; i++) for (const e of [-1, 1]) { const [u, w] = W[i - 1], [v, q] = W[i]; k.poly('cloth', [at(u, 0, 0.09), at(v, 0, 0.09), at(v, e * q, 0.02), at(u, e * w, 0.02)], [e * 0.3, 1, 0], e > 0 ? tint : tint.map((t) => t * 1.35)); }
+  k.poly('cloth', [at(-0.48, 0, 0.05), at(-0.66, 0.12, 0.03), at(-0.6, 0, 0.04), at(-0.66, -0.12, 0.03)], [0, 1, 0], tint.map((t) => t * 0.7));
+}
 const MAKE = {
+  rod(k) { let a = [0, 0, -0.45]; for (let i = 1; i <= 9; i++) { const u = i / 9, b = [0, -0.16 * u ** 3, -0.45 + 3.6 * u]; k.beam('timber', a, b, 0.032 - 0.024 * u, [1.35, 1.1, 0.72]); a = b; } },
+  line(k) { k.beam('thatch', [0, 0, 0], [0, -1, 0], 0.006, [0.8, 0.8, 0.75]); }, // one metre; stretched to reach the water
+  creel(k) { // a catch in a wicker basket
+    k.cyl('thatch', 0, 0, 0, 0.2, 0.29, 0.26, 14, WICKER, false); for (const y of [0.02, 0.13, 0.25]) k.cyl('thatch', 0, y, 0, 0.215 + y * 0.32, 0.225 + y * 0.32, 0.035, 14, [0.55, 0.42, 0.27]);
+    k.cyl('cloth', 0, 0.12, 0, 0.24, 0.24, 0.05, 12, [0.2, 0.2, 0.2]); for (let i = 0; i < 7; i++) fish(k, Math.sin(i * 2.4) * 0.09, 0.17 + i * 0.012, Math.cos(i * 2.4) * 0.09, i * 1.9, 0.34, FISH[i % 3]);
+  },
+  fishtable(k) { // boards on trestles, the catch in rows
+    for (const x of [-0.62, 0.62]) for (const e of [-1, 1]) k.beam('timber', [x, 0, e * 0.34], [x, 0.8, e * 0.12], 0.06, ASH);
+    for (let i = 0; i < 4; i++) k.box('planks', 0, 0.82, -0.31 + i * 0.205, 1.7, 0.035, 0.195, [1.2, 1.05, 0.85]);
+    for (let i = 0; i < 8; i++) for (const q of [0, 1]) fish(k, -0.68 + i * 0.19, 0.84, -0.17 + q * 0.36, 0.12 * Math.sin(i * 3 + q), 0.36 + 0.05 * Math.sin(i * 5), FISH[q ? (i > 3 ? 1 : 0) : (i > 5 ? 2 : 0)]);
+    k.box('iron', 0.78, 0.86, 0.02, 0.05, 0.004, 0.2, STEEL);
+  },
+  pots(k) { // cane fish traps, stacked, with a coil of rope
+    const pot = (x, y, z) => { for (let i = 0; i <= 5; i++) { const u = -0.4 + i * 0.16, A = []; for (let j = 0; j <= 6; j++) { const t = j / 6 * Math.PI; A.push([x + Math.cos(t) * 0.27, y + Math.sin(t) * 0.36, z + u]); } for (let j = 0; j < 6; j++) k.beam('thatch', A[j], A[j + 1], 0.02, WICKER); if (i < 5) for (let j = 0; j <= 6; j++) k.beam('thatch', A[j], [A[j][0], A[j][1], z + u + 0.16], 0.012, WICKER); } k.box('planks', x, y + 0.01, z, 0.58, 0.03, 0.86, TAR); };
+    pot(-0.32, 0, 0); pot(0.32, 0, 0.05); pot(0, 0.37, 0.02); for (let r = 0; r < 4; r++) k.cyl('thatch', 0.1, r * 0.05, 0.75, 0.24, 0.24, 0.05, 14, [0.75, 0.62, 0.42]);
+  },
+  stack(k) { // cargo off a ship: cases, one on another, corded
+    const box = (x, y, z, w, h, d, t) => { k.box('planks', x, y + h / 2, z, w, h, d, t); for (const e of [-1, 1]) { k.box('timber', x + e * w * 0.42, y + h / 2, z, 0.07, h + 0.03, d + 0.03, TAR); k.box('timber', x, y + (e > 0 ? h - 0.04 : 0.04), z, w + 0.03, 0.08, d + 0.03, TAR); } };
+    box(-0.28, 0, 0, 0.72, 0.5, 0.6, [1.3, 1.1, 0.85]); box(0.46, 0, 0.06, 0.6, 0.44, 0.56, [1.05, 0.9, 0.7]); box(-0.2, 0.52, 0.02, 0.6, 0.42, 0.52, [1.45, 1.25, 0.95]);
+  },
+  ledger(k) { k.box('painted', 0, 0, 0, 0.045, 0.32, 0.23, [0.3, 0.12, 0.08]); k.box('cloth', 0, 0, 0.004, 0.034, 0.305, 0.226, [0.3, 0.27, 0.2]); },
+  oar(k) { k.beam('timber', [0, 0, -0.12], [0, 0, 2.25], 0.05, [1.5, 1.3, 1.0]); k.box('planks', 0, 0, 2.55, 0.15, 0.025, 0.75, [1.35, 1.2, 0.95]); }, // handle at the origin
+  paddle(k) { k.beam('timber', [0, 0, 0], [0, 0, 1.0], 0.036, [1.2, 0.9, 0.62]); k.beam('timber', [-0.07, 0, 0], [0.07, 0, 0], 0.035, [1.2, 0.9, 0.62]); for (const [z, w, d] of [[1.08, 0.12, 0.18], [1.28, 0.2, 0.26], [1.5, 0.13, 0.2]]) k.box('planks', 0, 0, z, w, 0.022, d, [1.1, 0.85, 0.6]); },
+  handcart(k) { // origin at the feet of whoever pushes
+    for (const e of [-1, 1]) { k.beam('timber', [e * 0.24, 1.2, 0.5], [e * 0.33, 0.6, 1.2], 0.055, ASH); k.beam('timber', [e * 0.33, 0.6, 1.15], [e * 0.33, 0.58, 2.3], 0.07, ASH); k.beam('timber', [e * 0.33, 0.58, 1.1], [e * 0.33, 0.05, 1.02], 0.055, ASH); k.beam('timber', [e * 0.42, 0.58, 1.12], [e * 0.42, 0.92, 1.1], 0.045, ASH); k.beam('timber', [e * 0.42, 0.58, 2.28], [e * 0.42, 0.92, 2.32], 0.045, ASH); k.box('planks', e * 0.44, 0.78, 1.7, 0.03, 0.22, 1.26, [1.2, 1.0, 0.8]); }
+    for (let i = 0; i < 6; i++) k.box('planks', 0, 0.63, 1.17 + i * 0.21, 0.88, 0.035, 0.2, [1.25, 1.05, 0.82]); k.box('planks', 0, 0.78, 2.33, 0.86, 0.24, 0.03, [1.2, 1.0, 0.8]); k.beam('iron', [-0.6, 0.43, 1.62], [0.6, 0.43, 1.62], 0.04, [1, 1, 1]);
+  },
+  cartwheel(k) { // turns about x
+    const R = 0.42; for (let i = 0; i < 18; i++) { const a = i / 18 * 6.2832, b = (i + 1) / 18 * 6.2832; k.beam('timber', [0, Math.sin(a) * R, Math.cos(a) * R], [0, Math.sin(b) * R, Math.cos(b) * R], 0.06, ASH); } for (let i = 0; i < 8; i++) { const a = i / 8 * 6.2832; k.beam('timber', [0, 0, 0], [0, Math.sin(a) * R, Math.cos(a) * R], 0.04, ASH); } k.box('timber', 0, 0, 0, 0.13, 0.13, 0.13, TAR);
+  },
+  cartload(k) { for (const [x, y, z, a, t] of [[-0.24, 0, 1.45, 0.08, 1], [0.24, 0, 1.4, -0.06, 1.12], [-0.22, 0, 1.98, 0.1, 0.9], [0.24, 0, 1.95, -0.1, 1.05], [0.0, 0.26, 1.5, 0.05, 1.08], [0.02, 0.26, 1.95, -0.12, 0.95]]) sack(k, x, 0.63 + y, z - 0.3, 0.8, [0.22 * t, 0.155 * t, 0.085 * t], a + Math.PI / 2); },
   hatchet(k) {
     k.cyl('timber', 0, -0.1, 0, 0.017, 0.015, 0.56, 7, ASH);
     for (const s of [-1, 1]) k.poly('iron', [[s * 0.016, 0.34, 0.02], [s * 0.016, 0.44, 0.02], [s * 0.002, 0.475, 0.135], [s * 0.002, 0.3, 0.135]], [s, 0, 0.1], STEEL);
@@ -64,6 +103,7 @@ export function toolFor(role, spot, state, walking = false) {
 }
 /** What lies in front of a working place whether or not anyone is at it. */
 export function pieceFor(spot, role) {
+  if (spot.piece) return null; // set down once by whoever planned it
   if (spot.type === 'yard') return spot.state === 'workChop' ? 'trestle' : 'plank';
   return spot.state === 'workFix' && (role === 'fisher' || role === 'keeper') ? 'net' : null;
 }

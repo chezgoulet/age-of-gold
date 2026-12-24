@@ -3,6 +3,7 @@
 //  - instantiatePerson(): a live skeleton for the player, duels and set pieces
 //  - Crowd: baked skinning matrices in a texture plus thin instances, so a
 //    whole town of animated people costs a couple of draws per archetype.
+import { solveStrokes } from './poses.js';
 import { STANCES } from './stance.js';
 import '@babylonjs/loaders/glTF/index.js';
 import { gripFrameFrom } from './weapons.js';
@@ -330,7 +331,7 @@ export function instantiatePerson(scene, name, { id = name, dye = null, kin = id
 // Metres a second each clip covers with the foot planted, on a body of scale 1.
 // Where in each looping clip the feet come down (0 to 1).
 export const FOOTFALL = { walk: [0.47, 0.97], stroll: [0.47, 0.97], workCarry: [0.48, 0.98], crouchWalk: [0.3, 0.65], run: [0.02, 0.52], sprint: [0.98, 0.6] };
-export const STRIDE = { walk: 0.97, stroll: 0.97, workCarry: 0.66, crouchWalk: 0.72, run: 5.6, sprint: 9.0 };
+export const STRIDE = { walk: 0.97, stroll: 0.97, workCarry: 0.66, workPush: 0.95, crouchWalk: 0.72, run: 5.6, sprint: 9.0 };
 
 // ------------------------------------------------------------------ baking
 const FPS = 30;
@@ -361,6 +362,8 @@ function sampleClips() {
       frames.push(pose);
     }
   }
+  const sitting = clips.get(CROWD_CLIPS.sit), grip = clips.get(CROWD_CLIPS.guardUp);
+  if (sitting) for (const [state, drawn] of Object.entries(solveStrokes(sitting, grip, FPS))) { table[state] = { start: frames.length, n: drawn.length - 1, loop: true }; frames.push(...drawn); }
   return { table, frames };
 }
 

@@ -416,7 +416,7 @@ export class Game {
     pv = buildPortVisuals(this.scene, port, { quality: this.renderer.quality, deferPeople: !full, profile, camera: this.camera });
     pv.root.position.set(portPosition(port).x, 0, portPosition(port).z);
     pv.root.computeWorldMatrix(true);
-    for (const m of pv.root.getChildMeshes()) if (m.gaArch || m.name.startsWith('island_')) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
+    for (const m of pv.root.getChildMeshes()) if (!m.metadata?.afloat && (m.gaArch || m.name.startsWith('island_'))) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
     pv.flora?.freeze();
     // Built visible only when the captain actually goes ashore; prebuilt ports
     // stay hidden so overlapping islands never double-render.
@@ -1526,6 +1526,7 @@ export class Game {
     this.portOrigin = portPosition(port);
     this.roads?.dispose();
     this.roads = moorShips({ scene: this.scene, port, layout: this.portVisual.layout, origin: this.portOrigin, flagship: this.playerVisual, ocean: this.ocean, quality: this.renderer.quality, detail: { low: 1, medium: 2 }[this.renderer.quality] ?? 3 });
+    if (this.portVisual.boats) this.portVisual.boats.sea = (x, z) => this.ocean.sampleHeight(x, z);
     this.landingPoint = this.portVisual.layout.points.dock;
     if (!this.playerChar) this.playerChar = createCharacter(this.scene, { kind: 'captain', name: 'player' });
     this.playerChar.root.setEnabled(true);
@@ -3349,6 +3350,7 @@ export class Game {
       if (e.kind === 'parrots') this.audio.sfx('parrots', { pos: { ...at(e), y: e.y } });
       if (e.kind === 'splash') { this.audio.sfx('splash', { pos: at(e) }); this.naval.breaker(base.x + e.x, base.z + e.z, 0, 0.25); }
       if (e.kind === 'eyes' && !this._eyes) { this._eyes = true; this.ui.toast('That log has eyes. Leave it the width of a boat.', 'info', 5000); }
+      if (e.kind === 'cry') this.audio.sfx(e.call, { pos: at(e), rate: e.rate });
       if (e.kind === 'lunge') this.audio.sfx('snarl', { pos: at(e), rate: 0.6 });
       if (e.kind === 'bite' && pos) { this.audio.sfx('hit'); this.naval.shake = 1; this._limp = 25; const d = Math.hypot(pos.x - e.x, pos.z - e.z) || 1; Object.assign(pos, site.resolve({ x: pos.x + (pos.x - e.x) / d * 1.8, z: pos.z + (pos.z - e.z) / d * 1.8 })); this.ui.toast('It has your boot, and most of the calf inside it. You will not be running for a while.', 'bad', 6500); if (this.cityRun) this.ruinHurt(12); }
     }

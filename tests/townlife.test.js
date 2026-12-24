@@ -3,9 +3,10 @@ import lore from '../src/data/lore.json';
 import { World } from '../src/sim/world.js';
 import { PORTS } from '../src/sim/content.js';
 import { RNG } from '../src/core/rng.js';
-import { townNews, townLine, townTalk, townName } from '../src/sim/gossip.js';
+import { harbourHail, townNews, townLine, townTalk, townName } from '../src/sim/gossip.js';
 import { declareWar } from '../src/sim/politics.js';
 import { NavGrid, appetite, townSpots } from '../src/render/townlife.js';
+import { COURSE, HarbourBoats, planHarbour, trackOf } from '../src/render/harbourlife.js';
 import { toolFor, pieceFor } from '../src/render/tools.js';
 import { generateTownLayout, walkHeightAt } from '../src/render/port.js';
 import { townProfile, ROLE_BEHAVIOUR } from '../src/sim/towns.js';
@@ -60,5 +61,29 @@ describe('daily round', () => {
     const from = spots.find((s) => s.type === 'chat'); let lost = 0;
     for (const s of spots) { const p = nav.path(from, s); if (!p) { lost++; continue; } let at = from; for (const n of p.slice(0, -1)) { expect(nav.free(n.x, n.z)).toBe(true); at = n; } expect(Math.hypot((p.at(-1) || at).x - s.x, (p.at(-1) || at).z - s.z)).toBeLessThan(8); }
     expect(lost / spots.length).toBeLessThan(0.1);
+  });
+});
+
+describe('the harbour', () => {
+  const plans = PORTS.map((p) => { const layout = generateTownLayout(world.ports[p.id]); return { p, layout, plan: planHarbour(layout, { rich: 3 }) }; });
+  it('puts everyone on something solid, with the anglers over the water', () => {
+    for (const { p, layout, plan } of plans) {
+      expect(plan.hands.filter((h) => h.hails).length, p.id).toBe(1);
+      for (const h of plan.hands) for (const q of h.posts) { expect(walkHeightAt(layout, q.x, q.z), `${p.id} ${h.role} ${q.x},${q.z}`).toBeGreaterThan(1.2); if (q.state === 'angle') { const x = q.x + Math.sin(q.yaw) * 2, z = q.z + Math.cos(q.yaw) * 2; expect(walkHeightAt(layout, x, z), `${p.id} fishing in ${x},${z}`).toBeLessThan(1.2); } }
+    }
+  });
+  it('leaves the captain a way up the pier', () => {
+    for (const { p, plan } of plans) for (let z = 45; z < 84; z += 0.5) expect(plan.clutter.some((c) => Math.hypot(c.x, c.z - z) < c.r + 1), `${p.id} ${z}`).toBe(false);
+  });
+  it('keeps the boats off the pier, the flagship and each other', () => {
+    const track = trackOf(COURSE); for (const q of track) { expect(q.x).toBeLessThan(4); expect(q.z).toBeGreaterThan(85.5); }
+    const lap = track.length * 0.5 / 1.15 + 22, me = { track, lap }, at = (b, t) => { const u = HarbourBoats.prototype.place.call(me, b, t); return track[Math.floor(u.u) % track.length]; };
+    let near = 1e9; for (let t = 0; t < lap; t += 0.5) { const a = at({ at: 0 }, t), b = at({ at: 0.5 }, t); near = Math.min(near, Math.hypot(a.x - b.x, a.z - b.z)); } expect(near).toBeGreaterThan(5);
+    expect(plans.filter(({ plan }) => plan.boats.length > 1).length).toBeGreaterThan(plans.length * 0.7);
+  });
+  it('is met by an officer who has read the ship right', () => {
+    const w = new World({ seed: 7 }); w.giveStartingShip('sloop'); const port = w.ports.havana; w.ship.hull = w.ship.hullMax; w.ship.crew = w.ship.crewMax;
+    expect(harbourHail(w, port)[0]).toContain(w.ship.name); expect(harbourHail(w, port).length).toBeGreaterThan(1); expect(harbourHail(w, port).join(' ')).not.toMatch(/undefined|NaN/);
+    w.ship.hull = w.ship.hullMax * 0.3; expect(harbourHail(w, port)[1]).toMatch(/shipwright/); w.ship.hull = w.ship.hullMax; w.ship.crew = 2; expect(harbourHail(w, port).join(' ')).toMatch(/short of hands/);
   });
 });

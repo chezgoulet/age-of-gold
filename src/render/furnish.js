@@ -6,6 +6,7 @@ import { Kit } from './architecture.js';
 import { localSize } from './townplan.js';
 import { byQuay } from './quays.js';
 import { furnishCommons, dugout } from './commons.js';
+import { RIMS, dryLid } from './lid.js';
 
 const Y = 2.2, TAU = Math.PI * 2;
 // Tints over a dark scanned timber: sun-bleached, tarred, and fresh-sawn.
@@ -29,7 +30,7 @@ function cart(k, tilt) { // two-wheeled, standing on its shafts
 }
 
 /** Clinker boat lofted from sections, bow at +z. `lie` upturns it on the beach. */
-function boat(k, len, beam, paint, { lie = false, oars = true, slope = [0, 0] } = {}) {
+export function boat(k, len, beam, paint, { lie = false, oars = true, slope = [0, 0] } = {}) {
   const N = 12, M = 6, H = 0.72;
   const P = (i, j, s, off = 0) => {
     const t = i / N, u = j / M, fore = Math.max(0, t - 0.55) / 0.45, aft = Math.max(0, 0.3 - t) / 0.3, w = beam / 2 * (1 - fore ** 2.1) * (1 - aft ** 2 * 0.32) + 0.03, sheer = H * (1 + 0.42 * fore ** 2 + 0.2 * aft ** 2), a = u * 1.38;
@@ -178,6 +179,6 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
   }
   const meshes = k.build(scene, parent, `furnish_${layout.portId}`);
   // Afloat at the pier; returned separately so the swell can rock them.
-  const afloat = (layout.isVillage ? [] : [[8.6, 66, 0.1], [9.4, 74, -0.15], [-8.8, 70, 3.0]]).map(([x, z, yaw], i) => { const b = new Kit(); boat(b, 5, 1.7, PAINT[(i + r.int(0, 3)) % 4]); return { x, z, yaw, meshes: b.build(scene, parent, `skiff_${layout.portId}_${i}`) }; });
+  const afloat = (layout.isVillage ? [] : [[8.6, 66, 0.1], [9.4, 74, -0.15], [-8.8, 70, 3.0]]).map(([x, z, yaw], i) => { const b = new Kit(); boat(b, 5, 1.7, PAINT[(i + r.int(0, 3)) % 4]); const meshes = b.build(scene, parent, `skiff_${layout.portId}_${i}`); for (const m of meshes) m.metadata = { ...(m.metadata || {}), noMerge: true, afloat: true }; meshes.push(dryLid(scene, parent, RIMS.boat(5, 1.7), `skiffLid_${i}`)); return { x, z, yaw, meshes }; });
   return { meshes, clutter, seats, afloat, hearths: rural.hearths, spots: rural.spots };
 }
