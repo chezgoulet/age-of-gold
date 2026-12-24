@@ -33,6 +33,30 @@ class StonePlugin extends MaterialPluginBase {
   }
 }
 
+/** Close the cracks a scan leaves: every loop of open edges gets a fan, a long one about a new point at its middle
+ * (added to the arrays of d). A flat open base is left alone: it is never seen. */
+export function closeHoles(d) {
+  const { positions, indices, normals, uvs } = d, H = positions.reduce((h, v, i) => (i % 3 === 1 ? Math.max(h, v) : h), -1e9);
+  const ids = new Map(), at = []; for (let i = 0; i < positions.length; i += 3) { const k = `${Math.round(positions[i] * 2000)},${Math.round(positions[i + 1] * 2000)},${Math.round(positions[i + 2] * 2000)}`; if (!ids.has(k)) ids.set(k, i / 3); at.push(ids.get(k)); }
+  const edges = new Map(), out = []; for (let t = 0; t < indices.length; t += 3) for (let e = 0; e < 3; e++) { const a = at[indices[t + e]], b = at[indices[t + (e + 1) % 3]]; if (a !== b) edges.set(`${a},${b}`, [a, b]); }
+  const next = new Map(); for (const [a, b] of edges.values()) if (!edges.has(`${b},${a}`)) next.has(b) ? next.get(b).push(a) : next.set(b, [a]); // walked backwards, so the fill faces out
+  for (const start of [...next.keys()]) {
+    const loop = [start], seen = new Map([[start, 0]]);
+    for (let v = next.get(start)?.pop(); v != null; v = next.get(v)?.pop()) {
+      if (seen.has(v)) { // a loop closed: fill it, and carry on from where it was joined
+        const ring = loop.splice(seen.get(v)); for (const q of ring) seen.delete(q);
+        if (ring.length < 3 || ring.every((q) => positions[q * 3 + 1] < H * 0.12)) continue;
+        if (ring.length <= 12) { for (let i = 1; i < ring.length - 1; i++) out.push(ring[0], ring[i], ring[i + 1]); seen.set(v, loop.length); loop.push(v); continue; }
+        const m = d.positions.length / 3, mean = (a, n) => Array.from({ length: n }, (_, k) => ring.reduce((s, q) => s + a[q * n + k], 0) / ring.length);
+        d.positions = [...d.positions, ...mean(positions, 3)]; if (normals) { const n = mean(normals, 3), l = Math.hypot(...n) || 1; d.normals = [...d.normals, ...n.map((x) => x / l)]; } if (uvs) d.uvs = [...d.uvs, ...mean(uvs, 2)];
+        for (let i = 0; i < ring.length; i++) out.push(m, ring[i], ring[(i + 1) % ring.length]);
+      }
+      seen.set(v, loop.length); loop.push(v); if (loop.length > 6000) break;
+    }
+  }
+  return out;
+}
+
 let src = null;
 export function rocksReady() { return !!src; }
 export async function loadRocks(scene) {
@@ -41,7 +65,7 @@ export async function loadRocks(scene) {
   const meshes = c.meshes.filter((m) => m.getTotalVertices() > 0).sort((a, b) => a.name.localeCompare(b.name));
   const data = meshes.map((m) => {
     m.computeWorldMatrix(true); m.bakeTransformIntoVertices(m.getWorldMatrix());
-    return VertexData.ExtractFromMesh(m, true, true);
+    const d = VertexData.ExtractFromMesh(m, true, true), fill = closeHoles(d); if (fill.length) d.indices = [...d.indices, ...fill]; return d;
   });
   const g = meshes[0].material, material = new PBRMaterial('gaRocks', scene, true); // GLSL source on both backends, which the plugin is written in
   Object.assign(material, { albedoTexture: g.albedoTexture, bumpTexture: g.bumpTexture, metallicTexture: g.metallicTexture, useRoughnessFromMetallicTextureGreen: true, useRoughnessFromMetallicTextureAlpha: false, invertNormalMapX: g.invertNormalMapX, invertNormalMapY: g.invertNormalMapY, roughness: g.roughness ?? 1 });

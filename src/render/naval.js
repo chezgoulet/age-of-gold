@@ -48,8 +48,9 @@ export class NavalEffects {
     this.fire = make('gunFire', 420, sheet, { add: true, life: [0.07, 0.17], spin: 3, size: [[0, 0.7, 1.3], [1, 2.2, 3.8]], color: [[0, [6, 3.6, 1.4, 1]], [0.5, [3.4, 1.3, 0.3, 0.8]], [1, [0.6, 0.12, 0.02, 0]]] });
     this.flame = make('shipFire', 260, sheet, { add: true, life: [0.4, 1.1], spin: 1.6, gravity: 4, size: [[0, 0.5, 1.0], [0.3, 0.7, 1.3], [1, 0.15, 0.4]], color: [[0, [1.6, 0.85, 0.3, 0.5]], [0.5, [1.1, 0.42, 0.09, 0.34]], [1, [0.3, 0.08, 0.02, 0]]] });
     this.water = make('shotSplash', 620, soft, { life: [0.6, 1.7], gravity: -11, size: [[0, 0.3, 0.7], [1, 1.2, 2.4]], color: [[0, [0.9, 0.95, 1, 0.5]], [0.6, [0.88, 0.94, 0.98, 0.28]], [1, [0.85, 0.92, 0.97, 0]]] });
+    this.surf = make('rockSpray', 360, sheet, { lit: true, life: [0.9, 1.9], spin: 0.8, gravity: -9, size: [[0, 0.5, 1.1], [0.3, 1.4, 2.8], [1, 2.8, 5.2]], color: [[0, [1.5, 1.55, 1.6, 0.75]], [0.45, [1.4, 1.46, 1.52, 0.42]], [1, [1.3, 1.36, 1.42, 0]]] });
     this.wood = make('splinters', 420, chip, { life: [0.7, 1.7], spin: 13, gravity: -11, size: [[0, 0.16, 0.6], [1, 0.16, 0.6]], color: [[0, [0.34, 0.2, 0.1, 1]], [0.85, [0.28, 0.17, 0.09, 1]], [1, [0.28, 0.17, 0.09, 0]]] });
-    this.all = [this.haze, this.spark, this.smoke, this.soot, this.fire, this.flame, this.water, this.wood];
+    this.all = [this.haze, this.spark, this.smoke, this.soot, this.fire, this.flame, this.water, this.surf, this.wood];
     const iron = new PBRMaterial('shotIron', scene); iron.albedoColor = new Color3(0.02, 0.02, 0.022); iron.metallic = 0.4; iron.roughness = 0.6;
     this.ball = MeshBuilder.CreateSphere('shotBall', { diameter: 1, segments: 8 }, scene); this.ball.material = iron; this.ball.isVisible = false; this.pool = [];
   }
@@ -65,6 +66,11 @@ export class NavalEffects {
   blast(at) { this._put(this.fire, 3, at, new Vector3(0, 2, 0), 2, 0.4); this._put(this.soot, 5, at, new Vector3(0, 3, 0), 1.6, 0.8); this._put(this.wood, 16, at, new Vector3(0, 7, 0), 5, 0.4); this._put(this.smoke, 5, at, new Vector3(0, 2, 0), 2, 0.8); }
   /** A crate bursting on a man or the deck. */
   crash(at) { this._put(this.wood, 14, at, new Vector3(0, 1.8, 0), 2.6, 0.2); }
+  /** A sea bursting against a rock face: a fan of water thrown up and falling back outward. */
+  breaker(x, z, a, k = 1) {
+    const sx = -Math.sin(a), sz = Math.cos(a), at = new Vector3(), dir = new Vector3();
+    for (let i = 0; i < 46; i++) { const u = R(-1, 1), up = (1 - u * u) * R(4, 10) * k; at.set(x + sx * u * 4.5, 0.4, z + sz * u * 4.5); dir.set(Math.cos(a) * R(0.4, 2.2) + sx * u * 2.4 + this.wind.x * 0.12, up + 1, Math.sin(a) * R(0.4, 2.2) + sz * u * 2.4 + this.wind.z * 0.12); this._put(i % 3 ? this.surf : this.water, 1, at, dir, 0.7, 0.5); }
+  }
   splash(at) { for (let i = 0; i < 20; i++) this._put(this.water, 1, at, new Vector3(0, R(4, 14), 0), 1.4, 0.35); }
   strike(at, out, grape = false) {
     this._put(this.wood, grape ? 4 : 13, at, out.scale(5).add(new Vector3(0, 4, 0)), 5, 0.3); this._put(this.fire, 1, at, out.scale(1), 0.5, 0.1);

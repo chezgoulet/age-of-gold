@@ -78,7 +78,7 @@ export function rawHeight(t, x, z) {
     const y = -8.5 * (1 - Math.exp(-d / 62)) - Math.max(0, d - 70) * 0.05;
     let bed = Math.max(SEA_FLOOR, y + (noise2(x / 14, z / 14, t.seed) - 0.5) * Math.min(1.1, d * 0.02));
     // Rocks at sea stand on a shoal, which is what makes the surf break round them.
-    if (d > 12) for (const q of t.stacks || []) { const e = Math.hypot(x - q.x, z - q.z); if (e < q.r * 3) bed = lerp(bed, Math.max(bed, -0.4), 1 - smooth(q.r * 1.3, q.r * 3, e)); }
+    if (d > 12) for (const q of t.stacks || []) { const e = Math.hypot(x - q.x, z - q.z); if (e < q.r * 2.4) bed = lerp(bed, Math.max(bed, -0.4), 1 - smooth(q.r * 1.1, q.r * 2.4, e)); }
     return bed;
   }
   const town = 1 - smooth(P * 0.95, P * 1.25, r);

@@ -876,7 +876,28 @@ export class Game {
       let d = null;
       for (const n of near) if (Math.hypot(n.p.x - x, n.p.z - z) < n.r) { const v = -rawHeight(n.t, x - n.p.x, z - n.p.z); if (d == null || v < d) d = v; }
       return d;
-    });
+    }, (x, z, reach) => this.rocksNear(x, z, reach));
+  }
+
+  /** Rocks standing in the sea within reach, in world places. */
+  rocksNear(x, z, reach) {
+    const out = [];
+    for (const port of Object.values(this.world.ports)) {
+      const p = portPosition(port); if (Math.hypot(p.x - x, p.z - z) > reach + 700) continue;
+      for (const q of this.layoutFor(port.id).terra.stacks) if (Math.hypot(p.x + q.x - x, p.z + q.z - z) < reach) out.push({ x: p.x + q.x, z: p.z + q.z, r: q.r * (q.r > 3.5 ? 1.15 : 0.8), big: q.r > 3.5 });
+    }
+    return out;
+  }
+
+  /** Seas bursting on the weather side of the rocks near the camera. */
+  breakSeas(dt) {
+    const c = this.camera?.globalPosition; if (!c || !this.world) return;
+    if (!this._breakers || Math.hypot(c.x - this._breakers.x, c.z - this._breakers.z) > 90) this._breakers = { x: c.x, z: c.z, rocks: this.rocksNear(c.x, c.z, 420).filter((q) => q.big) };
+    const v = this.naval.wind, l = Math.hypot(v.x, v.z) || 1, blow = this.world.weather.windSpeed;
+    for (const q of this._breakers.rocks) {
+      q.wait = (q.wait ?? Math.random() * 4) - dt; if (q.wait > 0) continue; q.wait = 2.2 + Math.random() * 4.5 * (12 / Math.max(8, blow));
+      const a = Math.atan2(-v.z / l, -v.x / l) + (Math.random() - 0.5) * 1.8; this.naval.breaker(q.x + Math.cos(a) * q.r * 1.1, q.z + Math.sin(a) * q.r * 1.1, a, 0.6 + blow * 0.035);
+    }
   }
 
   // The port whose shore is closest, if a boat could be sent in. Measured from
@@ -1121,7 +1142,7 @@ export class Game {
       this.naval.wounds(this.playerVisual, w.ship.hull / Math.max(1, w.ship.hullMax), dt); this.playerVisual?.setSailDamage?.(w.ship.sails ?? 1); this.playerVisual?.setDismasted?.(w.ship.mastDown);
       for (const e of w.entities) { const v = this.aiVisuals.get(e.id); if (!v || !e.hullMax) continue; this.naval.wounds(v, e.burning > 0 ? Math.min(0.22, e.hull / e.hullMax) : e.hull / e.hullMax, dt); v.setSailDamage?.(e.sails ?? 1); v.setDismasted?.(e.mastDown); }
     }
-    this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, sky: this.sky?.state?.sunColor ? this.sky.state : null });
+    this.breakSeas(dt); this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, sky: this.sky?.state?.sunColor ? this.sky.state : null });
   }
 
   onEnemyDefeated(enemy, boarded) {

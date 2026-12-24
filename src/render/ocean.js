@@ -42,6 +42,12 @@ float seaDepth(vec2 p) {
   float e = max(abs(q.x - 0.5), abs(q.y - 0.5));
   return mix(texture2DLodEXT(depthMap, q, 0.0).r * 20.0, 20.0, smoothstep(0.44, 0.495, e));
 }
+// Metres to the nearest rock or mole that stands out of the sea; 25 where there is none.
+float rockDist(vec2 p) {
+  vec2 q = (p - uDepth.xy) / (2.0 * uDepth.z) + 0.5;
+  float e = max(abs(q.x - 0.5), abs(q.y - 0.5));
+  return mix(texture2DLodEXT(depthMap, q, 0.0).g * 25.0, 25.0, smoothstep(0.44, 0.495, e));
+}
 float shoaling(float d) { return mix(0.10, 1.0, smoothstep(0.0, 11.0, d)); }
 float swell(vec2 p) { return field(p, uTile).r + field(R2 * p, uTile * 0.137).r * 0.105; }
 `;
@@ -162,6 +168,13 @@ void main() {
   float d0 = seaDepth(p) + vHeight * 0.4;
   float set = sin(d0 * 2.6 + time * 0.85 + nz(p * 0.06) * 7.0) * 0.5 + 0.5;
   float surf = smoothstep(1.9, 0.15, d0) * (0.22 + 0.95 * set * set * set) + smoothstep(0.30, 0.0, d0) * 0.85;
+  // Round a rock the swell breaks inward in ragged rings and leaves the water milky.
+  float rk = rockDist(p);
+  if (rk < 24.0) {
+    float rag = nz(p * 0.11) * 6.0 + nz(p * 0.31 + 5.0) * 2.0, ring = sin(rk * 0.62 + time * 1.15 + rag) * 0.5 + 0.5, weather = 0.55 + uWind * 0.03;
+    surf = max(surf * smoothstep(0.0, 14.0, rk), (exp(-max(rk, 0.0) * 0.24) * (0.55 + 1.15 * ring * ring * ring) + smoothstep(16.0, 3.0, rk) * 0.14) * weather);
+    col = mix(col, vec3(0.10, 0.40, 0.40) * (0.2 + sunUp) * day, smoothstep(14.0, 1.0, rk) * 0.45);
+  }
   // Every hull breaks water: a ring at the waterline, then churn and bow arms.
   float wash = 0.0, shade = 0.0, aboard = 0.0;
   for (int i = 0; i < 8; i++) {
@@ -333,16 +346,18 @@ export class FFTOcean {
     this.depthAt = null; this.depthCentre = { x: 1e9, z: 1e9 }; this._depthJob = null;
   }
   // fn(x, z) returns seabed depth in metres (<= 0 on land), or null offshore.
-  setBathymetry(fn) { this.depthAt = fn; this.depthCentre = { x: 1e9, z: 1e9 }; this._depthJob = null; }
+  setBathymetry(fn, rocks = null) { this.depthAt = fn; this.rocksNear = rocks; this.depthCentre = { x: 1e9, z: 1e9 }; this._depthJob = null; }
   _updateDepth(x, z) {
     if (!this.depthAt) return;
     const n = this.depthN, jumped = Math.hypot(x - this.depthCentre.x, z - this.depthCentre.z);
-    if (!this._depthJob && jumped > 150) this._depthJob = { x: Math.round(x), z: Math.round(z), row: 0 };
+    if (!this._depthJob && jumped > 150) this._depthJob = { x: Math.round(x), z: Math.round(z), row: 0, rocks: this.rocksNear?.(x, z, this.depthHalf + 30) || [] };
     const job = this._depthJob; if (!job) return;
     // Sliced over ~24 frames under way; immediate after a teleport.
     const rows = jumped > 700 ? n : 8, cell = (this.depthHalf * 2) / n;
     for (let k = 0; k < rows && job.row < n; k++, job.row++) for (let i = 0; i < n; i++) {
-      const d = this.depthAt(job.x - this.depthHalf + (i + 0.5) * cell, job.z - this.depthHalf + (job.row + 0.5) * cell);
+      const X = job.x - this.depthHalf + (i + 0.5) * cell, Z = job.z - this.depthHalf + (job.row + 0.5) * cell, d = this.depthAt(X, Z);
+      let g = 25; for (const q of job.rocks) if (Math.abs(q.z - Z) < 60) g = Math.min(g, Math.hypot(q.x - X, q.z - Z) - q.r);
+      this.depthNext[(job.row * n + i) * 4 + 1] = Math.max(0, g / 25) * 255;
       this.depthNext[(job.row * n + i) * 4] = d == null ? 255 : Math.max(0, Math.min(255, (d / 20) * 255));
     }
     if (job.row < n) return;
