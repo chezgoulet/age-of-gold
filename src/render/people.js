@@ -207,6 +207,8 @@ ${f('blot')}=sin(q.x*0.027+sin(q.y*0.019)*2.0)*sin(q.y*0.031+sin(q.x*0.023)*2.0)
 ${f('grain')}=(1.0+fine*(cloth*weave*0.10+sk*pore*0.05))*(1.0+cloth*(blot*0.11+rub*0.045));${f('sunned')}=cloth*smoothstep(0.35,0.95,normalW.y)*0.16;
 finalDiffuse=mix(finalDiffuse*grain,${V3}(dot(finalDiffuse,${V3}(0.3,0.5,0.2)))*${V3}(1.12,1.08,0.98),sunned);finalAmbient*=grain;
 {${v3('tone')}=mix(${V3}(1.0),${V3}(1.0+ka*0.44+kb*0.10,1.0+ka*0.50-kb*0.07,1.0+ka*0.58-kb*0.14),own*step(0.9,id))*mix(${V3}(1.0),exp2(ka*3.8+0.35)*${V3}(1.0+kb*0.5,1.0,1.0-kb*0.5),own*hairy);finalDiffuse*=tone;finalAmbient*=tone;}
+{${f('sky')}=dot(finalAmbient,${V3}(0.333))/(dot(surfaceAlbedo,${V3}(0.333))+0.004);${f('graze')}=1.0-clamp(dot(normalW,viewDirectionW),0.0,1.0);
+${f('deep')}=1.0+sk*1.1*(1.0-smoothstep(0.03,0.20,dot(surfaceAlbedo,${V3}(0.333))));finalDiffuse*=deep;finalAmbient*=deep*(1.0+sk*(0.14+0.30*clamp(0.5-0.5*normalW.y,0.0,1.0)));finalAmbient+=sk*min(sky,3.0)*(0.020+0.085*graze*graze*graze)*${V3}(0.94,0.97,1.0)*(0.75+0.25*normalW.y);}
 ${f('iris')}=wet*(1.0-smoothstep(0.10,0.38,dot(surfaceAlbedo,${V3}(0.33,0.34,0.33))));finalDiffuse=mix(finalDiffuse,${V3}(1.7,1.15,0.72)*finalDiffuse.r,iris);finalAmbient=mix(finalAmbient,${V3}(2.0,1.4,0.9)*finalAmbient.r,iris)*(1.0+wet*0.25);
 #if defined(LIGHT1) && defined(DIRLIGHT1)
 {${f('nl')}=dot(normalW,-light1.vLightData.xyz);${f('nv')}=clamp(dot(normalW,viewDirectionW),0.0,1.0);
@@ -229,7 +231,7 @@ function dress(m) {
 }
 
 // What an ordinary wardrobe holds: madder, indigo, weld, walnut, logwood and undyed drab.
-const WORKDAY = ['#7a4a34', '#4a5a72', '#8a7440', '#5e4632', '#5d6448', '#8c8068', '#6d3a34', '#3f4a58'];
+const WORKDAY = ['#7a4a34', '#4a5a72', '#8a7440', '#5e4632', '#5d6448', '#8c8068', '#6d3a34', '#3f4a58', '#c9bda0', '#b8a888', '#c4b8a4'];
 const FINERY = ['#5a2430', '#2f4460', '#6a5a2c', '#3c5246', '#5c3a58', '#7a6a58'];
 const FINE = new Set(['patrician', 'courtier', 'merchant', 'governor', 'gentleman', 'lady', 'official']);
 const UNDYED = new Set(['captain', 'native', 'priest', 'friar', 'guardian', 'soldier', 'guard']); // wear their own, or are given a coat
@@ -393,6 +395,7 @@ function gripRest(g, kind) {
   const at = (n) => node(n).getAbsolutePosition().clone();
   return (c[kind] = gripFrameFrom(at, kind).multiply(Matrix.Invert(node('hand').getWorldMatrix())));
 }
+const CLOSE = 16; // close-up bodies on screen at once
 const NEAR = 15, FADE = 0.22;
 const tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
 
@@ -400,7 +403,9 @@ export class Crowd {
   constructor(scene) { this.scene = scene; this.groups = new Map(); this.actors = new Set(); this.planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0)); this.stats = { drawn: 0 }; }
 
   _lookup(name) { const p = lib.people.get(name); return [p, bakePerson(this.scene, p)]; }
-  get near() { return NEAR; }
+  get near() { return this.reach ?? NEAR; }
+  /** In a press of people the close-up bodies go to those nearest; the circle eases in and out so nobody flickers. */
+  _budget(close) { const r = this.reach ?? NEAR; this.reach = close > CLOSE ? Math.max(5, r * 0.97) : close < CLOSE * 0.75 ? Math.min(NEAR, r * 1.01) : r; }
 
   _group(name) {
     let g = this.groups.get(name);
@@ -503,7 +508,7 @@ export class Crowd {
       mesh.thinInstanceCount = n;
       if (n) for (const k of ['matrix', 'bakedVertexAnimationSettingsInstanced', 'color']) mesh.thinInstanceBufferUpdated(k);
     }
-    this.stats.drawn = drawn;
+    this.stats.drawn = drawn; this.stats.close = 0; for (const g of this.groups.values()) this.stats.close += g.lods[0].n; this._budget(this.stats.close);
   }
 
   casters() { const out = []; for (const g of this.groups.values()) for (const l of g.lods) if (l.n) out.push(l.mesh); return out; }

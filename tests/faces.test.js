@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { Face, Drape, viseme, setBreeze, breeze } from '../src/render/faces.js';
 import zlib from 'node:zlib';
-import { KIN, kinOf, hashSeed } from '../src/render/people.js';
+import { Crowd, KIN, kinOf, hashSeed } from '../src/render/people.js';
 import { DuelState } from '../src/sim/duel.js';
 
 const DIR = 'public/assets/world/people/';
@@ -45,6 +45,14 @@ describe('faces', () => {
   });
   it('packs into a float32 without loss', () => {
     const f = new Face(1); f.w.set([1, 0.5, 0.25, 1]); const p = f.pack(); expect(Math.fround(p)).toBe(p); expect(unpack(p)).toEqual([63, 32, 16, 31]); expect(p).toBeGreaterThan(8388607);
+  });
+});
+
+describe('close-up budget', () => {
+  it('draws in when the street is packed and opens out again', () => {
+    const c = Object.create(Crowd.prototype); expect(c.near).toBe(15);
+    for (let i = 0; i < 200; i++) c._budget(40); expect(c.near).toBe(5);
+    c._budget(14); expect(c.near).toBe(5); for (let i = 0; i < 200; i++) c._budget(3); expect(c.near).toBe(15);
   });
 });
 

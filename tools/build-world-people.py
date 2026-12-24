@@ -379,7 +379,7 @@ def dress(B, spec):
         add(B.cut('helper-tights', keep, lambda p, a, l: 0.006 + 0.004 * max(0, a) if 'coat' in g and a < g['coat'].get('sleeve', 1.74) - 0.04 else 0.010 + (0.017 * s.get('puff', 1) * bell(a, 0.2, ln + 0.02) if a > 0 else 0.004), 'shirt', material('shirt', s['color'], kind=s.get('kind', 'linen'), tint=s.get('tint', 0), stripe=s.get('stripe')), wrinkle=0.002 if 'coat' in g else 0.008, smooth=1, arm=(ln,)))
     if 'waistcoat' in g:
         vz = NK - 0.17 * k; hem = C + 0.02 * k
-        add(B.cut('helper-tights', lambda c, a, l, f: a < 0.09 and c[2] > hem and c[2] < NK + 0.0 and not (front(c) and c[2] > vz and abs(c[0]) < (c[2] - vz) * 0.55 + 0.01), lambda p, a, l: 0.021 + 0.02 * max(0, W - p[2]) * 3, 'waistcoat', material('waistcoat', g['waistcoat'], kind=g.get('waistkind', 'wool'), stripe=g.get('waiststripe')), wrinkle=0.003, smooth=2, z=(hem,)))
+        add(B.cut('helper-tights', lambda c, a, l, f: a < 0.09 and c[2] > hem and c[2] < NK + 0.0 and not (front(c) and c[2] > vz and abs(c[0]) < (c[2] - vz) * 0.55 + 0.01), lambda p, a, l: 0.021 + 0.02 * max(0, W - p[2]) * 3, 'waistcoat', material('waistcoat', g['waistcoat'], kind=g.get('waistkind', 'wool'), tint=g.get('waisttint', 0), stripe=g.get('waiststripe')), wrinkle=0.003, smooth=2, z=(hem,)))
     if 'coat' in g:
         s = g['coat']; cm = material('coat', s['color'], kind=s.get('kind', 'wool'), tint=s.get('tint', 1)); hem = s.get('hem', KN + 0.05); ln = s.get('sleeve', 1.74); open_ = s.get('open', 0.055) * k
         gap = lambda z: open_ * (0.75 + max(0, W + 0.1 - z) * 1.1 + max(0, z - (NK - 0.12 * k)) * 1.6)
