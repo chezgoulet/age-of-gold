@@ -5,6 +5,7 @@ import { DynamicTexture, Mesh, Matrix, Vector3, Quaternion, VertexData, Standard
 import { buildWeaponMesh } from './weapons.js';
 import { createFlag } from './flags.js';
 import { Mat } from './materials.js';
+import { Kit } from './architecture.js';
 
 const m1 = new Matrix(), q1 = new Quaternion(), UP = new Vector3(0, 1, 0);
 const turnTo = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * Math.min(1, k); };
@@ -137,6 +138,24 @@ export class Companies {
     return !this.nav || this.nav.free(x, z) ? { x, z } : { x: s.x + Math.cos(i) * 0.7, z: s.z + Math.sin(i) * 0.7 };
   }
   world(x, y, z) { const o = this.visual.root.position; return new Vector3(o.x + x, y, o.z + z); }
+  /** The ring under the captain's finger: green on good ground. */
+  aimAt(p, cover) {
+    const a = this.aim ||= (() => { const m = this.ring.clone('aimMark'); m.material = this.ring.material.clone('aimMark'); m.scaling.set(0.42, 0.1, 0.42); return m; })();
+    a.setEnabled(!!p); if (!p) return; a.position.set(p.x, this.heightAt(p.x, p.z) + 0.07, p.z); a.material.emissiveColor.copyFromFloats(cover > 0.25 ? 0.3 : 0.9, cover > 0.25 ? 1.2 : 0.75, cover > 0.25 ? 0.4 : 0.4);
+  }
+  /** A light field piece on two wheels, laid where its crew stand. */
+  fieldGun() {
+    const k = new Kit(); k.place(0, 0, 0);
+    for (const e of [-1, 1]) { const x = e * 0.62, N = 14; for (let i = 0; i < N; i++) { const a = i / N * 6.2832, b = (i + 1) / N * 6.2832; k.beam('timber', [x, 0.62 + Math.sin(a) * 0.56, Math.cos(a) * 0.56], [x, 0.62 + Math.sin(b) * 0.56, Math.cos(b) * 0.56], 0.1, [0.9, 0.6, 0.4]); if (i % 2) k.beam('timber', [x, 0.62, 0], [x, 0.62 + Math.sin(a) * 0.55, Math.cos(a) * 0.55], 0.055, [1, 0.7, 0.45]); } k.box('iron', x, 0.62, 0, 0.16, 0.2, 0.2); }
+    k.beam('iron', [-0.7, 0.62, 0], [0.7, 0.62, 0], 0.09); for (const e of [-0.17, 0.17]) k.beam('timber', [e, 0.8, 0.3], [e * 0.7, 0.1, -1.75], 0.13, [0.9, 0.6, 0.4]); k.box('timber', 0, 0.12, -1.7, 0.34, 0.12, 0.3, [0.8, 0.55, 0.4]);
+    k.beam('gilt', [0, 0.86, -0.6], [0, 0.98, 0.3], 0.27, [0.55, 0.42, 0.25]); k.beam('gilt', [0, 0.98, 0.3], [0, 1.09, 1.12], 0.2, [0.55, 0.42, 0.25]); k.beam('gilt', [0, 1.075, 1.02], [0, 1.1, 1.18], 0.26, [0.5, 0.38, 0.22]);
+    const root = new Mesh('fieldGun', this.scene); root.parent = this.visual.root; const b = k.build(this.scene, root, 'fieldGun'); for (const m of root.getChildMeshes()) { m.isPickable = false; } root.metadata = b; return root;
+  }
+  gunFired(squad, to, ev) {
+    const v = this.squads.find((q) => q.s === squad); if (!v?.gun) return; v.kick = 0.35; const yaw = v.gunYaw, d = new Vector3(Math.sin(yaw), 0.08, Math.cos(yaw)), p = this.world(v.gun.position.x + Math.sin(yaw) * 1.3, v.gun.position.y + 1.1, v.gun.position.z + Math.cos(yaw) * 1.3);
+    this.fx.muzzle(p, d); this.audio?.sfx('cannon', { pos: p }); this.fx.shake = Math.min(1, this.fx.shake + 0.2);
+    for (let i = 0; i < (ev.grape ? 5 : 1); i++) this.later.push({ at: this.t + 0.28 + i * 0.03, run: () => { const q = to.add(new Vector3((Math.random() - 0.5) * (ev.grape ? 5 : 1.5), 0, (Math.random() - 0.5) * (ev.grape ? 5 : 1.5))); if (ev.grape) this.fx._put(this.fx.haze, 3, q, new Vector3(0, 1, 0), 0.6, 0.2); else this.fx.blast(q); } });
+  }
   flagOrder(p) { this.mark.position.set(p.x, this.heightAt(p.x, p.z) + 0.08, p.z); this.mark.setEnabled(true); this.markLeft = 1.4; }
 
   volley(squad, target) {
@@ -161,6 +180,10 @@ export class Companies {
     this.muskets.begin(); this.blades.begin();
     if ((this.markLeft -= dt) <= 0) this.mark.setEnabled(false); else this.mark.scaling.x = this.mark.scaling.z = 0.2 + this.markLeft * 0.12;
     const chosen = this.battle.playerSquads[this.battle.selected]; this.ring.setEnabled(chosen?.status === 'active'); if (chosen) this.ring.position.set(chosen.x, this.heightAt(chosen.x, chosen.z) + 0.06, chosen.z);
+    for (const v of this.squads) if (v.s.gun) { // the gun goes where its crew goes, trail first
+      const s = v.s, g = v.gun ||= this.fieldGun(), moving = (s.still || 0) < 0.4, want = moving ? s.heading + Math.PI : s.heading; v.gunYaw = turnTo(v.gunYaw ?? s.heading, want, dt * 3); v.kick = Math.max(0, (v.kick || 0) - dt * 0.6);
+      const gx = s.x + Math.sin(s.heading) * 1.8 - Math.sin(v.gunYaw) * v.kick, gz = s.z + Math.cos(s.heading) * 1.8 - Math.cos(v.gunYaw) * v.kick; g.position.set(gx, this.heightAt(gx, gz), gz); g.rotation.y = v.gunYaw;
+    }
     for (const v of this.squads) {
       const { s } = v, routed = s.status !== 'active', want = routed ? 0 : Math.max(1, Math.round(v.n * s.soldiers / s.maxSoldiers));
       let alive = v.men.filter((m) => !m.dead).length; if (!routed) while (alive > want) { this.fall(v); alive--; }
@@ -192,7 +215,8 @@ export class Companies {
   }
   cheer(side) { for (const v of this.squads) if (v.s.side === side) for (const m of v.men) if (!m.dead) { m.busy = 3; m.c.playAction('cheer'); } }
   dispose() { this.poleMat?.dispose();
-    for (const v of this.squads) { for (const m of v.men) m.c.dispose(); v.flag.dispose(); v.pole.dispose(); }
+    this.aim?.material.dispose(); this.aim?.dispose();
+    for (const v of this.squads) { v.gun?.dispose(); for (const m of v.men) m.c.dispose(); v.flag.dispose(); v.pole.dispose(); }
     this.muskets.dispose(); this.blades.dispose(); this.mark.dispose(); this.ring.material.dispose(); this.ring.dispose(); this.restore();
   }
 }

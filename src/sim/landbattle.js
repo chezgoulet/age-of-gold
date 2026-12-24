@@ -1,6 +1,8 @@
 // Real-time land battle: squad-level command against a town garrison and fort.
-// Squads move, engage, take casualties and break; siege guns batter the walls.
-// The player can bombard from the ship or lead the landing party ashore.
+// What decides it is ground and timing: walls and carts are cover, a squad taken
+// in flank breaks early, a charge into steady muskets is murder and a charge
+// into shaken men ends the matter. The field gun and the ship's few salvos go
+// where the captain points, and men stand better where they can see the captain.
 import { clamp } from '../core/rng.js';
 import { SHIP_BY_ID } from './content.js';
 
@@ -9,13 +11,13 @@ let squadSeq = 0;
 export const SQUAD_TYPES = {
   boarders: { name: 'Boarders', soldiers: 24, damage: 1.2, morale: 70, speed: 5.5, color: '#c9463f' },
   marines: { name: 'Marines', soldiers: 18, damage: 1.5, morale: 80, speed: 4.6, color: '#4a6fbf' },
-  gunners: { name: 'Gunners', soldiers: 14, damage: 2.0, morale: 55, speed: 3.8, color: '#d8b13c' },
+  gunners: { name: 'Gun crew', soldiers: 14, damage: 0.7, morale: 60, speed: 3.2, gun: true, color: '#d8b13c' },
   militia: { name: 'Garrison', soldiers: 22, damage: 1.0, morale: 55, speed: 4.2, color: '#8a8a8a' },
 };
 
 export class LandBattle {
-  constructor({ world, port = null, difficulty = 1, rng = Math.random, nav = null, spawns = null, obstacles = null } = {}) {
-    this.nav = nav; this.obstacles = obstacles; this.events = [];
+  constructor({ world, port = null, difficulty = 1, rng = Math.random, nav = null, spawns = null, obstacles = null, clutter = null, keep = null } = {}) {
+    this.nav = nav; this.obstacles = obstacles; this.clutter = clutter; this.keep = keep; this.events = []; this.captain = null; this.salvos = 3; this.incoming = []; this.storm = 0;
     this.world = world;
     this.port = port;
     this.rng = typeof rng === 'function' ? { next: rng, float: (a, b) => a + rng() * (b - a) } : rng;
@@ -29,7 +31,7 @@ export class LandBattle {
     const nSquads = clamp(Math.floor(crew / 22), 2, 4), party = Math.max(16, crew * 0.75); // the rest mind the ship
     this.playerSquads = [];
     for (let i = 0; i < nSquads; i++) {
-      const type = i === 0 ? 'boarders' : i === 1 ? 'marines' : 'gunners';
+      const type = i === 0 ? 'boarders' : i === nSquads - 1 ? 'gunners' : 'marines'; // somebody always hauls the gun
       const spec = SQUAD_TYPES[type];
       this.playerSquads.push(makeSquad('player', { ...spec, soldiers: clamp(Math.round(party * [0.3, 0.27, 0.22, 0.21][i] / [0, 0, 0.57, 0.79, 1][nSquads]), 6, 34) }, -40 + i * 10, 40 - i * 4, i));
     }
@@ -40,13 +42,30 @@ export class LandBattle {
     }
     if (spawns) {
       this.playerSquads.forEach((s, i) => Object.assign(s, spawns.player[i % spawns.player.length], { heading: Math.PI }));
-      this.enemySquads.forEach((s, i) => { const p = spawns.enemy[i % spawns.enemy.length]; Object.assign(s, { x: p.x, z: p.z, heading: 0 }); });
+      this.enemySquads.forEach((s, i) => { const p = spawns.enemy[i % spawns.enemy.length]; const q = this.coverSpot(p.x, p.z, 9) || p; Object.assign(s, { x: q.x, z: q.z, heading: 0 }); });
     }
     this.log = [];
   }
 
   /** Is there a clear line between two squads? Always, when the walls are unknown. */
   sees(a, b) { return !!b && !(this.obstacles || []).some((o) => crosses(a.x, a.z, b.x, b.z, o)); }
+
+  /** Known to be there only while the captain or a squad has eyes on it. */
+  spotted(q) { return [this.captain, ...this.alive('player')].some((e) => e && dist(e, q) < 90 && this.sees(e, q)); }
+
+  /** 0 in the open, up to 0.5 hard against a wall, 0.3 behind barrels and carts. */
+  coverAt(x, z) {
+    let c = 0;
+    for (const o of this.obstacles || []) { const d = Math.hypot(Math.max(0, Math.abs(x - o.x) - o.w / 2), Math.max(0, Math.abs(z - o.z) - o.d / 2)); if (d < 3.4) { c = 0.5; break; } }
+    if (!c) for (const o of this.clutter || []) if (Math.hypot(x - o.x, z - o.z) < o.r + 2) { c = 0.3; break; }
+    return c;
+  }
+  /** The best standing ground near a point, for anyone sent there. */
+  coverSpot(x, z, r = 5) {
+    if (!this.nav) return null; let best = null, bs = -1;
+    for (let dx = -r; dx <= r; dx += 1.5) for (let dz = -r; dz <= r; dz += 1.5) { const d = Math.hypot(dx, dz); if (d > r || !this.nav.free(x + dx, z + dz)) continue; const v = this.coverAt(x + dx, z + dz) - d * 0.03; if (v > bs) { bs = v; best = { x: x + dx, z: z + dz }; } }
+    return best;
+  }
 
   squads(side = null) {
     const all = [...this.playerSquads, ...this.enemySquads];
@@ -72,40 +91,59 @@ export class LandBattle {
     return foes.sort((a, b) => dist(a, squad) - dist(b, squad))[0] || null;
   }
 
-  bombard() {
+  /** Three salvos from the ship, on a point the captain chooses. The shot does not ask whose side a man is on. */
+  bombard(at = null) {
+    if (this.salvos <= 0) return { ok: false, reason: 'She has no more shot to spare' };
     if (this.bombardCooldown > 0) return { ok: false, reason: 'The guns are reloading' };
-    const shipGuns = this.world?.ship ? Math.max(4, SHIP_BY_ID.get(this.world.ship.classId)?.maxGuns || 0) : 0;
-    if (!shipGuns) return { ok: false, reason: 'No ship in range' };
-    this.bombardCooldown = 12;
-    const dmg = Math.round((30 + shipGuns * 2) * (0.8 + this.rng.next() * 0.4));
-    this.fort.hp = Math.max(0, this.fort.hp - dmg);
-    this.log.push({ t: this.time, text: `Naval bombardment: ${dmg} damage to the fort` }); this.events.push({ type: 'bombard' });
-    for (const s of this.alive('enemy')) s.morale = Math.max(1, s.morale - 2);
-    this.checkOutcome();
-    return { ok: true, damage: dmg };
+    const guns = this.world?.ship ? Math.max(4, SHIP_BY_ID.get(this.world.ship.classId)?.maxGuns || 0) : 0;
+    if (!guns) return { ok: false, reason: 'No ship in range' };
+    this.bombardCooldown = 20; this.salvos--;
+    const keep = this.keep || { x: 0, z: -40 }, p = at || keep, onFort = !at || Math.hypot(p.x - keep.x, p.z - keep.z) < 16;
+    this.incoming.push({ x: p.x, z: p.z, t: 1.8, guns, onFort }); this.events.push({ type: 'bombard', at: { x: p.x, z: p.z }, onFort });
+    return { ok: true, onFort, left: this.salvos };
+  }
+  land(shell) {
+    const { guns } = shell; let hit = 0;
+    if (shell.onFort) { // she can knock the parapet about, but not reach the foot of the wall
+      const floor = this.fort.maxHp * 0.35, dmg = Math.round((60 + guns * 3) * (0.8 + this.rng.next() * 0.4)); if (this.fort.hp > floor) this.fort.hp = Math.max(floor, this.fort.hp - dmg);
+    }
+    for (const s of this.squads()) {
+      const d = Math.hypot(s.x - shell.x, s.z - shell.z); if (s.status !== 'active' || d > 11) continue;
+      const n = this.toll(s, (2 + guns * 0.16) * (1 - d / 14) * (1 - this.coverAt(s.x, s.z) * 0.8)); hit += n; this.applyCasualties(s, n, 1.6); s.morale = Math.max(1, s.morale - 9 * (1 - d / 14)); s.shaken = this.time + 5;
+    }
+    this.events.push({ type: 'shells', x: shell.x, z: shell.z, hit });
   }
 
   update(dt) {
     if (this.status !== 'active') return this.events.splice(0);
     this.time += dt;
     this.bombardCooldown = Math.max(0, this.bombardCooldown - dt);
+    for (const q of this.incoming) q.t -= dt; for (const q of this.incoming.filter((e) => e.t <= 0)) this.land(q); this.incoming = this.incoming.filter((e) => e.t > 0);
     for (const s of this.squads()) {
       if (s.status !== 'active') continue;
+      s.cover = this.coverAt(s.x, s.z); const px = s.x, pz = s.z;
       this.updateSquad(s, dt);
+      s.still = Math.hypot(s.x - px, s.z - pz) > 0.2 * dt ? 0 : (s.still || 0) + dt;
+      // Men steady when nobody is shooting at them, and quicker with the captain among them.
+      const led = s.side === 'player' && this.captain && Math.hypot(this.captain.x - s.x, this.captain.z - s.z) < 11; s.led = led;
+      if (this.time > (s.hitAt || -9) + 4 || led) s.morale = Math.max(s.morale, Math.min(s.nerve * (0.4 + 0.6 * s.soldiers / s.maxSoldiers), s.morale + (led ? 1.8 : 0.9) * dt)); // but never as bold as before the losses
     }
     // Fort guns.
     this.fort.fireTimer -= dt;
     if (this.fort.fireTimer <= 0 && this.fort.hp > 0) {
       this.fort.fireTimer = 6 + this.rng.float(0, 3);
-      const targets = this.alive('player');
+      const targets = this.alive('player').filter((q) => !this.keep || Math.hypot(q.x - this.keep.x, q.z - this.keep.z) < 85);
       if (targets.length) {
         const t = targets[Math.floor(this.rng.next() * targets.length)];
-        const dmg = Math.round(this.rng.float(0, 1.6) * (1 + (this.port?.defense || 2) * 0.15) * this.difficulty * (0.3 + 0.7 * this.fort.hp / this.fort.maxHp));
+        const dmg = Math.round(this.rng.float(0, 1.6) * (1 + (this.port?.defense || 2) * 0.15) * this.difficulty * (0.3 + 0.7 * this.fort.hp / this.fort.maxHp) * (1 - (t.cover || 0)));
         this.applyCasualties(t, dmg, 0.8);
         this.log.push({ t: this.time, text: `Fort guns hit ${t.name}` }); this.events.push({ type: 'fort', target: t });
       }
     }
     if (this.nav) this.garrisonThinks(dt);
+    // Men on the fort's own doorstep with nobody left to stop them will have the gate open.
+    const k = this.keep, foot = k && this.alive('player').some((q) => Math.hypot(q.x - k.x, q.z - k.z) < 13), held = k && this.alive('enemy').some((q) => Math.hypot(q.x - k.x, q.z - k.z) < 22);
+    this.storm = clamp(this.storm + (foot && !held ? dt : -dt), 0, 10);
     this.checkOutcome();
     return this.events.splice(0);
   }
@@ -113,13 +151,13 @@ export class LandBattle {
   /** The garrison holds its posts, but falls on anyone who comes close, and sends help. */
   garrisonThinks(dt) {
     if ((this._think = (this._think || 0) - dt) > 0) return; this._think = 1.5;
-    const rested = this.alive('enemy').filter((s) => s.order.type === 'hold' || s.order.type === 'move').sort((a, b) => dist(a, this.nearestEnemy(a) || a) - dist(b, this.nearestEnemy(b) || b));
-    const sent = new Set(rested.slice(0, 2 + Math.floor(this.time / 20))); // the rest keep their posts until needed
+    const near = (s) => dist(s, this.nearestEnemy(s) || s), rested = this.alive('enemy').sort((a, b) => near(a) - near(b)), sent = new Set(rested.slice(0, 2 + Math.floor(this.time / 45))); // the rest keep their posts until needed
     for (const s of this.alive('enemy')) {
-      const foe = this.nearestEnemy(s); if (!foe) continue; const d = dist(s, foe);
-      if (d < 15 && s.morale > 25) s.order = { type: 'charge', x: foe.x, z: foe.z, targetId: foe.id };
-      else if (d < s.range && this.sees(s, foe)) s.order = { type: 'hold' };
-      else if (this.time > 8 && d < 90 && sent.has(s)) s.order = { type: 'move', x: foe.x, z: foe.z };
+      const foe = this.nearestEnemy(s); if (!foe) continue; const d = dist(s, foe), sees = d < s.range && this.sees(s, foe);
+      if (s.morale < 24 && d < 26 && this.keep && dist(s, this.keep) > 14) { s.order = { type: 'move', x: this.keep.x, z: this.keep.z }; continue; } // shaken: back on the fort
+      if (d < 13 && s.morale > 45 && (foe.morale < 45 || foe.gun || s.soldiers > foe.soldiers * 1.3)) s.order = { type: 'charge', x: foe.x, z: foe.z, targetId: foe.id };
+      else if (sees) { if (s.order.type !== 'hold') s.order = { type: 'hold' }; }
+      else if (this.time > 10 && d < 90 && sent.has(s)) { const q = this.coverSpot(foe.x + (s.x - foe.x) / d * Math.min(d, 20), foe.z + (s.z - foe.z) / d * Math.min(d, 20), 7) || foe; if (s.order.type !== 'move' || Math.hypot(s.order.x - s.x, s.order.z - s.z) < 3 || this.time > (s.rethink || 0)) { s.rethink = this.time + 7; s.order = { type: 'move', x: q.x, z: q.z }; } }
     }
   }
 
@@ -131,7 +169,7 @@ export class LandBattle {
 
     if (s.order.type === 'hold' && s.order.x == null) {
       // Hold position, fire if in range.
-      if (target && targetDist < s.range) this.exchangeFire(s, target, dt);
+      if (s.gun) this.workGun(s, dt); if (target && targetDist < s.range) this.exchangeFire(s, target, dt);
       return;
     }
     if (s.order.type === 'move' || s.order.type === 'charge' || s.order.x != null) {
@@ -143,13 +181,15 @@ export class LandBattle {
     }
     if (s.order.type === 'charge' && target) { s.order.x = target.x; s.order.z = target.z; }
     if (target && targetDist < s.range) this.exchangeFire(s, target, dt);
+    if (s.gun) this.workGun(s, dt);
     if (s.order.type === 'charge' && target && targetDist < 4) {
       // Melee shock.
       s.meleeTimer = (s.meleeTimer || 0) - dt;
       if (s.meleeTimer <= 0) {
         s.meleeTimer = 2;
-        const dmg = this.toll(target, (0.2 + s.soldiers * 0.029) * s.damage * (0.5 + s.morale / 140));
-        this.applyCasualties(target, dmg, 1.3);
+        // Cold steel finishes men who are already looking over their shoulders.
+        const dmg = this.toll(target, (0.2 + s.soldiers * 0.034) * s.damage * (0.5 + s.morale / 140) * (0.45 + 1.1 * (1 - target.morale / 100)) * (this.flanked(s, target) ? 1.5 : 1));
+        this.applyCasualties(target, dmg, 1.4); target.morale = Math.max(0, target.morale - (target.morale < 40 ? 9 : 2)); if (target.morale <= 0) this.applyCasualties(target, 0);
         this.events.push({ type: 'melee', squad: s, target });
         this.log.push({ t: this.time, text: `${s.name} charges ${target.name}` });
       }
@@ -168,24 +208,42 @@ export class LandBattle {
     s.z += (tz - s.z) / d * s.speed * dt;
   }
 
+  /** Taken from the side or behind: the target is facing somebody else. */
+  flanked(s, target) { let d = Math.abs(Math.atan2(s.x - target.x, s.z - target.z) - target.heading) % (Math.PI * 2); if (d > Math.PI) d = Math.PI * 2 - d; return d > 1.25; }
+
   exchangeFire(s, target, dt) {
-    if (!this.sees(s, target)) return;
     s.fireTimer = (s.fireTimer || 0) - dt;
-    if (s.fireTimer > 0) return;
+    if (s.fireTimer > 0 || s.gun || !this.sees(s, target)) return;
     s.fireTimer = 3.4 + this.rng.next() * 0.6;
-    // Musketry: most shots miss, fewer the closer you stand; steady men shoot straighter.
-    const aim = 0.03 * (target.order.type === 'hold' ? 0.8 : 1) * s.damage * (0.5 + s.morale / 140) * (1.35 - 0.95 * dist(s, target) / s.range);
+    const d = dist(s, target), flank = this.flanked(s, target), onset = target.order.type === 'charge' && d < 12, moving = (s.still || 0) < 0.4;
+    // Musketry: most shots miss, fewer the closer you stand; steady men shoot straighter, men on the march hardly at all.
+    const aim = 0.03 * s.damage * (0.5 + s.morale / 140) * (1.35 - 0.95 * d / s.range) * (1 - (target.cover || 0)) * (moving ? 0.35 : 1) * (flank ? 1.45 : 1) * (onset ? 2.2 : 1);
     const casualties = this.toll(target, s.soldiers * aim * (0.75 + this.rng.next() * 0.5));
-    this.applyCasualties(target, casualties, 1);
+    target.hitAt = this.time; target.morale = Math.max(1, target.morale - (flank ? 2.6 : 1.3) * s.soldiers / 20); // even a miss tells
+    this.applyCasualties(target, casualties, flank ? 1.7 : 1); if (flank && casualties) this.events.push({ type: 'flank', squad: s, target });
     this.events.push({ type: 'volley', squad: s, target }); s.heading = Math.atan2(target.x - s.x, target.z - s.z);
     this.log.push({ t: this.time, text: `${s.name} fires on ${target.name} (${casualties})` });
+  }
+
+  /** The field piece: nothing on the move, grape at close quarters, round shot at a distance or at the wall. */
+  workGun(s, dt) {
+    s.gunTimer = Math.max(0, (s.gunTimer ?? 2) - dt); s.ready = (s.still || 0) > 2 && s.gunTimer <= 0; if (!s.ready) return;
+    const far = 62, k = this.keep, foes = this.alive('enemy').filter((f) => dist(f, s) < far && this.sees(s, f)).sort((a, b) => dist(a, s) - dist(b, s)), foe = foes[0];
+    if (foe) {
+      const d = dist(foe, s), grape = d < 26, n = this.toll(foe, (grape ? 3.4 : 1.7) * (0.75 + this.rng.next() * 0.5) * (1 - (foe.cover || 0) * (grape ? 0.8 : 0.4)) * clamp(s.soldiers / 6, 0.3, 1));
+      this.applyCasualties(foe, n, 1.7); foe.morale = Math.max(1, foe.morale - 4); s.gunTimer = 7.5; s.heading = Math.atan2(foe.x - s.x, foe.z - s.z); this.events.push({ type: 'gun', squad: s, at: { x: foe.x, z: foe.z }, grape }); return;
+    }
+    if (k && this.fort.hp > 0 && dist(k, s) < far) {
+      this.fort.hp = Math.max(0, this.fort.hp - Math.round((34 + this.rng.next() * 16) * clamp(s.soldiers / 6, 0.3, 1))); s.gunTimer = 6; s.heading = Math.atan2(k.x - s.x, k.z - s.z); this.events.push({ type: 'gun', squad: s, at: { x: k.x, z: k.z - 3 }, wall: true });
+    }
   }
 
   /** Whole men from fractional losses, carrying the remainder. */
   toll(squad, n) { const t = (squad.owed || 0) + n, whole = Math.floor(t); squad.owed = t - whole; return whole; }
 
   applyCasualties(squad, n, moraleHit = 1) {
-    squad.soldiers = Math.max(0, squad.soldiers - n);
+    if (squad.status !== 'active') return; // they have run already
+    squad.soldiers = Math.max(0, squad.soldiers - n); if (n > 0) squad.hitAt = this.time;
     squad.morale = clamp(squad.morale - n * (62 / squad.maxSoldiers) * moraleHit * (squad.side === 'player' ? this.difficulty : 1 / this.difficulty), 0, 100);
     if (squad.soldiers <= 0 || squad.morale <= 0) {
       squad.status = 'routed';
@@ -201,6 +259,7 @@ export class LandBattle {
     const enemyAlive = this.alive('enemy').length;
     if (this.fort.hp <= 0 && enemyAlive === 0) { this.status = 'victory'; this.result = 'The town is taken.'; }
     else if (this.fort.hp <= 0) { this.status = 'victory'; this.result = 'The fort is breached; the garrison throws down its arms.'; }
+    else if (this.storm >= 8) { this.status = 'victory'; this.result = 'Your men have the gate open. The fort is yours.'; }
     else if (playerAlive === 0) { this.status = 'defeat'; this.result = 'Your landing party is broken. Back to the boats.'; }
     else if (enemyAlive === 0) { this.status = 'victory'; this.result = 'The garrison breaks. The fort opens its gates.'; }
   }
@@ -222,7 +281,7 @@ function makeSquad(side, spec, x, z, i) {
   return {
     id: `sq_${squadSeq}`, side, name: `${spec.name} ${String.fromCharCode(65 + i)}`,
     x, z, heading: 0, soldiers: spec.soldiers, maxSoldiers: spec.soldiers,
-    morale: spec.morale, damage: spec.damage, speed: spec.speed, range: side === 'player' ? 34 : 30,
+    morale: spec.morale, nerve: spec.morale, gun: !!spec.gun, cover: 0, still: 0, damage: spec.damage, speed: spec.speed, range: side === 'player' ? 34 : 32,
     color: spec.color, status: 'active', order: { type: 'hold' }, fireTimer: 0,
   };
 }

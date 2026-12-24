@@ -80,6 +80,8 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   camera.panningSensibility = 0;
   camera.fov = 0.92;
   camera.attachControl(canvas, true);
+  // Babylon cancels pointer presses by default, and a cancelled press never becomes the mousedown the game listens for.
+  scene.preventDefaultOnPointerDown = false; scene.preventDefaultOnPointerUp = false;
 
   const hemi = new HemisphericLight('hemi', new Vector3(0.3, 1, -0.2), scene);
   hemi.intensity = 0.82;

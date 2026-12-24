@@ -270,12 +270,11 @@ describe('land battles', () => {
     expect(battle.summary().status).toBe('victory');
   });
 
-  it('lets the player bombard the fort with naval guns', () => {
-    const battle = new LandBattle({ world, port: world.ports.tortuga });
-    const hp = battle.fort.hp;
-    expect(battle.bombard().ok).toBe(true);
-    expect(battle.fort.hp).toBeLessThan(hp);
-    expect(battle.bombard().ok).toBe(false);
+  it('gives the ship three salvos, which batter the fort but cannot take it', () => {
+    const battle = new LandBattle({ world, port: world.ports.tortuga }), hp = battle.fort.hp; let shots = 0;
+    for (let i = 0; i < 2000 && battle.salvos; i++) { if (battle.bombard().ok) shots++; for (const s of battle.squads()) s.morale = 80; battle.update(0.05); }
+    for (let i = 0; i < 50; i++) battle.update(0.05);
+    expect(shots).toBe(3); expect(battle.fort.hp).toBeLessThan(hp); expect(battle.fort.hp).toBeGreaterThan(0); expect(battle.bombard().ok).toBe(false);
   });
 });
 

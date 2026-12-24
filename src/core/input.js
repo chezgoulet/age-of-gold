@@ -24,6 +24,7 @@ export const DEFAULT_BINDINGS = {
   shotRound: ['Digit1'],
   shotChain: ['Digit2'],
   shotGrape: ['Digit3'],
+  squad4: ['Digit4'],
   pause: ['Escape'],
   timeSkip: ['KeyT'],
   attackHigh: ['KeyI'],
@@ -65,6 +66,7 @@ export class Input {
     this.look = { x: 0, y: 0 };
     this.enabled = true;
     this.pointerLocked = false;
+    this.wantLock = false; // set by the game each frame: on foot, with no screen open
     this.sensitivity = 0.0022;
     this.axis = { x: 0, y: 0 };
     this.gamepadConnected = false;
@@ -88,11 +90,13 @@ export class Input {
     const isGameCanvas = (e) => e.target === this.canvas;
     this.canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
-      if (isGameCanvas(e) && !this.pointerLocked && e.button === 0) this.requestLock();
+      if (isGameCanvas(e) && this.wantLock && !this.pointerLocked && e.button === 0) this.requestLock();
       this.mouse.buttons.add(e.button); this.mouse.pressed.add(e.button);
     });
     window.addEventListener('mouseup', (e) => { this.mouse.buttons.delete(e.button); });
+    document.addEventListener('mouseleave', () => { this.mouse.seen = false; });
     window.addEventListener('mousemove', (e) => {
+      this.mouse.seen = true; this.mouse.at = e.clientX / Math.max(1, window.innerWidth);
       if (!this.enabled) return;
       if (this.pointerLocked) {
         this.mouse.dx += e.movementX || 0;
@@ -117,7 +121,7 @@ export class Input {
     window.addEventListener('gamepaddisconnected', () => { this.gamepadConnected = false; });
   }
   requestLock() {
-    try { this.canvas.requestPointerLock?.(); } catch { /* ignore */ }
+    try { this.canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* refused: dragging still works */ }
   }
   releaseLock() { if (document.pointerLockElement) document.exitPointerLock(); }
   emit() {}

@@ -7,6 +7,7 @@ import { sightTo } from '../src/render/fieldops.js';
 import { StealthState } from '../src/sim/stealth.js';
 import { LandBattle } from '../src/sim/landbattle.js';
 import { World } from '../src/sim/world.js';
+import { fightOut } from './lib/landbot.js';
 
 const world = new World({ seed: 4 });
 const inside = (L, p, pad = 0) => L.obstacles.some((o) => Math.abs(p.x - o.x) < o.w / 2 + pad && Math.abs(p.z - o.z) < o.d / 2 + pad);
@@ -44,21 +45,22 @@ describe('the night watch', () => {
 });
 
 describe('landings', () => {
-  const fight = (id, crew, garrison, seed) => {
-    const { L, nav } = ground(id), rng = seeded(seed), at = (x, z) => nav.pos(nav.nearest(x, z));
-    const b = new LandBattle({ world: { ship: { crew, classId: 'brigantine' } }, port: { ...world.ports[id], garrison }, rng, nav, obstacles: L.obstacles,
-      spawns: { player: [at(-9, 47), at(9, 47)], enemy: [at(L.points.plaza.x, L.points.plaza.z), at(0, -10), at(-20, 5)] } });
-    let stuck = 0;
-    for (let i = 0; i < 8000 && b.status === 'active'; i++) {
-      if (i % 20 === 0) for (const s of b.alive('player')) { const f = b.nearestEnemy(s); if (!f) continue; const d = Math.hypot(f.x - s.x, f.z - s.z); b.order(d < 12 ? 'charge' : d < 24 && b.sees(s, f) ? 'hold' : 'move', { squadId: s.id, x: f.x, z: f.z }); }
-      b.update(0.05); for (const s of b.squads()) if (inside(L, s, -0.3)) stuck++;
-    }
-    return { b, stuck };
+  const field = (id, crew, seed, captain) => {
+    const { L, nav } = ground(id), at = (p) => nav.pos(nav.nearest(p.x, p.z)); let stuck = 0;
+    const b = new LandBattle({ world: { ship: { crew, classId: 'brigantine' } }, port: world.ports[id], rng: seeded(seed), nav, obstacles: L.obstacles, keep: at(L.points.fort),
+      spawns: { player: [[-9, 47], [9, 47], [-14, 54], [14, 54]].map(([x, z]) => at({ x, z })), enemy: [L.points.plaza, L.points.governor, { x: -20, z: 5 }, { x: 20, z: 5 }, L.points.fort].map(at) } });
+    const step = b.update.bind(b); b.update = (dt) => { const r = step(dt); for (const s of b.squads()) if (inside(L, s, -0.3)) stuck++; return r; };
+    return { b: fightOut(b, captain), stuck };
   };
-  it('march round the houses, never through them', () => { const { b, stuck } = fight('port_royale', 60, 140, 3); expect(stuck).toBe(0); expect(b.status).not.toBe('active'); });
-  it('reward numbers: a strong crew wins and a weak one is thrown back', () => {
-    const wins = (crew, gar) => [1, 2, 3, 4, 5, 6].filter((k) => fight('port_royale', crew, gar, k * 101).b.status === 'victory').length;
-    expect(wins(120, 210)).toBeGreaterThanOrEqual(5); expect(wins(30, 210)).toBeLessThanOrEqual(1);
+  const wins = (id, crew, captain) => [1, 2, 3, 4].filter((k) => field(id, crew, k * 91, captain).b.status === 'victory').length;
+  it('march round the houses, never through them', () => { expect(field('cartagena', 70, 3, 'ground').stuck).toBe(0); });
+  it('are won by using the ground, not by shouting charge, nor from the beach', () => {
+    expect(wins('havana', 70, 'ground')).toBeGreaterThanOrEqual(3); expect(wins('havana', 70, 'charge')).toBeLessThanOrEqual(1); expect(wins('havana', 70, 'beach')).toBe(0); expect(wins('tortuga', 40, 'beach')).toBe(0);
+  }, 60000);
+  it('still need men enough', () => { expect(wins('havana', 40, 'ground')).toBeLessThanOrEqual(1); expect(wins('havana', 110, 'ground')).toBeGreaterThanOrEqual(3); }, 60000);
+  it('last long enough to give orders in', () => { expect(field('havana', 70, 91, 'ground').b.time).toBeGreaterThan(60); });
+  it('reward a flank and punish the open', () => {
+    const b = new LandBattle({ world: { ship: { crew: 60 } }, port: world.ports.havana, obstacles: [{ x: 0, z: 0, w: 6, d: 6 }] }), a = b.playerSquads[0], t = b.enemySquads[0];
+    expect(b.coverAt(4, 0)).toBe(0.5); expect(b.coverAt(20, 0)).toBe(0); Object.assign(t, { x: 0, z: 0, heading: 0 }); Object.assign(a, { x: 0, z: 10 }); expect(b.flanked(a, t)).toBe(false); Object.assign(a, { x: 10, z: 0 }); expect(b.flanked(a, t)).toBe(true);
   });
-  it('last long enough to give orders in', () => { expect(fight('havana', 60, 140, 9).b.time).toBeGreaterThan(25); });
 });

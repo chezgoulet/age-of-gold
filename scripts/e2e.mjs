@@ -205,6 +205,18 @@ try {
   stealth.mode = await page.evaluate(() => window.__GAME__.game.mode);
   check('prisoner freed', stealth.res.ok && stealth.mode === 'sail', JSON.stringify(stealth));
 
+  await calm(); console.log('• the mouse, by real presses');
+  await page.evaluate(() => { const g = window.__GAME__.game; g.world.ship.crew = 80; g.startLandBattle('tortuga'); });
+  await page.waitForTimeout(1500); const size = page.viewportSize();
+  await page.keyboard.press('1'); await page.mouse.move(size.width * 0.5, size.height * 0.45); await page.waitForTimeout(150); await page.mouse.click(size.width * 0.5, size.height * 0.45); await page.waitForTimeout(300);
+  const sent = await page.evaluate(() => { const g = window.__GAME__.game, o = g.landBattle?.playerSquads[0].order.type; if (g.landBattle) { g.landBattle.status = 'defeat'; g.finishLandBattle(); } return o; });
+  check('a click sends a squad', sent === 'move', String(sent));
+  await page.evaluate(() => window.__GAME__.enterPort?.('port_royale') ?? window.__GAME__.game.enterPort('port_royale')); await page.waitForTimeout(1500);
+  const yaw = () => page.evaluate(() => { const g = window.__GAME__.game; g.ui.hideScreen(); return g.cameraYaw; }), before = await yaw();
+  await page.mouse.move(size.width * 0.5, size.height * 0.5); await page.mouse.down(); await page.mouse.move(size.width * 0.6, size.height * 0.5, { steps: 6 }); await page.waitForTimeout(200); await page.mouse.up();
+  const after = await yaw(); check('the mouse turns the view ashore', Math.abs(after - before) > 0.05, `${before} ${after}`);
+  await page.evaluate(() => window.__GAME__.game.input.releaseLock());
+
   await calm(); console.log('• land battle to victory');
   const land = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;

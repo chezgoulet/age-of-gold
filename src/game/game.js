@@ -102,6 +102,14 @@ export function hillRise(heightAt, target, yaw, reach, clear = 0.7) {
   return up;
 }
 
+/** One word for what a squad is doing, read off the field. */
+function squadState(q, battle) {
+  if (q.morale < 34) return 'wavering';
+  if (q.gun) return (q.still || 0) < 2 ? 'hauling the gun' : q.ready || q.gunTimer <= 0 ? 'gun laid' : 'loading';
+  if (q.order.type === 'charge') return 'charging';
+  return q.cover > 0.25 ? 'in cover' : q.led ? 'with you' : (q.still || 0) < 0.4 ? 'marching' : 'in the open';
+}
+
 /** What to do next on a night raid, and where it lies. */
 function stealthGoal(st) {
   if (st.alarm) return { text: 'Break their line of sight, or make the boat', at: st.exit };
@@ -248,7 +256,7 @@ export class Game {
     this.world = world;
     world.events = world.events || new (class { on() {} emit() {} })();
     const bus = world.events;
-    bus.on('worldEvent', ({ text, kind }) => !this.stealth && this.ui?.toast(text, kind === 'war' ? 'bad' : 'info', 6000));
+    bus.on('worldEvent', ({ text, kind }) => ['sail', 'port'].includes(this.mode) && this.ui?.toast(text, kind === 'war' ? 'bad' : 'info', 6000));
     // Ships of state are news in the waters they cross, or when the captain paid for them.
     bus.on('specialShip', ({ id, message }) => queueMicrotask(() => { const e = this.world?.entities.find((x) => x.id === id), p = this.world?.playerPos, to = e && this.world.ports[e.goalPort]; if (!e || e.sponsored) return; const q = to && portPosition(to); if (p && (Math.hypot(p.x - e.x, p.z - e.z) < 900 || (q && Math.hypot(p.x - q.x, p.z - q.z) < 700))) this.ui?.toast(message, 'info', 7000); }));
     bus.on('questFailed', ({ quest }) => this.ui?.toast(`Commission lost: ${quest.title}.`, 'bad', 6000));
@@ -533,6 +541,9 @@ export class Game {
     const uiOpen = !this.ui.overlay.classList.contains('hidden');
     const dialogueOpen = !!this.ui.dialogueEl && !this.ui.dialogueEl.classList.contains('hidden');
     this.uiPaused = uiOpen || dialogueOpen;
+    // The mouse steers the eye on foot and nowhere else, and is handed back the moment there is something to click.
+    this.input.wantLock = !this.uiPaused && !this.crossing && !this.room && ['port', 'stealth', 'city', 'treasure'].includes(this.mode); // not in a land battle: there the pointer gives the orders
+    if (this.input.pointerLocked && !this.input.wantLock) this.input.releaseLock();
     if (this.mode === 'title' || this.mode === 'boot') {
       this.sky?.update(dt, this.world || makeDummyWorld(), this.camera, { x: 0, z: 0 });
       if (this.ocean) this.ocean.update(dt, { wind: { dir: 0.8, speed: 12 } });
@@ -548,7 +559,7 @@ export class Game {
     // Advance simulation when appropriate.
     if (!paused) {
       const simModes = new Set(['sail', 'battle', 'port', 'stealth', 'land']);
-      if (simModes.has(this.mode) && !this._loading) this.world.advance(this.stealth ? dt * 0.08 : dt, { paused: false }); // a raid is one night: the clock crawls until you are back aboard
+      if (simModes.has(this.mode) && !this._loading) this.world.advance(this.stealth ? dt * 0.08 : this.mode === 'land' ? dt * 0.2 : dt, { paused: false }); // a raid is one night and a landing one morning
     }
     // Weather, sky, ocean every frame.
     this.ocean.update(dt, { wind: { dir: this.world.weather.windDir + Math.PI, speed: this.world.weather.windSpeed } });
@@ -2730,7 +2741,7 @@ export class Game {
       if (!p || p.z > 22) continue; const q = near(p.x, p.z); if (posts.every((o) => Math.hypot(o.x - q.x, o.z - q.z) > 13)) posts.push(q);
     }
     this.landBattle = new LandBattle({
-      world: w, port, difficulty: w.difficulty === 'hard' ? 1.3 : 1, rng: w.rng.next.bind(w.rng), nav, obstacles: layout.obstacles,
+      world: w, port, difficulty: w.difficulty === 'hard' ? 1.3 : 1, rng: w.rng.next.bind(w.rng), nav, obstacles: layout.obstacles, clutter: layout.clutter, keep: near(fort.x, fort.z),
       spawns: { player: [[-9, 47], [9, 47], [-14, 54], [14, 54]].map(([x, z]) => near(x, z)), enemy: posts.length ? posts : [{ x: 0, z: -10 }] },
     });
     for (const sq of this.landBattle.playerSquads) { sq.follow = true; sq.order = { type: 'follow' }; }
@@ -2749,7 +2760,8 @@ export class Game {
     this.playerChar.equipWeapon?.('firearm', lo.firearm.id);
     this.playerChar.drawWeapon?.('sword');
     this.ui.banner(`The landing at ${port.name}`, 2600);
-    this.ui.toast('Your men follow you. 1-4 picks a squad, click sends it, Q charges, C holds, F falls in again, E calls on the ship\u2019s guns, Space strikes.', 'info', 8000);
+    this._flankT = this._flankT2 = 0;
+    this.ui.toast('Your men follow you. Send them to walls and corners: the mark turns green where there is cover. Shake a squad with fire from two sides, then charge it. The gun crew breaks the fort.', 'info', 12000);
   }
 
   updateLand(dt, paused) {
@@ -2757,16 +2769,18 @@ export class Game {
     if (!battle) { this.mode = 'sail'; return; }
     if (paused) return;
     if (this.input.consume('pause')) { this.openPause(); return; }
-    const co = this.companies, key = this.input.down;
-    [1, 2, 3, 4].forEach((n) => { if (key.has(`Digit${n}`)) battle.select(n - 1); });
+    const co = this.companies;
+    ['shotRound', 'shotChain', 'shotGrape', 'squad4'].forEach((k, i) => { if (this.input.consume(k)) battle.select(i); });
     if (this.input.consume('crouch')) battle.order('hold');
     if (this.input.consume('drawWeapon')) { battle.order('charge'); this.audio.sfx('clash'); }
     if (this.input.consume('fireWeapon')) battle.order('follow');
-    if (this.input.consume('interact')) { const r = battle.bombard(); this.ui.toast(r.ok ? `The ship\u2019s guns speak. The fort takes ${r.damage}.` : r.reason, r.ok ? 'good' : 'bad'); }
-    if (this.input.mousePressed(0)) {
-      const p = this.pointerGround();
-      if (p) { battle.order('move', { x: p.x, z: p.z }); co?.flagOrder(p); this.audio.sfx('ui'); }
-    }
+    battle.captain = { x: this.charPos.x, z: this.charPos.z };
+    if (this.input.mouse.seen) { const u = this.input.mouse.at, e = u < 0.04 ? -1 : u > 0.96 ? 1 : 0; this.cameraYaw += e * dt * 1.7; } // the edge of the glass turns the view
+    // Where the captain is pointing, and what kind of ground it is.
+    const raw = this.pointerGround(), aim = raw && Math.hypot(raw.x - this.charPos.x, raw.z - this.charPos.z) < 95 ? raw : null, snug = aim && (battle.coverAt(aim.x, aim.z) > 0.25 ? aim : battle.coverSpot(aim.x, aim.z, 3)), spot = snug && battle.coverAt(snug.x, snug.z) > 0.25 ? snug : aim;
+    co?.aimAt(spot, spot ? battle.coverAt(spot.x, spot.z) : 0);
+    if (this.input.consume('interact')) { const r = battle.bombard(aim); this.ui.toast(r.ok ? `${r.onFort ? 'A salvo for the fort' : 'A salvo where you point'}. Heads down! ${r.left ? `${r.left} left.` : 'That was the last.'}` : r.reason, r.ok ? 'good' : 'bad', 3000); if (r.ok) this.audio.sfx('cannon'); }
+    if (this.input.mousePressed(0) && spot) { battle.order('move', { x: spot.x, z: spot.z }); co?.flagOrder(spot); this.audio.sfx('ui'); }
     // Squads told to follow form up behind the captain.
     const h = this.charHeading, fall = battle.playerSquads.filter((q) => q.follow && q.status === 'active');
     fall.forEach((q, i) => { const a = (i - (fall.length - 1) / 2) * 8.5, b = -4.5; q.order = { type: 'follow', x: this.charPos.x + Math.cos(h) * a + Math.sin(h) * b, z: this.charPos.z - Math.sin(h) * a + Math.cos(h) * b }; });
@@ -2776,7 +2790,12 @@ export class Game {
     for (const ev of battle.update(dt)) {
       if (ev.type === 'volley') co?.volley(ev.squad, ev.target);
       if (ev.type === 'fort') { const f = this.landFort, p = { x: ev.target.x + (Math.random() - 0.5) * 5, z: ev.target.z + (Math.random() - 0.5) * 5 }, from = at(f, 8); this.naval.muzzle(from, at(p).subtract(from).normalize()); this.audio.sfx('cannon', { pos: from }); this.naval.later.push({ at: this.naval.t + 0.5, run: () => { this.naval.blast(at(p, 0.3)); this.naval.shake = Math.min(1, this.naval.shake + 0.35); } }); }
-      if (ev.type === 'bombard') for (let i = 0; i < 7; i++) this.naval.later.push({ at: this.naval.t + 0.3 + i * 0.22, run: () => { const p = { x: keep.x + (Math.random() - 0.5) * 16, z: keep.z - 4 + (Math.random() - 0.5) * 12 }; this.naval.blast(at(p, 1 + Math.random() * 5)); this.audio.sfx('cannon', { pos: at(p) }); this.naval.shake = Math.min(1, this.naval.shake + 0.3); } });
+      if (ev.type === 'bombard') for (let i = 0; i < 9; i++) this.naval.later.push({ at: this.naval.t + 1.4 + i * 0.12, run: () => { const p = { x: ev.at.x + (Math.random() - 0.5) * (ev.onFort ? 16 : 13), z: ev.at.z - (ev.onFort ? 4 : 0) + (Math.random() - 0.5) * 13 }; this.naval.blast(at(p, ev.onFort ? 1 + Math.random() * 5 : 0.3)); this.audio.sfx('cannon', { pos: at(p) }); this.naval.shake = Math.min(1, this.naval.shake + 0.22); } });
+      if (ev.type === 'gun') co?.gunFired(ev.squad, at(ev.at, ev.wall ? 3 : 0.6), ev);
+      if (ev.type === 'shells' && ev.hit) this.ui.toast(`The salvo comes down. ${ev.hit} ${ev.hit > 1 ? 'men' : 'man'} hit.`, 'info', 2500);
+      if (ev.type === 'flank' && ev.squad.side === 'player' && !((this._flankT || 0) > battle.time)) { this._flankT = battle.time + 14; this.ui.toast(`${ev.squad.name} have them in flank!`, 'good', 2500); }
+      if (ev.type === 'flank' && ev.squad.side === 'enemy' && !((this._flankT2 || 0) > battle.time)) { this._flankT2 = battle.time + 14; this.ui.toast(`${ev.target.name} are taken in flank!`, 'bad', 2500); }
+      if (ev.type === 'rout') { this.audio.sfx('bell'); this.ui.toast(ev.squad.side === 'enemy' ? `${ev.squad.name} breaks and runs!` : `${ev.squad.name} has broken.`, ev.squad.side === 'enemy' ? 'gold' : 'bad', 3500); }
     }
     const w = this.world, cracked = battle.fort.hp <= 0 ? 2 : battle.fort.hp < battle.fort.maxHp * 0.6 ? 1 : 0;
     if (cracked > (w.ports[battle.port?.id]?.breach || 0)) {
@@ -2793,10 +2812,11 @@ export class Game {
     // A captain in the thick of it takes his share.
     const foe = co?.foeNear(this.charPos.x, this.charPos.z, 3.4);
     this.landHp = clamp(this.landHp + (foe ? -9 : 2.5) * dt, 0, 100);
-    if (this.landHp <= 0) { this.landHp = 45; for (const q of battle.playerSquads) battle.applyCasualties(q, 1, 9); this.playerChar.playAction?.('hit'); this.ui.toast('You go down. Your men drag you clear, and their hearts sink.', 'bad', 4000); const back = battle.alive('player')[0]; if (back) this.charPos = { x: back.x, z: back.z }; }
+    if (this.landHp <= 0) { this.landHp = 45; for (const q of battle.playerSquads) battle.applyCasualties(q, 0, 0), q.morale = Math.max(8, q.morale - 14); this.playerChar.playAction?.('hit'); this.ui.toast('You go down. Your men drag you clear, and their hearts sink.', 'bad', 4000); const back = battle.alive('player')[0]; if (back) this.charPos = { x: back.x, z: back.z }; }
     this.updateCharacterWalk(dt, { speed: 5.6, bounds: true, command: true });
     co?.update(dt);
     this.ui.updateLandUI(battle, this.landHp);
+    this.ui.fieldLabels(battle.squads().filter((q) => q.status === 'active' && (q.side === 'player' || battle.spotted(q))).map((q) => ({ key: q.id, foe: q.side === 'enemy', chosen: q === battle.playerSquads[battle.selected], text: squadState(q, battle), name: q.name, men: q.soldiers, morale: q.morale, pos: at(q, 4) })), this.scene, this.camera);
     if (battle.status !== 'active' && !this._landEnded) {
       this._landEnded = true; co?.cheer(battle.status === 'victory' ? 'player' : 'enemy');
       setTimeout(() => { if (this.landBattle === battle) this.cross(this.world.ship.name, battle.status === 'victory' ? 'The town is yours.' : 'You fall back to the boats.', () => this.finishLandBattle()); }, 2600);
@@ -2822,7 +2842,7 @@ export class Game {
     if (!battle) return;
     // Half of those who fell will be back on their feet; the rest are buried here.
     const lost = battle.playerSquads.reduce((n, q) => n + q.maxSoldiers - q.soldiers, 0); if (battle.status === 'victory') this.world.ship.crew = Math.max(1, this.world.ship.crew - Math.round(lost * 0.5 * (1 - Math.min(0.6, (this.world.modifiers.heal || 0) * 0.5))));
-    this.companies?.dispose(); this.companies = null; this.landBattle = null;
+    this.companies?.dispose(); this.companies = null; this.ui.fieldLabels([], this.scene, this.camera); this.landBattle = null;
     this.playerChar?.holsterWeapon?.();
     this.playerChar?.root.setEnabled(false);
     if (battle.status === 'victory') {

@@ -853,23 +853,38 @@ export class UI {
     const l = document.getElementById('stealth-light'); if (l.textContent !== how) { l.textContent = how; l.className = seen && !pass ? 'bad' : lit > 0.7 || player.sprint ? 'warn' : ''; }
   }
 
-  landUI(battle) {
+  landUI() {
     this.modeHud.classList.remove('hidden');
     this.modeHud.innerHTML = `
       <div class="land-hud">
         <div class="land-left" id="land-squads"></div>
         <div class="land-right">
+          <div><span id="land-foe"></span></div>
           <div>Fort <div class="bar"><div id="fort-hp" class="fill hull" style="width:100%"></div></div></div>
           <div>You <div class="bar"><div id="land-hp" class="fill" style="width:100%;background:#7fc78c"></div></div></div>
-          <div class="land-keys"><kbd>1-4</kbd> squad · <kbd>click</kbd> send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike</div>
+          <div class="land-keys"><kbd>1-4</kbd> squad · <kbd>click</kbd> send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard where you point · <kbd>Space</kbd> strike · right-drag to look</div>
         </div>
       </div>`;
   }
   updateLandUI(battle, hp = 100) {
     const me = document.getElementById('land-hp'); if (me) me.style.width = `${hp}%`;
     const list = document.getElementById('land-squads');
-    if (list) list.innerHTML = battle.playerSquads.map((s, i) => `<div class="squad ${i === battle.selected ? 'active' : ''} ${s.status}"><strong>${s.name}</strong><span>${s.soldiers} men · morale ${Math.round(s.morale)}</span></div>`).join('');
+    const html = battle.playerSquads.map((s, i) => `<div class="squad ${i === battle.selected ? 'chosen' : ''} ${s.status === 'active' ? '' : 'routed'}"><strong><kbd>${i + 1}</kbd> ${s.name}</strong><span>${s.soldiers} of ${s.maxSoldiers} men</span><div class="bar"><div style="width:${Math.round(s.morale)}%;background:${s.morale < 34 ? '#cf5b5b' : '#c9a45a'}"></div></div></div>`).join('');
+    if (list && list._t !== html) { list._t = html; list.innerHTML = html; }
     const f = document.getElementById('fort-hp'); if (f) f.style.width = `${100 * battle.fort.hp / battle.fort.maxHp}%`;
+    const foe = document.getElementById('land-foe'), n = battle.alive('enemy').length, text = `${n} ${n === 1 ? 'company' : 'companies'} against you · ${battle.salvos} salvo${battle.salvos === 1 ? '' : 's'} left${battle.bombardCooldown > 0 && battle.salvos ? ', loading' : ''}${battle.storm > 0 ? ` · forcing the gate ${Math.round(battle.storm / 8 * 100)}%` : ''}`; if (foe && foe.textContent !== text) foe.textContent = text;
+  }
+  /** A small plate over every company: what it is, how it stands. */
+  fieldLabels(list, scene, camera) {
+    if (!this._field) { this._field = el('div'); this._field.id = 'field-labels'; (document.getElementById('hud') || document.body).appendChild(this._field); this._fieldNodes = new Map(); }
+    const live = new Set(), eng = scene.getEngine(), W = eng.getRenderWidth(), H = eng.getRenderHeight(), vp = list.length ? camera.viewport.toGlobal(W, H) : null;
+    for (const s of list) {
+      const q = Vector3.Project(s.pos, Matrix.IdentityReadOnly, scene.getTransformMatrix(), vp); if (q.z < 0 || q.z > 1 || q.x < 0 || q.x > W || q.y < 0 || q.y > H) continue; live.add(s.key);
+      let n = this._fieldNodes.get(s.key); if (!n) { n = el('p'); this._field.appendChild(n); this._fieldNodes.set(s.key, n); }
+      const html = `<b>${esc(s.name)}</b> ${s.men}<i style="width:${Math.round(s.morale)}%"></i><span>${esc(s.text)}</span>`; if (n._t !== html) { n._t = html; n.innerHTML = html; n.className = `${s.foe ? 'foe' : 'ours'} ${s.chosen ? 'chosen' : ''} ${s.morale < 34 ? 'waver' : ''}`; }
+      n.style.transform = `translate(-50%,-100%) translate(${(q.x / W * 100).toFixed(2)}vw,${(q.y / H * 100).toFixed(2)}vh)`;
+    }
+    for (const [k, n] of this._fieldNodes) if (!live.has(k)) { n.remove(); this._fieldNodes.delete(k); }
   }
 
   logbook(world, tab = 'journal') {
