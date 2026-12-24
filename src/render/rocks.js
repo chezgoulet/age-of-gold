@@ -40,7 +40,10 @@ export function scatterRocks(scene, layout, parent) {
   }
   for (const r of layout.seaStacks || []) { // one that stands, and what has fallen off it
     add({ ...r, kind: Math.floor(r.yaw * 2) }, -3.1 * r.s, 3.4); // sunk to its widest part
-    for (let i = 0; i < 5; i++) { const a = r.yaw + i * 1.4, d = r.s * (2.6 + ((i * 0.37) % 1) * 2.2), s = r.s * (0.5 + ((i * 0.61) % 1) * 0.8); add({ x: r.x + Math.cos(a) * d, z: r.z + Math.sin(a) * d, s, yaw: a * 2.3, kind: i + Math.floor(r.yaw * 3) }, -0.55 - 0.3 * s, 1); }
+    const f = (i, k) => (((i + 1) * k + r.yaw) % 1), out = (a, d) => ({ x: r.x + Math.cos(a) * d, z: r.z + Math.sin(a) * d });
+    const b = r.yaw * 2.7, h = 1.9 + f(3, 0.41) * 0.7; add({ ...out(b, r.s * 4.6), s: r.s, yaw: b, kind: Math.floor(r.yaw * 2) + 1 }, -h * 1.15 * r.s, h); // a lesser one beside it
+    // Fallen blocks round the foot, awash: big ones close in, small ones further off.
+    for (let i = 0; i < 15; i++) { const a = r.yaw + i * 2.4, o = f(i, 0.618), s = r.s * (1.35 - o * 0.85); add({ ...out(a, r.s * (3.5 + o * 3.4)), s, yaw: a * 2.3, kind: i + Math.floor(r.yaw * 3) }, 0.25 + f(i, 0.37) * 1.3 * (1 - o * 0.6) - 1.15 * s, 1); }
   }
   for (const [id, list] of by) {
     const m = new Mesh(`rocks_${layout.portId}_${id}`, scene);
