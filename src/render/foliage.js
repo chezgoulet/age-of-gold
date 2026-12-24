@@ -508,7 +508,9 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
   const t = layout.terra, land = t.land || 'high', dry = land === 'dry', r = new RNG(layout.portId, distant ? 'floraFar' : 'flora'), out = [];
   const R = t.islandRadius * 1.1, height = layout.heightAt || ((x, z) => rawHeight(t, x, z));
   const blocked = (x, z, pad) => layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad)
+    || (layout.clear || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + pad)
     || (Math.abs(x) < 9 && z > 0 && z < 90) || (Math.abs(x) < 23 && z > 40 && z < 66);
+  const kept = (x, z) => (layout.clear || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r); // ground cleared round a landmark
   const slopeAt = (x, z) => Math.hypot(height(x + 2, z) - height(x - 2, z), height(x, z + 2) - height(x, z - 2)) / 4;
   const step = (distant ? 9.5 : 6.6) / Math.sqrt(density);
   for (let gz = -R; gz < R; gz += step) for (let gx = -R; gx < R; gx += step) {
@@ -566,7 +568,7 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
       }
     }
   }
-  if (distant) return out;
+  if (distant) return layout.clear?.length ? out.filter((p) => !kept(p.x, p.z)) : out;
   // Town planting: garden palms, shade trees, hedges and banana patches.
   for (const [i, s] of shadeTrees(layout).entries()) {
     out.push({ sp: ['tree0', 'tree1', 'tree2'][i % 3], x: s.x, y: height(s.x, s.z) + (s.bed ? 0.1 : -0.1), z: s.z, s: 0.62 + (i % 3) * 0.07, yaw: i * 1.7, c: tint(r) });
@@ -607,7 +609,7 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     const drift = Math.sin(x * 0.083 + 1.3) * Math.sin(z * 0.071 - 0.6) + 0.45 * Math.sin(x * 0.031 - z * 0.043);
     if (s > 30 && f < 0.6 && drift > 0.35 && r.next() < 0.05 + (drift - 0.35) * 0.16) out.push({ sp: `flower${(Math.floor(x / 34) * 7 + Math.floor(z / 34) * 5 & 255) % 3}`, x: x + 0.2, y, z: z + 0.2, s: r.float(0.8, 1.35), yaw: r.float(0, 6.28), c: [1, 1, 1, 1] });
   }
-  return out;
+  return layout.clear?.length ? out.filter((p) => !kept(p.x, p.z)) : out;
 }
 
 export function buildFoliage(scene, plan, parent, { distant = false } = {}) {

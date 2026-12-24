@@ -27,6 +27,7 @@ import { Hearths } from './commons.js';
 import { planTown, planCommons, frontOf, localSize } from './townplan.js';
 import { townName } from '../sim/gossip.js';
 import { rocksReady, scatterRocks } from './rocks.js';
+import { planShore, buildShore } from './shoreline.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
 const MAT_CACHE = new Map();
@@ -380,6 +381,8 @@ export function generateTownLayout(port) {
       })),
   };
   layout.heightAt = (x, z) => islandHeightAt(layout, x, z);
+  layout.shore = planShore(layout);
+  layout.rocks = rocks.filter((q) => !layout.clear.some((c) => Math.hypot(q.x - c.x, q.z - c.z) < c.r + 3));
   return layout;
 }
 
@@ -445,12 +448,13 @@ export function buildDistantIsland(scene, port) {
   const town = new TransformNode(`farTown_${port.id}`, scene); town.parent = root;
   buildArchitecture(scene, layout, town, { wealth: prof.wealth, defense: prof.defense, detail: 0 });
   buildHarbour(scene, layout, town, { detail: 0 });
+  const shore = buildShore(scene, layout, root, { detail: 0 });
   const flora = buildFoliage(scene, plantIsland(layout, { distant: true }), root, { distant: true });
   if (rocksReady()) scatterRocks(scene, { ...layout, rocks: [] }, root); // a pilot must see what the surf is breaking on
   return {
     root, layout, flora,
     // Houses are a pixel or two beyond this; the painted ground carries the town.
-    setDistance(d) { const near = d < 1700; if (town.isEnabled(false) !== near) town.setEnabled(near); },
+    setDistance(d) { const near = d < 1700; if (town.isEnabled(false) !== near) town.setEnabled(near); if (near) shore.update(scene.getEngine().getDeltaTime() / 1000); },
     position: port,
     dispose() { root.dispose(false, false); },
   };
@@ -546,6 +550,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   // ---- Dock: weathered planks, piles, ropes, lanterns, cargo and moored boats ----
   const dock = new TransformNode(`dock_${port.id}`, scene);
   buildHarbour(scene, layout, root, { detail: quality === 'low' ? 0 : 2 });
+  const shore = buildShore(scene, layout, root, { detail: quality === 'low' ? 0 : 2 });
+  for (const f of shore.fires) nightLights.push(new Vector3(f.x, f.y, f.z));
   // Dock lantern posts at the head and foot of the pier.
   for (const dz of [46, 81]) for (const s of [-1, 1]) {
     const post = MeshBuilder.CreateCylinder('dockLampPost', { height: 3.4, diameter: 0.16, tessellation: 6 }, scene);
@@ -612,7 +618,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   // Hearths: camp and kitchen fires, and smoke from the chimneys of northern towns.
   for (const h of furniture.hearths) if (h.fire) nightLights.push(new Vector3(h.x, h.y + 0.7, h.z));
   const chimneys = layout.buildings.filter((b) => b.stack).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).filter((b, i) => i % 3 === 0).slice(0, 6).map((b) => ({ ...b.stack, fire: 0, smoke: 1.3 }));
-  const hearths = new Hearths(scene, root, [...furniture.hearths, ...chimneys], quality);
+  const hearths = new Hearths(scene, root, [...furniture.hearths, ...chimneys, ...shore.fires.map((f) => ({ ...f, fire: 1, smoke: 0.4, night: true }))], quality);
   timings.props = performance.now() - _t; _t = performance.now();
   if (!layout.isVillage && !layout.isMission) {
     const k = new Kit().place(0, 0, 0);
@@ -1050,6 +1056,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       if (throng && camera) throng.render(camera, quality === 'low' ? 90 : 170);
       // Ambient life: fauna, pennants and banners.
       fauna?.update(dt, t, life?.ctx, camera);
+      shore.update(dt);
       hearths.update(dt, portVisualNight, camera);
       for (const b of furniture.afloat) for (const m of b.meshes) { m.position.set(b.x, -0.12 + Math.sin(t * 0.9 + b.x) * 0.07, b.z); m.rotation.set(Math.sin(t * 0.8 + b.z) * 0.025, b.yaw + Math.sin(t * 0.23 + b.x) * 0.06, Math.sin(t * 1.1 + b.x * 2) * 0.045); }
       for (const b of bannerMeshes) { b.mesh.rotation.y = 0.12 + Math.sin(t * 1.4 + b.phase) * 0.16; b.mesh.rotation.z = Math.sin(t * 2.1 + b.phase) * 0.025; }

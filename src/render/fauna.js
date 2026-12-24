@@ -7,6 +7,16 @@ import { Herd, animalsReady } from './herd.js';
 import { RNG, clamp } from '../core/rng.js';
 
 const TAU = Math.PI * 2;
+// What each kind of coast keeps and what lives wild on it: goats and iguanas on
+// the dry main, waders in the mangrove, oxen for the cane, monkeys in the forest.
+const COASTS = {
+  high: { goats: 0, donkeys: 0, cows: 0, iguanas: 0, crabs: 0, monkey: 0.85, macaw: 0.8, egret: 0.7, flamingo: 0.1 },
+  low: { goats: 0, donkeys: 0, cows: 0, iguanas: 1, crabs: 3, monkey: 0, macaw: 0, egret: 1, flamingo: 0.6 },
+  dry: { goats: 11, donkeys: 2, cows: 0, iguanas: 5, crabs: 0, monkey: 0, macaw: 0, egret: 0.2, flamingo: 0.6 },
+  cane: { goats: 2, donkeys: 2, cows: 5, iguanas: 1, crabs: 0, monkey: 0.3, macaw: 0.3, egret: 0.6, flamingo: 0 },
+};
+const JUNGLE = ['yucatan_village', 'mosquito_village', 'orinoco_village', 'villa_hermosa', 'mission_santa_cruz']; // low, but forest at its back
+export const coastLife = (layout) => { const land = layout.terra?.land || 'high', c = COASTS[land]; return JUNGLE.includes(layout.portId) ? { ...c, monkey: 0.95, macaw: 1 } : c; };
 // speed walk/run (m/s), how far it strays, how near you can get, how it bolts
 const WAYS = {
   hen: { walk: 0.45, run: 2.6, range: 5, shy: 1.6, feed: 0.55 }, rooster: { walk: 0.5, run: 2.4, range: 5, shy: 1.2, feed: 0.3 }, pig: { walk: 0.55, run: 2.4, range: 7, shy: 1.1, feed: 0.55 },
@@ -20,7 +30,7 @@ const turn = (a, to, k) => { let d = (to - a) % TAU; if (d > Math.PI) d -= TAU; 
 
 export function createTownFauna(scene, root, layout, profile, { quality = 'high' } = {}) {
   const base = new TransformNode(`fauna_${layout.portId}`, scene); base.metadata = { noMerge: true, fauna: true }; base.parent = root;
-  const rng = new RNG(layout.portId, `fauna-${profile.wealth}-${profile.defense}`), counts = profile.animalsCount || {}, cap = quality === 'high' ? 1 : quality === 'medium' ? 0.65 : 0.4;
+  const rng = new RNG(layout.portId, `fauna-${profile.wealth}-${profile.defense}`), counts = profile.animalsCount || {}, local = coastLife(layout), cap = quality === 'high' ? 1 : quality === 'medium' ? 0.65 : 0.4;
   const herd = animalsReady() ? new Herd(scene) : null, animals = [], seaLife = [], town = !layout.isVillage && !layout.isMission, H = (x, z) => layout.heightAt(x, z);
   const inside = (x, z, pad) => layout.buildings.some((b) => !b.open && Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad) || (layout.clutter || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + pad * 0.5);
   const ground = (x, z) => (Math.abs(x) < 5.4 && z > 38 && z < 84 ? 1.62 : Math.abs(x) <= 19.4 && Math.abs(x) >= 5.4 && z >= 44 && z <= 61 ? 2.26 : H(x, z));
@@ -50,28 +60,30 @@ export function createTownFauna(scene, root, layout, profile, { quality = 'high'
 
   if (counts.chickens) { flock('hen', N(counts.chickens * 2 + 2), 14, P * 0.8, 3.2); flock('rooster', 1, 14, P * 0.8, 1); if (!town) flock('hen', N(4), 14, P * 0.8, 3); }
   if (counts.pigs) flock('pig', N(counts.pigs + 1), P * 0.4, P * 0.95, 4);
-  if (counts.goats) flock('goat', N(counts.goats * 2 + 1), P * 0.5, P * 1.02, 6);
+  if (counts.goats || local.goats) flock('goat', N((counts.goats || 0) * 2 + 1 + local.goats), P * 0.5, P * 1.02, 6);
   for (let i = 0; i < N(counts.dogs); i++) flock('dog', 1, 10, P * 0.6, 1);
   for (let i = 0; i < N(counts.cats); i++) flock('cat', 1, 14, P * 0.7, 1);
-  if (counts.horses || town) flock('donkey', N((counts.horses || 0) + 1), 16, P * 0.7, 3);
-  if (!town || profile.wealth <= 2) flock('cow', N(layout.isMission ? 3 : 2), P * 0.6, P * 1.05, 7);
-  for (let i = 0; i < N(counts.iguanas); i++) flock('iguana', 1, 26, P * 1.05, 1, { min: 0.9 });
-  if (rng.next() < 0.75) flock('monkey', N(3), P * 0.85, P * 1.1, 4, { max: 16 });
+  if (counts.horses || town || local.donkeys) flock('donkey', N((counts.horses || 0) + 1 + local.donkeys), 16, P * 0.7, 3);
+  if (!town || profile.wealth <= 2 || local.cows) flock('cow', N((layout.isMission ? 3 : 2) + local.cows), P * 0.6, P * 1.05, 7);
+  for (let i = 0; i < N((counts.iguanas || 0) + local.iguanas); i++) flock('iguana', 1, 26, P * 1.05, 1, { min: 0.9 });
+  if (rng.next() < local.monkey) flock('monkey', N(3), P * 0.85, P * 1.1, 4, { max: 16 });
   if (town) { const q = layout.plan.square, c = spot(0, Math.min(q.w, q.d) * 0.4, { near: q, open: 0.8 }); if (c) for (let i = 0; i < N(9); i++) { const s = spot(0, 3.2, { near: c, open: 0.5 }) || c, a = add('pigeon', s.x, s.z); if (a) { a.hx = c.x; a.hz = c.z; } } flock('pigeon', N(5), 10, P * 0.6, 3, { open: 0.8 }); }
 
   // The strand: walk bearings out to the tide line for things that live there.
   const shore = (level) => { for (let i = 0; i < 30; i++) { const a = rng.float(-1.45, 1.45), sx = Math.sin(a), sz = Math.cos(a); if (Math.abs(sx) < 0.4) continue; let d = 30; while (d < 300 && H(sx * d, sz * d) > level) d += 0.8; if (d < 300 && !(Math.abs(sx * d) < 21 && sz * d > 42)) return { x: sx * d, z: sz * d, a }; } return null; };
-  for (let i = 0; i < N((counts.crabs || 1) * 2 + 1); i++) { const s = shore(rng.float(0.35, 0.9)); if (s) add('crab', s.x, s.z); }
+  for (let i = 0; i < N((counts.crabs || 1) * 2 + 1 + local.crabs); i++) { const s = shore(rng.float(0.35, 0.9)); if (s) add('crab', s.x, s.z); }
   for (let g = 0; g < (quality === 'low' ? 1 : 2); g++) { const s = shore(0.75); if (s) for (let i = 0; i < N(4); i++) { const a = add('gull', s.x + rng.float(-3, 3), s.z + rng.float(-2, 1)); if (a) a.wet = true; } }
-  { const s = shore(0.02); if (s && rng.next() < 0.8) for (let i = 0; i < N(2); i++) { const a = add('egret', s.x + rng.float(-5, 5), s.z + rng.float(-1, 1)); if (a) a.wet = true; } }
-  if (rng.next() < (town ? 0.3 : 0.55)) { const s = shore(-0.12); if (s) for (let i = 0; i < N(7); i++) { const a = add('flamingo', s.x + rng.float(-6, 6), s.z + rng.float(-2, 2)); if (a) a.wet = true; } }
+  { const s = shore(0.02); if (s && rng.next() < local.egret) for (let i = 0; i < N(local.egret === 1 ? 5 : 2); i++) { const a = add('egret', s.x + rng.float(-5, 5), s.z + rng.float(-1, 1)); if (a) a.wet = true; } }
+  const pans = layout.shore?.find((f) => f.kind === 'salt'); // brine shrimp bring them to the salt pans
+  if (pans) for (let i = 0; i < N(9); i++) { const a = add('flamingo', pans.x + rng.float(-10, 10), pans.z + rng.float(-8, 8), { y: pans.y + 0.12 }); if (a) { a.perch = false; a.wet = true; a.y0 = pans.y; } }
+  else if (rng.next() < local.flamingo) { const s = shore(-0.12); if (s) for (let i = 0; i < N(7); i++) { const a = add('flamingo', s.x + rng.float(-6, 6), s.z + rng.float(-2, 2)); if (a) a.wet = true; } }
   for (let i = 0; i < N(2); i++) { const s = shore(0.95); if (s) { const a = add('turtle', s.x, s.z); if (a) { a.night = true; a.yaw = s.a + Math.PI; } } }
   if (!layout.isVillage) [[4.55, 74.6], [-4.55, 65], [4.55, 55.4]].slice(0, N(3)).forEach(([x, z], i) => { const a = add('pelican', x, z, { y: 2.42 - (i % 2 ? 0.35 : 0) * 0 }); if (a) a.yaw = x > 0 ? 1.6 : -1.6; });
   // Aloft.
   for (let i = 0; i < N(Math.min(6, counts.gulls || 3)); i++) fly('gull_fly', rng.float(-40, 40), rng.float(20, 90), 11 + i * 2.6, 12 + i * 4, 0.24 + i * 0.02, { flap: 0.35 });
   for (let i = 0; i < N(2); i++) fly('frigate_fly', rng.float(-60, 60), rng.float(-20, 80), 55 + i * 14, 45 + i * 18, 0.07, { flap: 0.04 });
   for (let i = 0; i < N(3); i++) { const a = fly('pelican_fly', 0, 120, 3.2, 95, 0.055, { flap: 0.3, name: `v${i}` }); if (a) { a.fly.phase = 0.4 - i * 0.032; a.fly.r += i * 1.5; } }
-  if (layout.isVillage || rng.next() < 0.7) for (let i = 0; i < N(2); i++) { const a = fly('macaw_fly', 0, -20, 21, P * 0.8, 0.1, { flap: 0.85, name: `m${i}` }); if (a) { a.fly.phase = 2 - i * 0.035; a.fly.y += i * 0.7; } }
+  if (rng.next() < local.macaw) for (let i = 0; i < N(2); i++) { const a = fly('macaw_fly', 0, -20, 21, P * 0.8, 0.1, { flap: 0.85, name: `m${i}` }); if (a) { a.fly.phase = 2 - i * 0.035; a.fly.y += i * 0.7; } }
   { const s = spot(12, 40); if (s && (profile.wealth >= 3 || layout.isVillage)) { const t = layout.clutter?.find((c) => c.r === 1.55); const a = t ? add('macaw', t.x + 1.35, t.z, { y: H(t.x, t.z) + 0.44 }) : add('macaw', s.x, s.z); if (a) a.tame = true; } }
 
   // Offshore.
