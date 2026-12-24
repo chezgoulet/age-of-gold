@@ -13,7 +13,7 @@ def woman(**k): return dict(dict(gender=0.0, age=0.5, muscle=0.45, weight=0.5, p
 BOOTS = ('clothes', 'culturalibre_male_boots', {'cap': 3600, 'rough': 0.55}); SHOES = ('clothes', 'shoes04', {'cap': 1000, 'rough': 0.4}); BROWNS = ('clothes', 'shoes01', {'cap': 1000, 'rough': 0.5, 'gain': (0.6, 0.55, 0.5)})
 LINEN, STOCK, BUFF = '#d8cfba', '#cfc6b2', '#c9b48a'
 TAN = (0.90, 0.77, 0.66); SUN = (0.82, 0.68, 0.56); PALE = (1.0, 0.92, 0.86)
-BLACK, BROWN, SAND, GREY = (1.0, 0.95, 0.9), (2.0, 1.5, 1.1), (3.2, 2.4, 1.6), (4.2, 4.2, 4.2)
+BLACK, BROWN, SAND, GREY = (1.0, 0.95, 0.9), (2.0, 1.5, 1.1), (3.2, 2.4, 1.6), (4.5, 4.1, 3.5)
 SKIN = lambda n, g=TAN, **k: {'name': n, 'gain': g, **k}
 
 CAST = {
@@ -36,13 +36,13 @@ CAST = {
         'wear': {'stockings': '#5a4c3a', 'shirt': {'color': LINEN, 'v': 0.18}, 'breeches': ('#54432f', 1.22, 0.03), 'coat': {'color': '#8a7f70', 'cuff': '#4a3a2a', 'open': 0.10, 'tint': 1}, 'belt': '#3b2617', 'baldric': '#33211a', 'hat': ('tricorn', '#33271d'), 'neck': '#8c2f28'},
         'assets': [EYES, tache(gain=(0.8, 0.55, 0.4)), brow('eyebrow009'), hair('long01', gain=(0.9, 0.7, 0.55)), beard(gain=(0.8, 0.55, 0.4)), BOOTS]},
     'merchant': {'bare': True, 'body': man(age=0.62, muscle=0.4, weight=0.72, height=0.48), 'skin': SKIN('middleage_caucasian_male', PALE),
-        'wear': {'stockings': STOCK, 'waistcoat': '#7a6238', 'waistkind': 'silk', 'breeches': ('#4a4238', 1.15, 0.02), 'coat': {'color': '#a89a86', 'cuff': '#a89a86', 'buttons': '#b99a5a', 'open': 0.06, 'tint': 1}, 'hat': ('tricorn', '#241d18'), 'cravat': LINEN},
-        'assets': [EYES, tache(gain=(1.8, 1.75, 1.7)), brow(), hair('ponytail01', gain=GREY, sat=0.3), SHOES]},
+        'wear': {'stockings': STOCK, 'shirt': {'color': LINEN}, 'waistcoat': '#7a6238', 'waistkind': 'silk', 'breeches': ('#4a4238', 1.15, 0.02), 'coat': {'color': '#a89a86', 'cuff': '#a89a86', 'buttons': '#b99a5a', 'open': 0.06, 'tint': 1}, 'hat': ('tricorn', '#241d18'), 'cravat': LINEN},
+        'assets': [EYES, tache(gain=(1.8, 1.75, 1.7)), brow(), hair('ponytail01', gain=GREY, sat=0.12), SHOES]},
     'gentleman': {'bare': True, 'body': man(age=0.5, muscle=0.45, height=0.55), 'skin': SKIN('young_caucasian_male2', PALE),
-        'wear': {'stockings': '#e4dccb', 'waistcoat': '#d3c7a6', 'waistkind': 'silk', 'breeches': ('#6d5a48', 1.12, 0.016), 'legcloth': 'silk', 'coat': {'color': '#b3a698', 'kind': 'silk', 'cuff': '#d8cba8', 'buttons': '#d2ab55', 'open': 0.07, 'tint': 1}, 'hat': ('tricorn', '#1c1815', '#c9a55a'), 'cravat': '#eee8da'},
+        'wear': {'stockings': '#e4dccb', 'shirt': {'color': LINEN}, 'waistcoat': '#d3c7a6', 'waistkind': 'silk', 'breeches': ('#6d5a48', 1.12, 0.016), 'legcloth': 'silk', 'coat': {'color': '#b3a698', 'kind': 'silk', 'cuff': '#d8cba8', 'buttons': '#d2ab55', 'open': 0.07, 'tint': 1}, 'hat': ('tricorn', '#1c1815', '#c9a55a'), 'cravat': '#eee8da'},
         'assets': [EYES, tache(gain=(1.6, 1.15, 0.8)), brow('eyebrow006'), hair('ponytail01', gain=SAND), SHOES]},
     'governor': {'tris': 15000, 'hero': True, 'body': man(age=0.66, muscle=0.45, weight=0.66, height=0.54), 'skin': SKIN('middleage_caucasian_male', PALE),
-        'wear': {'stockings': '#ece6d8', 'waistcoat': '#b8974f', 'waistkind': 'silk', 'breeches': ('#5a1f24', 1.12, 0.016), 'legcloth': 'silk', 'coat': {'color': '#6a1c22', 'kind': 'silk', 'cuff': '#c4a052', 'buttons': '#dcb860', 'open': 0.07, 'tint': 0}, 'cravat': '#f2ede0', 'belt': '#c4a052', 'sash': True},
+        'wear': {'stockings': '#ece6d8', 'shirt': {'color': LINEN}, 'waistcoat': '#b8974f', 'waistkind': 'silk', 'breeches': ('#5a1f24', 1.12, 0.016), 'legcloth': 'silk', 'coat': {'color': '#6a1c22', 'kind': 'silk', 'cuff': '#c4a052', 'buttons': '#dcb860', 'open': 0.07, 'tint': 0}, 'cravat': '#f2ede0', 'belt': '#c4a052', 'sash': True},
         'assets': [EYES, brow(), hair('faydaen_hair_1', gain=(0.75, 0.66, 0.6), sat=0.35, cap=3200), SHOES]},
     'publican': {'body': man(age=0.6, muscle=0.5, weight=0.8, height=0.5), 'skin': SKIN('middleage_caucasian_male', TAN),
         'wear': {'stockings': '#a89c84', 'shirt': {'color': LINEN, 'v': 0.1, 'sleeve': 1.25}, 'waistcoat': '#a89a86', 'waisttint': 1, 'breeches': ('#4a4035', 1.18, 0.024), 'bib': ('#cfc4aa', 'linen'), 'belt': '#4a2f1c'},
@@ -52,18 +52,18 @@ CAST = {
         'assets': [EYES, hair('short01', gain=BLACK), beard(gain=(0.55, 0.45, 0.4)), brow('eyebrow012'), BROWNS]},
     'carpenter': {'bare': True, 'body': man(age=0.62, muscle=0.6), 'skin': SKIN('old_caucasian_male', TAN),
         'wear': {'stockings': '#8f836c', 'shirt': {'color': LINEN, 'v': 0.12, 'sleeve': 1.3}, 'waistcoat': '#a89a86', 'waisttint': 1, 'breeches': ('#544a3a', 1.2, 0.028), 'belt': '#4a2f1c', 'hat': ('round', '#4a3d2e')},
-        'assets': [EYES, hair('short04', gain=GREY), tache(gain=(1.7, 1.65, 1.6)), brow('eyebrow009', gain=GREY), beard(gain=(1.7, 1.65, 1.6)), BROWNS]},
+        'assets': [EYES, hair('short04', gain=GREY, sat=0.12), tache(gain=(1.7, 1.65, 1.6)), brow('eyebrow009', gain=GREY), beard(gain=(1.7, 1.65, 1.6)), BROWNS]},
     'friar': {'body': man(age=0.62, muscle=0.4, weight=0.58), 'skin': SKIN('middleage_caucasian_male', TAN), 'wear': {},
         'assets': [EYES, brow(), ('clothes', 'donitz_monk_robe', {'cap': 5000, 'rough': 0.95, 'mat': None}), BROWNS], 'robe': True},
     'soldier': {'tris': 13000, 'body': man(age=0.48, muscle=0.6, height=0.56), 'skin': SKIN('young_caucasian_male', TAN),
-        'wear': {'stockings': STOCK, 'waistcoat': BUFF, 'breeches': ('#cabfa6', 1.16, 0.02), 'coat': {'color': '#c4bdb4', 'cuff': '#d8d0c0', 'buttons': '#c0b48a', 'open': 0.045, 'tint': 1}, 'belt': '#d2c5a4', 'baldric': '#d2c5a4', 'hat': ('tricorn', '#1a1614', '#d8d0bc'), 'cravat': '#d9d2c2'},
+        'wear': {'stockings': STOCK, 'shirt': {'color': LINEN}, 'waistcoat': BUFF, 'breeches': ('#cabfa6', 1.16, 0.02), 'coat': {'color': '#c4bdb4', 'cuff': '#d8d0c0', 'buttons': '#c0b48a', 'open': 0.045, 'tint': 1}, 'belt': '#d2c5a4', 'baldric': '#d2c5a4', 'hat': ('tricorn', '#1a1614', '#d8d0bc'), 'cravat': '#d9d2c2'},
         'assets': [EYES, tache(gain=(0.8, 0.55, 0.4)), brow(), hair('ponytail01', gain=BROWN), BOOTS]},
     'fisher': {'bare': True, 'body': man(age=0.82, muscle=0.45, weight=0.42), 'skin': SKIN('old_caucasian_male', SUN),
         'wear': {'shirt': {'color': '#a9a08a', 'v': 0.15, 'sleeve': 1.35, 'tint': 1}, 'breeches': ('#6a6252', 1.35, 0.035), 'legcloth': 'canvas', 'belt': '#7a6a4a', 'hat': ('straw', '#bfa468')},
-        'assets': [EYES, hair('short04', gain=GREY), brow('eyebrow009', gain=GREY), beard(gain=GREY), BROWNS]},
+        'assets': [EYES, hair('short04', gain=GREY, sat=0.12), brow('eyebrow009', gain=GREY), beard(gain=GREY), BROWNS]},
     'beggar': {'body': man(age=0.74, muscle=0.35, weight=0.3, height=0.45), 'skin': SKIN('jartur69_old_slavic_male_with_genitals_and_beard', SUN),
         'wear': {'shirt': {'color': '#8a7c62', 'v': 0.2, 'sleeve': 1.5, 'kind': 'canvas'}, 'breeches': ('#4f4636', 1.28, 0.03), 'legcloth': 'canvas', 'shawl': '#5a5044', 'belt': '#6a5a40'},
-        'assets': [EYES, brow('eyebrow009', gain=GREY), hair('short04', gain=GREY)]},
+        'assets': [EYES, brow('eyebrow009', gain=GREY), hair('short04', gain=GREY, sat=0.12)]},
     'kalinago': {'body': man(age=0.5, muscle=0.62, race='asian', height=0.5), 'skin': SKIN('young_asian_male', (0.74, 0.56, 0.44)),
         'wear': {'shirt': {'color': '#d0c09a', 'v': 0.14, 'sleeve': 0.75, 'tint': 1, 'puff': 0.5}, 'breeches': ('#a08658', 0.9, 0.03), 'legcloth': 'linen', 'belt': '#9a3b26', 'sash': True, 'neck': '#7a2f22'},
         'assets': [EYES, brow(), hair('long01', gain=BLACK)]},
@@ -75,7 +75,7 @@ CAST = {
         'assets': [EYES, hair('afro01', gain=BLACK), brow('eyebrow006'), SHOES]},
     'goodwife': {'bare': True, 'body': woman(age=0.78, weight=0.62, height=0.44), 'skin': SKIN('old_caucasian_female', PALE),
         'wear': {'stockings': STOCK, 'bodice': {'color': '#857a70', 'sleeve': 1.6, 'tint': 1}, 'skirt': {'color': '#4d4438', 'apron': '#c4baa2'}, 'shawl': '#6b6054', 'kerchief': ('#ddd5c0', 0.022)},
-        'assets': [EYES, brow('eyebrow006', gain=GREY), hair('rehmanpolanski_hair_bu', gain=(2.6, 2.6, 2.6), sat=0.2), SHOES]},
+        'assets': [EYES, brow('eyebrow006', gain=GREY), hair('rehmanpolanski_hair_bu', gain=(2.7, 2.5, 2.2), sat=0.1), SHOES]},
     'lady': {'bare': True, 'tris': 14000, 'body': woman(age=0.5, height=0.54), 'skin': SKIN('young_caucasian_female2', PALE),
         'wear': {'stockings': '#ece6d8', 'bodice': {'color': '#c2b0a8', 'kind': 'silk', 'chemise': '#efe9db', 'sleeve': 0.95, 'tint': 1, 'neck': 0.10}, 'skirt': {'color': '#c2b0a8', 'kind': 'silk', 'full': 0.24, 'tint': 1, 'hem': 0.02}, 'hat': ('felt', '#2a211c', '#c9a55a')},
         'assets': [EYES, brow('eyebrow006'), hair('rehmanpolanski_hair_bu', gain=(1.5, 1.1, 0.8)), SHOES]},

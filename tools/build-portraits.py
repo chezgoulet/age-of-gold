@@ -34,6 +34,9 @@ def sit(o, body, like, coat, without):
         co = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
         for s in range(6): w = (like * 0.0999 * KIN[s]) % 1 * 3 - 1.5; v = d[s, :, :3] * (0.05 / 127) * w; co += np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1)
         me.vertices.foreach_set('co', co.ravel())
+    # Under the hat line the skin is doubled; two layers in one place shade each other in blotches.
+    no = np.empty(n * 3, np.float32); me.vertices.foreach_get('normal', no); co = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', co)
+    me.vertices.foreach_set('co', (co.reshape(-1, 3) - no.reshape(-1, 3) * 0.0008 * (d[0, :, 3] == CROWN)[:, None]).ravel())
     if coat:
         c = lin(coat); y = c @ [0.3, 0.59, 0.11]; c = np.maximum(0.02, (y * 0.3 + c * 0.7) * 2.05)
         for m in me.materials:

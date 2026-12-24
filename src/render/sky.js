@@ -70,7 +70,8 @@ void main() {
   if (dir.y > 0.012 && uSteps > 0.5) {
     float t0 = LO / dir.y, t1 = min(HI / dir.y, t0 + 5200.0), n = uSteps;
     float dt = (t1 - t0) / n;
-    float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    // Only part of a step: a whole one leaves a dotted comb along every cloud edge.
+    float jit = 0.32 + 0.36 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     vec3 sum = vec3(0.0), L = normalize(vec3(sunDir.x, max(sunDir.y, 0.08), sunDir.z));
     vec3 amb = mix(zenith, horizon, 0.45) * 0.62 + cloudColor * 0.12;
     float phase = 0.55 + 0.9 * pow(sd, 5.0) + 1.8 * pow(sd, 28.0);

@@ -230,21 +230,22 @@ function broadleaf(kind, lod) {
   if (K.bark) for (let k = barkFrom; k < g.c.length; k += 4) for (let q = 0; q < 3; q++) g.c[k + q] *= K.bark[q];
   const leavesFrom = g.c.length;
   // Crowns are clumps of leaf cards around the branch ends, not one smooth ball.
-  const lobes = lod ? 5 : 8, per = lod ? 3 : Math.round(K.n / 8);
+  // Far off, many small clumps lit as one crown: a few big ones each shaded round look like balloons.
+  const lobes = lod ? 7 : 8, per = lod ? 4 : Math.round(K.n / 8);
   for (let l = 0; l < lobes; l++) {
-    const la = l * 2.39996, lr = l === 0 ? 0 : 0.42 + 0.3 * ((l * 0.37) % 1), ly = l === 0 ? 0.55 : ((l * 0.61) % 1) - 0.42;
+    const la = l * 2.39996, lr = l === 0 ? 0 : (0.42 + 0.3 * ((l * 0.37) % 1)) * (lod ? 0.82 : 1), ly = l === 0 ? 0.55 : ((l * 0.61) % 1) - 0.42;
     const L = C.add(V(Math.cos(la) * K.crown[0] * lr, ly * K.crown[1], Math.sin(la) * K.crown[2] * lr));
-    const lobeR = K.crown[0] * (lod ? 0.5 : 0.44);
+    const lobeR = K.crown[0] * (lod ? 0.52 : 0.44);
     for (let i = 0; i < per; i++) {
-      const yy = 1 - ((i + 0.5) / per) * 1.7, rr = Math.sqrt(Math.max(0, 1 - yy * yy)), a = i * 2.39996 + l, d = r.float(0.35, 0.95);
+      const yy = 1 - ((i + 0.5) / per) * 1.7, rr = Math.sqrt(Math.max(0, 1 - yy * yy)), a = i * 2.39996 + l, d = r.float(0.35, lod ? 0.75 : 0.95);
       const dir = V(Math.cos(a) * rr, yy * 0.7, Math.sin(a) * rr), c = L.add(dir.scale(lobeR * d));
       const nr = V(r.float(-1, 1), r.float(-0.15, 1), r.float(-1, 1)).add(dir.scale(0.7));
-      const size = (lod ? 4.4 : 3.0) * r.float(0.8, 1.25) * (K.crown[0] / 4.8);
+      const size = (lod ? 3.3 : 3.0) * r.float(0.8, 1.25) * (K.crown[0] / 4.8);
       const q = card(g, c, size, nr, V(r.float(-0.6, 0.6), 1, r.float(-0.6, 0.6)), ATLAS[K.uv[i % 3]], 1, sw(c), 0.09, r.next() < 0.5);
       const id = q.map((k) => {
-        const out = k.p.subtract(L).scale(1 / lobeR).add(k.p.subtract(C).scale(0.7 / K.crown[0])).add(V(0, 0.45, 0)).normalize();
+        const out = k.p.subtract(L).scale((lod ? 0.4 : 1) / lobeR).add(k.p.subtract(C).scale((lod ? 1 : 0.7) / K.crown[0])).add(V(0, lod ? 0.6 : 0.45, 0)).normalize();
         const inner = Vector3.Distance(k.p, L) / lobeR, low = (k.p.y - (C.y - K.crown[1])) / (2 * K.crown[1]);
-        return g.v(k.p, out, k.u, k.v, clamp(0.38 + 0.28 * inner + 0.36 * low, 0.36, 1), k.s0, k.s1);
+        return g.v(k.p, out, k.u, k.v, lod ? clamp(0.56 + 0.12 * inner + 0.34 * low, 0.5, 1) : clamp(0.38 + 0.28 * inner + 0.36 * low, 0.36, 1), k.s0, k.s1);
       });
       g.quad(id[0], id[1], id[2], id[3]);
     }
@@ -477,7 +478,10 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     } else if (s < 46 && s > 9 && y > 0.75 && rad > t.plateau * 0.9 && roll < 0.24) {
       out.push({ sp: yaw > 3 ? 'palm0' : 'palm1', x, y: y - 0.2, z, s: scale, yaw, c });
     }
-    if (distant) continue;
+    if (distant) { // undergrowth closes the gaps, or a far shore looks like an orchard on a lawn
+      for (let j = 0; j < 3; j++) { const x2 = x + r.float(-6, 6), z2 = z + r.float(-6, 6); if (forestDensity(t, x2, z2) > 0.1 && r.next() < 0.85 && coastDistance(t, x2, z2) > 14 && slopeAt(x2, z2) < 2.7) out.push({ sp: r.next() < 0.5 ? 'scrub0' : 'scrub1', x: x2, y: height(x2, z2) - 0.5, z: z2, s: r.float(2.6, 4.4), sy: r.float(0.6, 0.9), yaw: r.float(0, 6.28), c: tint(r, 0.68) }); }
+      continue;
+    }
     // Understorey, thickest at the forest edge.
     if (rad > t.plateau * 0.92 && s > 17 && slopeAt(x, z) < 0.95) {
       const k = r.next(), x2 = x + r.float(-3, 3), z2 = z + r.float(-3, 3), y2 = height(x2, z2);

@@ -404,7 +404,7 @@ def dress(B, spec):
         col, cut_at, wide = g['breeches']; wide *= 0.55
         add(B.cut('helper-tights', lambda c, a, l, f: a < 0 and 0.17 * k < c[2] < W + 0.03 and l < cut_at, lambda p, a, l: 0.010 + (wide * bell(l, -0.35, cut_at + 0.12) if l >= 0 else wide * 0.3), 'breeches', material('breeches', col, kind=g.get('legcloth', 'wool'), tint=0.0), wrinkle=0.009, smooth=2, leg=(cut_at,)))
     if 'shirt' in g:
-        s = g['shirt']; vz = NK - s.get('v', 0.10) * k; ln = s.get('sleeve', 1.88)
+        s = g['shirt']; vz = NK - (0.02 if g.get('cravat') else s.get('v', 0.10)) * k; ln = s.get('sleeve', 1.88)
         def keep(c, a, l, f):
             if l > 0.3 or c[2] < W - 0.07 * k: return False
             if a > ln: return False
@@ -412,7 +412,7 @@ def dress(B, spec):
         add(B.cut('helper-tights', keep, lambda p, a, l: 0.006 + 0.004 * max(0, a) if 'coat' in g and a < g['coat'].get('sleeve', 1.74) - 0.04 else 0.010 + (0.017 * s.get('puff', 1) * bell(a, 0.2, ln + 0.02) if a > 0 else 0.004), 'shirt', material('shirt', s['color'], kind=s.get('kind', 'linen'), tint=s.get('tint', 0), stripe=s.get('stripe')), wrinkle=0.002 if 'coat' in g else 0.008, smooth=1, arm=(ln,), carve=(vz, 0.62, 0.012, None, J['neck_01'][1])))
     if 'waistcoat' in g:
         vz = NK - 0.17 * k; hem = C + 0.02 * k
-        add(B.cut('helper-tights', lambda c, a, l, f: a < 0.09 and c[2] > hem and c[2] < NK + 0.06, lambda p, a, l: 0.021 + 0.02 * max(0, W - p[2]) * 3, 'waistcoat', material('waistcoat', g['waistcoat'], kind=g.get('waistkind', 'wool'), tint=g.get('waisttint', 0), stripe=g.get('waiststripe')), wrinkle=0.003, smooth=2, z=(hem,), arm=(0.09,), carve=(vz, 0.55, 0.01, NK + 0.04, J['neck_01'][1] + 0.045)))
+        add(B.cut('helper-tights', lambda c, a, l, f: a < 0.09 and c[2] > hem and c[2] < NK + 0.06, lambda p, a, l: 0.021 + 0.02 * max(0, W - p[2]) * 3, 'waistcoat', material('waistcoat', g['waistcoat'], kind=g.get('waistkind', 'wool'), tint=g.get('waisttint', 0), stripe=g.get('waiststripe')), wrinkle=0.003, smooth=2, z=(hem,), arm=(0.09,), carve=(vz, 0.55, 0.01 if 'coat' in g else 0.045, NK + 0.04 if 'coat' in g else NK - 0.005, J['neck_01'][1] + 0.045)))
     if 'coat' in g:
         s = g['coat']; cm = material('coat', s['color'], kind=s.get('kind', 'wool'), tint=s.get('tint', 1)); hem = s.get('hem', KN + 0.05); ln = s.get('sleeve', 1.74); open_ = s.get('open', 0.055) * k
         gap = lambda z: open_ * (0.75 + max(0, W + 0.1 - z) * 1.1 + max(0, z - (NK - 0.12 * k)) * 1.6)
@@ -431,7 +431,7 @@ def dress(B, spec):
     if 'bodice' in g:
         s = g['bodice']; nz = NK - s.get('neck', 0.085) * k; ln = s.get('sleeve', 0.95)
         add(B.cut('helper-tights', lambda c, a, l, f: l < 0.2 and a < ln and c[2] > W - 0.05 and not (c[2] > nz and abs(c[0]) < 0.105 * k and a < 0.05 and c[1] < J['neck_01'][1] + 0.03), lambda p, a, l: 0.017 + (0.03 * bell(a, 0.1, ln + 0.05) if a > 0 else 0), 'bodice', material('bodice', s['color'], kind=s.get('kind', 'wool'), tint=s.get('tint', 1), stripe=s.get('stripe')), wrinkle=0.003, smooth=1, z=(W - 0.05,), arm=(ln,)))
-        if s.get('chemise'): add(B.cut('helper-tights', lambda c, a, l, f: l < 0 and a < ln + 0.38 and c[2] > W and (a > ln - 0.25 or c[2] > nz - 0.02) and not (c[2] > nz + 0.028 and abs(c[0]) < 0.085 * k and c[1] < J['neck_01'][1] + 0.02), lambda p, a, l: 0.005 + (0.030 * bell(a, ln - 0.1, ln + 0.4) if a > ln - 0.1 else 0), 'chemise', material('chemise', s['chemise'], kind='linen'), wrinkle=0.005, arm=(ln + 0.38,)))
+        if s.get('chemise'): add(B.cut('helper-tights', lambda c, a, l, f: l < 0 and a < ln + 0.38 and c[2] > W and (a > ln - 0.25 or c[2] > nz - 0.02) and not (c[2] > nz + 0.028 and abs(c[0]) < 0.085 * k and c[1] < J['neck_01'][1] + 0.02), lambda p, a, l: 0.009 + (0.030 * bell(a, ln - 0.1, ln + 0.4) if a > ln - 0.1 else 0), 'chemise', material('chemise', s['chemise'], kind='linen'), wrinkle=0.005, arm=(ln + 0.38,)))
     if 'skirt' in g:
         s = g['skirt']; hem = s.get('hem', 0.05)
         full = s.get('full', 0.13)
@@ -443,7 +443,7 @@ def dress(B, spec):
         add(B.cut('helper-tights', lambda c, a, l, f: a < 0 and W - 0.01 < c[2] < NK - 0.13 * k and front(c) and abs(c[0]) < 0.115 * k, lambda p, a, l: 0.024, 'bibtop', am, wrinkle=0.002))
     layer(B, out)
     if g.get('shawl'): add(B.cut('helper-tights', lambda c, a, l, f: a < 0.42 and c[2] > NK - (0.20 if not front(c) else 0.17 - abs(c[0]) * 0.5) * k and not (front(c) and abs(c[0]) < 0.02 + max(0, c[2] - (NK - 0.12 * k)) * 0.8), lambda p, a, l: 0.034, 'shawl', material('shawl', g['shawl'], kind='wool', dirt=0), wrinkle=0.008, smooth=2, rim=0.006))
-    if g.get('neck'): add(B.cut('body', lambda c, a, l, f: NK - 0.03 < c[2] < NK + 0.03 * k and a < 0.02 and abs(c[0]) < 0.1, lambda p, a, l: 0.016, 'collar', material('collar', g['neck'], kind='linen', dirt=0), wrinkle=0.006, rim=0.005))
+    if g.get('neck'): add(B.cut('body', lambda c, a, l, f: NK - 0.03 < c[2] < NK + 0.03 * k and a < 0.02 and abs(c[0]) < 0.1 and max(B.w[i].get('head', B.w[i].get('Head', 0)) for i in f) < 0.6, lambda p, a, l: 0.022, 'collar', material('collar', g['neck'], kind='linen', dirt=0), wrinkle=0.006, rim=0.005))
     if 'belt' in g:
         trees = [BVHTree.FromPolygons([v.co for v in o.data.vertices], [q.vertices for q in o.data.polygons]) for o in out]; N, H = 48, (0.05 if g.get('sash') else 0.034) * k; c0 = J['spine_01']; ring = []
         for i in range(N):
@@ -455,6 +455,7 @@ def dress(B, spec):
         F = [(r * N + i, r * N + (i + 1) % N, (r + 1) * N + (i + 1) % N, (r + 1) * N + i) for r in range(3) for i in range(N)]
         o = B.rigid(V, F, 'belt', material('belt', g['belt'], kind='leather' if not g.get('sash') else 'silk', dirt=0), 'spine_01'); B.finish(o, 0, 0.006); out.append(o)
     if g.get('cravat'):
+        add(B.cut('body', lambda c, a, l, f: NK - 0.012 < c[2] < NK + 0.052 * k and a < 0.02 and abs(c[0]) < 0.09 and max(B.w[i].get('head', B.w[i].get('Head', 0)) for i in f) < 0.6, lambda p, a, l: 0.017, 'collar', material('collar', g['cravat'], kind='linen', dirt=0), wrinkle=0.003, rim=0.004))
         y = B.co[[i for i, w in enumerate(B.w) if 'body' in w and abs(B.co[i][2] - (NK + 0.02)) < 0.02 and abs(B.co[i][0]) < 0.02]][:, 1].min()
         # A knot at the throat and a fall of linen lying on whatever is worn beneath it.
         trees = [BVHTree.FromPolygons([v.co for v in o.data.vertices], [q.vertices for q in o.data.polygons]) for o in out]
@@ -462,7 +463,7 @@ def dress(B, spec):
         def chest(x, z): hs = [h[1] for h in (t.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)), 1.2)[0] for t in trees) if h is not None]; return min(hs) if hs else y
         R, C, V = 13, 11, []
         for j in range(R):
-            t = j / (R - 1); wide = (0.030 + 0.060 * min(1, t * 1.5) ** 0.8) * k; z = NK + 0.030 * k - t * 0.165 * k; row = [chest((i / (C - 1) - 0.5) * wide, z) for i in range(C)]; low = min(row)
+            t = j / (R - 1); wide = (0.030 + 0.060 * min(1, t * 1.5) ** 0.8) * k; z = NK + 0.002 * k - t * 0.137 * k; row = [chest((i / (C - 1) - 0.5) * wide, z) for i in range(C)]; low = min(row)
             for i in range(C):
                 u = i / (C - 1) - 0.5; puff = 0.012 * math.exp(-((t - 0.06) / 0.09) ** 2) * (1 - 3 * u * u); fold = math.cos(u * 22 + t * 2.2) * 0.0045 * min(1, t * 3)
                 V.append([u * wide + 0.004 * math.sin(t * 5) * t, 0.65 * row[i] + 0.35 * low - 0.0085 - puff - fold, z - 0.008 * math.cos(u * 6) * t])
@@ -475,7 +476,6 @@ def dress(B, spec):
             for b, w in B.w[bd[int(np.argmin(((pts - np.array(v)) ** 2).sum(1)))]].items():
                 if b in B.bones: gr.setdefault(b, []).append((n, w))
         o = obj_from(V, F, 'cravat', gr); o.data.materials.append(material('cravat', g['cravat'], kind='linen', dirt=0)); o.data.uv_layers.new(name='src'); B.finish(o, 0, 0.003); out.append(o)
-        add(B.cut('body', lambda c, a, l, f: NK - 0.012 < c[2] < NK + 0.052 * k and a < 0.02 and abs(c[0]) < 0.09, lambda p, a, l: 0.017, 'collar', material('collar', g['cravat'], kind='linen', dirt=0), wrinkle=0.003, rim=0.004))
     if g.get('baldric'):
         # Up the chest from the right hip, over the left shoulder by the neck, and down the back.
         trees = [BVHTree.FromPolygons([v.co for v in o.data.vertices], [q.vertices for q in o.data.polygons]) for o in out] + [BVHTree.FromPolygons([Vector(c) for c in B.co], [f for f in B.topo('body')[5] if all(B.arm[i] < 0.1 for i in f)])]; cy = J['spine_03'][1]; sg = 1 if J['hand_l'][0] > 0 else -1
@@ -633,7 +633,7 @@ def skin(B, spec, clothes):
     def keep(c, a, l, f):
         if c[2] > keepz or a > 1.93: return True
         n = Vector(B.nor[list(f)].mean(0)).normalized(); p = Vector(c)
-        return not any((h := t.ray_cast(p - n * 0.004, n, 0.5)[0]) is not None for t in trees)
+        return not any((h := t.ray_cast(p - n * 0.004, n, 0.03 if c[2] > B.neck - 0.04 else 0.5)[0]) is not None for t in trees) # a strap standing off the neck hides nothing
     FA = B.topo('body')[5]; vis = {}
     for f in FA:
         c = B.co[list(f)].mean(0); vis[f] = keep(c, max(B.arm[i] for i in f), 0, f)
@@ -685,6 +685,80 @@ def spread(o, tag, keep):
     return mask
 
 
+def texels(o, pick, grow=2.0):
+    """Every texel of the faces pick() chooses, with the point of the body it lies on."""
+    me = o.data; me.calc_loop_triangles(); uv = me.uv_layers['atlas'].data; X, Y, Q = [], [], []
+    for t in me.loop_triangles:
+        if not pick(t): continue
+        a, b, c = [np.array((uv[l].uv.x * ATLAS, ATLAS - uv[l].uv.y * ATLAS)) for l in t.loops]; A, B_, C = [np.array(me.vertices[v].co) for v in t.vertices]
+        d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if abs(d) < 1e-9: continue
+        lo = np.floor(np.min([a, b, c], 0) - grow).astype(int); hi = np.ceil(np.max([a, b, c], 0) + grow).astype(int)
+        x, y = np.meshgrid(np.arange(max(0, lo[0]), min(ATLAS, hi[0])), np.arange(max(0, lo[1]), min(ATLAS, hi[1]))); px, py = x + 0.5 - a[0], y + 0.5 - a[1]
+        u = (px * (c[1] - a[1]) - (c[0] - a[0]) * py) / d; v = ((b[0] - a[0]) * py - px * (b[1] - a[1])) / d
+        L = [np.linalg.norm(q) for q in (c - a, b - a, c - b)]; k = (u * abs(d) / L[0] >= -grow) & (v * abs(d) / L[1] >= -grow) & ((1 - u - v) * abs(d) / L[2] >= -grow)
+        X.append(x[k]); Y.append(y[k]); Q.append(A + u[k][:, None] * (B_ - A) + v[k][:, None] * (C - A))
+    return (np.concatenate(X), np.concatenate(Y), np.concatenate(Q)) if X else (np.zeros(0, int), np.zeros(0, int), np.zeros((0, 3)))
+
+
+def strands(q, along, fine=900.0):
+    """Hairs lying along a direction: 0 between them, 1 on them."""
+    a = np.array(along) / np.linalg.norm(along); f = q - (q @ a)[:, None] * a * 0.93; r = np.random.default_rng(7); v = np.zeros(len(q))
+    for _ in range(7): w = r.normal(size=3); w /= np.linalg.norm(w); v += np.sin(f @ w * fine * r.uniform(0.6, 1.5) + r.uniform(0, 6.3))
+    return np.clip(0.5 + v / 5.0, 0, 1)
+
+
+ramp = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+
+
+def paint_brows(o, im, tag, brow):
+    """Eyebrows are hairs in skin, not a strip laid over it: take the strip's own drawing and paint it on the face."""
+    me = o.data; src, tree, polys, uvs, gain = brow; w, h = src.shape[1], src.shape[0]
+    near = lambda t: tag[me.materials[t.material_index].name] == 'skin' and tree.find_nearest(sum((me.vertices[v].co for v in t.vertices), Vector()) / 3, 0.03)[0] is not None
+    x, y, q = texels(o, near); a = np.zeros(len(q)); c = np.zeros((len(q), 3))
+    for i, p in enumerate(q):
+        hit, n, f, d = tree.find_nearest(Vector(p), 0.012)
+        if hit is None: continue
+        P = polys[f]; e0, e1, e2 = P[1] - P[0], P[2] - P[0], hit - P[0]; d00, d01, d11, d20, d21 = e0 @ e0, e0 @ e1, e1 @ e1, e2 @ e0, e2 @ e1; den = d00 * d11 - d01 * d01
+        if abs(den) < 1e-16: continue
+        v = (d11 * d20 - d01 * d21) / den; k = (d00 * d21 - d01 * d20) / den; U = uvs[f]; t = U[0] * (1 - v - k) + U[1] * v + U[2] * k; g = Vector(p) - hit; side = (g - n * (g @ n)).length
+        s = src[int(np.clip(t[1] % 1 * h, 0, h - 1)), int(np.clip(t[0] % 1 * w, 0, w - 1))]; a[i] = s[3] * (1 - ramp(0.0005, 0.0025, side)); c[i] = s[:3]
+    if not (a > 0.3).any(): return 0
+    tone = np.median(c[a > 0.5], 0) if (a > 0.5).any() else c[a > 0.3].mean(0); tone = tone * gain; k = (np.clip(a * 1.5, 0, 1) * (0.66 + 0.34 * strands(q, (1, 0, 0.35), 1500)))[:, None] * 0.92
+    im['color'][y, x] = im['color'][y, x] * (1 - k) + np.minimum(tone, im['color'][y, x] * 0.5) * k; im['orm'][y, x, 1] = np.maximum(im['orm'][y, x, 1], 0.7 * k[:, 0]); return int((a > 0.3).sum())
+
+
+def shadow(body, hair, code):
+    """The stubble a beard grows out of: a copy of the skin around it, worn and left off with it."""
+    tree = BVHTree.FromPolygons([v.co for v in hair.data.vertices], [p.vertices for p in hair.data.polygons]); o = body.copy(); o.data = body.data.copy(); bpy.context.scene.collection.objects.link(o); o.name = 'stubble'
+    o.data.materials[0] = body.data.materials[0].copy(); m = o.data.materials[0]; m.name = f'skin_stubble{code}'; c0 = PASS['skin'][0]; PASS[m.name] = (m.node_tree.nodes[c0.node.name].outputs[list(c0.node.outputs).index(c0)], None)
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.normal_update(); touch = {v for v in bm.verts if tree.find_nearest(v.co, 0.012)[0] is not None}
+    touch = {f for f in bm.faces if any(v in touch for v in f.verts) or tree.find_nearest(f.calc_center_median(), 0.012)[0] is not None}
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f not in touch], context='FACES'); nor = {v: v.normal.copy() for v in bm.verts}
+    for v, n in nor.items(): v.co += n * (0.0008 - 0.0006 * float(ramp(0.004, 0.010, tree.find_nearest(v.co)[3])))
+    bm.to_mesh(o.data); bm.free(); part(o, code); return o, tree
+
+
+def paint_hairline(o, im, tag, tree, tone, level):
+    """Hair thins out into the skin at brow and temple; without this it sits on the head like a cap."""
+    me = o.data; x, y, q = texels(o, lambda t: tag[me.materials[t.material_index].name] == 'skin' and max(me.vertices[v].co.z for v in t.vertices) > level - 0.03)
+    if not len(q): return 0
+    d = np.array([(tree.find_nearest(Vector(p), 0.03)[3] or 0.03) for p in q]); hair = strands(q, (0, 0.25, 1), 1300); full = 1 - ramp(0.0005, 0.0075, d)
+    k = (np.clip(full * (0.55 + 0.45 * full) + (hair - 0.5) * 1.2 * full * (1 - full) * 2, 0, 1) * ramp(level - 0.03, level + 0.005, q[:, 2]) * 0.85)[:, None]
+    im['color'][y, x] = im['color'][y, x] * (1 - k) + tone * k; im['ao'][y, x] = np.maximum(im['ao'][y, x], 0.96 * ramp(level - 0.03, level, q[:, 2])); return int((k > 0.2).sum())
+
+
+def paint_stubble(o, im, name, tree, tone):
+    me = o.data; x, y, q = texels(o, lambda t: me.materials[t.material_index].name == name); d = np.array([(tree.find_nearest(Vector(p), 0.03)[3] or 0.03) for p in q])
+    skin_ = im['color'][y, x]; lip = ramp(0.10, 0.2, (skin_[:, 0] - skin_[:, 1]) / (skin_.sum(1) + 1e-6) - np.median((skin_[:, 0] - skin_[:, 1]) / (skin_.sum(1) + 1e-6)))
+    lipped = 'stubble4' in name; full = 1 - (ramp(0.001, 0.006, d) if lipped else ramp(0.002, 0.011, d)); hair = strands(q, (0, 0.2, 1), 1100); k = np.clip(full * (0.35 + 0.65 * full + (hair - 0.5) * 1.3 * (1 - full * 0.6)), 0, 1) * (1 - 0.9 * lip) * 0.86
+    if lipped: lo, hi = np.percentile(q[d < 0.002, 2], (2, 98)); k = k * ramp(lo + 0.30 * (hi - lo), lo + 0.50 * (hi - lo), q[:, 2]) # none on the lips
+    im['color'][y, x] = skin_ * (1 - k[:, None]) + (tone * 0.8 if tone.mean() > 0.25 else np.minimum(tone, skin_ * 0.7)) * k[:, None]; im['orm'][y, x, 1] = im['orm'][y, x, 1] * (1 - k) + 0.75 * k
+    im['alpha'][y, x] = np.where(k > 0.05, 1, 0); im['ao'][y, x] = 1 # ends hair by hair, not at an edge
+    x, y, q = texels(o, lambda t: me.materials[t.material_index].name == 'skin' and tree.find_nearest(sum((me.vertices[v].co for v in t.vertices), Vector()) / 3, 0.05)[0] is not None)
+    d = np.array([(tree.find_nearest(Vector(p), 0.03)[3] or 0.03) for p in q]); im['ao'][y, x] = np.maximum(im['ao'][y, x], 1 - 0.5 * ramp(0.02, 0.03, d)) # nor may the copy shade its own skin
+
+
 def mend(o, im, tag, sound, others):
     """Simplifying after the bake leaves a face here and there lying over a notch in its patch, unpainted, which cuts a hole in a cheek. Paint under it."""
     bad = spread(o, tag, lambda t: t == 'skin') & ~sound & ~others; n = int(bad.sum()); good = sound.copy()
@@ -701,9 +775,9 @@ def mend(o, im, tag, sound, others):
 
 
 def save_img(a, size, quality, tmp):
+    if (n := a.shape[0] // size) > 1: a = a.reshape(size, n, size, n, -1).mean((1, 3)) # Blender's own scaling lets alpha into the colour
     h, w = a.shape[:2]; c = a.shape[2]; img = bpy.data.images.new('sv', w, h, alpha=c == 4); img.colorspace_settings.name = 'Non-Color'; img.alpha_mode = 'CHANNEL_PACKED'
     b = np.ones((h, w, 4), np.float32); b[..., :c] = np.clip(a, 0, 1); img.pixels.foreach_set(b[::-1].ravel()); img.update()
-    if size != w: img.scale(size, size)
     sc = bpy.context.scene; img.filepath_raw = tmp; img.file_format = 'WEBP'; img.save(quality=quality); bpy.data.images.remove(img); d = open(tmp, 'rb').read(); os.remove(tmp); return d
 
 
@@ -898,9 +972,20 @@ def make(name, spec, rig):
         extra += [o for o in crown if len(o.data.polygons)]
         for o in clothes:
             if o.name.split('.')[0] in ('hat', 'hattrim', 'scarf'): part(o, 1)
-    for e in extra:
-        if 'moust' in e.get('src', ''): part(e, 4)
-        elif 'beard' in e.get('src', ''): part(e, 3)
+    brow = None; grown = []; wigs = [e for e in extra if e.get('kind') == 'hair' and len(e.data.polygons)]; locks = []
+    if wigs: # crown and sides may be separate pieces
+        P_, F_ = [], []
+        for e in wigs: n = len(P_); P_ += [v.co.copy() for v in e.data.vertices]; F_ += [[n + v for v in p.vertices] for p in e.data.polygons]
+        locks = [(BVHTree.FromPolygons(P_, F_), wigs[0].data.materials[0].name)]
+    if os.environ.get('NOHAT'): clothes = [o for o in clothes if o.name.split('.')[0] not in ('hat', 'hattrim', 'scarf') or (setattr(o, 'hide_render', True) or False)] # a look under the hats, for trying things out
+    for e in list(extra):
+        if e.get('kind') == 'eyebrows':
+            nt = e.data.materials[0].node_tree; img = next(n.image for n in nt.nodes if n.type == 'TEX_IMAGE' and n.image.colorspace_settings.name != 'Non-Color'); W_, H_ = img.size; px = np.empty(W_ * H_ * 4, np.float32); img.pixels.foreach_get(px)
+            e.data.calc_loop_triangles(); L = e.data.uv_layers['src'].data; tr = list(e.data.loop_triangles); brow = (px.reshape(H_, W_, 4), BVHTree.FromPolygons([v.co for v in e.data.vertices], [t.vertices for t in tr]), [[e.data.vertices[v].co.copy() for v in t.vertices] for t in tr], [[np.array(L[l].uv) for l in t.loops] for t in tr], np.array(next(n for n in nt.nodes if n.type == 'MIX').inputs[7].default_value[:3]))
+            extra.remove(e); e.hide_render = True; continue
+        code = 4 if 'moust' in e.get('src', '') else 3 if 'beard' in e.get('src', '') else 0
+        if code: part(e, code); st, tree = shadow(body, e, code); grown.append((st, tree, e.data.materials[0].name, st.data.materials[0].name))
+    extra += [g_[0] for g_ in grown]
     # Everyone is dressed: refuse to export a figure whose torso or hips are bare.
     bare = B.bare
     if bare > 30: raise RuntimeError(f'{name}: {bare} uncovered torso faces')
@@ -944,18 +1029,21 @@ def make(name, spec, rig):
         for li in p.loop_indices: uv.data[li].uv *= k
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin=0.003, margin_method='FRACTION'); bpy.ops.object.mode_set(mode='OBJECT')
     im = bake(o, name)
+    if brow: print('@@ brows', name, paint_brows(o, im, tag, brow))
+    for tree, mat in locks:
+        mine = spread(o, {m.name: m.name for m in o.data.materials}, lambda t: t == mat) & (im['alpha'] > 0.5)
+        if brow and mine.any(): print('@@ hairline', name, paint_hairline(o, im, tag, tree, np.median(im['color'][mine], 0) * 0.85, float(np.mean([v.z for P in brow[2] for v in P]))))
+    for _, tree, mat, own in grown:
+        mine = spread(o, {m.name: m.name for m in o.data.materials}, lambda t: t == mat) & (im['alpha'] > 0.5)
+        if mine.any(): paint_stubble(o, im, own, tree, np.median(im['color'][mine], 0))
     sound = spread(o, tag, lambda t: t == 'skin'); others = spread(o, tag, lambda t: t != 'skin') & ~sound; mended = 0
-    uv = me.uv_layers['atlas']; brows = spread(o, tag, lambda t: t == 'eyebrows'); face = np.array([p.index for p in me.polygons if tag[me.materials[p.material_index].name] == 'skin' and p.center.z > B.head()[0][2] - 0.05 and p.center.y < B.head()[0][1] - 0.05])
-    if brows.any() and len(face):
-        at = np.array([np.mean([uv.data[li].uv[:] for li in me.polygons[f].loop_indices], 0) for f in face]) * ATLAS; tone = np.median(im['color'][np.clip(ATLAS - at[:, 1], 0, ATLAS - 1).astype(int), np.clip(at[:, 0], 0, ATLAS - 1).astype(int)], 0)
-        a = im['alpha'][brows]; w = np.clip((a - 0.15) / 0.75, 0, 1)[:, None]; im['color'][brows] = im['color'][brows] * w + tone * 0.8 * (1 - w); im['alpha'][brows] = np.where(a > 0.22, 1, 0)
     names, parent, G = rig; lods = {}; tris = {}; tags = b''
     for lod, cap in (('lod0', spec.get('tris', 11000) + (2600 if loose else 0)), ('lod1', 2900 if loose else 2400)):
         c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c); n = sum(len(p.vertices) - 2 for p in c.data.polygons)
         if n > cap: bpy.context.view_layer.objects.active = c; m = c.modifiers.new('d', 'DECIMATE'); m.ratio = cap / n; bpy.ops.object.modifier_apply(modifier='d')
         mended += mend(c, im, tag, sound, others); P, N, U, W, I = arrays(c); tags += bytes(list(c['tags'])); P2, N2, J, W4, D, true = rebind(B, P, N, W, names, parent, G); lods[lod] = (P2, N2, U, J, W4, I); tris[lod] = len(I) // 3; bpy.data.objects.remove(c)
     orm = im['orm']; ao = np.clip(im['ao'], 0, 1)[..., None]; ao = np.where(np.abs(orm[..., :1] - 0.75) < 0.1, np.maximum(ao, 0.9), ao); ao = np.where(orm[..., :1] > 0.4, np.maximum(ao, 0.78), ao) if loose else ao; # no shadow from a hat that may not be there
-    col = im['color'] * (0.42 + 0.58 * ao); alpha = np.where(im['alpha'] > 0.42, 1.0 - 0.45 * np.clip(im['orm'][..., 2], 0, 1), im['alpha'] * 0.9)[..., None]
+    col = im['color'] * (0.42 + 0.58 * ao); alpha = np.where(im['alpha'] > 0.42, 1.0 - 0.45 * np.clip(im['orm'][..., 2], 0, 1), np.maximum(im['alpha'] * 0.9, 0.03))[..., None] # never quite 0: WebP blackens what it takes to be invisible, and that bleeds into every edge
     tmp = os.path.join(OUT, f'.{name}.webp'); imgs = [save_img(np.concatenate([col, alpha], 2), 2048 if spec.get('hero') else 1024, 84, tmp), save_img(im['normal'], 1024, 80, tmp), save_img(orm, 512, 80, tmp)]
     path = os.path.join(OUT, name + '.glb'); print('@@ mended', name, mended); write_glb(path, lods, imgs, names, parent, G, D)
     open(os.path.join(OUT, name + '.tag'), 'wb').write(tags)
