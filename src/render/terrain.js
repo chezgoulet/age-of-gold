@@ -34,17 +34,29 @@ function fbm(x, z, seed, oct) {
   return v / (1 - Math.pow(0.5, oct));
 }
 
+// What kind of coast each port stands on; anywhere not named is a high green island.
+// low: flat shores of mangrove, pine and palmetto. dry: tan hills, cactus and thorn.
+// cane: rolling country cleared for sugar.
+const COAST = {
+  low: 'florida_keys nassau nassau_haven eleuthera grand_bahama st_augustine mission_san_luis campeche yucatan_village mission_santa_cruz mosquito_village orinoco_village villa_hermosa vera_cruz',
+  dry: 'coro curacao rio_de_la_hacha pearl_village margarita cumana st_martin st_eustatius maracaibo cartagena',
+  cane: 'barbados antigua havana santo_domingo san_juan',
+};
+const LAND = {}; for (const k in COAST) for (const id of COAST[k].split(' ')) LAND[id] = k;
+export const landOf = (id) => LAND[id] || 'high';
+// relief and its spread in metres; clear: how much of the hills stands open; dry: how brown the ground is.
+const KINDS = { high: { h: 40, dh: 34, up: 5, clear: 0, dry: 0 }, low: { h: 6, dh: 5, up: 1, clear: 0.2, dry: 0.15 }, dry: { h: 24, dh: 22, up: 3, clear: 0.2, dry: 1 }, cane: { h: 18, dh: 14, up: 2, clear: 0.24, dry: 0.25 } };
+
 // Everything the height function needs, derived once per port.
 export function terrainParams(port) {
   const size = port?.size || 2;
   const h = hashString(`terrain:${port?.id || 'none'}`) >>> 0;
   const f = (n) => ((h >>> n) & 255) / 255;
-  // The Bahamas and other low cays are flat coral; the Antilles are volcanic.
-  const lowCay = (port?.lat ?? 18) > 23.4 && (port?.lon ?? -70) > -80.5;
+  const land = landOf(port?.id), K = KINDS[land];
   return {
     islandRadius: islandRadiusFor(port), plateau: 78 + size * 9,
     seed: h & 0xffff, p1: f(0) * 6.28, p2: f(8) * 6.28, p3: f(16) * 6.28,
-    peakX: (f(4) - 0.5) * 0.8, relief: (lowCay ? 9 : 40 + f(12) * 34) + size * (lowCay ? 1 : 5),
+    peakX: (f(4) - 0.5) * 0.8, relief: K.h + f(12) * K.dh + size * K.up, land, clear: K.clear, dry: K.dry, stacks: [],
   };
 }
 
@@ -63,7 +75,10 @@ export function rawHeight(t, x, z) {
   if (s < 0) {
     const d = -s;
     const y = -8.5 * (1 - Math.exp(-d / 62)) - Math.max(0, d - 70) * 0.05;
-    return Math.max(SEA_FLOOR, y + (noise2(x / 14, z / 14, t.seed) - 0.5) * Math.min(1.1, d * 0.02));
+    let bed = Math.max(SEA_FLOOR, y + (noise2(x / 14, z / 14, t.seed) - 0.5) * Math.min(1.1, d * 0.02));
+    // Rocks at sea stand on a shoal, which is what makes the surf break round them.
+    if (d > 12) for (const q of t.stacks || []) { const e = Math.hypot(x - q.x, z - q.z); if (e < q.r * 3) bed = lerp(bed, Math.max(bed, -0.4), 1 - smooth(q.r * 1.3, q.r * 3, e)); }
+    return bed;
   }
   const town = 1 - smooth(P * 0.95, P * 1.25, r);
   const w = lerp(36, 11, town), k = Math.min(1, s / w);
@@ -91,7 +106,7 @@ export function forestDensity(t, x, z) {
   const s = coastDistance(t, x, z);
   if (s < 24) return 0;
   const n = fbm(x / 46, z / 46, t.seed + 31, 3);
-  return smooth(24, 60, s) * smooth(t.plateau * 0.96, t.plateau + 26, r) * smooth(0.18, 0.42, n);
+  return smooth(24, 60, s) * smooth(t.plateau * 0.96, t.plateau + 26, r) * smooth(0.18 + (t.clear || 0), 0.42 + (t.clear || 0), n);
 }
 
 export function gridHeight(g, x, z) {
@@ -126,9 +141,9 @@ let seaClock = 0;
 export function setSeaClock(t, light) { seaClock = t ? Math.floor(t % 600 * 100) + Math.min(0.99, light) : 0; }
 
 class TerrainPlugin extends MaterialPluginBase {
-  constructor(material, arrays, mask, maskHalf) {
+  constructor(material, arrays, mask, maskHalf, dry = 0) {
     super(material, 'GaTerrain', 150, { GATERRAIN: false }, true, true);
-    this.arrays = arrays; this.mask = mask; this.maskHalf = maskHalf;
+    this.arrays = arrays; this.mask = mask; this.maskHalf = maskHalf; this.dry = dry;
     this.origin = new Vector4(0, 0, 0, 0);
   }
   getClassName() { return 'TerrainPlugin'; }
@@ -142,7 +157,7 @@ class TerrainPlugin extends MaterialPluginBase {
   bindForSubMesh(ubo, scene, engine, subMesh) {
     const m = subMesh.getMesh().getWorldMatrix().m;
     ubo.updateFloat4('terrOrigin', m[12], m[14], this.maskHalf, seaClock);
-    ubo.updateFloat4('terrNight', scene.__gaNight || 0, 0, 0, 0);
+    ubo.updateFloat4('terrNight', scene.__gaNight || 0, this.dry, 0, 0);
     ubo.setTexture('terrAlb', this.arrays.albedo);
     ubo.setTexture('terrNrm', this.arrays.normal);
     ubo.setTexture('terrMask', this.mask);
@@ -201,7 +216,7 @@ class TerrainPlugin extends MaterialPluginBase {
         tLayer(wp / 3.2, pdx.xz / 3.2, pdy.xz / 3.2, far, 4.0, dirtN * (1.0 - rock), alb, nr, tot);
         tLayer(wp / 2.6, pdx.xz / 2.6, pdy.xz / 2.6, far, 5.0, cob, alb, nr, tot);
         // Moss, creeper and grass hold any face that is not sheer; the rest weathers in long dark stains.
-        float green = smoothstep(0.40, 0.62, n1 * 0.35 + n2 * 0.40 + n3 * 0.25 + (0.62 - slope) * 0.9);
+        float green = smoothstep(0.40, 0.62, n1 * 0.35 + n2 * 0.40 + n3 * 0.25 + (0.62 - slope) * 0.9) * (1.0 - terrNight.y * 0.85);
         if (rock > 0.01) {
           bool sx = abs(normalW.x) > abs(normalW.z);
           vec2 side = sx ? vPositionW.zy : vPositionW.xy;
@@ -221,6 +236,8 @@ class TerrainPlugin extends MaterialPluginBase {
         // Turf is not a lawn: olive overall, straw where it dries, deep where it holds water.
         float turf = (1.0 - sand) * (1.0 - rock) * soft * (1.0 - forest * 0.6), dry = tNoise(wp * 0.075 + 21.0);
         alb = mix(alb, alb * mix(vec3(0.74, 0.80, 0.74), vec3(1.34, 1.06, 0.66), smoothstep(0.25, 0.8, dry)) * vec3(1.0, 0.92, 0.84), turf);
+        // Where it seldom rains the grass is straw and the earth shows through it.
+        alb = mix(alb, dot(alb, vec3(0.30, 0.55, 0.15)) * mix(vec3(1.62, 1.22, 0.72), vec3(1.55, 1.02, 0.66), n1), terrNight.y * soft * (1.0 - sand) * (0.55 + 0.4 * n2));
         // Under the trees the ground is old leaves, not lawn.
         alb = mix(alb, alb * mix(vec3(1.75, 1.32, 1.05), vec3(0.62, 0.86, 0.50), smoothstep(30.0, 110.0, dist)), forest * soft * (1.0 - sand)); // far off, what shows between the crowns is undergrowth
         alb *= mix(vec3(1.0), vec3(0.66, 0.84, 0.62), smoothstep(0.10, 0.30, slope) * smoothstep(40.0, 140.0, dist) * (1.0 - sand) * (1.0 - cob) * (1.0 - rock) * (1.0 - forest));
@@ -272,12 +289,12 @@ export async function loadTerrainTextures(scene, { size = 1024 } = {}) {
 }
 export function terrainReady() { return !!arrays; }
 
-function terrainMaterial(scene, name, mask, maskHalf) {
+function terrainMaterial(scene, name, mask, maskHalf, dry) {
   const m = new PBRMaterial(name, scene, true); // GLSL source on both backends
   m.metallic = 0; m.roughness = 1; m.albedoColor = Color3.White();
   m.environmentIntensity = 0.55;
   m.specularIntensity = 0.6;
-  if (arrays) m.gaTerrain = new TerrainPlugin(m, arrays, mask || emptyMask(scene), maskHalf || 1);
+  if (arrays) m.gaTerrain = new TerrainPlugin(m, arrays, mask || emptyMask(scene), maskHalf || 1, dry);
   else m.albedoColor = new Color3(0.2, 0.24, 0.1);
   return m;
 }
@@ -353,7 +370,7 @@ export function buildTerrain(scene, layout, { segments = 232, mask = null, name 
   vd.positions = pos; vd.normals = nrm; vd.indices = new Uint32Array(idx);
   vd.applyToMesh(mesh);
   mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), info, 'terrInfo', false, false, 2));
-  mesh.material = terrainMaterial(scene, `terrain_${layout.portId}_${segments}`, mask, MASK_HALF);
+  mesh.material = terrainMaterial(scene, `terrain_${layout.portId}_${segments}`, mask, MASK_HALF, t.dry || 0);
   mesh.receiveShadows = true;
   mesh.onDisposeObservable.addOnce(() => { mesh.material?.dispose(false, false); mask?.dispose(); });
   return mesh;

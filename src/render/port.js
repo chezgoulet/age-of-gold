@@ -351,10 +351,11 @@ export function generateTownLayout(port) {
   }
   const seaStacks = [];
   for (let i = 0; i < 3; i++) {
-    const a = deco.float(0.1, Math.PI - 0.1) + (i % 2 ? Math.PI : 0);
+    const a = (i % 2 ? Math.PI : 0) + (deco.next() - 0.5) * 1.5 - 0.2 * (i % 2 ? -1 : 1); // off the headlands, clear of the roadstead
     const r = islandRadius * deco.float(1.16, 1.34);
     seaStacks.push({ x: Math.cos(a) * r, z: Math.sin(a) * r * 0.95, s: deco.float(1.8, 3.4), yaw: deco.float(0, 6.28), kind: deco.pick(['rock_a', 'rock_b']) });
   }
+  terra.stacks = seaStacks.map((q) => ({ x: q.x, z: q.z, r: q.s * 3.4 }));
   const flotsam = [];
   for (let i = 0; i < 5; i++) {
     const sx = deco.next() < 0.5 ? -1 : 1;
@@ -445,6 +446,7 @@ export function buildDistantIsland(scene, port) {
   buildArchitecture(scene, layout, town, { wealth: prof.wealth, defense: prof.defense, detail: 0 });
   buildHarbour(scene, layout, town, { detail: 0 });
   const flora = buildFoliage(scene, plantIsland(layout, { distant: true }), root, { distant: true });
+  if (rocksReady()) scatterRocks(scene, { ...layout, rocks: [] }, root); // a pilot must see what the surf is breaking on
   return {
     root, layout, flora,
     // Houses are a pixel or two beyond this; the painted ground carries the town.

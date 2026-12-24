@@ -26,9 +26,27 @@ describe('camera on a hillside', () => {
   });
 });
 describe('cliffs', () => {
-  const layout = generateTownLayout({ id: 'havana', size: 5, wealth: 0.8, owner: 'Spain' }), slope = (x, z) => Math.hypot(layout.heightAt(x + 2, z) - layout.heightAt(x - 2, z), layout.heightAt(x, z + 2) - layout.heightAt(x, z - 2)) / 4;
+  const layout = generateTownLayout({ id: 'santiago', size: 5, wealth: 0.8, owner: 'Spain' }), slope = (x, z) => Math.hypot(layout.heightAt(x + 2, z) - layout.heightAt(x - 2, z), layout.heightAt(x, z + 2) - layout.heightAt(x, z - 2)) / 4;
   it('are clothed in scrub, near and far, except where they are sheer', () => {
     for (const distant of [false, true]) { const scrub = plantIsland(layout, { distant }).filter((p) => p.sp.startsWith('scrub')); expect(scrub.length).toBeGreaterThan(distant ? 100 : 500); for (const p of scrub) expect(slope(p.x, p.z)).toBeLessThan(3.4); }
     expect(cliffCover(0, 0, 3.6)).toBe(0); expect(cliffCover(0, 0, 1.2)).toBeGreaterThan(0.3);
   });
+});
+describe('coasts', () => {
+  const plant = (id, o) => { const l = generateTownLayout({ id, size: 2, wealth: 0.5, owner: 'Spain' }), n = {}; for (const p of plantIsland(l, o)) n[p.sp] = (n[p.sp] || 0) + 1; return { l, n }; };
+  it('wear the country their descriptions promise, near and far', () => {
+    for (const distant of [false, true]) {
+      const keys = plant('florida_keys', { distant }).n, coro = plant('coro', { distant }).n, sugar = plant('barbados', { distant }).n, high = plant('santa_marta', { distant }).n;
+      expect(keys.mangrove).toBeGreaterThan(40); expect(keys.pine).toBeGreaterThan(20); expect(coro.cactus).toBeGreaterThan(20); expect(coro.divi).toBeGreaterThan(20); expect(sugar.cane).toBeGreaterThan(300);
+      for (const sp of ['mangrove', 'cactus', 'cane', 'pine']) expect(high[sp]).toBeUndefined();
+      expect(coro.aroid).toBeUndefined();
+    }
+  }, 60000);
+  it('keep rocks and mangrove out of the roadstead', () => {
+    for (const id of ['florida_keys', 'port_royale', 'coro', 'havana', 'nassau', 'tortuga']) {
+      const l = generateTownLayout({ id, size: 3, wealth: 0.5, owner: 'Spain' });
+      for (const q of l.seaStacks) expect(Math.abs(q.x) > 90 || q.z < 0).toBe(true);
+      for (const p of plantIsland(l).filter((p) => p.sp === 'mangrove')) expect(Math.abs(p.x) >= 95 || p.z <= 0).toBe(true);
+    }
+  }, 60000);
 });

@@ -1,6 +1,19 @@
 // Photoscanned boulders, thin-instanced along headlands and hillsides.
-import { LoadAssetContainerAsync, VertexData, Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
+import { MaterialPluginBase, ShaderLanguage, LoadAssetContainerAsync, VertexData, Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/2.0/index.js';
+
+// Stone in reach of the waves is dark with wet and weed.
+class TidePlugin extends MaterialPluginBase {
+  constructor(m) { super(m, 'GaTide', 180, { GATIDE: false }, true, true); }
+  getClassName() { return 'TidePlugin'; }
+  isCompatible() { return true; }
+  prepareDefines(d) { d.GATIDE = true; }
+  getCustomCode(type, lang) {
+    if (type === 'vertex') return null;
+    const w = lang === ShaderLanguage.WGSL, y = w ? 'fragmentInputs.vPositionW.y' : 'vPositionW.y', v3 = w ? 'vec3f' : 'vec3';
+    return { CUSTOM_FRAGMENT_UPDATE_ALBEDO: `surfaceAlbedo = surfaceAlbedo * mix(${v3}(0.26, 0.30, 0.24), ${v3}(1.0, 1.0, 1.0), smoothstep(0.5, 1.7, ${y}));` };
+  }
+}
 
 let src = null;
 export function rocksReady() { return !!src; }
@@ -14,6 +27,7 @@ export async function loadRocks(scene) {
   });
   const material = meshes[0].material;
   material.environmentIntensity = 0.5; material.metallic = 0; material.backFaceCulling = false; material.twoSidedLighting = false; material.albedoColor.set(1.5, 1.45, 1.35);
+  new TidePlugin(material);
   scene.addMaterial(material);
   src = { data, material };
 }
@@ -24,7 +38,10 @@ export function scatterRocks(scene, layout, parent) {
     const e = r.s * 0.8, hs = [[e, 0], [-e, 0], [0, e], [0, -e]].map(([x, z]) => layout.heightAt(r.x + x, r.z + z)), lo = Math.min(...hs), hi = Math.max(...hs);
     if (hi - lo < e * 1.5) add(r, (layout.heightAt(r.x, r.z) + lo) / 2 - 0.32 * r.s, 1);
   }
-  for (const r of layout.seaStacks || []) add({ ...r, kind: Math.floor(r.yaw * 2) }, -5, 3.4);
+  for (const r of layout.seaStacks || []) { // one that stands, and what has fallen off it
+    add({ ...r, kind: Math.floor(r.yaw * 2) }, -3.1 * r.s, 3.4); // sunk to its widest part
+    for (let i = 0; i < 5; i++) { const a = r.yaw + i * 1.4, d = r.s * (2.6 + ((i * 0.37) % 1) * 2.2), s = r.s * (0.5 + ((i * 0.61) % 1) * 0.8); add({ x: r.x + Math.cos(a) * d, z: r.z + Math.sin(a) * d, s, yaw: a * 2.3, kind: i + Math.floor(r.yaw * 3) }, -0.55 - 0.3 * s, 1); }
+  }
   for (const [id, list] of by) {
     const m = new Mesh(`rocks_${layout.portId}_${id}`, scene);
     src.data[id].applyToMesh(m);

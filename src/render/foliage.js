@@ -210,6 +210,9 @@ const BROAD = [
   { h: 18, crown: [7.2, 2.6, 7.2], uv: ['c0', 'c2', 'c0'], trunk: 0.62, n: 64, fork: 0.66, roots: 7, bark: [1.15, 1.12, 1.05] }, // ceiba, standing over the rest
   { h: 7.8, crown: [4.4, 3.6, 4.4], uv: ['c1', 'c1', 'c5'], trunk: 0.38, n: 60, fork: 0.28, leaf: [0.72, 0.84, 0.72] }, // mango: low, dark and round
   { h: 9.6, crown: [4.6, 2.4, 3.6], uv: ['c2', 'c0', 'c4'], trunk: 0.26, n: 40, fork: 0.34, lean: 1.5, stems: 2, bark: [1.5, 0.82, 0.55], leaf: [1.12, 1.08, 0.8] }, // gumbo limbo: copper bark, two leaning stems
+  { h: 4.3, crown: [2.7, 0.7, 1.9], uv: ['c5', 'c4', 'c5'], trunk: 0.15, n: 34, fork: 0.5, lean: 2.0, leaf: [1.05, 0.92, 0.72] }, // divi-divi, combed flat by the trade wind
+  { h: 13, crown: [2.5, 3.3, 2.5], uv: ['c5', 'c5', 'c1'], trunk: 0.22, n: 46, fork: 0.6, bark: [1.4, 1.0, 0.8], leaf: [0.66, 0.84, 0.66] }, // slash pine: a bare mast with a dark tuft
+  { h: 4.6, crown: [2.9, 1.4, 2.9], uv: ['c1', 'c5', 'c1'], trunk: 0.11, n: 42, fork: 0.42, leaf: [0.74, 0.92, 0.6], props: 11 }, // red mangrove, wading on its roots
 ];
 function broadleaf(kind, lod) {
   const K = BROAD[kind], r = new RNG(`broad${kind}`), g = new Geo(), LN = K.lean || 0, C = V(LN, K.h - K.crown[1] * 0.6, 0), barkFrom = 0;
@@ -226,6 +229,10 @@ function broadleaf(kind, lod) {
   if (!lod && (kind === 1 || K.roots)) { // buttress roots, and lianas let down from the boughs
     for (let i = 0; i < (K.roots || 6); i++) { const a = i * 6.283 / (K.roots || 6) + r.float(-0.25, 0.25), L = r.float(1.0, 1.7) * (K.trunk / 0.46), c = Math.cos(a), z = Math.sin(a), from = g.c.length; tube(g, [V(c * 0.3, 1.25, z * 0.3), V(c * 0.62, 0.55, z * 0.62), V(c * L, 0.1, z * L), V(c * (L + 0.8), -0.3, z * (L + 0.8))], [0.12, 0.2, 0.13, 0.05], 6, ATLAS.bark, () => 0, 0.8); for (let k = from; k < g.c.length; k += 4) { g.c[k] *= 0.8; g.c[k + 2] *= 0.7; } }
     for (let i = 0; i < 2; i++) { const a = i * 2.7 + 0.6, d = K.crown[0] * r.float(0.28, 0.45), from = g.c.length, pts = []; for (let k = 0; k <= 8; k++) { const t = k / 8, q = a + 0.5 * Math.sin(t * 5 + i), e = d * (1 - 0.72 * Math.pow(t, 2.2)) + 0.14 * Math.sin(t * 9 + i * 2); pts.push(V(Math.cos(q) * e, K.h * 0.72 * (1 - t) - 0.15, Math.sin(q) * e)); } tube(g, pts, [0.01, 0.013, 0.015, 0.016, 0.017, 0.018, 0.018, 0.02, 0.02], 4, ATLAS.bark, (p) => 0.02 * p.y, 0.65); for (let k = from; k < g.c.length; k += 4) { g.c[k] *= 0.75; g.c[k + 2] *= 0.6; } }
+  }
+  for (let i = 0; i < (K.props || 0) / (lod ? 2 : 1); i++) { // stilts that arch out of the trunk and down into the mud
+    const a = i * 2.39996, R = r.float(0.8, 2.0), y = r.float(0.9, 1.9), c = Math.cos(a), z = Math.sin(a);
+    tube(g, [V(0.05, y, 0), V(c * R * 0.55, y * 0.86, z * R * 0.55), V(c * R * 0.9, y * 0.2, z * R * 0.9), V(c * R, -1.6, z * R)], [0.05, 0.042, 0.036, 0.03], lod ? 3 : 5, ATLAS.bark, () => 0, 0.72);
   }
   if (K.bark) for (let k = barkFrom; k < g.c.length; k += 4) for (let q = 0; q < 3; q++) g.c[k + q] *= K.bark[q];
   const leavesFrom = g.c.length;
@@ -251,6 +258,30 @@ function broadleaf(kind, lod) {
     }
   }
   if (K.leaf) for (let k = leavesFrom; k < g.c.length; k += 4) for (let q = 0; q < 3; q++) g.c[k + q] *= K.leaf[q];
+  return g.data();
+}
+
+// Organ-pipe cactus: ribbed green columns turned up from a short trunk.
+function cactus(lod) {
+  const g = new Geo(), r = new RNG('cactus'), sides = lod ? 5 : 12, col = (pts, rad) => {
+    const from = g.c.length; tube(g, pts, rad, sides, ATLAS.palmbark, () => 0, 1);
+    for (let k = from, v = 0; k < g.c.length; k += 4, v++) { const rib = lod ? 0.9 : (v % (sides + 1)) % 2 ? 0.62 : 1.1, old = clamp(g.p[(k / 4) * 3 + 1] / 1.1, 0, 1); g.c[k] = rib * (0.95 - 0.37 * old); g.c[k + 1] = rib * (0.80 + 0.14 * old); g.c[k + 2] = rib * (0.62 - 0.10 * old); }
+  };
+  col([V(0, -0.4, 0), V(0, 1.2, 0), V(0.05, 2.9, 0.03), V(0.06, 4.1, 0.03), V(0.06, 4.28, 0.03)], [0.2, 0.18, 0.17, 0.13, 0.02]);
+  for (let i = 0; i < (lod ? 4 : 7); i++) {
+    const a = i * 2.39996 + r.float(-0.3, 0.3), y = r.float(0.6, 1.5), R = r.float(0.45, 0.85), h = r.float(1.5, 2.6), c = Math.cos(a), z = Math.sin(a);
+    col([V(0, y, 0), V(c * R * 0.7, y + 0.12, z * R * 0.7), V(c * R, y + 0.5, z * R), V(c * R * 1.05, y + h, z * R * 1.05), V(c * R * 1.05, y + h + 0.14, z * R * 1.05)], [0.10, 0.125, 0.13, 0.11, 0.015]);
+  }
+  return g.data();
+}
+
+// Sugar cane: taller than a man, arching over at the top.
+function cane(lod) {
+  const g = new Geo(), r = new RNG('cane'), B = ATLAS.banana, du = B.u1 - B.u0, vm = (B.v0 + B.v1) / 2, uv = { u0: B.u0 + du * 0.24, u1: B.u0 + du * 0.28, v0: vm - 0.004, v1: vm + 0.004 }; // one patch of leaf: its veins would stripe a blade this narrow
+  for (let i = 0; i < (lod ? 5 : 15); i++) { const a = r.float(0, 6.28), d = r.float(0, 0.55); blade(g, V(Math.cos(a) * d, -0.1, Math.sin(a) * d), r.float(0, 6.28), r.float(1.25, 1.52), r.float(2.3, 3.3), lod ? 0.24 : 0.09, r.float(1.0, 2.1), lod ? 2 : 5, uv, 0.12, 0.25, 0.95); }
+  const leaf = g.c.length;
+  for (let i = 0; i < (lod ? 0 : 7); i++) { const a = i * 2.4, d = r.float(0.1, 0.5), x = Math.cos(a) * d, z = Math.sin(a) * d, h = r.float(1.3, 1.9); tube(g, [V(x, -0.1, z), V(x * 1.1, h * 0.5, z * 1.1), V(x * 1.25, h, z * 1.25)], [0.021, 0.02, 0.012], 4, ATLAS.palmbark, (p) => p.y * 0.05, 0.8); }
+  for (let k = 0; k < g.c.length; k += 4) { const y = clamp(g.p[(k / 4) * 3 + 1] / 2.3, 0, 1), sh = 0.30 + 0.70 * y; if (k < leaf) { g.c[k] *= 1.02 * sh; g.c[k + 1] *= 0.74 * sh; g.c[k + 2] *= 0.7 * sh; } else { g.c[k] *= 1.1 * sh; g.c[k + 1] *= 1.05 * sh; g.c[k + 2] *= 0.6 * sh; } }
   return g.data();
 }
 
@@ -414,6 +445,11 @@ const SPECIES = {
   tree3: { lod: [() => broadleaf(3, 0), () => broadleaf(3, 1)], swap: 52, far: 1e9, shadow: true },
   tree4: { lod: [() => broadleaf(4, 0), () => broadleaf(4, 1)], swap: 44, far: 1e9, shadow: true },
   tree5: { lod: [() => broadleaf(5, 0), () => broadleaf(5, 1)], swap: 44, far: 1e9, shadow: true },
+  divi: { lod: [() => broadleaf(6, 0), () => broadleaf(6, 1)], swap: 40, far: 1e9, shadow: true },
+  pine: { lod: [() => broadleaf(7, 0), () => broadleaf(7, 1)], swap: 48, far: 1e9, shadow: true },
+  mangrove: { lod: [() => broadleaf(8, 0), () => broadleaf(8, 1)], swap: 40, far: 1e9, shadow: true },
+  cactus: { lod: [() => cactus(0), () => cactus(1)], swap: 36, far: 1e9, shadow: true },
+  cane: { lod: [() => cane(0), () => cane(1)], swap: 24, far: 320 },
   banana: { lod: [() => banana(0), () => banana(1)], swap: 26, far: 170, shadow: true },
   shrub0: { lod: [() => shrub(0, 0), () => shrub(0, 1)], swap: 26, far: 170 },
   shrub1: { lod: [() => shrub(1, 0), () => shrub(1, 1)], swap: 26, far: 170 },
@@ -457,8 +493,19 @@ export function cliffCover(x, z, slope) {
 }
 
 // Deterministic planting plan for an island in island-local space.
+const tone = (c, m) => [c[0] * m[0], c[1] * m[1], c[2] * m[2], 1];
+const STRAW = [1.5, 1.02, 0.6], DUSTY = [1.18, 1.0, 0.78];
+/** Which tree takes a place on this kind of coast. k and yaw are throws of the dice, s the distance from the sea. */
+export function treeFor(land, k, yaw, wet, s) {
+  const palm = yaw > 3 ? 'palm0' : 'palm1';
+  if (land === 'low') return k < 0.3 ? palm : k < 0.78 ? 'pine' : k < 0.9 ? 'tree5' : 'tree2';
+  if (land === 'dry') return s < 45 && k < 0.25 ? palm : k < 0.5 ? 'cactus' : k < 0.92 ? 'divi' : 'tree5';
+  if (land === 'cane') return k < 0.3 ? palm : k < 0.52 ? 'tree0' : k < 0.72 ? 'tree1' : k < 0.9 ? 'tree4' : s < 70 ? 'tree2' : 'tree3';
+  return k < (wet ? 0.05 : 0.2) ? palm : k < 0.42 ? 'tree1' : k < 0.6 ? 'tree0' : k < 0.72 ? 'tree4' : k < 0.86 ? 'tree5' : k < 0.95 || s < 70 ? 'tree2' : 'tree3';
+}
+
 export function plantIsland(layout, { distant = false, density = 1 } = {}) {
-  const t = layout.terra, r = new RNG(layout.portId, distant ? 'floraFar' : 'flora'), out = [];
+  const t = layout.terra, land = t.land || 'high', dry = land === 'dry', r = new RNG(layout.portId, distant ? 'floraFar' : 'flora'), out = [];
   const R = t.islandRadius * 1.1, height = layout.heightAt || ((x, z) => rawHeight(t, x, z));
   const blocked = (x, z, pad) => layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad)
     || (Math.abs(x) < 9 && z > 0 && z < 90) || (Math.abs(x) < 23 && z > 40 && z < 66);
@@ -469,17 +516,17 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     const s = coastDistance(t, x, z);
     if (s < 5) continue;
     const y = height(x, z), rad = Math.hypot(x, z);
-    const scale = r.float(0.75, 1.25), yaw = r.float(0, 6.28), c = tint(r);
+    const scale = r.float(0.75, 1.25), yaw = r.float(0, 6.28), c = dry ? tone(tint(r), DUSTY) : tint(r);
     if (f > 0.12 && roll < f * 0.96) {
       const steep = slopeAt(x, z); if (steep > 1.5 && (steep > 2.7 || ((roll * 91) % 1) < (steep - 1.5) * 0.7)) continue;
       const wet = y > 18, k = r.next();
-      const sp = k < (wet ? 0.05 : 0.2) ? (yaw > 3 ? 'palm0' : 'palm1') : k < 0.42 ? 'tree1' : k < 0.6 ? 'tree0' : k < 0.72 ? 'tree4' : k < 0.86 ? 'tree5' : k < 0.95 || s < 70 ? 'tree2' : 'tree3';
-      out.push({ sp, x, y: y - 0.25 - Math.min(1, Math.max(0, steep - 0.8) * 0.5), z, s: scale * (distant ? 1.25 : 1) * (steep > 1.5 ? 0.8 : 1), sy: 0.86 + 0.3 * ((k * 37) % 1), yaw, c });
+      const sp = treeFor(land, k, yaw, wet, s);
+      out.push({ yaw: sp === 'divi' ? 2.4 + yaw * 0.08 : yaw, sp, x, y: y - 0.25 - Math.min(1, Math.max(0, steep - 0.8) * 0.5), z, s: scale * (distant ? 1.25 : 1) * (steep > 1.5 ? 0.8 : 1), sy: 0.86 + 0.3 * ((k * 37) % 1), c });
     } else if (s < 46 && s > 9 && y > 0.75 && rad > t.plateau * 0.9 && roll < 0.24) {
       out.push({ sp: yaw > 3 ? 'palm0' : 'palm1', x, y: y - 0.2, z, s: scale, yaw, c });
     }
     if (distant) { // undergrowth closes the gaps, or a far shore looks like an orchard on a lawn
-      for (let j = 0; j < 3; j++) { const x2 = x + r.float(-6, 6), z2 = z + r.float(-6, 6); if (forestDensity(t, x2, z2) > 0.1 && r.next() < 0.85 && coastDistance(t, x2, z2) > 14 && slopeAt(x2, z2) < 2.7) out.push({ sp: r.next() < 0.5 ? 'scrub0' : 'scrub1', x: x2, y: height(x2, z2) - 0.5, z: z2, s: r.float(2.6, 4.4), sy: r.float(0.6, 0.9), yaw: r.float(0, 6.28), c: tint(r, 0.68) }); }
+      for (let j = 0; j < 3; j++) { const x2 = x + r.float(-6, 6), z2 = z + r.float(-6, 6); if (forestDensity(t, x2, z2) > 0.1 && r.next() < 0.85 && coastDistance(t, x2, z2) > 14 && slopeAt(x2, z2) < 2.7) out.push({ sp: r.next() < 0.5 ? 'scrub0' : 'scrub1', x: x2, y: height(x2, z2) - 0.5, z: z2, s: r.float(2.6, 4.4) * (dry ? 0.6 : 1), sy: r.float(0.6, 0.9), yaw: r.float(0, 6.28), c: dry ? tone(tint(r, 0.8), STRAW) : tint(r, 0.68) }); }
       continue;
     }
     // Understorey, thickest at the forest edge.
@@ -487,16 +534,37 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
       const k = r.next(), x2 = x + r.float(-3, 3), z2 = z + r.float(-3, 3), y2 = height(x2, z2);
       if (y2 < 1.1) continue;
       const near = f > 0.05 ? 0.78 : 0.2;
-      if (k < near) out.push({ sp: k < near * 0.36 ? 'fern' : k < near * 0.62 ? 'shrub0' : k < near * 0.88 ? 'shrub1' : 'banana', x: x2, y: y2 - 0.08, z: z2, s: r.float(0.7, 1.45), yaw, c: tint(r, 0.95) });
+      if (dry ? k < 0.42 : k < near) out.push(dry ? { sp: k < 0.13 ? 'cactus' : k < 0.2 ? 'divi' : k < 0.3 ? 'shrub0' : 'shrub1', x: x2, y: y2 - 0.08, z: z2, s: k < 0.2 ? r.float(0.35, 0.8) : r.float(0.5, 1), yaw: k > 0.13 && k < 0.2 ? 2.6 : yaw, c: tone(tint(r), k < 0.13 ? [1, 1, 1] : STRAW) } : { sp: k < near * 0.36 ? 'fern' : k < near * 0.62 ? 'shrub0' : k < near * 0.88 ? 'shrub1' : 'banana', x: x2, y: y2 - 0.08, z: z2, s: r.float(0.7, 1.45), yaw, c: tint(r, 0.95) });
     }
   }
   // Cliffs are green too: scrub takes every crack and ledge, and leaves the sheerest faces bare.
   const C = (distant ? 6.5 : 3.1) / Math.sqrt(density);
   for (let gz = -R; gz < R; gz += C) for (let gx = -R; gx < R; gx += C) {
-    const x = gx + r.float(0, C), z = gz + r.float(0, C), k = r.next(), size = r.float(1.1, 2.5), yaw = r.float(0, 6.28), c = tint(r, 0.92);
+    const x = gx + r.float(0, C), z = gz + r.float(0, C), k = r.next(), size = r.float(1.1, 2.5), yaw = r.float(0, 6.28), c = dry ? tone(tint(r, 0.95), STRAW) : tint(r, 0.92);
     if (Math.hypot(x, z) < t.plateau * 0.98 || coastDistance(t, x, z) < 20) continue; const slope = slopeAt(x, z); if (slope < 0.75) continue;
-    if (k > cliffCover(x, z, slope)) continue;
+    if (k > cliffCover(x, z, slope) * (dry ? 0.45 : 1)) continue;
     out.push({ sp: k * 53 % 1 < 0.55 ? 'scrub0' : 'scrub1', x, y: height(x, z) - 0.25 * size, z, s: size * (distant ? 1.7 : 1), sy: 0.8 + (k * 17 % 1) * 0.5, yaw, c });
+  }
+  if (land === 'low') { // mangrove closes in along every shore but the harbour's
+    const M = distant ? 5.5 : 3.6;
+    for (let gz = -R; gz < R; gz += M) for (let gx = -R; gx < R; gx += M) {
+      const x = gx + r.float(0, M), z = gz + r.float(0, M), k = r.next(), yaw = r.float(0, 6.28), s = coastDistance(t, x, z);
+      if (s < -7 || s > 7 || (Math.abs(x) < 95 && z > 0)) continue;
+      if (Math.sin(x * 0.045 + t.p1) + Math.sin(z * 0.052 + t.p2) < -0.35 || k > 0.8) continue;
+      out.push({ sp: 'mangrove', x, y: Math.max(-1.1, height(x, z)) - 0.05, z, s: r.float(0.75, 1.3), sy: r.float(0.85, 1.15), yaw, c: tint(r, 0.95) });
+    }
+  }
+  if (land === 'cane') { // fields in blocks, with a cart's width between them
+    const F = 40, step = distant ? 3.4 : 1.7, road = layout.trodden || (() => 0);
+    for (let cz = -R; cz < R; cz += F) for (let cx = -R; cx < R; cx += F) {
+      if (r.next() > 0.62) continue;
+      const mx = cx + F / 2, mz = cz + F / 2; if (Math.hypot(mx, mz) < t.plateau * 1.18 || coastDistance(t, mx, mz) < 46 || slopeAt(mx, mz) > 0.6) continue;
+      const ripe = r.float(0.8, 1.12), cut = r.next() < 0.25 ? r.float(0.3, 0.6) : 1; // some already half cut
+      for (let z = cz + 2.5; z < cz + F - 2.5; z += step) for (let x = cx + 2.5; x < cx + 2.5 + (F - 5) * cut; x += step * 0.8) {
+        const px = x + r.float(-0.2, 0.2), pz = z + r.float(-0.12, 0.12); if (forestDensity(t, px, pz) > 0.14 || slopeAt(px, pz) > 0.7 || road(px, pz) > 0.1 || blocked(px, pz, 1.5)) continue;
+        out.push({ sp: 'cane', x: px, y: height(px, pz) - 0.05, z: pz, s: r.float(0.85, 1.12) * (distant ? 1.35 : 1), sy: distant ? 0.75 : 1, yaw: r.float(0, 6.28), c: [ripe * 1.08, ripe, ripe * 0.9, 1] });
+      }
+    }
   }
   if (distant) return out;
   // Town planting: garden palms, shade trees, hedges and banana patches.
@@ -523,7 +591,7 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     if (k < 0.62 * Math.min(1, f * 1.6)) out.push({ sp: 'litter', x, y: y + 0.005, z, s: r.float(0.85, 1.4), ...lie, c: [b, b * r.float(0.85, 1.1), b, 1] });
     // Undergrowth gathers in thickets with open floor between them.
     const thick = Math.sin(x * 0.19 + 2 * Math.sin(z * 0.07)) * Math.sin(z * 0.17 + 1.1 * Math.sin(x * 0.09)) + 0.35, q = r.next(), yaw = r.float(0, 6.28);
-    if (q < 0.035 + 0.2 * Math.max(0, thick)) { const m = r.next(); out.push({ sp: m < 0.4 ? 'fern' : m < 0.72 ? 'aroid' : m < 0.88 ? 'sapling' : 'shrub0', x: x + 0.4, y: height(x + 0.4, z + 0.4) - 0.07, z: z + 0.4, s: r.float(0.6, 1.25) * (m >= 0.88 ? 0.7 : 1), yaw, c: tint(r, 1.02) }); } else if (q > 0.9965 && slope < 0.5) out.push({ sp: 'log', x, y: y - 0.04, z, s: r.float(0.7, 1.15), yaw: Math.atan2(-gz2, gx2), c: [1, 1, 1, 1] });
+    if (dry) continue; if (q < 0.035 + 0.2 * Math.max(0, thick)) { const m = r.next(); out.push({ sp: m < 0.4 ? 'fern' : m < 0.72 ? 'aroid' : m < 0.88 ? 'sapling' : 'shrub0', x: x + 0.4, y: height(x + 0.4, z + 0.4) - 0.07, z: z + 0.4, s: r.float(0.6, 1.25) * (m >= 0.88 ? 0.7 : 1), yaw, c: tint(r, 1.02) }); } else if (q > 0.9965 && slope < 0.5) out.push({ sp: 'log', x, y: y - 0.04, z, s: r.float(0.7, 1.15), yaw: Math.atan2(-gz2, gx2), c: [1, 1, 1, 1] });
   }
   const G = 0.82;
   for (let gz = -R; gz < R; gz += G) for (let gx = -R; gx < R; gx += G) {
@@ -534,7 +602,7 @@ export function plantIsland(layout, { distant = false, density = 1 } = {}) {
     if (f > 0.7 && k < 0.72) continue;
     if (road(x, z) > 0.12 || blocked(x, z, 0.5)) continue;
     const y = height(x, z); if (y < 1.35 || slopeAt(x, z) > (f > 0.1 ? 1.1 : 0.8)) continue;
-    out.push({ sp: s < 34 || k > 0.8 ? 'grass1' : 'grass0', x, y, z, s: r.float(0.65, 1.35), yaw: r.float(0, 6.28), c: turf(r, x, z) });
+    out.push({ sp: s < 34 || k > 0.8 ? 'grass1' : 'grass0', x, y, z, s: r.float(0.65, 1.35), yaw: r.float(0, 6.28), c: dry ? tone(turf(r, x, z), STRAW) : turf(r, x, z) });
     // Flowers keep company: drifts of one kind, then none for a while.
     const drift = Math.sin(x * 0.083 + 1.3) * Math.sin(z * 0.071 - 0.6) + 0.45 * Math.sin(x * 0.031 - z * 0.043);
     if (s > 30 && f < 0.6 && drift > 0.35 && r.next() < 0.05 + (drift - 0.35) * 0.16) out.push({ sp: `flower${(Math.floor(x / 34) * 7 + Math.floor(z / 34) * 5 & 255) % 3}`, x: x + 0.2, y, z: z + 0.2, s: r.float(0.8, 1.35), yaw: r.float(0, 6.28), c: [1, 1, 1, 1] });
