@@ -10,7 +10,7 @@ import { Score } from './score.js';
 const PLAY = {
   cannon: ['cannon', 1, 0.08, 45], musket: ['musket', 0.55, 0.12, 14], strike: ['strike', 0.8, 0.1, 35], founder: ['founder', 0.9, 0.04, 60], splash: ['splash', 0.35, 0.12, 12], miss2: ['miss', 0.5, 0.12, 30], breaker: ['miss', 0.7, 0.1, 16, 0.55],
   sword: ['swish', 0.4, 0.1, 6], clash: ['clash', 0.4, 0.07, 9], draw: ['draw', 0.4, 0.05, 5], hit: ['thud', 0.75, 0.1, 8], board: ['ram', 0.8, 0.05, 30], coin: ['coin', 0.4, 0.05, 5], chain: ['chain', 0.35, 0.08, 6],
-  sail: ['canvas', 0.8, 0.12, 12], creak: ['creak', 0.5, 0.14, 10], thunder: ['thunder', 0.9, 0.1, 0], bell: ['bell', 0.5, 0, 26], gull: ['gull', 0.3, 0.1, 14], bird: ['bird', 0.13, 0.1, 10], anvil: ['anvil', 0.3, 0.03, 9],
+  sail: ['canvas', 0.8, 0.12, 12], creak: ['creak', 0.5, 0.14, 10], thunder: ['thunder', 0.9, 0.1, 0], bell: ['bell', 0.5, 0, 26], gull: ['gull', 0.3, 0.1, 14], bird: ['bird', 0.13, 0.1, 10], saw: ['saw', 0.75, 0.06, 9], snarl: ['snarl', 0.8, 0.06, 8], parrots: ['parrots', 0.4, 0.08, 10], bark: ['bark', 0.35, 0.12, 9], snort: ['snort', 0.35, 0.15, 6], anvil: ['anvil', 0.3, 0.03, 9],
   door: ['door', 0.4, 0.06, 6], page: ['page', 0.4, 0.06, 5], stepsoft: ['stepsoft', 0.2, 0.12, 3.2], stepstone: ['stepstone', 0.26, 0.12, 3.6], stepwood: ['stepwood', 0.5, 0.12, 3.6], stepwet: ['stepwet', 0.2, 0.12, 3],
 };
 const BEDS = { surf: 1.3, wash: 1.1, wind: 0.8, rain: 1.3, crowd: 1, night: 1.1, hearth: 1 };

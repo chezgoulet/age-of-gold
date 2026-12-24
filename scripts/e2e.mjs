@@ -137,6 +137,19 @@ try {
   check('treasure found and claimed', tres.found === true && tres.claim >= 1, JSON.stringify(tres));
   await page.waitForTimeout(600);
 
+  await calm(); console.log('• hunting ashore, by key');
+  const chase = await page.evaluate(async () => {
+    const G = window.__GAME__, g = G.game, w = g.world, key = async (code) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code.slice(3).toLowerCase() })); await G.step(1 / 30, 2); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: code.slice(3).toLowerCase() })); };
+    G.startTreasure('treasure_4'); await G.step(1 / 30, 5); const W = g.digScene.wilds, stock = W.info.kinds, food = w.ship.food; let shots = 0, b = null;
+    for (; shots < 12 && !b; shots++) {
+      const d = W.beasts.find((q) => q.kind === 'tapir' && !q.gone) || W.beasts.find((q) => q.kind === 'deer' && !q.gone); if (!d) break; d.state = 'idle'; d.timer = 5; Object.assign(g.huntPos, { x: d.x - Math.sin(d.yaw + 1.5) * 14, z: d.z - Math.cos(d.yaw + 1.5) * 14 }); g._limp = 9;
+      g.cameraYaw = Math.atan2(d.x - g.huntPos.x, d.z - g.huntPos.z); await key('KeyF'); b = W.beasts.find((q) => q.dead); await G.step(1 / 30, 160);
+    }
+    if (!b) return { shots, why: 'nothing down' }; Object.assign(g.huntPos, { x: b.x + 1, z: b.z }); await G.step(1 / 30, 2); await key('KeyE'); const got = w.ship.food - food; await key('KeyE'); const twice = w.ship.food - food; g.finishTreasure(false);
+    return { shots, kind: b.kind, species: Object.keys(stock).length, got: +got.toFixed(2), once: twice <= got + 0.01, mode: g.mode };
+  });
+  check('a beast is shot and its meat brought aboard, once', chase.got > 0.2 && chase.once && chase.species >= 8, JSON.stringify(chase));
+
   await calm(); console.log('• lost city to completion');
   const city = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;

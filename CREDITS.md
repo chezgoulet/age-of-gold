@@ -22,7 +22,8 @@ the command.
   skins, hair and a few garments of the 25 townsfolk (`build-world-people.py`),
   and the expression units behind their faces (`build-world-faces.py`). Most
   period clothing is cut in our own script.
-- **Own work** — the animals (`build-world-fauna.py`, `fauna_cast.py`), all
+- **Own work** — the animals (`build-world-fauna.py`, `fauna_cast.py`) and their
+  calls (`build-calls.py`), all
   weapons, buildings, the lost cities, the ballroom and every effect.
 - People move with Quaternius' Universal Animation Library (below).
 

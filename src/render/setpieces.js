@@ -16,6 +16,8 @@ import { gallery, canvasUrl } from './gallery.js';
 import { planHunt } from '../sim/hunt.js';
 import { danceAt, DANCES, LEAD_IN } from '../sim/dance.js';
 import { planRuin, FLANK, GAP } from '../sim/ruins.js';
+import { Wilds } from './wilds.js';
+import { country } from '../sim/wilds.js';
 
 const TAU = Math.PI * 2, lin = (hex) => { const c = Color3.FromHexString(hex).toLinearSpace(); return [c.r, c.g, c.b]; };
 const mul = (c, k) => c.map((v) => v * k);
@@ -23,6 +25,7 @@ const mul = (c, k) => c.map((v) => v * k);
 const FAR = -4000;
 
 export const wildTerrain = (id, plateau) => ({ ...terrainParams({ id, size: 1, lat: 17, lon: -85 }), plateau });
+const WOOD = /palm|tree|banana|pine|divi|mangrove|cotton|cedar|mahog/;
 /** An uninhabited island. `plan` and `buildings` keep the forest off clearings. */
 function wildIsland(scene, id, origin, { plateau, plan, buildings = [], rocks = [], density = 1, keep = () => true, extra = () => [] }) {
   const root = new TransformNode(`wild_${id}`, scene); root.position.copyFrom(origin);
@@ -30,9 +33,9 @@ function wildIsland(scene, id, origin, { plateau, plan, buildings = [], rocks = 
   const layout = { portId: id, terra, islandRadius: terra.islandRadius, plateau, buildings, rocks, seaStacks: [], paths: [], plan: { squares: [], streets: [], trees: [], dirt: true, ...plan } };
   const mask = paintTownMask(scene, layout), terrain = buildTerrain(scene, layout, { mask }); terrain.parent = root;
   layout.heightAt = (x, z) => gridHeight(layout.grid, x, z);
-  const planted = plantIsland(layout, { density }).filter(keep), flora = buildFoliage(scene, planted.concat(extra(planted, layout.heightAt)), root); flora.freeze?.();
+  const planted = plantIsland(layout, { density }).filter(keep), flora = buildFoliage(scene, planted.concat(extra(planted, layout.heightAt)), root), trees = planted.filter((p) => WOOD.test(p.sp)).map((p) => ({ x: p.x, z: p.z })); flora.freeze?.();
   if (rocksReady()) scatterRocks(scene, layout, root);
-  return { root, layout, flora, heightAt: layout.heightAt };
+  return { root, layout, flora, trees, heightAt: layout.heightAt };
 }
 
 // A material hears six lights at most, so a set piece sends every other lamp away while it is up.
@@ -214,7 +217,7 @@ function sunDisc(k, x, y, z, e, R) {
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, w = 0.13; k.poly('gilt', [[x + Math.cos(a - w) * R * 0.84, y + Math.sin(a - w) * R * 0.84, z + e * 0.03], [x + Math.cos(a + w) * R * 0.84, y + Math.sin(a + w) * R * 0.84, z + e * 0.03], [x + Math.cos(a) * R * 1.18, y + Math.sin(a) * R * 1.18, z + e * 0.03]], [0, 0, e]); }
 }
 
-export function buildRuinScene(scene, city) {
+export function buildRuinScene(scene, city, { quality = 'high' } = {}) {
   const r = new RNG(city.id, 'ruin'), S = STONE[city.culture] || STONE.Maya, inca = city.culture === 'Inca';
   const PZ = -30, B = 36, walls = [], solid = (x, z, w, d) => walls.push({ x, z, w, d });
   solid(0, PZ, B, B); solid(0, PZ + B / 2 + 1.6, 9, 4.6); solid(0, -6, 3, 1.6); for (const e of [-1, 1]) solid(e * 11, 4.6, 17, 2.2);
@@ -277,9 +280,13 @@ export function buildRuinScene(scene, city) {
   if (propsReady()) { const f = new PropField(); f.add('chest', 0, Y + 1.29, -6, 0, 1); f.add('pot', 1.1, Y + 1.29, -5.8, 1, 0.8); f.add('bowl', -1.1, Y + 1.29, -5.8, 0, 1); f.build(scene, root, 'altar'); }
   const light = new PointLight('ruinLight', new Vector3(0, Y + 2.6, 1), scene); light.parent = root; light.intensity = 40; light.range = 26; light.diffuse = new Color3(1, 0.55, 0.22);
   const guardian = createCharacter(scene, { kind: 'guardian', name: 'guardian', scale: 1.35, color: '#3a4a3a' }); guardian.root.parent = root; guardian.setPosition(0, Y, 1.6); guardian.setRotation(0); guardian.setBaseState?.('swordIdle');
+  const walled = (x, z, pad) => walls.some((o) => Math.abs(x - o.x) < o.w / 2 + pad && Math.abs(z - o.z) < o.d / 2 + pad);
+  const wilds = new Wilds(scene, root, { id: `city_${city.id}`, life: 'ruin', heightAt, quality, trees: isle.trees, about: { x: 0, z: 26, r: 34 }, clear: [{ x: 0, z: 41, r: 8 }], open: (x, z) => !walled(x, z, 0.5) && (Math.abs(x) > 4.4 || z > 38) });
+  /** Whether a body could run straight from one place to the other. */
+  const clearRun = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5); for (let i = 0; i <= n; i++) if (walled(ax + (bx - ax) * i / n, az + (bz - az) * i / n, 0.35)) return false; return true; };
   let open = 0;
   return {
-    root, origin, glyphs, guardian, light, flora: isle.flora, heightAt, layout: isle.layout, spawn: { x: 0, z: 41 }, stelae,
+    wilds, clearRun, root, origin, glyphs, guardian, light, flora: isle.flora, heightAt, layout: isle.layout, spawn: { x: 0, z: 41 }, stelae,
     points: { entrance: { x: 0, z: 41 }, hall: { x: 0, z: 18 }, door: { x: 0, z: 6.4 }, guardian: { x: 0, z: 4 }, altar: { x: 0, z: -4 } },
     /** Keep a walker out of the masonry, the forest and (until solved) the gate. */
     resolve(p, status) {
@@ -301,7 +308,7 @@ export function buildRuinScene(scene, city) {
       const want = status === 'exploring' || status === 'puzzle' || status === 'beaten' ? 0 : 1; open += Math.sign(want - open) * Math.min(Math.abs(want - open), dt * 0.4); gate.position.y = Y - open * 4.75;
       guardian.root.setEnabled(status !== 'cleared' && (open > 0.02)); flames.scaling.y = 1 + Math.sin(time * 11) * 0.07 + Math.sin(time * 17) * 0.05; light.intensity = 40 * (1 + Math.sin(time * 9) * 0.06); guardian.update(dt, 0);
     },
-    dispose() { guardian.dispose?.(); light.dispose(); for (const q of glyphs) { q.material.diffuseTexture?.dispose(); q.material.dispose(); } root.dispose(false, false); },
+    dispose() { wilds.dispose(); guardian.dispose?.(); light.dispose(); for (const q of glyphs) { q.material.diffuseTexture?.dispose(); q.material.dispose(); } root.dispose(false, false); },
   };
 }
 
@@ -326,7 +333,7 @@ const LANDMARK = {
 };
 
 /** A beach with a chest somewhere under it. The chart's landmarks stand where it says; nothing marks the place. */
-export function buildDigSite(scene, treasure) {
+export function buildDigSite(scene, treasure, { quality = 'high' } = {}) {
   const id = `dig_${treasure.id}`, terra = wildTerrain(id, 30), hunt = planHunt(treasure, (x, z) => coastDistance(terra, x, z), (x, z) => rawHeight(terra, x, z));
   const r = new RNG(treasure.id, 'dig'), { spot: { x: SX, z: SZ }, landing } = hunt, trees = [], rocks = [], blocks = [], near = (p, q, d) => Math.hypot(p.x - q.x, p.z - q.z) < d, seen = [hunt.spot, landing, ...hunt.marks];
   for (let i = 0; i < 26; i++) { const p = { x: SX + r.float(-40, 40), z: SZ + r.float(-28, 26) }; if (!seen.some((q) => near(p, q, 8))) rocks.push({ ...p, s: r.float(0.3, 1.4), yaw: r.float(0, 6), kind: r.int(0, 5) }); }
@@ -335,7 +342,7 @@ export function buildDigSite(scene, treasure) {
     if (m.kind === 'reef') for (let i = 0; i < 13; i++) { const u = (i - 6) * 1.9; rocks.push({ x: m.x + u, z: m.z + Math.sin(i * 1.7) * 1.6, s: 1.5 + (i * 0.618 % 1) * 1.1, yaw: i * 2.1, kind: i }); }
   }
   for (const q of rocks) if (q.s > 0.5) blocks.push({ x: q.x, z: q.z, r: q.s * 0.85 }); for (const m of hunt.marks) if (m.kind === 'cannon') blocks.push({ x: m.x, z: m.z, r: 0.5 });
-  const wood = /palm|tree|banana|pine|divi|mangrove|cotton|cedar|mahog/, palm = hunt.marks.find((m) => m.kind === 'palm');
+  const wood = WOOD, palm = hunt.marks.find((m) => m.kind === 'palm');
   const base = new Vector3(FAR, 0, 4600), isle = wildIsland(scene, id, base, { plateau: 30, rocks, buildings: [{ x: SX, z: SZ, w: 5, d: 5 }], plan: { trees },
     keep: (p) => { // open enough to take a sight through, and clear of the camera over the pit
       if (seen.some((q) => near(p, q, q.kind ? 8 : 4)) || (palm && /palm/.test(p.sp) && near(p, palm, 17))) return false;
@@ -357,9 +364,10 @@ export function buildDigSite(scene, treasure) {
     dugout(b, 3.4); for (const z of [-0.8, 0, 0.8]) b.box('planks', 0, 0.42, z, 0.72, 0.03, 0.16, [0.9, 0.75, 0.55]); for (const e of [-1, 1]) { b.beam('timber', [e * 0.16, 0.47, -1.2], [e * 0.2, 0.47, 1.25], 0.028, [1.1, 0.92, 0.68]); b.box('timber', e * 0.21, 0.47, 1.4, 0.09, 0.015, 0.34, [1.1, 0.92, 0.68]); }
     b.build(scene, boat, 'longboat'); for (const e of [-2, 0, 2]) blocks.push({ x: bx + e * 0.34, z: bz + e * 0.94, r: 1 }); boat.rotation.set(Math.atan2(heightAt(bx, bz - 2) - heightAt(bx, bz + 2), 4), 0.35, 0.09);
   }
+  const wilds = new Wilds(scene, root, { id, life: country(treasure.lat, treasure.lon), heightAt, quality, trees: isle.trees, about: { x: SX, z: SZ, r: 46 }, clear: [{ ...landing, r: 15 }, { ...hunt.spot, r: 9 }], open: (x, z) => !blocks.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 0.45) });
   let shown = 0;
   return {
-    root, origin, base, hunt, mound,
+    root, origin, base, hunt, mound, wilds,
     /** Leave a small spoil heap where somebody dug for nothing. */
     scar(x, z) { const m = mound.clone('scar', root); m.position.set(x, heightAt(x, z), z); m.scaling.set(0.42, 0.45, 0.42); m.setEnabled(true); },
     resolve(p) {
@@ -375,7 +383,7 @@ export function buildDigSite(scene, treasure) {
       shown += (Math.min(1, progress) - shown) * Math.min(1, dt * 5); const s = 0.01 + 0.99 * Math.sqrt(shown); mound.scaling.set(s, Math.max(0.01, shown), s);
       hoard.setEnabled(shown > 0.55); hoard.position.y = -0.55 + Math.max(0, shown - 0.55) * 1.4;
     },
-    dispose() { root.dispose(false, false); },
+    dispose() { wilds.dispose(); root.dispose(false, false); },
   };
 }
 export const wildReady = () => terrainReady();

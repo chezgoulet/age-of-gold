@@ -15,6 +15,7 @@ import { buildShipMesh, ShipBody, pointOfSail } from '../render/ship.js';
 import { currentAt, OUTER } from '../sim/currents.js';
 import { overheard } from '../sim/banter.js';
 import { Hunt, compassPoint, degrees } from '../sim/hunt.js';
+import { GAME, inSights, shotChance, Jaguar } from '../sim/wilds.js';
 import { RuinTraps, ROOMS } from '../sim/ruins.js';
 import { advance, finish } from '../core/steps.js';
 import { buildPortVisuals, distantIslandSteps, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
@@ -59,7 +60,7 @@ import { SaveManager, migrate } from '../core/save.js';
 import { RNG, clamp, fmt } from '../core/rng.js';
 import { World } from '../sim/world.js';
 import { portPosition, islandReach, toOpenWater } from '../sim/geography.js';
-import { PLAYER, WORLD, TIME, SHIP, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
+import { PLAYER, WORLD, TIME, SHIP, CREW, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
 import { GOOD_BY_ID,
   SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS,
   ITEM_BY_ID, GOODS, CITIES, TREASURES,
@@ -473,6 +474,7 @@ export class Game {
       list.push(...(pv.flora?.shadowCasters(cam.x, cam.z, 62 * range) || []));
       if (this.playerChar?.root.isEnabled()) list.push(...this.playerChar.root.getChildMeshes().filter(solid));
     }
+    list.push(...((this.digScene || this.cityScene)?.wilds?.casters() || []));
     if (this.playerVisual?.root?.isEnabled()) list.push(...this.playerVisual.root.getChildMeshes().filter(solid));
     this.renderer.setCasters('world', list);
   }
@@ -831,8 +833,8 @@ export class Game {
     if (this.mode === 'dance') return '<kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye';
     if (this.mode === 'stealth') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run (loud) · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> take down, work a lock, board · <kbd>G</kbd> throw a stone' + (this.stealth?.runners ? ' · <kbd>F</kbd> hands stand fast, or come on' : '');
     if (this.mode === 'land') return '<kbd>1</kbd>-<kbd>4</kbd> squad · click send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike';
-    if (this.mode === 'treasure') return this.hunt && !this.hunt.found ? '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>E</kbd> try the ground · <kbd>Esc</kbd> leave' : '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
-    if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>Shift</kbd> run · <kbd>E</kbd> press a glyph · <kbd>Esc</kbd> leave';
+    if (this.mode === 'treasure') return this.hunt && !this.hunt.found ? '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>C</kbd> creep · <kbd>E</kbd> try the ground · <kbd>F</kbd> fire · <kbd>Esc</kbd> leave' : '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
+    if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>Shift</kbd> run · <kbd>C</kbd> creep · <kbd>E</kbd> press a glyph · <kbd>F</kbd> fire · <kbd>Esc</kbd> leave';
     return '';
   }
 
@@ -1785,21 +1787,25 @@ export class Game {
         c.log.push({ type: 'loaded', weapon: lo.firearm.id, ammo: c.ammo, t: +(performance.now() / 1000).toFixed(3) });
       }
     }
-    // Fade muzzle flash & powder smoke.
-    for (const fx of this._muzzleFx) {
-      fx.life -= dt;
-      if (fx.mesh) { fx.mesh.scaling.setAll(fx.mesh.scaling.x + dt * 2.8); fx.mesh.material && (fx.mesh.material.alpha = Math.max(0, fx.life / fx.maxLife) * 0.7); }
-      if (fx.light) fx.light.intensity = Math.max(0, fx.life / fx.maxLife) * fx.baseIntensity;
-      if (fx.life <= 0) { try { fx.mesh?.dispose(); fx.light?.dispose(); } catch { /* ignore */ } fx.dead = true; }
-    }
-    this._muzzleFx = this._muzzleFx.filter((f) => !f.dead);
+    this._fadeMuzzle(dt);
     if (this.portView === 'first') {
       this.fpRig?.update(dt, { moving: this.portPlayerMoving || 0, sprint: !!this._portSprint, aiming: c.drawn === 'firearm' });
     }
   }
 
+  /** Muzzle flash and powder smoke thin out. */
+  _fadeMuzzle(dt) {
+    for (const fx of this._muzzleFx) {
+      fx.life -= dt;
+      if (fx.mesh) { fx.mesh.scaling.setAll(fx.mesh.scaling.x + dt * (fx.drift ? 1.5 : 2.8)); if (fx.drift) { fx.mesh.position.addInPlace(fx.drift.scale(dt * fx.life)); fx.mesh.position.y += dt * 0.22; } fx.mesh.material && (fx.mesh.material.alpha = Math.max(0, fx.life / fx.maxLife) * 0.7); }
+      if (fx.light) fx.light.intensity = Math.max(0, fx.life / fx.maxLife) * fx.baseIntensity;
+      if (fx.life <= 0) { try { fx.mesh?.material?.dispose(); fx.mesh?.dispose(); fx.light?.dispose(); } catch { /* ignore */ } fx.dead = true; }
+    }
+    this._muzzleFx = this._muzzleFx.filter((f) => !f.dead);
+  }
+
   _clearMuzzleFx() {
-    for (const fx of this._muzzleFx || []) { try { fx.mesh?.dispose(); fx.light?.dispose(); } catch { /* ignore */ } }
+    for (const fx of this._muzzleFx || []) { try { fx.mesh?.material?.dispose(); fx.mesh?.dispose(); fx.light?.dispose(); } catch { /* ignore */ } }
     this._muzzleFx = [];
   }
 
@@ -1814,12 +1820,18 @@ export class Game {
       const light = new PointLight('muzzleLight', pos.add(dir.scale(0.4)), this.scene);
       light.diffuse = new Color3(1, 0.72, 0.3); light.intensity = 14; light.range = 18;
       // Powder smoke puff.
-      const smoke = MeshBuilder.CreateSphere('muzzleSmoke', { diameter: 0.42, segments: 6 }, this.scene);
-      const sm = new Mat('muzzleSmokeMat', this.scene);
-      sm.diffuseColor = new Color3(0.75, 0.75, 0.72); sm.emissiveColor = new Color3(0.2, 0.2, 0.2); sm.alpha = 0.55; sm.backFaceCulling = false;
-      smoke.material = sm; smoke.position.copyFrom(pos.add(dir.scale(0.55)).add(new Vector3(0, 0.1, 0))); smoke.isPickable = false;
+      if (!this._puffTex || this._puffTex.getScene() !== this.scene) {
+        const tex = this._puffTex = new DynamicTexture('puffTex', 128, this.scene, true), c = tex.getContext(); // a lumpy cloud, not a ball
+        for (let i = 0; i < 26; i++) { const a = i * 2.4, d = 5 + i * 1.25, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, r = 27 - i * 0.5, q = c.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,0.16)'); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.fillRect(0, 0, 128, 128); }
+        tex.hasAlpha = true; tex.update();
+      }
+      const smokes = Array.from({ length: 5 }, (_, i) => {
+        const smoke = MeshBuilder.CreatePlane('muzzleSmoke', { size: 0.3 + i * 0.1 }, this.scene), sm = new Mat('muzzleSmokeMat', this.scene);
+        sm.diffuseColor = new Color3(0.8, 0.8, 0.78); sm.diffuseTexture = this._puffTex; sm.useAlphaFromDiffuseTexture = true; sm.specularColor = Color3.Black(); sm.emissiveColor = new Color3(0.12, 0.12, 0.12); sm.alpha = 0.7; sm.backFaceCulling = false;
+        smoke.material = sm; smoke.billboardMode = 7; smoke.rotation.z = i * 1.7; smoke.renderingGroupId = 1; smoke.position.copyFrom(pos.add(dir.scale(0.3 + i * 0.28)).add(new Vector3(0, 0.05, 0))); smoke.isPickable = false; return smoke;
+      });
       this._muzzleFx.push({ mesh: flash, light, baseIntensity: 14, life: 0.11, maxLife: 0.11 });
-      this._muzzleFx.push({ mesh: smoke, light: null, life: 0.5, maxLife: 0.5 });
+      smokes.forEach((mesh, i) => this._muzzleFx.push({ mesh, light: null, life: 1.1 + i * 0.18, maxLife: 1.1 + i * 0.18, drift: dir.scale(1.3 - i * 0.2) }));
     } catch { /* visual only */ }
   }
 
@@ -3077,7 +3089,7 @@ export class Game {
     this.mode = 'treasure';
     this.ui.clearModeHud();
     this.ui.setHudVisible(true);
-    this.digScene = buildDigSite(this.scene, treasure);
+    this.digScene = buildDigSite(this.scene, treasure, { quality: this.renderer.quality }); this.wildGun = null; this._limp = 0;
     if (!this.playerChar) this.playerChar = createCharacter(this.scene, { kind: 'captain', name: 'player' });
     this.playerChar.root.setEnabled(true);
     const { spot, landing } = this.digScene.hunt; this.hunt = new Hunt(this.digScene.hunt, this.world.difficulty); this._soundT = 0;
@@ -3098,9 +3110,10 @@ export class Game {
       if (r.found) { this.beginDig(); return; }
       s.scar(this.huntPos.x, this.huntPos.z); this.world.advanceClock(TIME.secondsPerDay / 72); this.ui.toast(r.say, 'info', 9000); this.audio.sfx('miss');
     }
-    this.updateRuinWalk(dt, s, this.huntPos, s.base);
+    this.updateRuinWalk(dt, s, this.huntPos, s.base); const busy = this.updateWilds(dt, s, this.huntPos, s.base);
     const facing = ((this.cameraYaw * 180 / Math.PI) % 360 + 360) % 360, sight = h.sighted(this.huntPos, facing);
     this.ui.huntCompass(`${compassPoint(facing)} ${degrees(facing)}`, sight);
+    if (busy) return;
     this.ui.prompt('<kbd>E</kbd> try the ground here');
     if (this.input.consume('interact') || this.input.consume('fire')) { this._soundT = 1.5; this.playerChar.setBaseState?.('workHarvest'); this.audio.sfx('hit'); this.ui.prompt(null); }
   }
@@ -3121,7 +3134,7 @@ export class Game {
     if (!this.hunt.found && this.dig.status !== 'found') { this.updateHunt(dt); return; }
     this.dig.update(dt); { const m = document.getElementById('dig-swing'); if (m) m.style.left = `${50 + 50 * this.dig.swing}%`; }
     this.digScene.update(dt, this.dig.status === 'found' ? 1 : this.dig.progress / this.dig.required);
-    this.playerChar.update(dt, 0);
+    this.playerChar.update(dt, 0); this.updateWilds(dt, this.digScene, null, this.digScene.base);
     const cam = this.camera, shot = this.digScene.camera;
     cam.target = shot.target.clone(); cam.alpha = -Math.PI / 2 + 0.4; cam.beta = shot.beta; cam.radius = shot.radius;
     this.ocean.follow({ x: this.digScene.origin.x, z: this.digScene.origin.z });
@@ -3173,7 +3186,8 @@ export class Game {
     if (!this.world.cityState[cityId]?.discovered) { this.ui.toast('You have not charted this city.', 'bad'); return; }
     this.cityRun = new LostCityRun(city, { rng: this.world.rng.next.bind(this.world.rng), difficulty: (this.world.difficulty === 'hard' ? 1.3 : 1) * [1, 1, 0.65, 0.35][cityChainStatus(this.world, cityId).sets], player: this.world.player, door: doorOf(this.world, cityId) });
     this.mode = 'city';
-    this.cityScene = buildRuinScene(this.scene, city); this.ruinTraps = new RuinTraps(city, { difficulty: this.cityRun.difficulty });
+    this.cityScene = buildRuinScene(this.scene, city, { quality: this.renderer.quality }); this.wildGun = null; this._limp = 0;
+    this.jaguar = city.culture === 'Inca' ? null : new Jaguar(Math.random, { side: Math.random() < 0.5 ? -1 : 1, hurt: 13 + city.danger, ground: (x, z) => this.cityScene?.heightAt(x, z) > 0.7 }); this.ruinTraps = new RuinTraps(city, { difficulty: this.cityRun.difficulty });
     this.ui.clearModeHud();
     this.ui.banner(city.name, 3000);
     this.ui.setControls(this.controlsHint());
@@ -3207,7 +3221,8 @@ export class Game {
     if (Math.abs(input.axis.x) > 0.1) mx += input.axis.x;
     const len = Math.hypot(mx, mz);
     let moving = 0;
-    this._pace = (this._pace || 0) + ((len > 0.01 ? (input.isDown('sprint') ? 7.5 : 5) : 0) - (this._pace || 0)) * (1 - Math.exp(-dt * 11)); const speed = this._pace;
+    const low = this._sneak = input.isDown('crouch'); this._limp = Math.max(0, (this._limp || 0) - dt);
+    this._pace = (this._pace || 0) + ((len > 0.01 ? (low ? 2.1 : this._limp ? 2.8 : input.isDown('sprint') ? 7.5 : 5) : 0) - (this._pace || 0)) * (1 - Math.exp(-dt * 11)); const speed = this._pace;
     if (len > 0.01) {
       mx /= len; mz /= len;
       const fwd = { x: Math.sin(this.cameraYaw), z: Math.cos(this.cameraYaw) };
@@ -3216,14 +3231,15 @@ export class Game {
       pos.z += (fwd.z * mz + right.z * mx) * speed * dt;
       Object.assign(pos, site.resolve(pos, this.cityRun?.status));
       this.playerChar.setRotation(Math.atan2(fwd.x * mz + right.x * mx, fwd.z * mz + right.z * mx));
-      moving = input.isDown('sprint') ? 0.92 : 0.7;
+      moving = low || this._limp ? 0.35 : input.isDown('sprint') ? 0.92 : 0.7;
     }
+    { const pose = low ? (moving ? 'crouchWalk' : 'crouch') : null; if (pose !== this._ruinPose) { this._ruinPose = pose; if (pose) this.playerChar.setBaseState?.(pose); else this.playerChar.setIdleMode?.(); } }
     const ground = site.heightAt(pos.x, pos.z);
     this.playerChar.setPosition(origin.x + pos.x, ground, origin.z + pos.z);
     this.playerChar.update(dt, moving);
     const cam = this.camera;
     if (this.freeCamera) return moving;
-    const target = new Vector3(origin.x + pos.x, ground + 1.5, origin.z + pos.z);
+    const target = new Vector3(origin.x + pos.x + Math.cos(this.cameraYaw) * 0.75, ground + 1.5, origin.z + pos.z - Math.sin(this.cameraYaw) * 0.75); // over the shoulder: what is straight ahead must be in plain sight
     if (!cam.target) cam.target = target.clone();
     cam.target.copyFrom(target);
     cam.alpha = -this.cameraYaw - Math.PI / 2;
@@ -3242,7 +3258,7 @@ export class Game {
     const origin = this.cityScene.origin;
     this.cityScene.update(dt, performance.now() / 1000, run.status);
     if (run.status === 'cleared') {
-      this.updateRuinWalk(dt);
+      this.updateRuinWalk(dt); this.updateWilds(dt, this.cityScene, this.cityCharPos, origin);
       // Walk to the altar and claim the treasury.
       const d = Math.hypot(this.cityCharPos.x - this.cityScene.points.altar.x, this.cityCharPos.z - this.cityScene.points.altar.z);
       this.ui.prompt(d < 9 ? '<b>The altar</b> — <kbd>E</kbd> take the treasury' : 'The guardian is broken. The treasury waits at the altar.');
@@ -3257,7 +3273,7 @@ export class Game {
       return;
     }
     if (run.status === 'beaten') return;
-    this.updateRuinWalk(dt);
+    this.updateRuinWalk(dt); this.updateWilds(dt, this.cityScene, this.cityCharPos, origin); if (this.updateJaguar(dt)) return;
     const pos = this.cityCharPos, traps = this.ruinTraps;
     if (run.status === 'exploring' || run.status === 'puzzle') {
       for (const e of traps.update(dt, pos)) {
@@ -3265,8 +3281,7 @@ export class Game {
         if (e.kind === 'darts') { this.cityScene.loose(e.z, e.side); this.audio.sfx('sword'); continue; }
         this.audio.sfx('hit'); this.naval.shake = 0.8; if (e.push) Object.assign(pos, this.cityScene.resolve(e.push, run.status));
         this.ui.toast(e.say, 'bad', 3800);
-        if (run.wound(e.hit)) { this.ruinNotes(); this.ui.banner('Your men drag you out'); this.cross(this.world.ship.name, 'You wake on your own deck, bandaged and empty-handed.', () => { adjustMorale(this.world, -6, 'The captain was carried out of the ruins.'); this.finishCity(false); }); return; }
-        this.ruinNotes();
+        if (this.ruinHurt(e.hit)) return;
       }
       const room = ROOMS.filter((z) => pos.z < z).length;
       if (room > run.room) { run.reach(room); this.ui.toast(run.log[run.log.length - 1].text, 'info', 4000); this.ruinNotes(); }
@@ -3274,7 +3289,7 @@ export class Game {
     this.cityScene.showTraps(dt, traps, (at, t) => this.naval.jet(at, t));
     if (run.status === 'exploring' || run.status === 'puzzle') {
       const near = this.cityScene.stelae.find((s) => Math.hypot(pos.x - s.x, pos.z - s.z) < 2.9);
-      this.ui.prompt(near ? (run.puzzle.input.includes(near.g) ? `<b>The ${near.g}</b> \u2014 already pressed` : `<b>The ${near.g}</b> \u2014 <kbd>E</kbd> press the glyph`) : null);
+      this.ui.prompt(near ? (run.puzzle.input.includes(near.g) ? `<b>The ${near.g}</b> \u2014 already pressed` : `<b>The ${near.g}</b> \u2014 <kbd>E</kbd> press the glyph`) : this.jaguar?.state === 'stalk' && this.jaguar.seen ? 'A jaguar. Hold its eye \u00b7 <kbd>F</kbd> fire' : null);
       if (near && this.input.consume('interact') && !run.puzzle.input.includes(near.g)) {
         const res = run.attemptGlyph(near.g); this.cityScene.lightGlyphs(run.puzzle.input);
         if (res.solved) { traps.asleep = true; this.audio.sfx('strike'); this.ui.toast('Stone grinds on stone. The traps fall still, and the door sinks into the ground.', 'gold', 7000); }
@@ -3319,6 +3334,59 @@ export class Game {
     } else if (run.status === 'exploring') {
       this.ui.prompt('Walk deeper into the ruins.');
     }
+  }
+
+  /** A wound taken in the ruins. True if it was one too many. */
+  ruinHurt(hit) {
+    const out = this.cityRun.wound(hit); this.ruinNotes(); if (!out) return false; this.ui.banner('Your men drag you out');
+    this.cross(this.world.ship.name, 'You wake on your own deck, bandaged and empty-handed.', () => { adjustMorale(this.world, -6, 'The captain was carried out of the ruins.'); this.finishCity(false); }); return true;
+  }
+
+  /** The animals of a wild place, and a captain with a pistol among them. True while they have the captain's hands full. */
+  updateWilds(dt, site, pos, base) {
+    const W = site.wilds; this._fadeMuzzle(dt); if (!W) return false; const w = this.world, at = (e) => ({ x: base.x + e.x, y: 1.5, z: base.z + e.z });
+    for (const e of W.update(dt, { player: pos, sneak: this._sneak, spare: this._limp > 0, night: w.isNight(), storm: w.weather.storm || 0, camera: this.camera })) {
+      if (e.kind === 'parrots') this.audio.sfx('parrots', { pos: { ...at(e), y: e.y } });
+      if (e.kind === 'splash') { this.audio.sfx('splash', { pos: at(e) }); this.naval.breaker(base.x + e.x, base.z + e.z, 0, 0.25); }
+      if (e.kind === 'eyes' && !this._eyes) { this._eyes = true; this.ui.toast('That log has eyes. Leave it the width of a boat.', 'info', 5000); }
+      if (e.kind === 'lunge') this.audio.sfx('snarl', { pos: at(e), rate: 0.6 });
+      if (e.kind === 'bite' && pos) { this.audio.sfx('hit'); this.naval.shake = 1; this._limp = 25; const d = Math.hypot(pos.x - e.x, pos.z - e.z) || 1; Object.assign(pos, site.resolve({ x: pos.x + (pos.x - e.x) / d * 1.8, z: pos.z + (pos.z - e.z) / d * 1.8 })); this.ui.toast('It has your boot, and most of the calf inside it. You will not be running for a while.', 'bad', 6500); if (this.cityRun) this.ruinHurt(12); }
+    }
+    if (!pos || this.crossing) return false;
+    const lo = effectiveLoadout(w.player, w.modifiers).firearm, gun = this.wildGun ||= { ammo: lo.shots, reload: 0, out: 0 }, p = this.playerChar;
+    if (gun.reload > 0 && (gun.reload -= dt) <= 0) gun.ammo = lo.shots; if (gun.out > 0 && (gun.out -= dt) <= 0) { p.holsterWeapon?.(); p.setIdleMode?.(); this._ruinPose = null; }
+    const cat = this.mode === 'city' && this.jaguar && !this.jaguar.gone && ['stalk', 'charge'].includes(this.jaguar.state) && this.jaguar.seen, seen = inSights(pos, this.cameraYaw, W.beasts);
+    if (this.input.consume('fireWeapon')) {
+      if (gun.reload > 0) { this.ui.toast('Still ramming the ball home.', 'bad', 1200); return false; }
+      gun.ammo--; if (gun.ammo <= 0) { gun.reload = Math.max(3.5, lo.reload); gun.ammo = 0; } gun.out = 3.5; p.equipWeapon?.('firearm', lo.id); p.drawWeapon?.('firearm'); p.setRotation(this.cameraYaw); p.setCombatStance?.('firearm'); p.playAction?.('pistolFire'); this.audio.sfx('musket');
+      const dir = new Vector3(Math.sin(this.cameraYaw), 0, Math.cos(this.cameraYaw)), from = p.root.position.add(new Vector3(0, 1.45, 0)).add(dir.scale(0.8)); this.spawnMuzzleFlash(from, lo, dir);
+      if (cat) { this.jaguar.flee(); this.audio.sfx('snarl', { pos: at(this.jaguar) }); this.ui.toast('It goes over the wall in one bound. It will not try you again.', 'good', 5000); }
+      else if (seen) { const b = seen.beast, name = GAME[b.kind].name; if (w.rng.next() < shotChance(b.kind, seen.dist, { range: lo.range, running: b.state === 'bolt' })) { W.drop(b); this.ui.toast(`Down goes the ${name}.`, 'good', 2600); } else this.ui.toast(`Bark flies off a tree behind the ${name}.`, 'bad', 2200); }
+      W.alarm(pos.x, pos.z); return true;
+    }
+    const by = W.beasts.find((b) => !b.gone && !b.over && GAME[b.kind] && (b.dead || GAME[b.kind].hands) && Math.hypot(b.x - pos.x, b.z - pos.z) < 2.4), days = (t) => Math.max(1, Math.round(t / ((w.ship.crew || 1) * CREW.foodPerCrewPerDay)));
+    if (by) {
+      const g = GAME[by.kind], full = days(g.food), live = !by.dead;
+      this.ui.prompt(`<b>${live ? 'A turtle' : `The ${g.name}`}</b> \u2014 <kbd>E</kbd> ${live ? 'turn it on its back for the pot' : 'call the men to carry it down'} \u00b7 ${full} day${full === 1 ? '' : 's'}\u2019 meat`);
+      if (this.input.consume('interact')) { if (live) { by.over = true; W.drop(by); setTimeout(() => { if (site.wilds === W && !by.gone) W.take(by); }, 2600); } else W.take(by); w.ship.food = (w.ship.food || 0) + g.food; w.ship.shortWarned = false; adjustMorale(w, 1.5, 'Fresh meat from the shore.'); w.advanceClock(TIME.secondsPerDay / 48); this.audio.sfx('ding'); this.ui.toast(live ? 'It takes two men and a great deal of language. Turtle for the whole ship.' : `The men sling the ${g.name} on an oar and carry it down to the boat. ${full} day${full === 1 ? '' : 's'}\u2019 meat.`, 'good', 5000); by.dead = true; return true; }
+      return true;
+    }
+    if (this.mode === 'treasure' && seen && seen.dist < lo.range * 1.4) { this.ui.prompt(gun.reload > 0 ? 'Reloading\u2026' : `<kbd>F</kbd> shoot the ${GAME[seen.beast.kind].name} \u00b7 ${Math.round(seen.dist / 0.75)} paces \u00b7 <kbd>E</kbd> try the ground here`); return !this.input.isDown('interact'); }
+    return false;
+  }
+
+  /** The cat that owns the ruins. True if it has finished the captain's visit. */
+  updateJaguar(dt) {
+    const j = this.jaguar, s = this.cityScene, pos = this.cityCharPos, status = this.cityRun.status; if (!j || !s?.wilds || status === 'guardian') return false;
+    for (const e of j.update(dt, pos, this.cameraYaw, s.clearRun)) {
+      const at = { x: s.origin.x + j.x, y: 1, z: s.origin.z + j.z };
+      if (e.kind === 'growl') { this.audio.sfx('saw', { pos: at }); if (!this._catWarned) { this._catWarned = true; this.ui.toast('A cough in the trees, like a saw through wet timber. Something is walking with you. Find it, and keep your eyes on it.', 'bad', 8000); } }
+      if (e.kind === 'yield') this.ui.toast('It holds your eye a while, yawns, and is not there any more.', 'info', 4500);
+      if (e.kind === 'charge') this.audio.sfx('snarl', { pos: at });
+      if (e.kind === 'balk') { this.audio.sfx('snarl', { pos: at }); this.ui.toast('You turn and roar at it. It swerves away into the leaves.', 'good', 4000); }
+      if (e.kind === 'maul') { this.audio.sfx('hit'); this.naval.shake = 1.1; Object.assign(pos, s.resolve(e.push, status)); this.ui.toast('It takes you across the shoulders from behind, and is gone before you can stand.', 'bad', 5500); if (this.ruinHurt(e.hit)) return true; }
+    }
+    s.wilds.pose(j, dt); return false;
   }
 
   /** What the captain knows of the door, and how much more they can take. */

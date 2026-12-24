@@ -144,6 +144,12 @@
       "category": "Lore",
       "title": "Tales of the Main",
       "text": "Every settlement in these seas has a story it tells about itself. Pass the time of day with somebody in the street and ask, or ask the landlord. The first hearing goes into your log under Tales, and is told again on the night watch, which lifts the crew. A captain who gathers enough of them becomes one."
+    },
+    {
+      "id": "wilds",
+      "category": "Lore",
+      "title": "Wild Country",
+      "text": "An empty beach is not empty. Deer, hogs and stray cattle feed at the edge of the trees, turtles come up the sand, and what looks like a log by the water may not be one. Hold C to creep: a beast that has not heard you lets you come nearly twice as near. Face it and press F to fire; close and standing is a sure shot, far and running is a waste of powder, and everything in earshot will be gone. Stand over it and press E, and the men will carry it to the boat. A turtle needs no powder, only turning over. In the ruins of the Main something hunts back. You will hear it cough before it comes. Look at it, and it will not."
     }
   ]
 }
