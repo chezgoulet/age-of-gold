@@ -15,9 +15,9 @@ const SURFACE = {
 // Weather: broad stains and wear that no tile repeats, rain streaks down walls,
 // mud splashed up from the street. Written in world space, so nothing lines up.
 class Weathered extends MaterialPluginBase {
-  constructor(material) { super(material, 'GaWeathered', 150, { GAWEATHERED: false }, true, true); }
+  constructor(material, slot) { super(material, 'GaWeathered', 150, { GAWEATHERED: false, GACANVAS: false, GARUST: false }, true, true); this.slot = slot; }
   getClassName() { return 'Weathered'; }
-  prepareDefines(d) { d.GAWEATHERED = true; }
+  prepareDefines(d) { d.GAWEATHERED = true; d.GACANVAS = this.slot === 'cloth'; d.GARUST = this.slot === 'iron'; }
   getCustomCode(type) {
     return type === 'vertex' ? null : {
       CUSTOM_FRAGMENT_DEFINITIONS: `float gwHash(vec2 p) { p = fract(mod(p, 289.0) * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
@@ -29,6 +29,12 @@ class Weathered extends MaterialPluginBase {
         float streak = smoothstep(0.58, 0.9, gwNoise(vec2(u.x * 2.3, u.y * 0.16 + a))) * (1.0 - flat1); w *= 1.0 - 0.24 * streak;
         float mud = smoothstep(3.25, 2.25, q.y + (b - 0.5) * 0.7) * step(1.4, q.y) * (1.0 - flat1); w = mix(w, w * vec3(0.66, 0.58, 0.47), mud * 0.55);
         float worn = smoothstep(0.42, 0.74, a * 0.6 + b * 0.4 + (c - 0.5) * 0.18) * flat1; w = mix(w, w * vec3(0.70, 0.62, 0.50), worn * 0.55);
+        #ifdef GACANVAS
+        vec2 t = u * 620.0; float near = 1.0 - smoothstep(0.8, 2.4, length(fwidth(t))); w = surfaceAlbedo * mix(0.86, 1.06, a * 0.5 + b * 0.5) * mix(0.95, 1.03, c) * (1.0 + near * 0.13 * (sin(t.x) * sin(t.y)));
+        #endif
+        #ifdef GARUST
+        w = mix(surfaceAlbedo, vec3(0.17, 0.075, 0.032), smoothstep(0.5, 0.82, b * 0.6 + c * 0.4) * 0.6) * mix(0.8, 1.2, a);
+        #endif
         surfaceAlbedo = w;
       }`,
     };
@@ -48,10 +54,10 @@ const matCache = new Map();
 export function surfaceMaterial(scene, slot) {
   const key = `${slot}`;
   const hit = matCache.get(key); if (hit && hit.getScene() === scene) return hit;
-  const plain = ['glass', 'iron', 'cloth', 'gilt', 'flame', 'marble', 'lamp'].includes(slot), m = new PBRMaterial(`arch_${slot}`, scene, !plain); if (!plain) m.weather = new Weathered(m);
+  const plain = ['glass', 'gilt', 'flame', 'marble', 'lamp'].includes(slot), m = new PBRMaterial(`arch_${slot}`, scene, !plain); if (!plain) m.weather = new Weathered(m, slot);
   m.metallic = 0; m.roughness = 0.9; m.environmentIntensity = 0.55; m.specularIntensity = 0.7;
   if (slot === 'glass') { m.albedoColor = new Color3(0.012, 0.016, 0.02); m.roughness = 0.14; m.emissiveColor = new Color3(0, 0, 0); m.environmentIntensity = 0.9; }
-  else if (slot === 'iron') { m.albedoColor = new Color3(0.035, 0.035, 0.038); m.metallic = 0.7; m.roughness = 0.5; }
+  else if (slot === 'iron') { m.albedoColor = new Color3(0.085, 0.078, 0.072); m.metallic = 0.35; m.roughness = 0.6; }
   else if (slot === 'cloth') { m.albedoColor = Color3.White(); m.backFaceCulling = false; m.roughness = 0.95; }
   else if (slot === 'gilt') { m.albedoColor = new Color3(0.78, 0.5, 0.16); m.metallic = 0.85; m.roughness = 0.38; m.environmentIntensity = 0.9; }
   else if (slot === 'flame') { m.albedoColor = Color3.Black(); m.emissiveColor = new Color3(3.2, 1.7, 0.55); }
@@ -84,7 +90,7 @@ export class Kit {
     return this.parts.get(slot);
   }
   // Planar polygon (3 or 4 points, any winding) with an outward normal hint.
-  poly(slot, pts, n, tint = WHITE, { uv = null, ao = null } = {}) {
+  poly(slot, pts, n, tint = WHITE, { uv = null, ao = null, round = null } = {}) {
     if (slot === 'timber' && !uv && pts.length === 4) uv = plankUV(pts, pts[0][0] * 3.1 + pts[0][2] * 1.7 + pts[0][1] * 0.3 + pts[2][0]);
     const g = this.part(slot), base = g.p.length / 3, m = SURFACE[slot]?.m || 1;
     const [a, b, c] = pts, e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -98,7 +104,7 @@ export class Kit {
     pts.forEach((q, k) => {
       const X = q[0] * this.c + q[2] * this.s, Z = -q[0] * this.s + q[2] * this.c;
       g.p.push(X + this.x, q[1] + this.y, Z + this.z);
-      g.n.push(N[0] * this.c + N[2] * this.s, N[1], -N[0] * this.s + N[2] * this.c);
+      const M = round ? round[k] : N; g.n.push(M[0] * this.c + M[2] * this.s, M[1], -M[0] * this.s + M[2] * this.c);
       if (uv) g.uv.push(uv[k][0], uv[k][1]);
       else g.uv.push((q[0] * U[0] + q[1] * U[1] + q[2] * U[2]) / m, (q[0] * W[0] + q[1] * W[1] + q[2] * W[2]) / m * (W[1] < 0 ? -1 : 1));
       const s = ao ? ao[k] : 1; g.c.push(tint[0] * s, tint[1] * s, tint[2] * s, 1);
@@ -119,9 +125,9 @@ export class Kit {
     const g = slot === 'timber' ? grainUV(h, 0, cx * 3.1 + cz * 1.7) : null, turn = (k) => g.v0 + (g.v1 - g.v0) * (1 - Math.abs(2 * k / sides - 1)); // a pole: one strip wrapped there and back, so there is no seam
     for (let k = 0; k < sides; k++) {
       const a = (k / sides) * 6.28319, b = ((k + 1) / sides) * 6.28319, m = (a + b) / 2;
-      const P = (t, r, y) => [cx + Math.cos(t) * r, y, cz + Math.sin(t) * r];
+      const P = (t, r, y) => [cx + Math.cos(t) * r, y, cz + Math.sin(t) * r], sl = (r0 - r1) / h, sn = Math.hypot(1, sl), R = (t) => [Math.cos(t) / sn, sl / sn, Math.sin(t) / sn]; // a turned thing is round
       const u = (r0 * 6.28 / sides) / (SURFACE[slot]?.m || 1), v = h / (SURFACE[slot]?.m || 1);
-      this.poly(slot, [P(a, r0, y0), P(b, r0, y0), P(b, r1, y0 + h), P(a, r1, y0 + h)], [Math.cos(m), 0.01, Math.sin(m)], tint, { uv: g ? [[g.u0, turn(k)], [g.u0, turn(k + 1)], [g.u1, turn(k + 1)], [g.u1, turn(k)]] : [[k * u, 0], [(k + 1) * u, 0], [(k + 1) * u, v], [k * u, v]] });
+      this.poly(slot, [P(a, r0, y0), P(b, r0, y0), P(b, r1, y0 + h), P(a, r1, y0 + h)], [Math.cos(m), 0.01, Math.sin(m)], tint, { uv: g ? [[g.u0, turn(k)], [g.u0, turn(k + 1)], [g.u1, turn(k + 1)], [g.u1, turn(k)]] : [[k * u, 0], [(k + 1) * u, 0], [(k + 1) * u, v], [k * u, v]], round: sides > 6 ? [R(a), R(b), R(b), R(a)] : null });
       if (cap && r1 > 0.02) this.poly(slot, [[cx, y0 + h, cz], P(a, r1, y0 + h), P(b, r1, y0 + h)], [0, 1, 0], tint);
     }
   }
@@ -502,7 +508,7 @@ function marketStalls(k, rng, count, wealth, lamps) {
       k.poly('cloth', [[a, H - 0.12 + sag(a), z + d / 2 + 0.5], [e, H - 0.12 + sag(e), z + d / 2 + 0.5], [(a + e) / 2, H - 0.42 + sag(a), z + d / 2 + 0.52]], [0, 0, 1], t);
     }
     for (let b = 0; b < 2; b++) { const bx = x + (b ? 1.3 : -1.4), bz = z - 0.8; k.cyl('cloth', bx, 0, bz, 0.34, 0.24, 0.62, 8, lin('#b39a6c')); k.cyl('cloth', bx, 0.62, bz, 0.12, 0.2, 0.14, 7, lin('#a08a5e')); }
-    if (i % 2 === 0) lamps.push({ x: k.x + x + w / 2, y: TOWN_Y + H - 0.35, z: k.z + z + d / 2, ry: 0 });
+    if (i % 2 === 0) lamps.push({ x: k.x + x + w / 2, y: TOWN_Y + H - 0.35, z: k.z + z + d / 2 + 0.2, ry: 0 }); // hung on the outside of the post
   }
 }
 

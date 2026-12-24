@@ -122,7 +122,7 @@ function createRiggedCharacter(scene, opts, cfg) {
   const texRole = colorKey && charStyles.overrides?.[colorKey]
     ? `tint_${colorKey.replace('#', '')}`
     : kind;
-  const inst = (person && instantiatePerson(scene, person, { id: uid, dye: color }))
+  const inst = (person && instantiatePerson(scene, person, { id: uid, dye: color, kin: name }))
     || instantiateOutfit(scene, outfit, { name: uid, role: texRole, gender, cloneMaterials: true });
   if (!inst || !inst.skeleton) return null;
 

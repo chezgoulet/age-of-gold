@@ -52,19 +52,24 @@ finalWorld=finalWorld*vm;}
 const BASE = `${import.meta.env?.BASE_URL || '/'}assets/world/people/`;
 const lib = { scene: null, index: null, people: new Map(), loading: null };
 
+// Family likeness: one number per person, 0.9 to just under 1, stirred into six face shapes
+// and the tone of skin and hair. Exactly 1 leaves the sculpted face alone (the captain's).
+export const KIN = [10, 73.1, 317.3, 97.9, 211.7, 463.9];
+const KIN_MULT = KIN.map((k) => k.toFixed(1)).join(',');
+export const kinOf = (person, seed) => (person === 'captain' ? 1 : 0.9 + ((Math.imul(seed ^ (seed >>> 13), 1540483477) >>> 8) % 9973) / 99800);
 const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
 // Albedo alpha is a dye mask: 1 undyed .. 0.55 fully dyed (0 is cut away).
 class DyePlugin extends MaterialPluginBase {
-  constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; this.sway = breeze; }
+  constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; this.sway = breeze; this.kin = 1; }
   getClassName() { return 'DyePlugin'; }
   isCompatible() { return true; }
   prepareDefines(d) { d.GADYE = true; d.GAFACE = !!this.face; }
   getSamplers(l) { l.push('gaFaceTex'); }
   getUniforms(lang) {
-    return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }, { name: 'gaFace', size: 4, type: 'vec4' }, { name: 'gaSway', size: 4, type: 'vec4' }], vertex: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;', fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;' };
+    return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }, { name: 'gaFace', size: 4, type: 'vec4' }, { name: 'gaSway', size: 4, type: 'vec4' }, { name: 'gaKin', size: 4, type: 'vec4' }], vertex: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;uniform vec4 gaKin;', fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;uniform vec4 gaKin;' };
   }
   bindForSubMesh(ubo) {
-    ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, this.face?.count || 0); const w = this.weights; ubo.updateFloat4('gaFace', w[0], w[1], w[2], w[3]); const v = this.sway; ubo.updateFloat4('gaSway', v[0], v[1], v[2], v[3]);
+    ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, this.face?.count || 0); const w = this.weights; ubo.updateFloat4('gaFace', w[0], w[1], w[2], w[3]); const v = this.sway; ubo.updateFloat4('gaSway', v[0], v[1], v[2], v[3]); ubo.updateFloat4('gaKin', this.kin, 0, 0, 0);
     if (this.face) ubo.setTexture('gaFaceTex', this.face.tex);
   }
   getCustomCode(type, lang) {
@@ -80,7 +85,17 @@ let fp: u32=u32(vertexInputs.bakedVertexAnimationSettingsInstanced.w+0.5);fw=vec
 #endif
 if (fw.x+fw.y+fw.z+fw.w>0.004) {let fc: i32=i32(uniforms.gaDye.w+0.5);
 for (var k: i32=0;k<4;k++) {let fi: i32=i32(vertexInputs.vertexIndex)+k*fc;
-positionUpdated+=(textureLoad(gaFaceTex,vec2i(fi&255,fi>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*fw[k];}}}
+positionUpdated+=(textureLoad(gaFaceTex,vec2i(fi&255,fi>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*fw[k];}}
+var ks: f32=uniforms.gaKin.x;
+#if defined(INSTANCES) && defined(INSTANCESCOLOR)
+ks=vertexInputs.instanceColor.a;
+#endif
+#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+if (vertexInputs.bakedVertexAnimationSettingsInstanced.w<8388607.0) {ks=1.0;}
+#endif
+if (ks<0.9999) {let kc: i32=i32(uniforms.gaDye.w+0.5);var km: array<f32,6>=array<f32,6>(${KIN_MULT});
+for (var k: i32=0;k<6;k++) {let ki: i32=i32(vertexInputs.vertexIndex)+(k+4)*kc;
+positionUpdated+=(textureLoad(gaFaceTex,vec2i(ki&255,ki>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*(fract((ks-0.9)*km[k])*3.0-1.5);}}}
 #endif
 `, CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 #ifdef GAFACE
@@ -104,7 +119,17 @@ int fp=int(bakedVertexAnimationSettingsInstanced.w+0.5);fw=vec4(float(fp&63),flo
 #endif
 if (fw.x+fw.y+fw.z+fw.w>0.004) {int fc=int(gaDye.w+0.5);
 for (int k=0;k<4;k++) {int fi=gl_VertexID+k*fc;
-positionUpdated+=(texelFetch(gaFaceTex,ivec2(fi&255,fi>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*fw[k];}}}
+positionUpdated+=(texelFetch(gaFaceTex,ivec2(fi&255,fi>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*fw[k];}}
+float ks=gaKin.x;
+#if defined(INSTANCES) && defined(INSTANCESCOLOR)
+ks=instanceColor.a;
+#endif
+#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+if (bakedVertexAnimationSettingsInstanced.w<8388607.0) ks=1.0;
+#endif
+if (ks<0.9999) {int kc=int(gaDye.w+0.5);float km[6]=float[6](${KIN_MULT});
+for (int k=0;k<6;k++) {int ki=gl_VertexID+(k+4)*kc;
+positionUpdated+=(texelFetch(gaFaceTex,ivec2(ki&255,ki>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*(fract((ks-0.9)*km[k])*3.0-1.5);}}}
 #endif
 `, CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 #ifdef GAFACE
@@ -147,11 +172,16 @@ const FLESH = (w) => {
   return `
 #if defined(REFLECTIVITY) && !defined(UNLIT)
 {${f('id')}=surfaceMetallicOrReflectivityColorMap.r;${v2('q')}=${uv}*3770.0;${f('fine')}=1.0-smoothstep(0.7,2.2,length(fwidth(q)));
-${f('cloth')}=1.0-smoothstep(0.08,0.16,id);${f('sk')}=smoothstep(0.87,0.96,id);${f('wet')}=smoothstep(0.64,0.7,id)*(1.0-smoothstep(0.8,0.86,id));
+${f('cloth')}=1.0-smoothstep(0.08,0.16,id);${w ? 'var kv: f32=uniforms.gaKin.x' : 'float kv=gaKin.x'};
+#if defined(INSTANCESCOLOR) && defined(INSTANCES)
+kv=${w ? 'fragmentInputs.' : ''}vColor.a;
+#endif
+${f('own')}=step(kv,0.9999);${f('ka')}=fract((kv-0.9)*37.7)-0.5;${f('kb')}=fract((kv-0.9)*151.3)-0.5;${f('hairy')}=smoothstep(0.38,0.46,id)*(1.0-smoothstep(0.54,0.62,id));${f('sk')}=smoothstep(0.87,0.96,id);${f('wet')}=smoothstep(0.64,0.7,id)*(1.0-smoothstep(0.8,0.86,id));
 ${f('weave')}=sin(q.x+q.y)*0.55+sin(q.x)*sin(q.y)*0.45;${f('pore')}=sin(q.x*0.83+sin(q.y*0.37)*2.0)*sin(q.y*0.71+sin(q.x*0.29)*2.0);
 ${f('blot')}=sin(q.x*0.027+sin(q.y*0.019)*2.0)*sin(q.y*0.031+sin(q.x*0.023)*2.0);${f('rub')}=sin(q.x*0.11+blot*2.0)*sin(q.y*0.13-blot*1.7);
 ${f('grain')}=(1.0+fine*(cloth*weave*0.10+sk*pore*0.05))*(1.0+cloth*(blot*0.11+rub*0.045));${f('sunned')}=cloth*smoothstep(0.35,0.95,normalW.y)*0.16;
 finalDiffuse=mix(finalDiffuse*grain,${V3}(dot(finalDiffuse,${V3}(0.3,0.5,0.2)))*${V3}(1.12,1.08,0.98),sunned);finalAmbient*=grain;
+{${v3('tone')}=mix(${V3}(1.0),${V3}(1.0+ka*0.44+kb*0.10,1.0+ka*0.50-kb*0.07,1.0+ka*0.58-kb*0.14),own*step(0.9,id))*mix(${V3}(1.0),exp2(ka*3.8+0.35)*${V3}(1.0+kb*0.5,1.0,1.0-kb*0.5),own*hairy);finalDiffuse*=tone;finalAmbient*=tone;}
 ${f('iris')}=wet*(1.0-smoothstep(0.10,0.38,dot(surfaceAlbedo,${V3}(0.33,0.34,0.33))));finalDiffuse=mix(finalDiffuse,${V3}(1.7,1.15,0.72)*finalDiffuse.r,iris);finalAmbient=mix(finalAmbient,${V3}(2.0,1.4,0.9)*finalAmbient.r,iris)*(1.0+wet*0.25);
 #if defined(LIGHT1) && defined(DIRLIGHT1)
 {${f('nl')}=dot(normalW,-light1.vLightData.xyz);${f('nv')}=clamp(dot(normalW,viewDirectionW),0.0,1.0);
@@ -197,13 +227,15 @@ export async function loadPeople(scene) {
   lib.scene = scene; lib.people.clear();
   lib.loading = (async () => {
     const [index, faces, shapes] = await Promise.all([fetch(`${BASE}index.json`).then((r) => r.json()), fetch(`${BASE}faces.json`).then((r) => r.json()).catch(() => null), fetch(`${BASE}faces.bin`).then((r) => r.arrayBuffer()).catch(() => null)]);
+    const kin = await fetch(`${BASE}kin.bin`).then((r) => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).catch(() => null);
     lib.index = index;
     await Promise.all(Object.entries(lib.index).map(async ([name, info]) => {
       const c = await LoadAssetContainerAsync(`${BASE}${name}.glb`, scene, { pluginExtension: '.glb' });
       const mat = dress(c.materials[0]), fc = faces?.people[name], head = c.meshes.find((m) => m.name.startsWith('lod0'));
       if (fc && shapes && head?.getTotalVertices() === fc.count) {
-        const rows = Math.ceil(fc.count * 4 / 256), px = new Uint8Array(rows * 1024).fill(128), src = new Int8Array(shapes, fc.offset, fc.count * 16);
+        const rows = Math.ceil(fc.count * 10 / 256), px = new Uint8Array(rows * 1024).fill(128), src = new Int8Array(shapes, fc.offset, fc.count * 16);
         for (let i = 0; i < src.length; i++) px[i] = src[i] + 128;
+        if (kin) { const own = new Int8Array(kin, fc.offset * 1.5, fc.count * 24); for (let i = 0; i < own.length; i++) px[src.length + i] = own[i] + 128; }
         const tex = RawTexture.CreateRGBATexture(px, 256, rows, scene, false, false, Texture.NEAREST_NEAREST); tex.name = `face_${name}`; mat.dyePlugin.face = { tex, count: fc.count };
         mat.dyePlugin.markAllDefinesAsDirty?.(); mat.markDirty?.(true);
       }
@@ -237,7 +269,7 @@ export function personFor(kind, female = false, seed = 0) {
 export function hashSeed(s) { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
 
 /** Live, individually skinned copy. Root faces +Z. */
-export function instantiatePerson(scene, name, { id = name, dye = null } = {}) {
+export function instantiatePerson(scene, name, { id = name, dye = null, kin = id } = {}) {
   const p = lib.people.get(name);
   if (!p || lib.scene !== scene) return null;
   const inst = p.container.instantiateModelsToScene((n) => `${id}_${n}`, false, { doNotInstantiate: true });
@@ -252,7 +284,7 @@ export function instantiatePerson(scene, name, { id = name, dye = null } = {}) {
   // Each live figure owns its material: the face is a uniform.
   let material = p.material.clone(`${id}_mat`); material.dyePlugin = null;
   for (const k of ['albedoTexture', 'bumpTexture', 'metallicTexture', 'emissiveTexture', 'ambientTexture', 'opacityTexture']) if (material[k] && material[k] !== p.material[k]) { material[k].dispose(); material[k] = p.material[k]; } // one set of maps for all
-  material = dress(material); material.dyePlugin.face = p.material.dyePlugin.face; if (dye) material.dyePlugin.dye = dyeColor(dye);
+  material = dress(material); material.dyePlugin.face = p.material.dyePlugin.face; if (dye) material.dyePlugin.dye = dyeColor(dye); material.dyePlugin.kin = kinOf(name, hashSeed(kin));
   root.onDisposeObservable.addOnce(() => { material.dispose(false, false); for (const s of inst.skeletons) s.dispose(); for (const g of inst.animationGroups || []) g.dispose(); });
   mesh.material = material; const face = new Face(hashSeed(id)); material.dyePlugin.weights = face.w; const drape = new Drape(); material.dyePlugin.sway = drape.v;
   return { face, drape, root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
@@ -383,7 +415,7 @@ export class Crowd {
     const size = g.p.info.scale * scale * (0.97 + (seed % 61) / 1000);
     const worn = color || wardrobeDye(kind, name), dye = worn ? dyeColor(worn) : new Color3(1, 1, 1);
     const a = {
-      root, kind, person: who, female: g.p.info.female, isRigged: true, animatedBy: 'baked-clips', group: g, size, dye,
+      root, kind, person: who, female: g.p.info.female, isRigged: true, animatedBy: 'baked-clips', group: g, size, dye, kin: kinOf(who, seed),
       clip: T.idle || Object.values(T)[0], state: 'idle', baseState: 'idle', auto: true, t: (seed % 1000) / 97, speed: 0.92 + (seed % 17) / 100, from: 0, fade: 0, hold: null, distance: 0, frame: 0, pace: 0, px: 0, pz: 0,
       weaponNodes: {}, activeWeapons: { type: null, node: null }, face: new Face(seed),
       setPosition(x, y, z) { root.position.set(x, y, z); }, setRotation(y) { root.rotation.y = y; }, setEnabled(v) { root.setEnabled(!!v); },
@@ -438,7 +470,7 @@ export class Crowd {
       if (l.n >= l.cap) this._grow(l, l.cap * 2);
       g.fix.multiplyToRef(w, w).multiplyToRef(g.unfix, w); w.copyToArray(l.mats, l.n * 16);
       const o = l.n * 4; l.anim[o] = a.frame; l.anim[o + 1] = a.from; l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = l === g.lods[0] ? a.face.pack() : 0;
-      l.dyes[o] = a.dye.r; l.dyes[o + 1] = a.dye.g; l.dyes[o + 2] = a.dye.b; l.dyes[o + 3] = 1;
+      l.dyes[o] = a.dye.r; l.dyes[o + 1] = a.dye.g; l.dyes[o + 2] = a.dye.b; l.dyes[o + 3] = a.kin;
       l.n++; drawn++;
     }
     for (const g of this.groups.values()) for (const { mesh, n } of g.lods) {

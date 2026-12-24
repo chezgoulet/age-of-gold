@@ -97,7 +97,7 @@ export class Herd extends Crowd {
   get near() { return 11; }
   animal(species, name, { scale = 1, tint = 1 } = {}) {
     const s = hashSeed(name), a = this.actor({ name, person: species, scale: scale * (0.92 + (s % 23) / 140) }), T = a.group.vat.table;
-    a.kind = species; a.length = a.group.p.info.length * a.size; a.dye.set(tint, tint, tint); a.auto = false; a.play = (state) => { if (T[state]) a._go(state); }; a._go(T.idle ? 'idle' : T.glide ? 'glide' : 'swim', true);
+    a.kind = species; a.length = a.group.p.info.length * a.size; a.dye.set(tint, tint, tint); a.kin = 1; a.auto = false; a.play = (state) => { if (T[state]) a._go(state); }; a._go(T.idle ? 'idle' : T.glide ? 'glide' : 'swim', true);
     return a;
   }
 }

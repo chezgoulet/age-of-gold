@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { Face, Drape, viseme, setBreeze, breeze } from '../src/render/faces.js';
+import zlib from 'node:zlib';
+import { KIN, kinOf, hashSeed } from '../src/render/people.js';
 import { DuelState } from '../src/sim/duel.js';
 
 const DIR = 'public/assets/world/people/';
@@ -16,6 +18,14 @@ describe('faces', () => {
       for (let i = 0; i < f.count; i++) { jaw = Math.max(jaw, Math.abs(px[i * 4 + 1])); lid = Math.max(lid, Math.abs(px[(f.count + i) * 4 + 1])); }
       expect(jaw, `${name} jaw`).toBeGreaterThan(20); expect(lid, `${name} lids`).toBeGreaterThan(10);
     }
+  });
+  it('gives people who share a body different features, always the same ones', () => {
+    const { people, kin } = JSON.parse(fs.readFileSync(`${DIR}faces.json`)), own = zlib.gunzipSync(fs.readFileSync(`${DIR}kin.bin`)), all = Object.values(people);
+    expect(kin.length).toBe(KIN.length); expect(own.length).toBe(all.reduce((n, p) => n + p.count, 0) * 4 * KIN.length);
+    const ks = Array.from({ length: 60 }, (_, i) => Math.fround(kinOf('sailor', hashSeed(`man${i}`)))); expect(new Set(ks).size).toBeGreaterThan(55);
+    for (const k of ks) { expect(k).toBeGreaterThanOrEqual(0.8999); expect(k).toBeLessThan(0.9999); }
+    for (const m of KIN) { const w = ks.map((k) => ((k - 0.9) * m) % 1); expect(Math.max(...w) - Math.min(...w)).toBeGreaterThan(0.7); }
+    expect(kinOf('sailor', 7)).toBe(kinOf('sailor', 7)); expect(kinOf('captain', 7)).toBe(1);
   });
   it('closes the lips on m, b and p and opens them on vowels', () => {
     expect(viseme('M')).toBe(0); expect(viseme('p')).toBe(0); expect(viseme('a')).toBeGreaterThan(0.5);
