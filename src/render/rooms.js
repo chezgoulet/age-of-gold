@@ -11,6 +11,7 @@ import { Crowd, peopleReady, wardrobeDye } from './people.js';
 import { NATION_UNIFORMS } from '../sim/towns.js';
 import { PropField, propsReady } from './dressing.js';
 import { createFlag } from './flags.js';
+import { gallery, canvasUrl } from './gallery.js';
 
 const TAU = Math.PI * 2, AT = new Vector3(-4000, 170, 3600);
 const OAK = [0.62, 0.45, 0.31], DARK = [0.36, 0.25, 0.17], PALE = [1.05, 0.86, 0.64], WHITEWASH = [0.78, 0.71, 0.58], STONE = [0.72, 0.68, 0.62], IVORY = [1.05, 0.98, 0.86], RED = [0.34, 0.05, 0.05], LINEN = [0.82, 0.76, 0.64];
@@ -235,7 +236,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   if (r.sign) hung(r.sign, drawn(scene, 'innSign', 512, 270, (c, w, h) => { c.fillStyle = '#7d6038'; c.fillRect(0, 0, w, h); c.strokeStyle = '#2a1a0c'; c.lineWidth = 10; c.strokeRect(12, 12, w - 24, h - 24); c.fillStyle = '#1e1208'; c.textAlign = 'center'; const words = r.sign[5]; let s = 72; do { c.font = `700 ${s}px Georgia, serif`; s -= 4; } while (c.measureText(words).width > w - 70 && s > 20); c.fillText(words, w / 2, h / 2 + s / 3); }));
   if (r.chart) hung(r.chart, drawn(scene, 'deskChart', 384, 560, coast), true);
   if (r.plan) hung(r.plan, drawn(scene, 'draught', 512, 256, (c, w, h) => { c.fillStyle = '#dccb9c'; c.fillRect(0, 0, w, h); c.strokeStyle = '#3b2715'; c.lineWidth = 2; for (let j = 0; j < 7; j++) { c.beginPath(); c.moveTo(40, 60 + j * 5); c.quadraticCurveTo(w / 2, 100 + j * 17, w - 40, 50 + j * 4); c.stroke(); } for (let i = 0; i < 22; i++) { c.beginPath(); c.moveTo(50 + i * 19, 62); c.lineTo(50 + i * 19, 130 + Math.sin(i / 21 * Math.PI) * 36); c.stroke(); } for (const x of [150, 270, 390]) { c.beginPath(); c.moveTo(x, 70); c.lineTo(x, 10); c.stroke(); } }), true, r.plan[5]);
-  if (r.portrait) hung(r.portrait, new Texture(`${import.meta.env?.BASE_URL || '/'}assets/world/portraits/${rng.pick(['governor', 'gentleman', 'lady', 'merchant'])}.webp`, scene)); // painted by tools/build-portraits.py
+  if (r.portrait) hung(r.portrait, new Texture(canvasUrl(gallery(port.id, 1)[0]), scene)); // painted by tools/build-portraits.py
   for (const [x, y, z] of r.flags) { const fl = createFlag(scene, port.owner, { width: 1.05, height: 0.66 }); fl.parent = root; fl.position.set(x, y + 0.45, z); fl.rotation.z = -Math.PI / 2; }
 
   // Four lights at most: the window, the fire and two lamps.

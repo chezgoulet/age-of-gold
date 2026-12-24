@@ -132,6 +132,7 @@ class Body:
         s.bones = {x.name: np.array(x.head_local[:]) for x in s.rig.data.bones}; s.tails = {x.name: np.array(x.tail_local[:]) for x in s.rig.data.bones}
         J = s.bones; s.waist = J['spine_01'][2] + 0.02; s.crotch = J['thigh_l'][2] - 0.07; s.knee = J['calf_l'][2]; s.chin = J['head'][2] if 'head' in J else J['neck_01'][2] + 0.09; s.neck = J['neck_01'][2]
         s.k = s.co[[i for i, w in enumerate(s.w) if 'body' in w]][:, 2].max() / 1.72  # build scale
+        s.gums()
         # Limb parameters: 0..1 upper segment, 1..2 lower segment.
         s.arm = np.full(len(s.co), -1.0); s.leg = np.full(len(s.co), -1.0)
         for i, w in enumerate(s.w):
@@ -140,6 +141,23 @@ class Body:
                 if a > 0.4: s.arm[i] = s.seg(s.co[i], J[f'upperarm_{side}'], J[f'lowerarm_{side}'], J[f'hand_{side}'])
                 if l > 0.4: s.leg[i] = s.seg(s.co[i], J[f'thigh_{side}'], J[f'calf_{side}'], J[f'foot_{side}'])
         me = s.obj.data; uvl = me.uv_layers[0].data; s.uv = [tuple(uvl[i].uv) for i in range(len(uvl))]; s.loopstart = [p.loop_start for p in me.polygons]
+
+    def gums(s):
+        """Draw the lining of the mouth in from the cheeks: a thinner face than the model's would let it show through."""
+        fs = [f for f in s.faces if all('body' in s.w[i] for i in f) and max(s.co[i][2] for i in f) > s.neck]; N = np.zeros_like(s.co); near = {}
+        for f in fs:
+            p = s.co[list(f)]; n = np.cross(p[1] - p[0], p[2] - p[0])
+            for i, v in enumerate(f): N[v] += n; near.setdefault(v, set()).update((f[i - 1], f[(i + 1) % len(f)]))
+        N /= np.linalg.norm(N, axis=1)[:, None] + 1e-12; tree = BVHTree.FromPolygons([Vector(c) for c in s.co], fs)
+        inside = {v for v in near if tree.ray_cast(Vector(s.co[v] + N[v] * 1e-4), Vector(N[v]), 0.12)[0] is not None}
+        lips = [v for v in near if 'lips' in s.w[v]]; todo = [v for v in lips if v in inside]; seen = set(todo)
+        while todo:
+            for u in near[todo.pop()]:
+                if u in inside and u not in seen: seen.add(u); todo.append(u)
+        rim = s.co[lips]; mid = rim.mean(0) + np.array([0, 0.03, 0]); moved = 0
+        for v in seen:
+            w = np.clip((np.linalg.norm(rim - s.co[v], axis=1).min() - 0.002) / 0.008, 0, 1) * 0.28; moved += w > 0; s.co[v] = s.co[v] * (1 - w) + mid * w
+        print('@@ gums', len(seen), 'moved', int(moved), 'reach', round(float(np.abs(s.co[list(seen)][:, 0]).max()), 3), 'top', round(float((s.co[list(seen)] - mid)[:, 2].max()), 3))
 
     @staticmethod
     def seg(p, a, b, c):
@@ -634,6 +652,34 @@ def bake(o, name):
     return res
 
 
+def spread(o, tag, keep):
+    """Texels lying under the faces whose material keep() picks."""
+    me = o.data; me.calc_loop_triangles(); uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['atlas'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2) * ATLAS; uv[:, 1] = ATLAS - uv[:, 1]
+    mask = np.zeros((ATLAS, ATLAS), bool)
+    for t in me.loop_triangles:
+        if not keep(tag[me.materials[t.material_index].name]): continue
+        a, b, c = uv[list(t.loops)]; lo = np.floor(np.min([a, b, c], 0)).astype(int); hi = np.ceil(np.max([a, b, c], 0)).astype(int); d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if abs(d) < 1e-9: continue
+        x, y = np.meshgrid(np.arange(max(0, lo[0]), min(ATLAS, hi[0])), np.arange(max(0, lo[1]), min(ATLAS, hi[1]))); px, py = x + 0.5 - a[0], y + 0.5 - a[1]
+        u = (px * (c[1] - a[1]) - (c[0] - a[0]) * py) / d; v = ((b[0] - a[0]) * py - px * (b[1] - a[1])) / d; k = (u >= 0) & (v >= 0) & (u + v <= 1); mask[y[k], x[k]] = True
+    return mask
+
+
+def mend(o, im, tag, sound, others):
+    """Simplifying after the bake leaves a face here and there lying over a notch in its patch, unpainted, which cuts a hole in a cheek. Paint under it."""
+    bad = spread(o, tag, lambda t: t == 'skin') & ~sound & ~others; n = int(bad.sum()); good = sound.copy()
+    while bad.any():  # grow the sound skin inwards
+        ys, xs = np.nonzero(bad); done = []
+        for y, x in zip(ys, xs):
+            w = (slice(max(0, y - 1), y + 2), slice(max(0, x - 1), x + 2)); g = good[w]
+            if g.any(): done.append((y, x, {k: im[k][w][g].mean(0) for k in ('color', 'orm', 'normal', 'ao')}))
+        if not done: break
+        for y, x, f in done:
+            for k, q in f.items(): im[k][y, x] = q
+            im['alpha'][y, x] = 1; bad[y, x] = False; good[y, x] = True
+    return n
+
+
 def save_img(a, size, quality, tmp):
     h, w = a.shape[:2]; c = a.shape[2]; img = bpy.data.images.new('sv', w, h, alpha=c == 4); img.colorspace_settings.name = 'Non-Color'; img.alpha_mode = 'CHANNEL_PACKED'
     b = np.ones((h, w, 4), np.float32); b[..., :c] = np.clip(a, 0, 1); img.pixels.foreach_set(b[::-1].ravel()); img.update()
@@ -869,15 +915,16 @@ def make(name, spec, rig):
         for li in p.loop_indices: uv.data[li].uv *= k
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin=0.003, margin_method='FRACTION'); bpy.ops.object.mode_set(mode='OBJECT')
     im = bake(o, name)
-    orm = im['orm']; ao = np.clip(im['ao'], 0, 1)[..., None]; ao = np.where(np.abs(orm[..., :1] - 0.75) < 0.1, np.maximum(ao, 0.9), ao); ao = np.where(orm[..., :1] > 0.4, np.maximum(ao, 0.78), ao) if loose else ao; # no shadow from a hat that may not be there
-    col = im['color'] * (0.42 + 0.58 * ao); alpha = np.where(im['alpha'] > 0.42, 1.0 - 0.45 * np.clip(im['orm'][..., 2], 0, 1), im['alpha'] * 0.9)[..., None]
-    tmp = os.path.join(OUT, f'.{name}.webp'); imgs = [save_img(np.concatenate([col, alpha], 2), 2048 if spec.get('hero') else 1024, 84, tmp), save_img(im['normal'], 1024, 80, tmp), save_img(orm, 512, 80, tmp)]
+    sound = spread(o, tag, lambda t: t == 'skin'); others = spread(o, tag, lambda t: t != 'skin') & ~sound; mended = 0
     names, parent, G = rig; lods = {}; tris = {}; tags = b''
     for lod, cap in (('lod0', spec.get('tris', 11000) + (2600 if loose else 0)), ('lod1', 2900 if loose else 2400)):
         c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c); n = sum(len(p.vertices) - 2 for p in c.data.polygons)
         if n > cap: bpy.context.view_layer.objects.active = c; m = c.modifiers.new('d', 'DECIMATE'); m.ratio = cap / n; bpy.ops.object.modifier_apply(modifier='d')
-        P, N, U, W, I = arrays(c); tags += bytes(list(c['tags'])); P2, N2, J, W4, D, true = rebind(B, P, N, W, names, parent, G); lods[lod] = (P2, N2, U, J, W4, I); tris[lod] = len(I) // 3; bpy.data.objects.remove(c)
-    path = os.path.join(OUT, name + '.glb'); write_glb(path, lods, imgs, names, parent, G, D)
+        mended += mend(c, im, tag, sound, others); P, N, U, W, I = arrays(c); tags += bytes(list(c['tags'])); P2, N2, J, W4, D, true = rebind(B, P, N, W, names, parent, G); lods[lod] = (P2, N2, U, J, W4, I); tris[lod] = len(I) // 3; bpy.data.objects.remove(c)
+    orm = im['orm']; ao = np.clip(im['ao'], 0, 1)[..., None]; ao = np.where(np.abs(orm[..., :1] - 0.75) < 0.1, np.maximum(ao, 0.9), ao); ao = np.where(orm[..., :1] > 0.4, np.maximum(ao, 0.78), ao) if loose else ao; # no shadow from a hat that may not be there
+    col = im['color'] * (0.42 + 0.58 * ao); alpha = np.where(im['alpha'] > 0.42, 1.0 - 0.45 * np.clip(im['orm'][..., 2], 0, 1), im['alpha'] * 0.9)[..., None]
+    tmp = os.path.join(OUT, f'.{name}.webp'); imgs = [save_img(np.concatenate([col, alpha], 2), 2048 if spec.get('hero') else 1024, 84, tmp), save_img(im['normal'], 1024, 80, tmp), save_img(orm, 512, 80, tmp)]
+    path = os.path.join(OUT, name + '.glb'); print('@@ mended', name, mended); write_glb(path, lods, imgs, names, parent, G, D)
     open(os.path.join(OUT, name + '.tag'), 'wb').write(tags)
     ix = os.path.join(OUT, 'index.json'); idx = json.load(open(ix)) if os.path.exists(ix) else {}
     idx[name] = {'scale': round(true, 4), 'height': round(float(lods['lod0'][0][:, 1].max() * true), 3), 'female': spec['body']['gender'] < 0.5}; json.dump(dict(sorted(idx.items())), open(ix, 'w'), indent=1)

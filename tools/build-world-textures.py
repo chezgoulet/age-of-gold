@@ -56,10 +56,17 @@ def save(img, path, q):
 NEUTRAL = {'plaster': (232, 228, 220), 'plaster_worn': (214, 208, 196), 'plaster_patch': (222, 212, 196), 'painted': (212, 208, 200), 'brick_white': (222, 214, 204)}
 
 
+def silver(img):
+    """Where paint has worn to raw orange pine, let the sun and salt have had it for years."""
+    a = np.asarray(img.convert('RGB'), 'f') / 255; y = a @ np.array([0.3, 0.59, 0.11], 'f'); k = np.clip((a[..., 0] - a[..., 2] - 0.09) / 0.12, 0, 1)[..., None]
+    return Image.fromarray(np.uint8(np.clip(a * (1 - k) + (y[..., None] * np.array([0.80, 0.74, 0.66], 'f')) * k, 0, 1) * 255 + 0.5))
+
+
 def surface(slot, asset, cache):
     m = maps(asset, cache)
     if slot in NEUTRAL:
         m['Diffuse'] = grade(m['Diffuse'], NEUTRAL[slot])
+    if slot == 'painted': m['Diffuse'] = silver(m['Diffuse'])
     base = os.path.join(ROOT, 'tex', slot)
     save(m['Diffuse'], base + '_a.webp', 84)
     save(m['nor_gl'], base + '_n.webp', 88)

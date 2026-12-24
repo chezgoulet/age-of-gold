@@ -12,6 +12,7 @@ import { dugout } from './commons.js';
 import { buildFoliage, plantIsland } from './foliage.js';
 import { rocksReady, scatterRocks } from './rocks.js';
 import { buildTerrain, gridHeight, paintTownMask, terrainParams, terrainReady, coastDistance } from './terrain.js';
+import { gallery, canvasUrl } from './gallery.js';
 
 const TAU = Math.PI * 2, lin = (hex) => { const c = Color3.FromHexString(hex).toLinearSpace(); return [c.r, c.g, c.b]; };
 const mul = (c, k) => c.map((v) => v * k);
@@ -102,9 +103,9 @@ export function buildBallroom(scene, port, daughter) {
   for (const x of [-0.45, 0.85]) for (const z of [7.05, 7.65]) k.beam('gilt', [x, 0.34, z], [x, 0.9, z], 0.05);
   for (const x of [-2, 2.4]) { k.beam('iron', [x, 0.34, 7.1], [x, 1.35, 7.1], 0.03); for (const a of [0, 2.1, 4.2]) k.beam('iron', [x, 0.5, 7.1], [x + Math.cos(a) * 0.25, 0.35, 7.1 + Math.sin(a) * 0.25], 0.025); k.poly('plaster', [[x - 0.24, 1.3, 7.16], [x + 0.24, 1.3, 7.16], [x + 0.24, 1.62, 7.04], [x - 0.24, 1.62, 7.04]], [0, 0.4, 1], ivory); k.poly('timber', [[x - 0.25, 1.29, 7.15], [x + 0.25, 1.29, 7.15], [x + 0.25, 1.63, 7.03], [x - 0.25, 1.63, 7.03]], [0, -0.4, -1], walnut); }
   const meshes = k.build(scene, root, `ball_${port.id}`);
-  const canvases = []; pictures.forEach(([x, y, z, q], i) => { // the family, by tools/build-portraits.py
-    const who = ['governor', 'lady', 'gentleman', 'merchant'][i % 4]; let mt = canvases.find((c) => c.name === `sitter_${who}`);
-    if (!mt) { mt = new StandardMaterial(`sitter_${who}`, scene); mt.diffuseTexture = new Texture(`${import.meta.env?.BASE_URL || '/'}assets/world/portraits/${who}.webp`, scene); mt.specularColor = Color3.Black(); mt.emissiveColor = new Color3(0.1, 0.09, 0.08); canvases.push(mt); }
+  const canvases = [], sitters = gallery(port.id, pictures.length); pictures.forEach(([x, y, z, q], i) => { // the family, by tools/build-portraits.py
+    const who = sitters[i]; let mt = canvases.find((c) => c.name === `sitter_${who}`);
+    if (!mt) { mt = new StandardMaterial(`sitter_${who}`, scene); mt.diffuseTexture = new Texture(canvasUrl(who), scene); mt.specularColor = Color3.Black(); mt.emissiveColor = new Color3(0.1, 0.09, 0.08); canvases.push(mt); }
     const m = MeshBuilder.CreatePlane('ballPortrait', { width: 1.24, height: 1.66 }, scene); m.material = mt; m.parent = root; m.position.set(x, y, z); m.rotation.y = Math.PI + q * Math.PI / 2; m.isPickable = false; m.metadata = { noMerge: true };
   });
   if (propsReady()) {

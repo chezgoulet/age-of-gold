@@ -121,9 +121,10 @@ function stocks(k) {
 
 function bed(k, r) { // stone kerb, with a seat's height all round
   const n = 18; for (let i = 0; i < n; i++) {
-    const a = i / n * TAU, b = (i + 0.97) / n * TAU, m = (a + b) / 2, g = 0.85 + (i * 5 % 7) * 0.04, c = [g, g * 0.97, g * 0.92], Q = (t, q, y) => [Math.cos(t) * q, y, Math.sin(t) * q];
+    const a = i / n * TAU, b = (i + 1) / n * TAU, m = (a + b) / 2, g = 0.85 + (i * 5 % 7) * 0.04, c = [g, g * 0.97, g * 0.92], Q = (t, q, y) => [Math.cos(t) * q, y, Math.sin(t) * q];
     k.poly('ashlar', [Q(a, r, -0.1), Q(b, r, -0.1), Q(b, r, 0.44), Q(a, r, 0.44)], [Math.cos(m), 0, Math.sin(m)], c); k.poly('ashlar', [Q(a, r - 0.36, 0.44), Q(b, r - 0.36, 0.44), Q(b, r + 0.03, 0.44), Q(a, r + 0.03, 0.44)], [0, 1, 0], c.map((v) => v * 1.15)); k.poly('ashlar', [Q(a, r - 0.36, 0.2), Q(b, r - 0.36, 0.2), Q(b, r - 0.36, 0.44), Q(a, r - 0.36, 0.44)], [-Math.cos(m), 0, -Math.sin(m)], c.map((v) => v * 0.6));
   }
+  for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, q = r - 0.34, y = (t) => 0.26 + Math.sin(t * 3 + r) * 0.03; k.poly('plaster_patch', [[0, 0.36, 0], [Math.cos(a) * q, y(a), Math.sin(a) * q], [Math.cos(b) * q, y(b), Math.sin(b) * q]], [0, 1, 0], [0.13, 0.085, 0.055]); } // earth, heaped to the trunk
 }
 
 const PAINT = [[0.16, 0.3, 0.36], [0.42, 0.12, 0.09], [0.5, 0.46, 0.36], [0.12, 0.2, 0.13]];

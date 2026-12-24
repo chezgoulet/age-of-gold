@@ -189,7 +189,8 @@ worldPos.xyz+=vec3(gaSway.x*cw+sin(ph)*fl,length(gaSway.xy)*cw*0.3,gaSway.y*cw+c
 const EYE = (w) => `
 #if defined(REFLECTIVITY)
 {${w ? 'let' : 'float'} wet${w ? ': f32' : ''}=smoothstep(0.64,0.7,surfaceMetallicOrReflectivityColorMap.r)*(1.0-smoothstep(0.8,0.86,surfaceMetallicOrReflectivityColorMap.r));
-metallicRoughness.g=mix(metallicRoughness.g,0.07,wet);}
+metallicRoughness.g=mix(metallicRoughness.g,0.07,wet);
+${w ? 'let' : 'float'} lock${w ? ': f32' : ''}=smoothstep(0.38,0.46,surfaceMetallicOrReflectivityColorMap.r)*(1.0-smoothstep(0.54,0.62,surfaceMetallicOrReflectivityColorMap.r));metallicRoughness.g=mix(metallicRoughness.g,0.86,lock);}
 #endif
 `;
 const FLESH = (w) => {
@@ -210,6 +211,15 @@ finalDiffuse=mix(finalDiffuse*grain,${V3}(dot(finalDiffuse,${V3}(0.3,0.5,0.2)))*
 {${f('sky')}=dot(finalAmbient,${V3}(0.333))/(dot(surfaceAlbedo,${V3}(0.333))+0.004);${f('graze')}=1.0-clamp(dot(normalW,viewDirectionW),0.0,1.0);
 ${f('deep')}=1.0+sk*1.1*(1.0-smoothstep(0.03,0.20,dot(surfaceAlbedo,${V3}(0.333))));finalDiffuse*=deep;finalAmbient*=deep*(1.0+sk*(0.14+0.30*clamp(0.5-0.5*normalW.y,0.0,1.0)));finalAmbient+=sk*min(sky,3.0)*(0.020+0.085*graze*graze*graze)*${V3}(0.94,0.97,1.0)*(0.75+0.25*normalW.y);}
 ${f('iris')}=wet*(1.0-smoothstep(0.10,0.38,dot(surfaceAlbedo,${V3}(0.33,0.34,0.33))));finalDiffuse=mix(finalDiffuse,${V3}(1.7,1.15,0.72)*finalDiffuse.r,iris);finalAmbient=mix(finalAmbient,${V3}(2.0,1.4,0.9)*finalAmbient.r,iris)*(1.0+wet*0.25);
+// Hair: dark between the locks, and a band of light that lies across the strands, not a wet spot.
+${f('strand')}=sin(q.x*0.31+sin(q.y*0.05)*1.5)*0.5+sin(q.x*0.87+q.y*0.03)*0.3+sin(q.y*0.29+sin(q.x*0.05)*1.5)*0.2;
+finalDiffuse*=1.0+hairy*strand*0.24;finalAmbient*=1.0+hairy*strand*0.24;
+#if defined(LIGHT1) && defined(DIRLIGHT1)
+{${v3('lie')}=normalize(${V3}(0.0,1.0,0.0)-normalW*normalW.y+${V3}(0.001,0.0,0.0)+normalW*strand*0.10);${v3('hv')}=normalize(viewDirectionW-light1.vLightData.xyz);
+${f('th')}=dot(lie,hv);${f('across')}=sqrt(max(0.0,1.0-th*th));${f('face1')}=smoothstep(-0.15,0.45,dot(normalW,-light1.vLightData.xyz));
+${f('litH')}=clamp(dot(finalDiffuse,${V3}(0.333))/(dot(surfaceAlbedo*light1.vLightDiffuse.rgb,${V3}(0.333))*0.08+0.001),0.0,1.0);
+finalDiffuse+=hairy*face1*litH*light1.vLightDiffuse.rgb*(pow(across,90.0)*0.014*${V3}(1.0,0.95,0.88)+pow(across,18.0)*surfaceAlbedo*0.10);}
+#endif
 #if defined(LIGHT1) && defined(DIRLIGHT1)
 {${f('nl')}=dot(normalW,-light1.vLightData.xyz);${f('nv')}=clamp(dot(normalW,viewDirectionW),0.0,1.0);
 ${f('band')}=smoothstep(-0.42,0.04,nl)*(1.0-smoothstep(0.04,0.58,nl));${v3('sun')}=light1.vLightDiffuse.rgb;
