@@ -62,6 +62,8 @@ const LOOK = ['577.3', '739.1'], BARE = '0.36';
 const KIN_MULT = KIN.map((k) => k.toFixed(1)).join(',');
 export const kinOf = (person, seed) => (person === 'captain' ? 1 : 0.9 + ((Math.imul(seed ^ (seed >>> 13), 1540483477) >>> 8) % 9973) / 99800);
 const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
+/** Where the face in conversation is, and how much light is held up to it: x, y, z, strength. */
+export const portraitLight = [0, 0, 0, 0];
 // Albedo alpha is a dye mask: 1 undyed .. 0.55 fully dyed (0 is cut away).
 class DyePlugin extends MaterialPluginBase {
   constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; this.sway = breeze; this.kin = 1; }
@@ -70,10 +72,10 @@ class DyePlugin extends MaterialPluginBase {
   prepareDefines(d) { d.GADYE = true; d.GAFACE = !!this.face; }
   getSamplers(l) { l.push('gaFaceTex'); }
   getUniforms(lang) {
-    return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }, { name: 'gaFace', size: 4, type: 'vec4' }, { name: 'gaSway', size: 4, type: 'vec4' }, { name: 'gaKin', size: 4, type: 'vec4' }], vertex: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;uniform vec4 gaKin;', fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;uniform vec4 gaKin;' };
+    return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }, { name: 'gaFace', size: 4, type: 'vec4' }, { name: 'gaSway', size: 4, type: 'vec4' }, { name: 'gaKin', size: 4, type: 'vec4' }, { name: 'gaTalk', size: 4, type: 'vec4' }], vertex: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;uniform vec4 gaKin;uniform vec4 gaTalk;', fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;uniform vec4 gaKin;uniform vec4 gaTalk;' };
   }
   bindForSubMesh(ubo) {
-    ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, this.face?.count || 0); const w = this.weights; ubo.updateFloat4('gaFace', w[0], w[1], w[2], w[3]); const v = this.sway; ubo.updateFloat4('gaSway', v[0], v[1], v[2], v[3]); ubo.updateFloat4('gaKin', this.kin, 0, 0, 0);
+    ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, this.face?.count || 0); const w = this.weights; ubo.updateFloat4('gaFace', w[0], w[1], w[2], w[3]); const v = this.sway; ubo.updateFloat4('gaSway', v[0], v[1], v[2], v[3]); ubo.updateFloat4('gaKin', this.kin, 0, 0, 0); ubo.updateFloat4('gaTalk', portraitLight[0], portraitLight[1], portraitLight[2], portraitLight[3]);
     if (this.face) ubo.setTexture('gaFaceTex', this.face.tex);
   }
   getCustomCode(type, lang) {
@@ -233,6 +235,13 @@ ${f('band')}=smoothstep(-0.42,0.04,nl)*(1.0-smoothstep(0.04,0.58,nl));${v3('sun'
 ${f('lit')}=clamp(dot(finalDiffuse,${V3}(0.333))/(dot(surfaceAlbedo*sun,${V3}(0.333))*0.08+0.001),0.0,1.0);
 finalDiffuse+=sk*band*(0.08+0.92*lit)*surfaceAlbedo*sun*${V3}(0.054,0.021,0.012);
 finalDiffuse+=(sk*0.05+cloth*0.035)*pow(1.0-nv,3.0)*surfaceAlbedo*sun*(0.4+0.6*lit);}
+#endif
+// A face in conversation has light held up to its shadows, in proportion to the day; what the sun lights is left alone.
+#if defined(LIGHT1) && defined(DIRLIGHT1)
+{${w ? 'let talk: vec4f=uniforms.gaTalk;let at: vec3f=fragmentInputs.vPositionW;' : 'vec4 talk=gaTalk;vec3 at=vPositionW;'}if (talk.w>0.001) {
+${f('got')}=dot(finalDiffuse+finalAmbient,${V3}(0.333))/(dot(surfaceAlbedo,${V3}(0.333))+0.004);
+${f('want')}=max(dot(light1.vLightDiffuse.rgb,${V3}(0.333))*0.17,0.34)*(0.62+0.38*dot(normalW,normalize(viewDirectionW+${V3}(0.0,0.7,0.0))));
+${f('gain')}=1.0+talk.w*(1.0-smoothstep(0.22,0.6,distance(at,talk.xyz)))*0.8*max(0.0,want-got)/max(got,0.01);finalDiffuse*=gain;finalAmbient*=gain;}}
 #endif
 {${v3('h')}=normalize(viewDirectionW*1.15+${V3}(0.22,0.9,0.12));finalDiffuse+=${V3}(0.9,0.95,1.0)*wet*pow(max(dot(normalW,h),0.0),420.0)*(dot(finalDiffuse+finalAmbient,${V3}(0.6))+0.05)*5.0;}}
 #endif

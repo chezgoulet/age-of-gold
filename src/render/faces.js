@@ -19,7 +19,9 @@ export class Face {
     if (this.line) {
       const l = this.line; l.at += dt; const k = l.at / l.dur * l.text.length, i = Math.floor(k);
       if (i >= l.text.length) this.line = null;
-      else { const a = viseme(l.text[i]), b = viseme(l.text[i + 1] || ' '); jaw = a + (b - a) * (k - i); smile += /[ei]/i.test(l.text[i]) ? 0.25 : 0; brow = l.text.indexOf('?', i) >= 0 && l.text.length - i < 14 ? 0.8 : 0.25 * Math.max(0, Math.sin(this.t * 1.7)); }
+      else { const a = viseme(l.text[i]), b = viseme(l.text[i + 1] || ' '); jaw = a + (b - a) * (k - i); smile += /[ei]/i.test(l.text[i]) ? 0.25 : 0;
+        // Brows go up on a question, and jump at the start of each clause.
+        const from = Math.max(l.text.lastIndexOf('.', i), l.text.lastIndexOf(',', i), l.text.lastIndexOf('?', i)) + 1, into = (i - from) * l.dur / l.text.length, q = l.text.indexOf('?', i); brow = q >= 0 && q - i < 14 ? 0.8 : 0.6 * Math.max(0, 1 - Math.abs(into - 0.25) / 0.3); }
     } else if (talking) {
       const phrase = Math.sin(this.t * 0.9) + Math.sin(this.t * 0.37 + 2); // sentences with breaths between
       if (phrase > -0.4) { jaw = 0.46 * Math.abs(Math.sin(this.t * 8.3) * Math.sin(this.t * 3.1 + 1)); brow = 0.4 * Math.max(0, Math.sin(this.t * 1.3)); }

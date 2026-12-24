@@ -23,7 +23,7 @@ COMB = {'captain': 'tied', 'sailor': 'tied', 'merchant': 'tied', 'gentleman': 't
         'pirate': 'long', 'buccaneer': 'long', 'kalinago': 'long', 'islander': 'long', 'topman': 'short', 'docker': 'short', 'smith': 'short', 'publican': 'short', 'carpenter': 'short',
         'fisher': 'short', 'beggar': 'short', 'boy': 'short', 'market': 'curl'}
 CLUBBED = {'sailor'}
-BLEMISH = {'kalinago': (-.046, -.010, -.140, -.121)}  # x and y under the crown, metres
+BLEMISH = {'kalinago': (-.048, -.008, -.144, -.119)}  # x and y under the crown, metres
 SOFT = {'sailor', 'pirate', 'smith', 'maid', 'market', 'goodwife'}  # caps and kerchiefs without a brim
 KIND = {5126: 'f4', 5123: 'u2', 5125: 'u4', 5121: 'u1'}
 WIDE = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
@@ -123,7 +123,7 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
     # Nor out of brows, lashes or a stray painted fleck on the cheek.
     crowded = np.array(tree.query_ball_point(p, .008, workers=-1, return_length=True)); thick = crowded > np.median(crowded[hair]) * .3
     face = (np.abs(p[:, 0]) < .062) & (p[:, 1] < skin_top - .06) & (p[:, 2] > mid[2] + .03); clear &= thick & ~face; rim &= clear
-    edge, crown = pick(rim, 420, .0022), pick(hair & ~under & ~buried & thick & ~face, 420, .006)
+    edge, crown = pick(rim, 640, .0018), pick(hair & ~under & ~buried & thick & ~face, 420, .006)
     V, M, W, F, C, G = [], [], [], [], [], []; at = 0
     for group, isrim in ((edge, True), (crown, False)):
         if not len(group): continue
@@ -149,6 +149,54 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
     return tuple(np.concatenate(x) for x in (V, M, W, F, C, G))
 
 
+def edge(P, N, U, T, img, mr):
+    """The paint goes nearly black where hair meets skin. Give it the colour of the hair just behind."""
+    top = P[look(mr, U)[:, 0] > .9][:, 1].max(); T = T[P[T][..., 1].mean(1) > top - .34]; f, b = scatter(P, T, .0006, np.random.default_rng(3)); s, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), np.einsum('ij,ijk->ik', b, U[T[f]]); k, c = look(mr, uv)[:, 0], look(img, uv); hair = (np.abs(k - .5) < .1) & (c[:, 3] > .42); skin = (k > .9) & (c[:, 3] > .42)
+    if hair.sum() < 500: return
+    d = cKDTree(s[skin]).query(s, distance_upper_bound=.03, workers=-1)[0]; deep = hair & (d > .008); fringe = hair & (d < .009); h, w = img.shape[:2]
+    if deep.sum() < 300: return
+    near = c[deep][cKDTree(s[deep]).query(s[fringe], k=32, workers=-1)[1]][..., :3]; lum = near.mean(2); fair = np.take_along_axis(near, np.argsort(lum, 1)[:, 20][:, None, None], 1)[:, 0]; k = np.clip((.009 - d[fringe]) / .004, 0, 1)[:, None] * .85; dark = c[fringe][:, :3].mean(1) < fair.mean(1)
+    acc, n = np.zeros((h * w, 3)), np.zeros(h * w); i = (uv[fringe][:, 1] % 1 * h).astype(int) * w + (uv[fringe][:, 0] % 1 * w).astype(int); new = c[fringe][:, :3] * (1 - k) + fair * k; i, new = i[dark], new[dark]; np.add.at(acc, i, new); np.add.at(n, i, 1); hit = n > 0; img.reshape(-1, 4)[hit, :3] = acc[hit] / n[hit, None]
+
+
+def brows(P, N, U, T, img, mr, tag, rng):
+    """Eyebrows as hairs: find the painted ones, thin their paint, and grow short hairs along them."""
+    every = T; top = P[look(mr, U)[:, 0] > .9][:, 1].max(); c = P[T].mean(1); T = T[(tag[T] == 0).all(1) & (look(mr, U[T].mean(1))[:, 0] > .9) & (N[T][..., 2].mean(1) > .25) & (c[:, 1] > top - .13) & (c[:, 1] < top - .06) & (np.abs(c[:, 0]) < .062)]
+    f, b = scatter(P, T, .00035, rng); s, m, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), unit(np.einsum('ij,ijk->ik', b, N[T[f]])), np.einsum('ij,ijk->ik', b, U[T[f]]); eye = np.abs(look(mr, U)[:, 0] - .75) < .06; e = P[eye & (P[:, 2] > P[T][..., 2].max() - .05) & (np.abs(P[:, 0]) < .05) & (P[:, 1] > top - .15) & (P[:, 1] < top - .08)]
+    if len(e) < 20: print('no eyes found'); return None
+    ey, ex = np.median(e[:, 1]), np.median(np.abs(e[:, 0])); col = look(img, uv)[:, :3]; lum = col.mean(1); some = rng.permutation(len(s))[:len(s) // 25]; far = some[cKDTree(s[some]).query(s, k=48, workers=-1)[1]]; plain = np.percentile(lum[far], 75, 1)
+    # One arc for both sides, fitted to the paint: height over the eye against distance from the nose.
+    x, y = np.abs(s[:, 0]), s[:, 1] - ey; ink = (y > .009) & (y < .027) & (x > ex - .020) & (x < ex + .020) & (lum < plain * .84); fit = lambda t: np.stack([np.ones_like(t), t, t * t], 1); bow = np.array([.0165, .02, -14.])
+    if ink.sum() > 60:
+        X, Y = fit(x[ink] - ex), y[ink]; w = 1 / (1 + ((Y - X @ bow) / .003) ** 2)  # start near the usual place: a painted fringe is not a brow
+        for _ in range(8): bow = np.linalg.solve(X.T @ (X * w[:, None]) + np.diag([2, 2e-3, 2e-6]), X.T @ (Y * w) + np.array([2, 2e-3, 2e-6]) * [.0165, .02, -14.]); w = 1 / (1 + ((Y - X @ bow) / .003) ** 2)
+    off = y - fit(x - ex) @ bow; u = (x - ex + .020) / .042; within = (u > 0) & (u < 1); thick = .0032 * np.clip(u / .10, .35, 1) * np.clip((1 - u) / .55, .25, 1); keep, cell = [], set()
+    for a in rng.permutation(np.flatnonzero(within & (np.abs(off) < thick))):
+        q = tuple((s[a] / .0010).astype(int))
+        if q not in cell: cell.add(q); keep.append(a)
+    keep = np.array(keep[:420], int)
+    # Every blotch of paint goes most of the way to the skin beside it.
+    near = col[far]; o = np.argsort(near.mean(2), 1)[:, int(near.shape[1] * .7)]; fair = near[np.arange(len(s)), o]; k = (np.clip((plain * .97 - lum) / (plain * .10), 0, 1) * np.clip((.0085 + .006 * (u < .35) - np.abs(off)) / .002, 0, 1) * np.clip(np.minimum(u + .5, 1.2 - u) / .05, 0, 1) * np.clip((y - .0075) / .002, 0, 1) * .85)[:, None]; h, w = img.shape[:2]; j = (uv[:, 1] % 1 * h).astype(int) * w + (uv[:, 0] % 1 * w).astype(int); hit = k[:, 0] > .02; acc, n = np.zeros((h * w, 3)), np.zeros(h * w)
+    np.add.at(acc, j[hit], (col * (1 - k) + fair * k)[hit]); np.add.at(n, j[hit], 1); on = n > 0; img.reshape(-1, 4)[on, :3] = acc[on] / n[on, None]
+    # The hairs take their colour from the darker part of the head's own hair.
+    Q = every[np.abs(look(mr, U[every].mean(1))[:, 0] - .5) < .08]
+    if len(Q) < 200: print('no hair to match'); return None
+    hf, hb = scatter(P, Q, .0015, rng); hu = np.einsum('ij,ijk->ik', hb, U[Q[hf]]); hc = look(img, hu); good = hc[:, 3] > .9; hu, hl = hu[good], hc[good][:, :3].mean(1); pickd = np.flatnonzero((hl > np.percentile(hl, 12)) & (hl < np.percentile(hl, 40)))
+    r = len(keep); q = s[keep]; g = m[keep]; side = np.sign(q[:, 0])[:, None]; u = np.clip(u[keep], 0, 1)[:, None]; way = np.concatenate([side * (.35 + u), .95 - 1.25 * u, np.zeros((r, 1))], 1) + rng.normal(0, .16, (r, 3)); way = unit(way - g * (way * g).sum(1, keepdims=True)); across = unit(np.cross(way, g)); L = (rng.uniform(.0045, .0075, r)[:, None] * (1 - .35 * u)); wide = rng.uniform(.00016, .00028, r)[:, None]; rows = []
+    for t, k in ((0, .8), (.35, 1), (.7, .75), (1, .08)): c = q + way * L * t + g * (.0002 + .0010 * np.sin(np.pi * min(1, t * .9 + .05))) - g * .0004 * (t > .9); rows += [c - across * wide * k, c + across * wide * k]
+    V = np.stack(rows, 1).reshape(-1, 3); quad = np.array([[2 * k, 2 * k + 1, 2 * k + 3, 2 * k, 2 * k + 3, 2 * k + 2] for k in range(3)]).reshape(-1, 3); F = (quad[None] + (np.arange(r) * 8)[:, None, None]).reshape(-1, 3); body = np.unique(T)
+    return V.astype('f4'), np.repeat(g, 8, 0), np.repeat(hu[rng.choice(pickd, r)], 8, 0), F, np.repeat(body[cKDTree(P[body]).query(q)[1]], 8), np.zeros(r * 8, 'i1')
+
+
+def maw(P, U, T, img, mr):
+    """The inside of the mouth is dark; the bake left it as pale as a cheek."""
+    top = P[look(mr, U)[:, 0] > .9][:, 1].max(); T = T[look(mr, U[T].mean(1))[:, 0] > .9]; e = P[(np.abs(look(mr, U)[:, 0] - .75) < .06) & (np.abs(P[:, 0]) < .05) & (P[:, 1] > top - .15) & (P[:, 1] < top - .08)]
+    if len(e) < 20: return
+    ey = np.median(e[:, 1]); c = P[T].mean(1); front = P[T][..., 2].max(); T = T[(np.abs(c[:, 0]) < .03) & (c[:, 1] > ey - .09) & (c[:, 1] < ey - .052) & (c[:, 2] > front - .09)]; f, b = scatter(P, T, .0003, np.random.default_rng(5)); s, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), np.einsum('ij,ijk->ik', b, U[T[f]])
+    cell = ((s[:, 0] + .05) / .0012).astype(int) * 1000 + ((s[:, 1] - ey + .1) / .0012).astype(int); face = np.full(cell.max() + 1, -9.); np.maximum.at(face, cell, s[:, 2]); deep = face[cell] - s[:, 2]; k = np.clip((deep - .0035) / .003, 0, 1)[:, None] * .92; h, w = img.shape[:2]; hit = k[:, 0] > 0
+    y, x = (uv[hit][:, 1] % 1 * h).astype(int), (uv[hit][:, 0] % 1 * w).astype(int); img[y, x, :3] = img[y, x, :3] * (1 - k[hit]) + np.array([.16, .045, .04]) * k[hit]
+
+
 def scatter(P, T, gap, rng):
     """Even random points over some triangles: which triangle, and where in it."""
     c = P[T]; area = np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1) / 2; f = rng.choice(len(T), int(area.sum() / gap ** 2) + 1, p=area / area.sum()); return f, rng.dirichlet((1, 1, 1), len(f))
@@ -166,7 +214,7 @@ def chart(U, T, value, size):
 
 def mirror(P, N, U, T, img, mr, box, rng):
     """Heal a blemish on one cheek, paint and shape both, with the same place on the other."""
-    top = P[look(mr, U)[:, 0] > .9][:, 1].max(); c = P[T].mean(1); T = T[(look(mr, U[T].mean(1))[:, 0] > .9) & (c[:, 2] > .06) & (c[:, 1] > top - .2)]; f, b = scatter(P, T, .00022, rng); s, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), np.einsum('ij,ijk->ik', b, U[T[f]])
+    top = P[look(mr, U)[:, 0] > .9][:, 1].max(); c = P[T].mean(1); T = T[(np.abs(look(mr, U[T].mean(1))[:, 0] - .75) > .1) & (c[:, 2] > .09) & (c[:, 1] > top - .2)]; f, b = scatter(P, T, .00022, rng); s, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), np.einsum('ij,ijk->ik', b, U[T[f]])
     x0, x1, y0, y1 = box; bad = (s[:, 0] > x0) & (s[:, 0] < x1) & (s[:, 1] - top > y0) & (s[:, 1] - top < y1); d, i = cKDTree(s).query(s[bad] * [-1, 1, 1], k=9); fair = look(img, uv)[:, :3][i].mean(1); h, w = img.shape[:2]
     edge = np.clip(np.minimum.reduce([s[bad][:, 0] - x0, x1 - s[bad][:, 0], s[bad][:, 1] - top - y0, y1 - s[bad][:, 1] + top]) / .003, 0, 1)[:, None]; y, x = (uv[bad][:, 1] % 1 * h).astype(int), (uv[bad][:, 0] % 1 * w).astype(int); img[y, x, :3] = img[y, x, :3] * (1 - edge) + fair * edge
     n = unit(np.einsum('ij,ijk->ik', b, N[T[f]])); v = np.unique(T); v = v[(P[v, 0] > x0) & (P[v, 0] < x1) & (P[v, 1] - top > y0) & (P[v, 1] - top < y1)]; out = n[:, 2] > .2; d, i = cKDTree(s[out]).query(P[v] * [-1, 1, 1], k=9)
@@ -213,7 +261,12 @@ def main():
                 far4 = far.reshape(-1, 4); T1 = g.get(next(m for m in g.j['meshes'] if m['name'].startswith('lod1'))['primitives'][0]['indices']).reshape(-1, 3).astype(int)
                 for P_, U_, T_, t_ in ((P0, U0, tri, tag), (P1, U1, T1, far4[:, 3])):
                     q = T_[(np.abs(look(mr, U_[T_].mean(1))[:, 0] - .5) < .1) & (P_[T_][..., 2].min(1) < behind)].ravel(); t_[q[t_[q] == 0]] = 2
+            skin = g.image(pbr['baseColorTexture']); edge(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture'])); g.paint(pbr['baseColorTexture'], skin)
             got = grow(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, g.image(pbr['baseColorTexture']), g.image(pbr['metallicRoughnessTexture']), tag, COMB[name], np.random.default_rng(len(name) * 977 + n0)) if name in COMB else None
+            skin = g.image(pbr['baseColorTexture']); mr = g.image(pbr['metallicRoughnessTexture']); hairs = brows(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, mr, tag, dice)
+            maw(data['POSITION'], data['TEXCOORD_0'], tri, skin, mr)
+            if hairs: got = tuple(np.concatenate([a, b + (len(got[0]) if i == 3 else 0)]) for i, (a, b) in enumerate(zip(got, hairs))) if got else hairs; print(name, 'brow hairs', len(hairs[0]) // 8)
+            g.paint(pbr['baseColorTexture'], skin)
             if name in SOFT:
                 P0 = data['POSITION'] = data['POSITION'].copy(); mr = g.image(pbr['metallicRoughnessTexture']); skin = P0[look(mr, data['TEXCOORD_0'])[:, 0] > .9]; head = skin[skin[:, 1] > skin[:, 1].max() - .16]
                 V, M, F, C = hem(P0, data['NORMAL'], tri, tag, np.array([0, 0, (head[:, 2].min() + head[:, 2].max()) / 2 - .015])); base = n0 + (len(got[0]) if got else 0)

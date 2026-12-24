@@ -51,6 +51,19 @@ export function stallSpots(b, count) {
 
 const Y = 2.2, PRODUCE = ['apple', 'lime', 'pomegranate', 'potato', 'onion'];
 
+// How wide and tall each is, and the size it is sold at.
+const FRUIT = { apple: { d: 0.1, h: 0.084, k: 1 }, lime: { d: 0.049, h: 0.06, k: 1.35 }, pomegranate: { d: 0.09, h: 0.09, k: 1 }, potato: { d: 0.09, h: 0.07, k: 1 }, onion: { d: 0.085, h: 0.08, k: 1 } };
+
+/** Fruit heaped in a basket of half-width `a`, half-depth `b` and height `rim`: each layer lies in the hollows of the one below. */
+export function heap({ d, h, k }, [a, b, rim]) {
+  const out = [], w = d * k, tall = h * k;
+  for (let n = 0; n < 3; n++) {
+    const A = a - w * (0.5 + n * 0.75), B = b - w * (0.5 + n * 0.75), y = rim - tall * 0.95 + n * tall * 0.72; if (A < 0 || B < 0) break;
+    for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const x = (i + (j & 1) / 2 + (n % 2) / 2) * w, z = (j + (n % 2) / 3) * w * 0.87; if ((x / A) ** 2 + (z / B) ** 2 <= 1.05) out.push({ x, y, z, n }); }
+  }
+  return out;
+}
+
 export function dressTown(scene, layout, parent, prof, { walkable = () => true } = {}) {
   const f = new PropField(), r = new RNG(layout.portId, 'dressing'), T = Math.PI * 2, wealth = prof.wealth ?? 2, seats = [], clutter = [];
   const stack = (x, y, z, n, yaw = r.float(0, T)) => {
@@ -77,7 +90,7 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
         for (let k = 0; k < 4; k++) {
           const x = st.x - 1.35 + k * 0.92, z = st.z + 0.35, good = PRODUCE[(st.i * 2 + k) % 5];
           f.add(k % 2 ? 'hamper' : 'basket', x, Y + 0.93, z, r.float(-0.3, 0.3), k % 2 ? 1.5 : 1.55);
-          for (let p = 0; p < 15; p++) { const a = p * 2.4, d = 0.19 * Math.sqrt((p % 10) / 10); f.add(good, x + Math.cos(a) * d, Y + 1.06 + (p > 9 ? 0.07 : 0) + 0.05 * (1 - d / 0.2), z + Math.sin(a) * d * 0.8, r.float(0, T), r.float(0.9, 1.25), r.float(-0.5, 0.5)); }
+for (const p of heap(FRUIT[good], k % 2 ? [0.165, 0.12, 0.25] : [0.23, 0.17, 0.17])) f.add(good, x + p.x, Y + 0.93 + p.y, z + p.z, r.float(0, T), FRUIT[good].k * r.float(0.94, 1.08), r.float(-0.5, 0.5));
         }
         if (st.i % 2) for (let k = 0; k < 4; k++) f.add('bananas', st.x - 1.2 + k * 0.8, Y + 1.95, st.z + 1.0, r.float(0, T), 1.7);
         else { f.add('jug', st.x + 1.6, Y + 0.93, st.z + 0.6, r.float(0, T), 1.2); f.add('bowl', st.x + 1.25, Y + 0.93, st.z - 0.1, 0, 1); }

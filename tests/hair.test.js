@@ -18,8 +18,8 @@ describe('the hair of the cast', () => {
     }
     expect([shapes, kin]).toEqual([a, b]);
   });
-  it('grows loose locks on everyone who shows any', () => {
+  it('grows loose locks or brows on everyone with hair to match', () => {
     const smooth = Object.keys(people).filter((n) => { const l = lod0(n); return !(l.bare && l.count > l.bare[0] + 1000); });
-    expect(smooth.sort()).toEqual(['friar', 'girl', 'governor']); // tonsure, cap and wig
+    expect(smooth.sort()).toEqual(['friar', 'girl']); // tonsure, cap and wig
   });
 });

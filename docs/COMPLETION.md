@@ -173,6 +173,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Loose hair | ✅ | `tools/build-world-hair.py` lays up to 840 tapering locks along the way each head is combed, so hairlines and crowns are no longer the smooth rim of a cap. Close-up bodies only. Shaved scalps and stubble take the hair's own shade. |
 | Caps, skin and burdens | ✅ | Soft caps have a rolled hem on a smooth line; painted skin is brought back from sunburn red to flesh in the shader, dark skin most of all. Porters and carters walk upright with their hands where the load is (`BEARING` in `src/render/poses.js`). |
 | Conversation camera | ✅ | Speaking to a townsperson brings the eye in to a three-quarter portrait, clear of the captain, bystanders and walls (`src/game/converse.js`). Their words run as a subtitle, other panels fade, their lips follow a told story, and any step lets go. Works in third and first person; cuts instead of gliding with reduced motion. |
+| Faces in conversation | ✅ | Soft light fills the shadows on the speaker's face, scaled to the day and with a floor at night (`gaTalk` in `src/render/people.js`). Eyebrows are real hairs grown by `tools/build-world-hair.py` (all but the captain, friar and girl). Speakers hold a pleasant look and lift their brows on questions and new clauses. Market fruit is packed in layers by size. |
 
 ## §6.9 Final gate
 
