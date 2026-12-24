@@ -211,6 +211,10 @@ finalDiffuse=mix(finalDiffuse*grain,${V3}(dot(finalDiffuse,${V3}(0.3,0.5,0.2)))*
 {${v3('felt')}=(1.0-hairy)*(1.0-sk)*(1.0-wet)*exp(-dot(surfaceAlbedo,${V3}(14.0)))*${V3}(0.018,0.0165,0.015)/max(surfaceAlbedo,${V3}(0.002));finalDiffuse+=finalDiffuse*felt;finalAmbient+=finalAmbient*felt;}
 {${f('scalp')}=sk*(1.0-smoothstep(0.16,0.34,(surfaceAlbedo.r-surfaceAlbedo.b)/(surfaceAlbedo.r+0.003)));
 ${v3('tone')}=mix(${V3}(1.0),${V3}(1.0+ka*0.44+kb*0.10,1.0+ka*0.50-kb*0.07,1.0+ka*0.58-kb*0.14),own*step(0.9,id))*mix(${V3}(1.0),exp2(ka*3.8+0.35)*${V3}(1.0+max(kb,-0.08)*0.5,1.0,1.0-max(kb,-0.08)*0.5),own*max(hairy,scalp));finalDiffuse*=tone;finalAmbient*=tone;}
+{${f('hot')}=max(surfaceAlbedo.r/max(surfaceAlbedo.g,0.002),1.0);${f('tan')}=max(surfaceAlbedo.g/max(surfaceAlbedo.b,0.002),1.0);
+${f('hot2')}=min(hot,1.7)+max(hot-1.7,0.0)*0.42;${f('tan2')}=min(tan,1.45)+max(tan-1.45,0.0)*0.45;
+${v3('fair')}=${V3}(1.0,hot/hot2,hot*tan/(hot2*tan2));${f('even')}=dot(surfaceAlbedo,${V3}(0.3,0.59,0.11))/max(dot(surfaceAlbedo*fair,${V3}(0.3,0.59,0.11)),0.0005);
+${v3('flesh')}=mix(${V3}(1.0),fair*even,sk);finalDiffuse*=flesh;finalAmbient*=flesh;}
 {${f('sky')}=dot(finalAmbient,${V3}(0.333))/(dot(surfaceAlbedo,${V3}(0.333))+0.004);${f('graze')}=1.0-clamp(dot(normalW,viewDirectionW),0.0,1.0);
 ${f('deep')}=1.0+sk*1.1*(1.0-smoothstep(0.03,0.20,dot(surfaceAlbedo,${V3}(0.333))));finalDiffuse*=deep;finalAmbient*=deep*(1.0+sk*(0.14+0.30*clamp(0.5-0.5*normalW.y,0.0,1.0)));finalAmbient+=sk*min(sky,3.0)*(0.020+0.085*graze*graze*graze)*${V3}(0.94,0.97,1.0)*(0.75+0.25*normalW.y);}
 ${f('iris')}=wet*(1.0-smoothstep(0.10,0.38,dot(surfaceAlbedo,${V3}(0.33,0.34,0.33))));finalDiffuse=mix(finalDiffuse,${V3}(1.7,1.15,0.72)*finalDiffuse.r,iris);finalAmbient=mix(finalAmbient,${V3}(2.0,1.4,0.9)*finalAmbient.r,iris)*(1.0+wet*0.25);
@@ -332,8 +336,8 @@ export function instantiatePerson(scene, name, { id = name, dye = null, kin = id
 
 // Metres a second each clip covers with the foot planted, on a body of scale 1.
 // Where in each looping clip the feet come down (0 to 1).
-export const FOOTFALL = { walk: [0.47, 0.97], stroll: [0.47, 0.97], workCarry: [0.48, 0.98], crouchWalk: [0.3, 0.65], run: [0.02, 0.52], sprint: [0.98, 0.6] };
-export const STRIDE = { walk: 0.97, stroll: 0.97, workCarry: 0.66, workPush: 0.95, crouchWalk: 0.72, run: 5.6, sprint: 9.0 };
+export const FOOTFALL = { walk: [0.47, 0.97], stroll: [0.47, 0.97], wheel: [0.47, 0.97], workCarry: [0.47, 0.97], crouchWalk: [0.3, 0.65], run: [0.02, 0.52], sprint: [0.98, 0.6] };
+export const STRIDE = { walk: 0.97, stroll: 0.97, workCarry: 0.97, workPush: 0.95, wheel: 0.97, crouchWalk: 0.72, run: 5.6, sprint: 9.0 };
 
 // ------------------------------------------------------------------ baking
 const FPS = 30;
@@ -365,7 +369,7 @@ function sampleClips() {
     }
   }
   const sitting = clips.get(CROWD_CLIPS.sit), grip = clips.get(CROWD_CLIPS.guardUp);
-  if (sitting) for (const [state, drawn] of Object.entries(solveStrokes(sitting, grip, FPS))) { table[state] = { start: frames.length, n: drawn.length - 1, loop: true }; frames.push(...drawn); }
+  if (sitting) for (const [state, drawn] of Object.entries(solveStrokes(sitting, grip, FPS, { walk: clips.get(CROWD_CLIPS.walk), idle: clips.get(CROWD_CLIPS.idle) }))) { table[state] = { start: frames.length, n: drawn.length - 1, loop: true }; frames.push(...drawn); }
   return { table, frames };
 }
 

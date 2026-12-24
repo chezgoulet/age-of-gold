@@ -225,11 +225,11 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
         // Step round whoever is in the way; wait politely for the captain.
         const dodge = (ox, oz, r) => { const ex = ox - a.x, ez = oz - a.z, e = Math.hypot(ex, ez); if (e < r && e > 0.01 && (ex * hx + ez * hz) > 0) { const k = (r - e) / r; hx += (hz * 0.9 - ex / e * 0.5) * k; hz += (-hx * 0.9 - ez / e * 0.5) * k; slow = Math.min(slow, 1 - k * 0.5); } };
         for (const o of agents) if (o !== a && !o.inside && Math.abs(o.x - a.x) < 1.2 && Math.abs(o.z - a.z) < 1.2) dodge(o.x, o.z, 1.1);
-        if (pd < 1.5) dodge(p.x, p.z, 1.5);
+        const berth = a.role === 'carter' ? 3.2 : 1.5; if (pd < berth) dodge(p.x, p.z, berth);
         const h = Math.hypot(hx, hz) || 1, st = Math.min(d, v * slow * dt), nx = a.x + (hx / h) * st, nz = a.z + (hz / h) * st;
         if (nav.free(nx, nz) || d < 1.6) { a.x = nx; a.z = nz; } else { a.x += (dx / (d || 1)) * st; a.z += (dz / (d || 1)) * st; }
         a.yawTo = Math.atan2(hx, hz); if (d < 0.35) a.path.shift();
-        c.setState(a.run ? 'run' : a.role === 'carter' ? 'workPush' : a.loaded ? 'workCarry' : a.role === 'salter' && a.spot?.type === 'post' ? 'workCarry' : 'walk');
+        c.setState(a.run ? 'run' : a.role === 'carter' ? 'wheel' : a.loaded ? 'workCarry' : a.role === 'salter' && a.spot?.type === 'post' ? 'workCarry' : 'walk');
       }
     } else if (a.mode !== 'hail') {
       a.left -= dt;
@@ -240,14 +240,14 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       if (s?.type === 'tavern' && s.seat && c.state !== 'drink' && rng.next() < dt * 0.09) c.playAction('drink');
       // Notice the captain standing in front of them.
       const face = p && pd < 2.6 && !s?.seat && !s?.group && s?.type !== 'cast' && s?.type !== 'watch' && s?.state !== 'workChop' && s?.state !== 'workFix'; a.greeting = face;
-      if (face) { a.yawTo = Math.atan2(p.x - a.x, p.z - a.z); if (a.quiet <= 0 && ctx.world) { say(a, townLine(ctx.world, port, a.role, rng)); c.setState('talk'); } } else if (s) a.yawTo = s.yaw;
+      if (face) { const cart = a.role === 'carter'; if (!cart) a.yawTo = Math.atan2(p.x - a.x, p.z - a.z); if (a.quiet <= 0 && ctx.world) { say(a, townLine(ctx.world, port, a.role, rng)); if (!cart) c.setState('talk'); } } else if (s) a.yawTo = s.yaw;
     }
     // Never share a spot with the captain: give ground.
     if (p && !a.spot?.seat) { const e = Math.hypot(a.x - p.x, a.z - p.z); if (e < 1.1) { const k = (1.1 - e) * Math.min(1, dt * (e < 0.7 ? 14 : 3.5)), ux = e > 0.01 ? (a.x - p.x) / e : 1, uz = e > 0.01 ? (a.z - p.z) / e : 0; if (nav.free(a.x + ux * k, a.z + uz * k)) { a.x += ux * k; a.z += uz * k; } else if (nav.free(a.x - uz * k, a.z + ux * k)) { a.x -= uz * k; a.z += ux * k; } } }
     a.yaw = turn(a.yaw, a.yawTo, Math.min(1, dt * 7));
     const floor = heightAt(a.x, a.z); a.floor = Math.abs(floor - (a.floor ?? 1e9)) > 1.5 ? floor : a.floor + (floor - a.floor) * Math.min(1, dt * 12); // a stride takes a step smoothly
     c.setPosition(a.x, a.floor + 0.02 + (a.mode === 'do' && a.spot?.seat ? SEAT_Y : 0) + (a.mode === 'do' && a.spot?.lift || 0), a.z); c.setRotation(a.yaw);
-    c.update(dt, c.state === 'walk' || c.state === 'workPush' ? 0.36 + (a.walkSpeed - 1.15) : c.state === 'run' ? 0.9 : 0, 0);
+    c.update(dt, c.state === 'walk' || c.state === 'wheel' ? 0.36 + (a.walkSpeed - 1.15) : c.state === 'run' ? 0.9 : 0, 0);
   }
 
   function hands(a) {

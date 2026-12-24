@@ -3,6 +3,7 @@
 import { VertexData } from '@babylonjs/core';
 import { Kit, surfaceMaterial } from './architecture.js';
 import { sack } from './waterfront.js';
+import { HANDLE } from './poses.js';
 
 const ASH = [1.5, 1.28, 1.0], STEEL = [2.2, 2.2, 2.3], TWINE = [0.62, 0.52, 0.38], CORK = [1.7, 1.2, 0.75];
 const FISH = [[0.17, 0.19, 0.21], [0.3, 0.085, 0.06], [0.13, 0.15, 0.1]], WICKER = [0.72, 0.58, 0.38], TAR = [0.62, 0.5, 0.4];
@@ -37,7 +38,7 @@ const MAKE = {
   oar(k) { k.beam('timber', [0, 0, -0.12], [0, 0, 2.25], 0.05, [1.5, 1.3, 1.0]); k.box('planks', 0, 0, 2.55, 0.15, 0.025, 0.75, [1.35, 1.2, 0.95]); }, // handle at the origin
   paddle(k) { k.beam('timber', [0, 0, 0], [0, 0, 1.0], 0.036, [1.2, 0.9, 0.62]); k.beam('timber', [-0.07, 0, 0], [0.07, 0, 0], 0.035, [1.2, 0.9, 0.62]); for (const [z, w, d] of [[1.08, 0.12, 0.18], [1.28, 0.2, 0.26], [1.5, 0.13, 0.2]]) k.box('planks', 0, 0, z, w, 0.022, d, [1.1, 0.85, 0.6]); },
   handcart(k) { // origin at the feet of whoever pushes
-    for (const e of [-1, 1]) { k.beam('timber', [e * 0.24, 1.2, 0.5], [e * 0.33, 0.6, 1.2], 0.055, ASH); k.beam('timber', [e * 0.33, 0.6, 1.15], [e * 0.33, 0.58, 2.3], 0.07, ASH); k.beam('timber', [e * 0.33, 0.58, 1.1], [e * 0.33, 0.05, 1.02], 0.055, ASH); k.beam('timber', [e * 0.42, 0.58, 1.12], [e * 0.42, 0.92, 1.1], 0.045, ASH); k.beam('timber', [e * 0.42, 0.58, 2.28], [e * 0.42, 0.92, 2.32], 0.045, ASH); k.box('planks', e * 0.44, 0.78, 1.7, 0.03, 0.22, 1.26, [1.2, 1.0, 0.8]); }
+    for (const e of [-1, 1]) { k.beam('timber', [e * HANDLE[0], HANDLE[1], HANDLE[2] - 0.08], [e * 0.33, 0.6, 1.2], 0.055, ASH); k.beam('timber', [e * 0.33, 0.6, 1.15], [e * 0.33, 0.58, 2.3], 0.07, ASH); k.beam('timber', [e * 0.33, 0.58, 1.1], [e * 0.33, 0.05, 1.02], 0.055, ASH); k.beam('timber', [e * 0.42, 0.58, 1.12], [e * 0.42, 0.92, 1.1], 0.045, ASH); k.beam('timber', [e * 0.42, 0.58, 2.28], [e * 0.42, 0.92, 2.32], 0.045, ASH); k.box('planks', e * 0.44, 0.78, 1.7, 0.03, 0.22, 1.26, [1.2, 1.0, 0.8]); }
     for (let i = 0; i < 6; i++) k.box('planks', 0, 0.63, 1.17 + i * 0.21, 0.88, 0.035, 0.2, [1.25, 1.05, 0.82]); k.box('planks', 0, 0.78, 2.33, 0.86, 0.24, 0.03, [1.2, 1.0, 0.8]); k.beam('iron', [-0.6, 0.43, 1.62], [0.6, 0.43, 1.62], 0.04, [1, 1, 1]);
   },
   cartwheel(k) { // turns about x

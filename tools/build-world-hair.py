@@ -21,6 +21,7 @@ COMB = {'captain': 'tied', 'sailor': 'tied', 'merchant': 'tied', 'gentleman': 't
         'pirate': 'long', 'buccaneer': 'long', 'kalinago': 'long', 'islander': 'long', 'topman': 'short', 'docker': 'short', 'smith': 'short', 'publican': 'short', 'carpenter': 'short',
         'fisher': 'short', 'beggar': 'short', 'boy': 'short', 'market': 'curl'}
 CLUBBED = {'sailor'}
+SOFT = {'sailor', 'pirate', 'smith', 'maid', 'market', 'goodwife'}  # caps and kerchiefs without a brim
 KIND = {5126: 'f4', 5123: 'u2', 5125: 'u4', 5121: 'u1'}
 WIDE = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
@@ -77,6 +78,8 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
     # Skin under hair is not a hairline: look straight up from each point for a lock over it.
     over = np.zeros(len(p), bool)
     for lift in (.002, .004, .007, .011): d, _ = tree.query(p + m * lift, distance_upper_bound=.006, workers=-1); over |= (d < .0016) & ~hair
+    buried = np.zeros(len(p), bool) # inner layers of long hair are painted dark, and are not what one sees
+    for lift in (.005, .008, .012): d, _ = tree.query(p + m * lift, distance_upper_bound=.006, workers=-1); buried |= (d < .0016) & hair
     if len(hatp):
         ht = cKDTree(hatp); under = np.zeros(len(p), bool)
         for lift in (.001, .003, .006, .010, .016): d, _ = ht.query(p + m * lift, distance_upper_bound=.006, workers=-1); under |= d < .004
@@ -85,9 +88,9 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
     # Nothing grows on an ear: it stands proud of the side of the head.
     ears = ~hair & (np.abs(p[:, 0]) > np.percentile(np.abs(p[~hair & (p[:, 1] > skin_top - .2)][:, 0]), 97.5) - .002) & (p[:, 1] < skin_top - .07) & (p[:, 1] > skin_top - .18)
     ear = cKDTree(p[ears]) if ears.any() else None
-    seen = ~over
+    seen = ~over & ~buried
     bare = seen & ~hair & ~under
-    front = cKDTree(p[bare]); d, _ = front.query(p, distance_upper_bound=.004, workers=-1); rim = hair & ~under & (d < .003) & (p[:, 1] > skin_top - .15)
+    front = cKDTree(p[bare]); d, _ = front.query(p, distance_upper_bound=.004, workers=-1); rim = hair & ~under & ~buried & (d < .003) & (p[:, 1] > skin_top - .15)
     head = p[~hair & (p[:, 1] > skin_top - .2)]; mid = np.array([0, skin_top - .08, (head[:, 2].min() + head[:, 2].max()) / 2 - .01])
     back = head[:, 2].min(); tie = np.array([0, skin_top - .055, back - .02]); whorl = np.array([.012, skin_top + .02, back + .035])
 
@@ -109,11 +112,11 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
             if len(out) == want: break
         return np.array(out, int)
     clear = np.ones(len(p), bool) if ear is None else ear.query(p, distance_upper_bound=.02, workers=-1)[0] > (.012 if comb == 'short' else .005)
-    rim &= clear; shade = look(albedo, uv)[:, :3]; off = np.abs(shade - np.median(shade[hair], 0)).sum(1); good = np.flatnonzero(hair & (off < np.percentile(off[hair], 45))); lit = cKDTree(p[good])
+    rim &= clear; shade = look(albedo, uv)[:, :3]; good = np.flatnonzero(hair & ~buried); lit = cKDTree(p[good])
     # Nor out of brows, lashes or a stray painted fleck on the cheek.
     crowded = np.array(tree.query_ball_point(p, .008, workers=-1, return_length=True)); thick = crowded > np.median(crowded[hair]) * .3
     face = (np.abs(p[:, 0]) < .062) & (p[:, 1] < skin_top - .06) & (p[:, 2] > mid[2] + .03); clear &= thick & ~face; rim &= clear
-    edge, crown = pick(rim, 420, .0022), pick(hair & ~under & thick & ~face, 420, .006)
+    edge, crown = pick(rim, 420, .0022), pick(hair & ~under & ~buried & thick & ~face, 420, .006)
     V, M, W, F, C, G = [], [], [], [], [], []; at = 0
     for group, isrim in ((edge, True), (crown, False)):
         if not len(group): continue
@@ -132,11 +135,27 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
             side = unit(np.cross(d, nn if comb != 'curl' else jit)); w = wide * (.35 + 1.1 * u if u < .5 else 1.8 * (1 - u) + .02)
             c = on + nn * rise[:, None]; rows.append((c - side * w[:, None], c + side * w[:, None], unit(nn + side * -.35), unit(nn + side * .35), sn[i])); q = on + d * (length / steps)[:, None]
         L = 2 * (steps + 1); v = np.stack([x for a in rows for x in a[:2]], 1); nm = np.stack([x for a in rows for x in a[2:4]], 1); cp = np.stack([a[4] for a in rows for _ in (0, 1)], 1)
-        own = lit.query(p[group] + rng.normal(0, .004, (r, 3)))[1]; hu = uv[good[own]]
+        own = good[lit.query(p[group] + rng.normal(0, .002, (r, 3)), k=24)[1]]; local = shade[own]; hu = uv[own[np.arange(r), np.abs(local - np.median(local, 1, keepdims=True)).sum(2).argmin(1)]]  # the usual colour just there
         V.append(v.reshape(-1, 3)); M.append(nm.reshape(-1, 3)); W.append(np.repeat(hu, L, 0)); C.append(cp.reshape(-1)); G.append(np.repeat(t[group], L))
         quad = np.array([[2 * k, 2 * k + 1, 2 * k + 3, 2 * k, 2 * k + 3, 2 * k + 2] for k in range(steps)]).reshape(-1, 3)
         F.append((quad[None] + (at + np.arange(r) * L)[:, None, None]).reshape(-1, 3)); at += r * L
     return tuple(np.concatenate(x) for x in (V, M, W, F, C, G))
+
+
+def hem(P, N, T, tag, axis):
+    """Turn up the ragged rim of a soft cap: lay it on a smooth line and roll a hem along it. Returns the hem's ribbons, or None."""
+    cap = T[(tag[T] == 1).all(1)]; _, w = np.unique((P * 4e4).round().astype(int), axis=0, return_inverse=True); w = w.ravel()
+    e = np.sort(w[np.concatenate([cap[:, [0, 1]], cap[:, [1, 2]], cap[:, [2, 0]]])], 1); u, c = np.unique(e, axis=0, return_counts=True); rim = np.unique(u[c == 1])
+    v = np.flatnonzero(np.isin(w, rim) & (tag == 1)); q = P[v]; mid = P[cap].reshape(-1, 3)
+    if len(v) < 8: return None
+    low = q[:, 1] < (mid[:, 1].min() + mid[:, 1].max()) / 2 + .02; v, q = v[low], q[low]
+    turn = lambda a: np.stack([f(k * a) for k in range(4) for f in ((np.cos, np.sin) if k else (np.cos,))], 1)
+    a = np.arctan2(q[:, 0] - axis[0], q[:, 2] - axis[2]); r = np.hypot(q[:, 0] - axis[0], q[:, 2] - axis[2]); R = lambda y: np.linalg.solve(turn(a).T @ turn(a) + np.diag([0] + [1e-3 * len(a)] * 6) * .2, turn(a).T @ y)
+    kr, ky = R(r), R(q[:, 1]); at = lambda t: np.stack([axis[0] + np.sin(t) * (turn(t) @ kr), turn(t) @ ky, axis[2] + np.cos(t) * (turn(t) @ kr)], 1)
+    P[v] = at(a); n = 64; t = np.arange(n + 1) / n * 2 * np.pi; line = at(t); out = np.stack([np.sin(t), np.zeros(n + 1), np.cos(t)], 1); up = np.array([0, 1, 0]); V, M = [], []
+    for o, h in ((-.004, -.002), (.0012, -.006), (.0046, -.0025), (.0050, .0035), (.0030, .0085), (-.003, .010)): V.append(line + out * o + up * h); M.append(unit(out * (o + .001) + up * (h - .0015) * .6))
+    k = len(V); V, M = np.stack(V, 1).reshape(-1, 3), np.stack(M, 1).reshape(-1, 3); F = np.array([[i * k + j, i * k + j + 1, (i + 1) * k + j + 1, i * k + j, (i + 1) * k + j + 1, (i + 1) * k + j] for i in range(n) for j in range(k - 1)]).reshape(-1, 3)
+    return V, M, F, v[np.linalg.norm(V[:, None] - P[v][None], axis=2).argmin(1)]
 
 
 def main():
@@ -158,6 +177,11 @@ def main():
                 for P_, U_, T_, t_ in ((P0, U0, tri, tag), (P1, U1, T1, far4[:, 3])):
                     q = T_[(np.abs(look(mr, U_[T_].mean(1))[:, 0] - .5) < .1) & (P_[T_][..., 2].min(1) < behind)].ravel(); t_[q[t_[q] == 0]] = 2
             got = grow(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, g.image(pbr['baseColorTexture']), g.image(pbr['metallicRoughnessTexture']), tag, COMB[name], np.random.default_rng(len(name) * 977 + n0)) if name in COMB else None
+            if name in SOFT:
+                P0 = data['POSITION'] = data['POSITION'].copy(); mr = g.image(pbr['metallicRoughnessTexture']); skin = P0[look(mr, data['TEXCOORD_0'])[:, 0] > .9]; head = skin[skin[:, 1] > skin[:, 1].max() - .16]
+                V, M, F, C = hem(P0, data['NORMAL'], tri, tag, np.array([0, 0, (head[:, 2].min() + head[:, 2].max()) / 2 - .015])); base = n0 + (len(got[0]) if got else 0)
+                cap = data['TEXCOORD_0'][tri[(tag[tri] == 1).all(1)]].mean(1); ink = look(g.image(pbr['baseColorTexture']), cap)[:, :3]; plain = cap[[np.abs(ink - np.median(ink, 0)).sum(1).argmin()]]
+                rows = V, M, np.repeat(plain, len(V), 0), F + (base - n0), C, np.ones(len(V), 'i1'); got = tuple(np.concatenate(x) for x in zip(got, rows)) if got else rows
             if got:
                 V, M, W, F, C, G = got; new = {'POSITION': V, 'NORMAL': M, 'TEXCOORD_0': W}
                 data = {k: np.concatenate([v, new.get(k, v[C])]) for k, v in data.items()}; tri = np.concatenate([tri, F + n0])
