@@ -192,6 +192,24 @@ class Body:
         for i, q in enumerate(uvs): uv.data[i].uv = q
         s.finish(o, smooth, rim, subdiv); return o
 
+    def panel(s, name, mat, top, bot, half, offset, wrinkle=0.005, rim=0.004, nu=18, nv=26):
+        """A squared cloth hung over the front of the skirt helper: its own grid, so the edges are cut straight. half(z) is the half width in metres."""
+        CO, NO, AR, LE, WT, FA, UV = s.topo('helper-skirt'); tree = BVHTree.FromPolygons([Vector(c) for c in CO], [list(f) for f in FA]); P = np.zeros((nv + 1, nu + 1, 3)); N = np.zeros_like(P); W8 = {}
+        for r in range(nv + 1):
+            for c in range(nu + 1):
+                u = 2 * c / nu - 1; z = top + (bot + 0.045 * s.k * abs(u) ** 7 - top) * r / nv; x = u * half(z); hit, _, fi, _ = tree.ray_cast(Vector((x, -2, z)), Vector((0, 1, 0)))
+                if hit is None: hit, _, fi, _ = tree.find_nearest(Vector((x, -0.3, z)))
+                ids = list(FA[fi]); d = np.array([1 / (1e-3 + np.linalg.norm(CO[i] - np.array(hit))) for i in ids]); d /= d.sum(); P[r, c] = (x, hit[1], z); N[r, c] = sum(NO[i] * q for i, q in zip(ids, d))
+                for i, q in zip(ids, d):
+                    for g, v in WT[i].items():
+                        if g in s.bones: W8.setdefault(g, {}); W8[g][r * (nu + 1) + c] = W8[g].get(r * (nu + 1) + c, 0) + v * q
+        for _ in range(4): # the helper's facets must not show through
+            for A in (P[..., 1:2], N): A[1:-1] += 0.5 * ((A[:-2] + A[2:]) / 2 - A[1:-1]); A[:, 1:-1] += 0.5 * ((A[:, :-2] + A[:, 2:]) / 2 - A[:, 1:-1])
+        N[..., 0] *= 0.35; N /= np.linalg.norm(N, axis=2, keepdims=True) + 1e-9 # it hangs forward of the hips, not round them
+        co = [P[r, c] + N[r, c] * (offset(P[r, c], -1, -1) * s.k + mnoise.noise(Vector(P[r, c] * 9)) * wrinkle + mnoise.noise(Vector(P[r, c] * 23)) * wrinkle * 0.5) for r in range(nv + 1) for c in range(nu + 1)]
+        o = obj_from(co, [(r * (nu + 1) + c, (r + 1) * (nu + 1) + c, (r + 1) * (nu + 1) + c + 1, r * (nu + 1) + c + 1) for r in range(nv) for c in range(nu)], name, {g: list(d.items()) for g, d in W8.items()})
+        o.data.materials.append(mat); o.data.uv_layers.new(name='src'); s.finish(o, 0, rim); return o
+
     @staticmethod
     def hem(co, faces, n=9):
         """Relax cut edges into clean seams without shrinking them."""
@@ -375,10 +393,10 @@ def dress(B, spec):
         s = g['skirt']; hem = s.get('hem', 0.05)
         full = s.get('full', 0.13)
         add(B.cut('helper-skirt', lambda c, a, l, f: c[2] > hem and c[2] < W + 0.04, lambda p, a, l: 0.018 + full * max(0, W - p[2]) + 0.012 * math.sin(math.atan2(p[0], p[1]) * 15) * min(1, max(0, W - p[2]) * 3), 'skirt', material('skirt', s['color'], kind=s.get('kind', 'wool'), tint=s.get('tint', 1), stripe=s.get('stripe'), dirt=0.6), wrinkle=0.006, smooth=2, z=(hem,)))
-        if s.get('apron'): add(B.cut('helper-skirt', lambda c, a, l, f: c[2] > hem + 0.17 and c[2] < W + 0.03 and front(c) and abs(math.atan2(c[0], -c[1])) < 0.85, lambda p, a, l: 0.034 + full * max(0, W - p[2]) + 0.012 * math.sin(math.atan2(p[0], p[1]) * 15) * min(1, max(0, W - p[2]) * 3), 'apron', material('apron', s['apron'], kind='linen', dirt=0.7), wrinkle=0.005, smooth=6, z=(hem + 0.17,)))
+        if s.get('apron'): add(B.panel('apron', material('apron', s['apron'], kind='linen', dirt=0.7), W + 0.02, hem + 0.15, lambda z: (0.112 + 0.11 * min(1, max(0, W - z) / 0.75)) * k, lambda p, a, l: 0.034 + full * max(0, W - p[2]) + 0.012 * math.sin(math.atan2(p[0], p[1]) * 15) * min(1, max(0, W - p[2]) * 3)))
     if g.get('bib'):
         col, kd = g['bib']; am = material('bib', col, kind=kd, dirt=0.5)
-        add(B.cut('helper-skirt', lambda c, a, l, f: KN - 0.02 < c[2] < W + 0.03 and front(c) and abs(math.atan2(c[0], -c[1])) < 0.95, lambda p, a, l: 0.036, 'bibskirt', am, wrinkle=0.008))
+        add(B.panel('bibskirt', am, W + 0.02, KN - 0.02, lambda z: (0.15 + 0.05 * min(1, max(0, W - z) / 0.4)) * k, lambda p, a, l: 0.036, wrinkle=0.008))
         add(B.cut('helper-tights', lambda c, a, l, f: a < 0 and W - 0.01 < c[2] < NK - 0.13 * k and front(c) and abs(c[0]) < 0.115 * k, lambda p, a, l: 0.024, 'bibtop', am, wrinkle=0.002))
     layer(B, out)
     if g.get('shawl'): add(B.cut('helper-tights', lambda c, a, l, f: a < 0.42 and c[2] > NK - (0.20 if not front(c) else 0.17 - abs(c[0]) * 0.5) * k and not (front(c) and abs(c[0]) < 0.02 + max(0, c[2] - (NK - 0.12 * k)) * 0.8), lambda p, a, l: 0.034, 'shawl', material('shawl', g['shawl'], kind='wool', dirt=0), wrinkle=0.008, smooth=2, rim=0.006))

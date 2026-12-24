@@ -3,6 +3,7 @@
 //  - instantiatePerson(): a live skeleton for the player, duels and set pieces
 //  - Crowd: baked skinning matrices in a texture plus thin instances, so a
 //    whole town of animated people costs a couple of draws per archetype.
+import { STANCES } from './stance.js';
 import '@babylonjs/loaders/glTF/index.js';
 import { gripFrameFrom } from './weapons.js';
 import {
@@ -148,7 +149,9 @@ const FLESH = (w) => {
 {${f('id')}=surfaceMetallicOrReflectivityColorMap.r;${v2('q')}=${uv}*3770.0;${f('fine')}=1.0-smoothstep(0.7,2.2,length(fwidth(q)));
 ${f('cloth')}=1.0-smoothstep(0.08,0.16,id);${f('sk')}=smoothstep(0.87,0.96,id);${f('wet')}=smoothstep(0.64,0.7,id)*(1.0-smoothstep(0.8,0.86,id));
 ${f('weave')}=sin(q.x+q.y)*0.55+sin(q.x)*sin(q.y)*0.45;${f('pore')}=sin(q.x*0.83+sin(q.y*0.37)*2.0)*sin(q.y*0.71+sin(q.x*0.29)*2.0);
-${f('grain')}=1.0+fine*(cloth*weave*0.10+sk*pore*0.05);finalDiffuse*=grain;finalAmbient*=grain;
+${f('blot')}=sin(q.x*0.027+sin(q.y*0.019)*2.0)*sin(q.y*0.031+sin(q.x*0.023)*2.0);${f('rub')}=sin(q.x*0.11+blot*2.0)*sin(q.y*0.13-blot*1.7);
+${f('grain')}=(1.0+fine*(cloth*weave*0.10+sk*pore*0.05))*(1.0+cloth*(blot*0.11+rub*0.045));${f('sunned')}=cloth*smoothstep(0.35,0.95,normalW.y)*0.16;
+finalDiffuse=mix(finalDiffuse*grain,${V3}(dot(finalDiffuse,${V3}(0.3,0.5,0.2)))*${V3}(1.12,1.08,0.98),sunned);finalAmbient*=grain;
 ${f('iris')}=wet*(1.0-smoothstep(0.10,0.38,dot(surfaceAlbedo,${V3}(0.33,0.34,0.33))));finalDiffuse=mix(finalDiffuse,${V3}(1.7,1.15,0.72)*finalDiffuse.r,iris);finalAmbient=mix(finalAmbient,${V3}(2.0,1.4,0.9)*finalAmbient.r,iris)*(1.0+wet*0.25);
 #if defined(LIGHT1) && defined(DIRLIGHT1)
 {${f('nl')}=dot(normalW,-light1.vLightData.xyz);${f('nv')}=clamp(dot(normalW,viewDirectionW),0.0,1.0);
@@ -168,6 +171,17 @@ function dress(m) {
   if (m.bumpTexture) m.bumpTexture.level = 0.55; // cloth, not fleece
   m.backFaceCulling = false; m.twoSidedLighting = false; m.metallic = 0; m.environmentIntensity = 0.6; m.specularIntensity = 0.5;
   return m;
+}
+
+// What an ordinary wardrobe holds: madder, indigo, weld, walnut, logwood and undyed drab.
+const WORKDAY = ['#7a4a34', '#4a5a72', '#8a7440', '#5e4632', '#5d6448', '#8c8068', '#6d3a34', '#3f4a58'];
+const FINERY = ['#5a2430', '#2f4460', '#6a5a2c', '#3c5246', '#5c3a58', '#7a6a58'];
+const FINE = new Set(['patrician', 'courtier', 'merchant', 'governor', 'gentleman', 'lady', 'official']);
+const UNDYED = new Set(['captain', 'native', 'priest', 'friar', 'guardian', 'soldier', 'guard']); // wear their own, or are given a coat
+/** The colour somebody wears when nobody has chosen one for them. */
+export function wardrobeDye(kind, name) {
+  if (UNDYED.has(kind)) return null;
+  const set = FINE.has(kind) ? FINERY : WORKDAY; return set[(hashSeed(`${name}:cloth`) >>> 0) % set.length];
 }
 
 /** Hex cloth colour to a multiplier for the pale dyeable weave. */
@@ -252,8 +266,8 @@ export const STRIDE = { walk: 0.97, stroll: 0.97, workCarry: 0.66, crouchWalk: 0
 // ------------------------------------------------------------------ baking
 const FPS = 30;
 export const CROWD_CLIPS = {
-  idle: 'Idle_Loop', walk: 'Walk_Loop', stroll: 'Walk_Formal_Loop', run: 'Jog_Fwd_Loop', talk: 'Idle_Talking_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop',
-  armsFolded: 'Idle_FoldArms_Loop', railLean: 'Idle_Rail_Loop', workLantern: 'Idle_Lantern_Loop', workTorch: 'Idle_Torch_Loop', workChop: 'TreeChopping_Loop', workHarvest: 'Farm_Harvest', workPlant: 'Farm_PlantSeed',
+  idle: 'Idle_Stand_Loop', walk: 'Walk_Loop', stroll: 'Walk_Formal_Loop', run: 'Jog_Fwd_Loop', talk: 'Talk_Stand_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop',
+  armsFolded: 'FoldArms_Stand_Loop', railLean: 'Idle_Rail_Loop', workLantern: 'Lantern_Stand_Loop', workTorch: 'Torch_Stand_Loop', workChop: 'TreeChopping_Loop', workHarvest: 'Farm_Harvest', workPlant: 'Farm_PlantSeed',
   workFix: 'Fixing_Kneeling', workCarry: 'Walk_Carry_Loop', workPush: 'Push_Loop', dance: 'Dance_Loop', drink: 'Consume', cheer: 'Yes', interact: 'Interact',
   aim: 'Pistol_Aim_Neutral', fire: 'Pistol_Shoot', guardUp: 'Sword_Idle', attack: 'Sword_Regular_A', death: 'Death01',
 };
@@ -263,7 +277,7 @@ let sampled = null;
 function sampleClips() {
   const clips = getAssetLib().clips, table = {}, frames = [];
   for (const [state, clip] of Object.entries(CROWD_CLIPS)) {
-    const g = clips.get(clip);
+    const g = clips.get(clip) || clips.get(STANCES[clip]?.[0]);
     if (!g) continue;
     const fps = g.targetedAnimations[0].animation.framePerSecond, dur = (g.to - g.from) / fps, n = Math.max(2, Math.round(dur * FPS));
     table[state] = { start: frames.length, n, loop: !ONCE.has(state) };
@@ -367,7 +381,7 @@ export class Crowd {
     const seed = hashSeed(name), who = person || personFor(kind, female, seed), g = this._group(who), T = g.vat.table, crowd = this;
     const root = new TransformNode(`char_${name}`, this.scene); root.metadata = { noMerge: true, character: true };
     const size = g.p.info.scale * scale * (0.97 + (seed % 61) / 1000);
-    const dye = color ? dyeColor(color) : new Color3(1, 1, 1);
+    const worn = color || wardrobeDye(kind, name), dye = worn ? dyeColor(worn) : new Color3(1, 1, 1);
     const a = {
       root, kind, person: who, female: g.p.info.female, isRigged: true, animatedBy: 'baked-clips', group: g, size, dye,
       clip: T.idle || Object.values(T)[0], state: 'idle', baseState: 'idle', auto: true, t: (seed % 1000) / 97, speed: 0.92 + (seed % 17) / 100, from: 0, fade: 0, hold: null, distance: 0, frame: 0, pace: 0, px: 0, pz: 0,

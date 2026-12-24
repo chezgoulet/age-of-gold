@@ -39,67 +39,67 @@
   },
   "publican": {
    "offset": 1431344,
-   "count": 8373
+   "count": 8455
   },
   "smith": {
-   "offset": 1565312,
-   "count": 7937
+   "offset": 1566624,
+   "count": 7883
   },
   "carpenter": {
-   "offset": 1692304,
+   "offset": 1692752,
    "count": 9642
   },
   "friar": {
-   "offset": 1846576,
+   "offset": 1847024,
    "count": 6499
   },
   "soldier": {
-   "offset": 1950560,
+   "offset": 1951008,
    "count": 10261
   },
   "fisher": {
-   "offset": 2114736,
+   "offset": 2115184,
    "count": 9447
   },
   "beggar": {
-   "offset": 2265888,
+   "offset": 2266336,
    "count": 8130
   },
   "kalinago": {
-   "offset": 2395968,
+   "offset": 2396416,
    "count": 8496
   },
   "maid": {
-   "offset": 2531904,
-   "count": 7757
+   "offset": 2532352,
+   "count": 7776
   },
   "market": {
-   "offset": 2656016,
-   "count": 8165
+   "offset": 2656768,
+   "count": 7697
   },
   "goodwife": {
-   "offset": 2786656,
-   "count": 7687
+   "offset": 2779920,
+   "count": 7689
   },
   "lady": {
-   "offset": 2909648,
+   "offset": 2902944,
    "count": 9712
   },
   "daughter": {
-   "offset": 3065040,
-   "count": 11008
+   "offset": 3058336,
+   "count": 10932
   },
   "islander": {
-   "offset": 3241168,
+   "offset": 3233248,
    "count": 8024
   },
   "boy": {
-   "offset": 3369552,
+   "offset": 3361632,
    "count": 6657
   },
   "girl": {
-   "offset": 3476064,
-   "count": 6199
+   "offset": 3468144,
+   "count": 6212
   }
  }
 }

@@ -3,11 +3,12 @@
 // built when its door is opened, lit by its own fire and windows, lived in by
 // its own people, and gone again when the captain steps back into the street.
 // Local frame: the camera stands by the -z wall looking towards +z.
-import { Vector3, TransformNode, PointLight, Color3, MeshBuilder, StandardMaterial, DynamicTexture } from '@babylonjs/core';
+import { Vector3, TransformNode, PointLight, Color3, MeshBuilder, StandardMaterial, DynamicTexture, Texture } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
 import { createCharacter } from './character.js';
-import { Crowd, peopleReady } from './people.js';
+import { Crowd, peopleReady, wardrobeDye } from './people.js';
+import { NATION_UNIFORMS } from '../sim/towns.js';
 import { PropField, propsReady } from './dressing.js';
 import { createFlag } from './flags.js';
 
@@ -206,7 +207,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   const S = SPEC[kind], rng = new RNG(port.id, `room-${kind}`), root = new TransformNode(`room_${kind}_${port.id}`, scene); root.position.copyFrom(AT);
   const k = new Kit(), f = new PropField(), throng = peopleReady() ? new Crowd(scene) : null, folk = [], walkers = [], own = [], lamps = [], fires = [];
   const person = (role, x, z, yaw, state, { host = false, female = false, y = 0, drinks = false, name = '' } = {}) => {
-    const o = { kind: role, name: `${kind}_${port.id}_${name || folk.length}`, female }; let c;
+    const o = { kind: role, name: `${kind}_${port.id}_${name || folk.length}`, female }; let c; o.color = role === 'guard' || role === 'soldier' ? NATION_UNIFORMS[port.owner]?.coat : wardrobeDye(role, o.name);
     if (host || !throng) { c = createCharacter(scene, { ...o, minimalGear: true }); own.push(c); } else c = throng.actor(o);
     c.root.parent = root; c.setPosition(x, y, z); c.setRotation(yaw); c.setBaseState?.(state === 'sitGround' ? 'workPlant' : state); folk.push({ c, role, host, drinks, state, next: 3 + rng.next() * 12, x, z, yaw }); return c;
   };
@@ -234,7 +235,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   if (r.sign) hung(r.sign, drawn(scene, 'innSign', 512, 270, (c, w, h) => { c.fillStyle = '#7d6038'; c.fillRect(0, 0, w, h); c.strokeStyle = '#2a1a0c'; c.lineWidth = 10; c.strokeRect(12, 12, w - 24, h - 24); c.fillStyle = '#1e1208'; c.textAlign = 'center'; const words = r.sign[5]; let s = 72; do { c.font = `700 ${s}px Georgia, serif`; s -= 4; } while (c.measureText(words).width > w - 70 && s > 20); c.fillText(words, w / 2, h / 2 + s / 3); }));
   if (r.chart) hung(r.chart, drawn(scene, 'deskChart', 384, 560, coast), true);
   if (r.plan) hung(r.plan, drawn(scene, 'draught', 512, 256, (c, w, h) => { c.fillStyle = '#dccb9c'; c.fillRect(0, 0, w, h); c.strokeStyle = '#3b2715'; c.lineWidth = 2; for (let j = 0; j < 7; j++) { c.beginPath(); c.moveTo(40, 60 + j * 5); c.quadraticCurveTo(w / 2, 100 + j * 17, w - 40, 50 + j * 4); c.stroke(); } for (let i = 0; i < 22; i++) { c.beginPath(); c.moveTo(50 + i * 19, 62); c.lineTo(50 + i * 19, 130 + Math.sin(i / 21 * Math.PI) * 36); c.stroke(); } for (const x of [150, 270, 390]) { c.beginPath(); c.moveTo(x, 70); c.lineTo(x, 10); c.stroke(); } }), true, r.plan[5]);
-  if (r.portrait) hung(r.portrait, drawn(scene, 'sitter', 384, 512, (c, w, h) => { const g = c.createRadialGradient(w * 0.45, h * 0.35, 20, w / 2, h / 2, h * 0.75); g.addColorStop(0, '#5a4630'); g.addColorStop(1, '#120c08'); c.fillStyle = g; c.fillRect(0, 0, w, h); const el = (x, y, a, b, col, rot = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, rot, 0, TAU); c.fill(); }; el(190, 520, 175, 210, { Spain: '#4a1414', France: '#1c2c52', England: '#5a1a1a', Netherlands: '#1c1a18' }[port.owner] || '#33201a'); el(190, 215, 86, 118, '#2a1a10'); el(132, 300, 34, 76, '#2a1a10', 0.2); el(248, 300, 34, 76, '#2a1a10', -0.2); el(190, 205, 48, 64, '#b98d6a'); el(176, 210, 30, 52, '#cda17c'); el(190, 298, 40, 46, '#ddd3bd'); for (let i = 0; i < 5; i++) el(178 + (i % 2) * 24, 300 + i * 15, 18, 10, '#cfc4ab'); el(172, 200, 6, 3.4, '#1c120c'); el(206, 200, 6, 3.4, '#1c120c'); c.strokeStyle = '#6e3f30'; c.lineWidth = 4; c.beginPath(); c.moveTo(176, 238); c.quadraticCurveTo(190, 243, 204, 237); c.stroke(); c.strokeStyle = 'rgba(214,160,70,.85)'; c.lineWidth = 9; c.beginPath(); c.moveTo(90, 380); c.lineTo(282, 505); c.stroke(); }));
+  if (r.portrait) hung(r.portrait, new Texture(`${import.meta.env?.BASE_URL || '/'}assets/world/portraits/${rng.pick(['governor', 'gentleman', 'lady', 'merchant'])}.webp`, scene)); // painted by tools/build-portraits.py
   for (const [x, y, z] of r.flags) { const fl = createFlag(scene, port.owner, { width: 1.05, height: 0.66 }); fl.parent = root; fl.position.set(x, y + 0.45, z); fl.rotation.z = -Math.PI / 2; }
 
   // Four lights at most: the window, the fire and two lamps.

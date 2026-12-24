@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NullEngine, Scene } from '@babylonjs/core';
 import { ANIM_STATES, PALETTES } from '../src/render/character.js';
+import { STANCES } from '../src/render/stance.js';
 import { MODEL_CATALOG, assetStats } from '../src/render/assets.js';
 import { buildWeaponMesh } from '../src/render/weapons.js';
 import { allWeapons } from '../src/sim/weapons.js';
@@ -65,7 +66,8 @@ describe('Quaternius CC0 asset library integration', () => {
       expect(j.meshes?.length, key).toBeGreaterThan(0);
     }
     for (const [state, def] of Object.entries(ANIM_STATES)) {
-      expect(clips.has(def.clip), `${state} -> ${def.clip}`).toBe(true);
+      const shipped = STANCES[def.clip]?.[0] || def.clip; // standing clips are made from a library one at load
+      expect(clips.has(shipped), `${state} -> ${shipped}`).toBe(true);
     }
     // Coverage required by the gauntlet brief.
     const required = ['idle', 'walk', 'run', 'talk', 'swordIdle', 'swordAttack', 'swordAttackB', 'swordAttackC', 'parry', 'block', 'hit', 'death',

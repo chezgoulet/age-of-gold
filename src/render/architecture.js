@@ -27,8 +27,8 @@ class Weathered extends MaterialPluginBase {
         float a = gwNoise(u * 0.31 + 5.0), b = gwNoise(u * 1.3), c = gwNoise(u * 5.7);
         vec3 w = surfaceAlbedo * mix(0.80, 1.15, a * 0.65 + b * 0.35) * mix(0.94, 1.05, c) * mix(vec3(1.03, 1.0, 0.95), vec3(0.96, 1.0, 1.03), b);
         float streak = smoothstep(0.58, 0.9, gwNoise(vec2(u.x * 2.3, u.y * 0.16 + a))) * (1.0 - flat1); w *= 1.0 - 0.24 * streak;
-        float mud = smoothstep(3.25, 2.25, q.y + (b - 0.5) * 0.7) * step(1.4, q.y) * (1.0 - flat1); w = mix(w, w * vec3(0.66, 0.58, 0.47), mud * 0.75);
-        float worn = smoothstep(0.42, 0.74, a * 0.6 + b * 0.4 + (c - 0.5) * 0.18) * flat1; w = mix(w, w * vec3(0.70, 0.62, 0.50), worn * 0.8);
+        float mud = smoothstep(3.25, 2.25, q.y + (b - 0.5) * 0.7) * step(1.4, q.y) * (1.0 - flat1); w = mix(w, w * vec3(0.66, 0.58, 0.47), mud * 0.55);
+        float worn = smoothstep(0.42, 0.74, a * 0.6 + b * 0.4 + (c - 0.5) * 0.18) * flat1; w = mix(w, w * vec3(0.70, 0.62, 0.50), worn * 0.55);
         surfaceAlbedo = w;
       }`,
     };

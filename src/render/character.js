@@ -46,11 +46,11 @@ export const ROLE_CFG = Object.fromEntries(
 
 // State machine table. Each state maps to a Quaternius Universal Animation clip.
 export const ANIM_STATES = {
-  idle: { clip: 'Idle_Loop', loop: true, speed: 1 },
+  idle: { clip: 'Idle_Stand_Loop', loop: true, speed: 1 },
   walk: { clip: 'Walk_Loop', loop: true, speed: 1.05 },
   run: { clip: 'Jog_Fwd_Loop', loop: true, speed: 1.1 },
   sprint: { clip: 'Sprint_Loop', loop: true, speed: 1.12 },
-  talk: { clip: 'Idle_Talking_Loop', loop: true, speed: 1 },
+  talk: { clip: 'Talk_Stand_Loop', loop: true, speed: 1 },
   sit: { clip: 'Sitting_Idle_Loop', loop: true, speed: 1 },
   sitTalk: { clip: 'Sitting_Talking_Loop', loop: true, speed: 1 },
   crouch: { clip: 'Crouch_Idle_Loop', loop: true, speed: 1 },
@@ -82,10 +82,10 @@ export const ANIM_STATES = {
   workPlant: { clip: 'Farm_PlantSeed', loop: true, speed: 0.8 },
   workFix: { clip: 'Fixing_Kneeling', loop: true, speed: 0.8 },
   workCarry: { clip: 'Walk_Carry_Loop', loop: true, speed: 0.9 },
-  workTorch: { clip: 'Idle_Torch_Loop', loop: true, speed: 0.9 },
-  workLantern: { clip: 'Idle_Lantern_Loop', loop: true, speed: 0.9 },
+  workTorch: { clip: 'Torch_Stand_Loop', loop: true, speed: 0.9 },
+  workLantern: { clip: 'Lantern_Stand_Loop', loop: true, speed: 0.9 },
   workPush: { clip: 'Push_Loop', loop: true, speed: 0.8 },
-  armsFolded: { clip: 'Idle_FoldArms_Loop', loop: true, speed: 0.9 },
+  armsFolded: { clip: 'FoldArms_Stand_Loop', loop: true, speed: 0.9 },
   railLean: { clip: 'Idle_Rail_Loop', loop: true, speed: 0.9 },
   drink: { clip: 'Consume', loop: false, next: 'idle', duration: 0.9 },
   swim: { clip: 'Swim_Fwd_Loop', loop: true, speed: 0.9 },

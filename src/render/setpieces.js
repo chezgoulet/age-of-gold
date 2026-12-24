@@ -1,7 +1,7 @@
 // Interiors and wild places away from the ports: the governor's ballroom, the
 // lost cities and the treasure beaches. Lost cities and beaches are real
 // islands made by the same terrain, forest and rock systems as the towns.
-import { Vector3, TransformNode, PointLight, Color3, DynamicTexture, MeshBuilder } from '@babylonjs/core';
+import { Vector3, TransformNode, PointLight, Color3, DynamicTexture, MeshBuilder, StandardMaterial, Texture } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
 import { Mat } from './materials.js';
@@ -51,7 +51,7 @@ export function buildBallroom(scene, port, daughter) {
   }
   k.box('marble', 0, -0.08, 0, W, 0.12, D, [0.1, 0.09, 0.08]);
   // Each wall is dressed in its own frame: u along the wall, `o` metres into the room.
-  const walls = [[0, hd, W, 2], [0, -hd, W, 0], [-hw, 0, D, 1], [hw, 0, D, 3]];
+  const pictures = [], walls = [[0, hd, W, 2], [0, -hd, W, 0], [-hw, 0, D, 1], [hw, 0, D, 3]];
   for (const [x, z, L, q] of walls) {
     k.place(x, 0, z, q); const n = [0, 0, 1], h = L / 2, bays = Math.round(L / 4.4), bay = L / bays;
     k.poly('plaster', [[-h, 1.2, 0], [h, 1.2, 0], [h, H, 0], [-h, H, 0]], n, wall);
@@ -74,10 +74,8 @@ export function buildBallroom(scene, port, daughter) {
         for (let s = 0; s < 6; s++) { const a = u - 1.3 + s * 0.433, d = 0.2 + Math.sin((s + 0.5) / 6 * Math.PI) * 0.28; k.poly('cloth', [[a, 5.9, 0.3], [a + 0.433, 5.9, 0.3], [a + 0.433, 5.75 - d, 0.3], [a, 5.75 - d, 0.3]], n, mul(drape, 0.9)); }
         k.box('gilt', u, 5.94, 0.2, 2.75, 0.1, 0.26);
       } else { // a dark portrait between sconces
-        const c = [[0.16, 0.1, 0.06], [0.08, 0.1, 0.09], [0.14, 0.07, 0.06]][b % 3];
-        k.box('gilt', u, 3.7, 0.05, 1.5, 1.95, 0.1); k.box('cloth', u, 3.7, 0.09, 1.22, 1.66, 0.06, c);
-k.poly('cloth', [[u - 0.61, 2.87, 0.125], [u + 0.61, 2.87, 0.125], [u + 0.61, 3.35, 0.125], [u - 0.61, 3.35, 0.125]], n, [0.05, 0.1, 0.12]); // a ship at sea
-        k.poly('cloth', [[u - 0.3, 3.3, 0.13], [u + 0.26, 3.3, 0.13], [u + 0.36, 3.42, 0.13], [u - 0.34, 3.4, 0.13]], n, [0.05, 0.03, 0.02]); for (const [e, w, h] of [[-0.2, 0.13, 0.5], [0.02, 0.17, 0.66], [0.22, 0.11, 0.44]]) k.poly('cloth', [[u + e - w * 0.7, 3.46, 0.13], [u + e + w * 0.7, 3.46, 0.13], [u + e + w * 0.4, 3.46 + h, 0.13], [u + e - w * 0.4, 3.46 + h, 0.13]], n, [0.5, 0.42, 0.28]);
+        k.box('gilt', u, 3.7, 0.05, 1.5, 1.95, 0.1);
+        pictures.push([x + u * k.c + 0.17 * k.s, 3.7, z - u * k.s + 0.17 * k.c, q]);
         for (const e of [-1.2, 1.2]) { k.box('gilt', u + e, 2.9, 0.06, 0.12, 0.42, 0.12); k.beam('gilt', [u + e, 2.85, 0.08], [u + e, 2.98, 0.3], 0.035); k.cyl('cloth', u + e, 2.98, 0.3, 0.028, 0.028, 0.18, 6, [0.9, 0.85, 0.7]); k.cyl('flame', u + e, 3.17, 0.3, 0.022, 0.004, 0.09, 6); }
       }
     }
@@ -104,6 +102,11 @@ k.poly('cloth', [[u - 0.61, 2.87, 0.125], [u + 0.61, 2.87, 0.125], [u + 0.61, 3.
   for (const x of [-0.45, 0.85]) for (const z of [7.05, 7.65]) k.beam('gilt', [x, 0.34, z], [x, 0.9, z], 0.05);
   for (const x of [-2, 2.4]) { k.beam('iron', [x, 0.34, 7.1], [x, 1.35, 7.1], 0.03); for (const a of [0, 2.1, 4.2]) k.beam('iron', [x, 0.5, 7.1], [x + Math.cos(a) * 0.25, 0.35, 7.1 + Math.sin(a) * 0.25], 0.025); k.poly('plaster', [[x - 0.24, 1.3, 7.16], [x + 0.24, 1.3, 7.16], [x + 0.24, 1.62, 7.04], [x - 0.24, 1.62, 7.04]], [0, 0.4, 1], ivory); k.poly('timber', [[x - 0.25, 1.29, 7.15], [x + 0.25, 1.29, 7.15], [x + 0.25, 1.63, 7.03], [x - 0.25, 1.63, 7.03]], [0, -0.4, -1], walnut); }
   const meshes = k.build(scene, root, `ball_${port.id}`);
+  const canvases = []; pictures.forEach(([x, y, z, q], i) => { // the family, by tools/build-portraits.py
+    const who = ['governor', 'lady', 'gentleman', 'merchant'][i % 4]; let mt = canvases.find((c) => c.name === `sitter_${who}`);
+    if (!mt) { mt = new StandardMaterial(`sitter_${who}`, scene); mt.diffuseTexture = new Texture(`${import.meta.env?.BASE_URL || '/'}assets/world/portraits/${who}.webp`, scene); mt.specularColor = Color3.Black(); mt.emissiveColor = new Color3(0.1, 0.09, 0.08); canvases.push(mt); }
+    const m = MeshBuilder.CreatePlane('ballPortrait', { width: 1.24, height: 1.66 }, scene); m.material = mt; m.parent = root; m.position.set(x, y, z); m.rotation.y = Math.PI + q * Math.PI / 2; m.isPickable = false; m.metadata = { noMerge: true };
+  });
   if (propsReady()) {
     const f = new PropField(); for (let i = 0; i < 9; i++) f.add(['bottles', 'bowl', 'pomegranate', 'jug', 'lime', 'apple'][i % 6], -11.6 + rng.float(-0.3, 0.3), 0.92, -2.5 + i * 0.62, rng.float(0, 6));
     for (const x of [-2, 0.2, 2.4]) f.add('stool', x, 0.34, 8.3, x); for (let i = 0; i < 3; i++) f.add('bench', 11.9, 0, -5 + i * 5, Math.PI / 2); meshes.push(...f.build(scene, root, 'ball'));
@@ -139,7 +142,7 @@ k.poly('cloth', [[u - 0.61, 2.87, 0.125], [u + 0.61, 2.87, 0.125], [u + 0.61, 3.
     },
     dispose() {
       scene.environmentIntensity = envWas; if (throng) throng.dispose(); else for (const c of [...musicians, ...guests.map((g) => g.c)]) c.dispose?.();
-      daughterChar.dispose?.(); playerChar.dispose?.(); for (const l of lights) l.dispose(); giveBack(); root.dispose(false, false);
+      daughterChar.dispose?.(); playerChar.dispose?.(); for (const l of lights) l.dispose(); giveBack(); root.dispose(false, false); for (const m of canvases) m.dispose(false, true);
     },
   };
 }
