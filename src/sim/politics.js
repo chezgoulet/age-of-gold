@@ -1,6 +1,7 @@
 // Four-crown political simulation. Wars start and end without the player.
 // Ports change hands, wealth and defences shift, and special ships physically
 // cross the map carrying immigrants, troops, governors and declarations of war.
+import { theNation, TheNation } from './nations.js';
 import { classFor } from './fleets.js';
 import { clamp } from '../core/rng.js';
 import { PORTS, NEMESES, CITIES } from './content.js';
@@ -33,7 +34,7 @@ export function declareWar(world, a, b) {
   world.politics.wars.push([a, b]);
   world.politics.tension = clamp(world.politics.tension + 0.2, 0, 1);
   world.politics.warHistory.push({ day: world.time.totalDays, year: world.time.year, a, b, action: 'war' });
-  world.events.emit('worldEvent', { text: `${a} and ${b} are at war. Every flag is a question now.`, kind: 'war' });
+  world.events.emit('worldEvent', { text: `${TheNation(a)} and ${theNation(b)} are at war. Every flag is a question now.`, kind: 'war' });
   world.log(`${a} declares war on ${b}.`, 'politics');
   return true;
 }
@@ -44,7 +45,7 @@ export function makePeace(world, a, b) {
   if (world.politics.wars.length === before) return false;
   world.politics.tension = clamp(world.politics.tension - 0.15, 0, 1);
   world.politics.warHistory.push({ day: world.time.totalDays, year: world.time.year, a, b, action: 'peace' });
-  world.events.emit('worldEvent', { text: `${a} and ${b} have made peace.` });
+  world.events.emit('worldEvent', { text: `${TheNation(a)} and ${theNation(b)} have made peace.` });
   world.log(`${a} and ${b} make peace.`, 'politics');
   return true;
 }

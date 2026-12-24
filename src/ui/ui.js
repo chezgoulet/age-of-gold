@@ -158,6 +158,13 @@ export class UI {
     n.innerHTML = `<b>${esc(name)}</b> ${esc(text)}`; n.classList.add('show'); clearTimeout(this._overheardT); this._overheardT = setTimeout(() => n.classList.remove('show'), ms);
   }
 
+  /** What the person facing you is saying, set along the foot of the picture. A dialogue box carries its own words. */
+  caption(s) {
+    if (s && !this.dialogueEl.classList.contains('hidden')) s = null; if (s === this._captioned) return; this._captioned = s;
+    if (!this._caption) { this._caption = document.createElement('div'); this._caption.id = 'caption'; this._caption.setAttribute('aria-live', 'polite'); (document.getElementById('hud') || document.body).appendChild(this._caption); }
+    this._caption.classList.toggle('show', !!s); if (s) this._caption.innerHTML = `<b>${esc(s.agent.name || '')}</b><span>${esc(s.text)}</span>`;
+  }
+
   speech(list, origin, scene, camera) {
     if (!this._speech) { this._speech = document.createElement('div'); this._speech.id = 'speech'; this._speech.setAttribute('aria-live', 'polite'); (document.getElementById('hud') || document.body).appendChild(this._speech); this._speechNodes = new Map(); }
     const live = new Set(), eng = scene.getEngine(), W = eng.getRenderWidth(), H = eng.getRenderHeight(), vp = camera.viewport.toGlobal(W, H);

@@ -390,13 +390,13 @@ function bakePerson(scene, p) {
   };
   solve(null); for (const w of world) inv.push(w.clone().invert());
   const { frames, table } = sampled, data = new Float32Array(nb * 16 * frames.length), hand = { l: rest.findIndex((r) => r.name === 'hand_l'), r: rest.findIndex((r) => r.name === 'hand_r') };
-  const hands = { l: new Float32Array(16 * frames.length), r: new Float32Array(16 * frames.length) };
+  const hands = { l: new Float32Array(16 * frames.length), r: new Float32Array(16 * frames.length), head: new Float32Array(16 * frames.length) }, skull = nodes.findIndex((n) => n.name === 'Head');
   // Bone texture index follows the skeleton's own matrix order.
   const slot = bones.map((b, i) => (b._index ?? i) < 0 ? i : (b._index ?? i));
   frames.forEach((pose, f) => {
     solve(pose);
     for (let i = 0; i < nb; i++) { inv[i].multiplyToRef(world[i], skin); skin.copyToArray(data, (f * nb + slot[i]) * 16); }
-    world[hand.l].copyToArray(hands.l, f * 16); world[hand.r].copyToArray(hands.r, f * 16);
+    world[hand.l].copyToArray(hands.l, f * 16); world[hand.r].copyToArray(hands.r, f * 16); if (skull >= 0) world[skull].copyToArray(hands.head, f * 16);
   });
   const tex = RawTexture.CreateRGBATexture(data, nb * 4, frames.length, scene, false, false, Texture.NEAREST_NEAREST, Engine.TEXTURETYPE_FLOAT);
   tex.name = `vat_${p.name}`;
@@ -492,6 +492,7 @@ export class Crowd {
         Matrix.FromArrayToRef(g.vat.hands[side], Math.floor(a.frame) * 16, out);
         return out.multiplyToRef(g.fix, out).multiplyToRef(a._matrix(tmpM), out);
       },
+      headMatrix(out) { return a.handMatrix('head', out); },
       /** Where a weapon lies in the closed right hand this frame. */
       gripMatrix(kind, out) { const r = gripRest(g, kind); a.handMatrix('r', out); return r.multiplyToRef(out, out); },
       _matrix(out) {

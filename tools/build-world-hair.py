@@ -9,18 +9,21 @@ Run last, after build-world-people.py and build-world-faces.py:
     uv run --script tools/build-world-hair.py public/assets/world/people [names...]
 Each lock is a thin tapering ribbon laid along the way the hair is combed. Locks are
 added to the close-up body only, and faces.bin / kin.bin gain matching rows. The mesh
-remembers how many vertices it had before (extras.bare), so running twice is safe.
+marks who is finished (extras.finished) and leaves them alone, so running twice is safe.
+To change the hair, start again from freshly built people.
 """
 import gzip, io, json, struct, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
+from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
 
 COMB = {'captain': 'tied', 'sailor': 'tied', 'merchant': 'tied', 'gentleman': 'tied', 'soldier': 'tied', 'maid': 'tied', 'goodwife': 'tied', 'lady': 'tied', 'daughter': 'tied',
         'pirate': 'long', 'buccaneer': 'long', 'kalinago': 'long', 'islander': 'long', 'topman': 'short', 'docker': 'short', 'smith': 'short', 'publican': 'short', 'carpenter': 'short',
         'fisher': 'short', 'beggar': 'short', 'boy': 'short', 'market': 'curl'}
 CLUBBED = {'sailor'}
+BLEMISH = {'kalinago': (-.046, -.010, -.140, -.121)}  # x and y under the crown, metres
 SOFT = {'sailor', 'pirate', 'smith', 'maid', 'market', 'goodwife'}  # caps and kerchiefs without a brim
 KIND = {5126: 'f4', 5123: 'u2', 5125: 'u4', 5121: 'u1'}
 WIDE = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
@@ -45,6 +48,10 @@ class Glb:
     def image(self, t):
         t = self.j['textures'][t['index']]; s = t.get('source', t.get('extensions', {}).get('EXT_texture_webp', {}).get('source'))
         return np.array(Image.open(io.BytesIO(self.views[self.j['images'][s]['bufferView']])).convert('RGBA')) / 255
+
+    def paint(self, t, img, quality=92):
+        t = self.j['textures'][t['index']]; s = t.get('source', t.get('extensions', {}).get('EXT_texture_webp', {}).get('source')); out = io.BytesIO()
+        Image.fromarray((img * 255).round().clip(0, 255).astype('u1')).save(out, self.j['images'][s]['mimeType'].split('/')[1], quality=quality, exact=True); self.views[self.j['images'][s]['bufferView']] = out.getvalue()
 
     def save(self, path):
         out = b''
@@ -90,7 +97,7 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
     ear = cKDTree(p[ears]) if ears.any() else None
     seen = ~over & ~buried
     bare = seen & ~hair & ~under
-    front = cKDTree(p[bare]); d, _ = front.query(p, distance_upper_bound=.004, workers=-1); rim = hair & ~under & ~buried & (d < .003) & (p[:, 1] > skin_top - .15)
+    front = cKDTree(p[bare]); d, _ = front.query(p, distance_upper_bound=.05, workers=-1); rim = hair & ~under & ~buried & (d < .003) & (p[:, 1] > skin_top - .15)
     head = p[~hair & (p[:, 1] > skin_top - .2)]; mid = np.array([0, skin_top - .08, (head[:, 2].min() + head[:, 2].max()) / 2 - .01])
     back = head[:, 2].min(); tie = np.array([0, skin_top - .055, back - .02]); whorl = np.array([.012, skin_top + .02, back + .035])
 
@@ -112,7 +119,7 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
             if len(out) == want: break
         return np.array(out, int)
     clear = np.ones(len(p), bool) if ear is None else ear.query(p, distance_upper_bound=.02, workers=-1)[0] > (.012 if comb == 'short' else .005)
-    rim &= clear; shade = look(albedo, uv)[:, :3]; good = np.flatnonzero(hair & ~buried); lit = cKDTree(p[good])
+    rim &= clear; shade = look(albedo, uv)[:, :3]; inner = np.minimum(d, .05); good = np.flatnonzero(hair & ~buried & (inner > .011)); lit = cKDTree(p[good])  # the paint is dark along the very edge
     # Nor out of brows, lashes or a stray painted fleck on the cheek.
     crowded = np.array(tree.query_ball_point(p, .008, workers=-1, return_length=True)); thick = crowded > np.median(crowded[hair]) * .3
     face = (np.abs(p[:, 0]) < .062) & (p[:, 1] < skin_top - .06) & (p[:, 2] > mid[2] + .03); clear &= thick & ~face; rim &= clear
@@ -122,10 +129,10 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
         if not len(group): continue
         r = len(group); q = p[group].copy(); jit = unit(m[group] + rng.normal(0, .35, (r, 3)))
         length = rng.uniform(.010, .021, r) if isrim and comb == 'short' else rng.uniform(.016, .034, r) if isrim else rng.uniform(.022, .05, r)
-        wide = rng.uniform(.0008, .0016, r) if isrim else rng.uniform(.0012, .0026, r)
+        wide = rng.uniform(.0010, .0019, r) if isrim else rng.uniform(.0012, .0026, r)
         lift = rng.uniform(.0006, .0016, r) if isrim else rng.uniform(.0008, .0028, r)
         d0 = way(q, m[group]); d0 = unit(d0 + rng.normal(0, .16, (r, 3)))
-        if isrim: q -= unit(d0 - m[group] * (d0 * m[group]).sum(1, keepdims=True)) * (rng.uniform(.001, .007, r)[:, None] if comb != 'short' else rng.uniform(-.004, .003, r)[:, None])
+        if isrim: q -= unit(d0 - m[group] * (d0 * m[group]).sum(1, keepdims=True)) * (rng.uniform(.003, .010, r)[:, None] if comb != 'short' else rng.uniform(-.004, .003, r)[:, None])
         rows = []; steps = 4
         for k in range(steps + 1):
             _, i = s.query(q, workers=-1); nn = sm[i]; on = q - nn * ((q - sp[i]) * nn).sum(1, keepdims=True); far = np.linalg.norm(q - sp[i], axis=1) > .012; on[far] = q[far]
@@ -135,11 +142,36 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
             side = unit(np.cross(d, nn if comb != 'curl' else jit)); w = wide * (.35 + 1.1 * u if u < .5 else 1.8 * (1 - u) + .02)
             c = on + nn * rise[:, None]; rows.append((c - side * w[:, None], c + side * w[:, None], unit(nn + side * -.35), unit(nn + side * .35), sn[i])); q = on + d * (length / steps)[:, None]
         L = 2 * (steps + 1); v = np.stack([x for a in rows for x in a[:2]], 1); nm = np.stack([x for a in rows for x in a[2:4]], 1); cp = np.stack([a[4] for a in rows for _ in (0, 1)], 1)
-        own = good[lit.query(p[group] + rng.normal(0, .002, (r, 3)), k=24)[1]]; local = shade[own]; hu = uv[own[np.arange(r), np.abs(local - np.median(local, 1, keepdims=True)).sum(2).argmin(1)]]  # the usual colour just there
+        own = good[lit.query(p[group] + rng.normal(0, .002, (r, 3)), k=24)[1]]; local = shade[own]; hu = uv[own[np.arange(r), np.abs(local - np.percentile(local, 68, 1, keepdims=True)).sum(2).argmin(1)]]  # the usual colour just there
         V.append(v.reshape(-1, 3)); M.append(nm.reshape(-1, 3)); W.append(np.repeat(hu, L, 0)); C.append(cp.reshape(-1)); G.append(np.repeat(t[group], L))
         quad = np.array([[2 * k, 2 * k + 1, 2 * k + 3, 2 * k, 2 * k + 3, 2 * k + 2] for k in range(steps)]).reshape(-1, 3)
         F.append((quad[None] + (at + np.arange(r) * L)[:, None, None]).reshape(-1, 3)); at += r * L
     return tuple(np.concatenate(x) for x in (V, M, W, F, C, G))
+
+
+def scatter(P, T, gap, rng):
+    """Even random points over some triangles: which triangle, and where in it."""
+    c = P[T]; area = np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1) / 2; f = rng.choice(len(T), int(area.sum() / gap ** 2) + 1, p=area / area.sum()); return f, rng.dirichlet((1, 1, 1), len(f))
+
+
+def chart(U, T, value, size):
+    """Paint one value per triangle into its own piece of the atlas, and bleed it over the edges."""
+    out = np.full((size, size), -1.)
+    for t, x in zip(U[T] % 1 * size, value):
+        x0, y0 = np.floor(t.min(0)).astype(int); x1, y1 = np.ceil(t.max(0)).astype(int)
+        if x1 - x0 > size / 2 or y1 - y0 > size / 2: continue
+        X, Y = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1)); e = [(t[(k + 1) % 3, 0] - t[k, 0]) * (Y + .5 - t[k, 1]) - (t[(k + 1) % 3, 1] - t[k, 1]) * (X + .5 - t[k, 0]) for k in range(3)]; ins = np.all([k >= 0 for k in e], 0) | np.all([k <= 0 for k in e], 0); out[Y[ins] % size, X[ins] % size] = x
+    i = distance_transform_edt(out < 0, return_distances=False, return_indices=True); return out[tuple(i)]
+
+
+def mirror(P, N, U, T, img, mr, box, rng):
+    """Heal a blemish on one cheek, paint and shape both, with the same place on the other."""
+    top = P[look(mr, U)[:, 0] > .9][:, 1].max(); c = P[T].mean(1); T = T[(look(mr, U[T].mean(1))[:, 0] > .9) & (c[:, 2] > .06) & (c[:, 1] > top - .2)]; f, b = scatter(P, T, .00022, rng); s, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), np.einsum('ij,ijk->ik', b, U[T[f]])
+    x0, x1, y0, y1 = box; bad = (s[:, 0] > x0) & (s[:, 0] < x1) & (s[:, 1] - top > y0) & (s[:, 1] - top < y1); d, i = cKDTree(s).query(s[bad] * [-1, 1, 1], k=9); fair = look(img, uv)[:, :3][i].mean(1); h, w = img.shape[:2]
+    edge = np.clip(np.minimum.reduce([s[bad][:, 0] - x0, x1 - s[bad][:, 0], s[bad][:, 1] - top - y0, y1 - s[bad][:, 1] + top]) / .003, 0, 1)[:, None]; y, x = (uv[bad][:, 1] % 1 * h).astype(int), (uv[bad][:, 0] % 1 * w).astype(int); img[y, x, :3] = img[y, x, :3] * (1 - edge) + fair * edge
+    n = unit(np.einsum('ij,ijk->ik', b, N[T[f]])); v = np.unique(T); v = v[(P[v, 0] > x0) & (P[v, 0] < x1) & (P[v, 1] - top > y0) & (P[v, 1] - top < y1)]; out = n[:, 2] > .2; d, i = cKDTree(s[out]).query(P[v] * [-1, 1, 1], k=9)
+    e = np.clip(np.minimum.reduce([P[v, 0] - x0, x1 - P[v, 0], P[v, 1] - top - y0, y1 - P[v, 1] + top]) / .003, 0, 1)[:, None]; P, N = P.copy(), N.copy()
+    P[v] = P[v] * (1 - e) + s[out][i].mean(1) * [-1, 1, 1] * e; N[v] = unit(N[v] * (1 - e) + n[out][i].mean(1) * [-1, 1, 1] * e); return P.astype('f4'), N.astype('f4')
 
 
 def hem(P, N, T, tag, axis):
@@ -166,9 +198,14 @@ def main():
         g = Glb(out / f'{name}.glb'); mesh = next(m for m in g.j['meshes'] if m['name'].startswith('lod0')); pr = mesh['primitives'][0]; at = pr['attributes']; n = fc['count']
         sh = shapes[fc['offset']:fc['offset'] + n * 16].reshape(4, n, 4); kn = kin[fc['kin']:fc['kin'] + n * 24].reshape(6, n, 4); far = kin[fc['kin'] + n * 24:fc['kin'] + n * 24 + fc['far'] * 4]
         data = {k: g.get(i) for k, i in at.items()}; tri = g.get(pr['indices']).reshape(-1, 3).astype(int); assert len(data['POSITION']) == n, name
-        if not only or name in only:
+        if (not only or name in only) and 'finished' not in mesh.get('extras', {}):
             bare = mesh.get('extras', {}).get('bare', [n, len(tri)]); n0 = bare[0]; data = {k: v[:n0] for k, v in data.items()}; tri = tri[:bare[1]]; sh, kn = sh[:, :n0], kn[:, :n0]
             pbr = g.j['materials'][pr['material']]['pbrMetallicRoughness']; tag = kn[0, :, 3]
+            dice = np.random.default_rng(7); mr = g.image(pbr['metallicRoughnessTexture'])
+            if name in BLEMISH: skin = g.image(pbr['baseColorTexture']); data['POSITION'], data['NORMAL'] = mirror(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, mr, BLEMISH[name], dice); g.paint(pbr['baseColorTexture'], skin)
+            l1 = next(m for m in g.j['meshes'] if m['name'].startswith('lod1'))['primitives'][0]; U1, T1 = g.get(l1['attributes']['TEXCOORD_0']), g.get(l1['indices']).reshape(-1, 3).astype(int); U2, T2 = np.concatenate([U1, data['TEXCOORD_0']]), np.concatenate([T1, tri + len(U1)])
+            kinds = np.array([0, .25, .5, .75, 1.]); three = np.stack([look(mr, U2[T2].mean(1) * .5 + U2[T2][:, k] * .5)[:, 0] for k in range(3)] + [look(mr, U2[T2].mean(1))[:, 0]] * 2, 1); kind = kinds[np.abs(np.median(three, 1)[:, None] - kinds).argmin(1)]
+            mr[..., 0] = chart(U2, T2, kind, mr.shape[0]); g.paint(pbr['metallicRoughnessTexture'], mr, 95); mesh['extras'] = {**mesh.get('extras', {}), 'finished': 1}
             if name in CLUBBED: # the queue goes up under the cap with the rest
                 P0, U0 = data['POSITION'], data['TEXCOORD_0']; mr = g.image(pbr['metallicRoughnessTexture']); skin = P0[look(mr, U0)[:, 0] > .9]; top = skin[:, 1].max(); behind = skin[skin[:, 1] > top - .16][:, 2].min() - .006
                 l1 = next(m for m in g.j['meshes'] if m['name'].startswith('lod1'))['primitives'][0]['attributes']; P1, U1 = g.get(l1['POSITION']), g.get(l1['TEXCOORD_0'])

@@ -1,6 +1,7 @@
 // What becomes of a beaten nemesis. He may be killed, clapped in irons, sold
 // back to his own people, handed to his enemies, or let go on his word; and the
 // living may come back for you. Also what a captain may ask of a governor's council.
+import { theNation, TheNation } from './nations.js';
 import { NEMESES, NEMESIS_BY_ID } from './content.js';
 import { declareWar, factionsAtWar, spawnSpecial, randomPort } from './politics.js';
 import { portPosition } from './geography.js';
@@ -28,7 +29,7 @@ export function decideFate(world, id, fate) {
   st.captured = false; st.fate = fate; st.fateDay = world.time.totalDays; st.atLarge = false;
   if (fate === 'killed') {
     if (nation) world.addReputation(nation, -8); world.awardFame(2, `Killed ${n.name}`); adjustMorale(world, 6, `${n.name} is dead.`);
-    text = `${n.name} is dead by your hand.${nation ? ` ${nation} will remember it.` : ''}`;
+    text = `${n.name} is dead by your hand.${nation ? ` ${TheNation(nation)} will remember it.` : ''}`;
   } else if (fate === 'ransomed') {
     gold = ransomFor(n, st); world.player.gold += gold; if (nation) world.addReputation(nation, 6);
     st.returnDay = world.time.totalDays + world.rng.float(150, 320); text = `${gold} gold for ${n.name}, counted twice. He bows, and does not say goodbye.`;
@@ -84,12 +85,12 @@ export function raidTarget(world, port) {
 
 export function petition(world, port, kind) {
   const c = PETITIONS[kind]; if (!c || !EMPIRES.includes(port.owner)) return { ok: false, reason: 'There is no council here to ask.' };
-  if (world.reputation(port.owner) < c.rep) return { ok: false, reason: `${port.owner} does not trust you enough for that.` };
+  if (world.reputation(port.owner) < c.rep) return { ok: false, reason: `${TheNation(port.owner)} does not trust you enough for that.` };
   if (world.player.gold < c.gold) return { ok: false, reason: 'The council would like to see the money first.' };
   const elsewhere = () => { for (let i = 0; i < 12; i++) { const p = randomPort(world, port.owner); if (p && p.id !== port.id) return p; } return null; };
   let e = null, text = '';
   if (kind === 'raid') { const goal = raidTarget(world, port); if (goal) { e = spawnSpecial(world, 'pirate', port.owner, port, { goal, force: true }); text = `Privateers warp out for ${goal.name} under no flag at all.`; } }
-  else if (kind === 'war') { const foe = rivalOf(world, port), goal = foe && randomPort(world, foe); if (goal) { e = spawnSpecial(world, 'war_declaration', port.owner, port, { goal, foe, force: true }); text = `A sealed paper leaves for ${goal.name}. When it arrives, ${port.owner} and ${foe} are at war.`; } }
+  else if (kind === 'war') { const foe = rivalOf(world, port), goal = foe && randomPort(world, foe); if (goal) { e = spawnSpecial(world, 'war_declaration', port.owner, port, { goal, foe, force: true }); text = `A sealed paper leaves for ${goal.name}. When it arrives, ${theNation(port.owner)} and ${theNation(foe)} are at war.`; } }
   else { const from = elsewhere(); if (from) { e = spawnSpecial(world, kind === 'troops' ? 'troops' : 'immigrant', port.owner, from, { goal: port, force: true }); text = `${kind === 'troops' ? 'A transport' : 'A shipload of settlers'} will sail from ${from.name}. See that it gets here.`; } }
   if (!e) return { ok: false, reason: 'No ship can be found for it this month.' };
   world.player.gold -= c.gold; e.sponsored = true; world.log(text, 'politics'); return { ok: true, text, entity: e };

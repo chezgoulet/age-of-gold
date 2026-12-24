@@ -4,6 +4,7 @@ import lore from '../data/lore.json' with { type: 'json' };
 import { kinNews } from './kin.js';
 import { GOODS, NEMESES, PORT_BY_ID, DAUGHTER_BY_ID } from './content.js';
 import { priceFor } from './economy.js';
+import { ADJECTIVE, ofNation, theNation, TheNation } from './nations.js';
 
 const LABEL = {
   dockworker: 'docker', vendor: 'stallholder', tavern: 'tavern hand', patrician: 'person of quality', courtier: 'courtier', scoundrel: 'rough customer', native: 'islander', refugee: 'refugee',
@@ -25,13 +26,13 @@ const near = (world, port) => Object.values(world.ports).filter((p) => p.id !== 
 export function townNews(world, port) {
   const out = [], add = (topic, weight, text) => out.push({ topic, weight, text }), owner = port.owner || port.nation, w = world.weather;
   for (const [a, b] of world.politics?.wars || []) {
-    if (a === owner || b === owner) { const foe = a === owner ? b : a; add('war', 3, `War with ${foe}, and they've doubled the watch. As if ${foe} were hiding in my cabbages.`); add('war', 2, `Every sail on the horizon is a ${foe} fleet until it turns out to be fish.`); }
-    else add('war', 1, `${a} and ${b} are at each other's throats again. Good for prices, bad for sons.`);
+    if (a === owner || b === owner) { const foe = a === owner ? b : a; add('war', 3, `War with ${theNation(foe)}, and they've doubled the watch. As if the ${ADJECTIVE[foe] || foe} were hiding in my cabbages.`); add('war', 2, `Every sail on the horizon is ${ofNation(foe)} fleet until it turns out to be fish.`); }
+    else add('war', 1, `${TheNation(a)} and ${theNation(b)} are at each other's throats again. Good for prices, bad for sons.`);
   }
   if (port.blockade) add('blockade', 4, 'Nothing in, nothing out. I have eaten more salt cod this month than a cod has.');
   if ((port.unrest || 0) > 0.4) add('unrest', 3, 'There was shouting outside the governor\u2019s house again. I may have been some of it.');
   const h = port.history?.[port.history.length - 1];
-  if (h && port.history.length > 1 && world.time.totalDays - h.day < 400) add('conquest', 4, `New flag on the fort. ${h.owner}, this time. The taxes came down the hill before the colours were up.`);
+  if (h && port.history.length > 1 && world.time.totalDays - h.day < 400) add('conquest', 4, `New flag on the fort. ${TheNation(h.owner)}, this time. The taxes came down the hill before the colours were up.`);
   for (const g of GOODS) {
     const here = priceFor(port, g.id, 'buy'); if (!here) continue;
     for (const p of near(world, port)) {

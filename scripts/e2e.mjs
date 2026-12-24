@@ -158,6 +158,25 @@ try {
     return { heard: [...heard], officer: L.agents.filter((q) => q.role === 'clerk').length, boats: boats.length, moved, sunk };
   });
   check('an officer meets the captain, and the boats are where they are drawn', quayside.heard.length >= 2 && quayside.heard[0].includes('book') && quayside.moved >= 1 && quayside.sunk === 0, JSON.stringify(quayside));
+  // Passing the time of day brings the eye in to a portrait, and a step lets it go.
+  const talks = [];
+  for (const view of ['third', 'first']) {
+    const found = await page.evaluate(async (v) => {
+      const g = window.__GAME__.game, L = g.portVisual.life; g.portView = v; g.world.time.hour = 10; g.ui.hideScreen(); g.ui.hideDialogue(); await new Promise((r) => setTimeout(r, 300));
+      for (const a of L.agents.filter((q) => !q.inside && q.role !== 'child' && !q.mount)) {
+        a.left = 20; g.charPos.x = a.x + Math.sin(a.yaw) * 1.6; g.charPos.z = a.z + Math.cos(a.yaw) * 1.6; await new Promise((r) => setTimeout(r, 200)); if (g.interactCandidate?.id === 'townsperson') break; // not beside a door
+      }
+      window.__before = [g.camera.fov, g.camera.minZ, g.camera.lowerRadiusLimit]; return g.interactCandidate?.id;
+    }, view);
+    await page.keyboard.press('KeyE'); await page.waitForTimeout(1500);
+    const near = await page.evaluate(() => { const g = window.__GAME__.game, c = g.converse, m = c.soul?.character.root.getAbsolutePosition(), e = g.camera.globalPosition; return { on: c.on, k: c.k, d: m ? Math.hypot(e.x - m.x, e.z - m.z) : 99, box: !g.ui.dialogueEl.classList.contains('hidden'), words: document.querySelector('#caption.show')?.textContent.length || 0 }; });
+    await page.evaluate(() => { const g = window.__GAME__.game; if (g._tale) g._tale = null; g.ui.hideDialogue(); });
+    await page.keyboard.down('KeyW'); await page.waitForTimeout(500); await page.keyboard.up('KeyW'); await page.keyboard.down('KeyS'); await page.waitForTimeout(900); await page.keyboard.up('KeyS'); await page.waitForTimeout(700);
+    const after = await page.evaluate(() => { const g = window.__GAME__.game; return { on: g.converse.on, k: g.converse.k, same: [g.camera.fov, g.camera.minZ, g.camera.lowerRadiusLimit].every((x, i) => x === window.__before[i]) }; });
+    talks.push({ view, found, near, after });
+  }
+  await page.evaluate(() => { window.__GAME__.game.portView = 'third'; });
+  check('conversation camera', talks.every((t) => t.near.on && t.near.k === 1 && t.near.d < 2 && (t.near.box || t.near.words > 5) && !t.after.on && t.after.k === 0 && t.after.same), JSON.stringify(talks));
 
   await calm(); console.log('• hands on deck');
   const decks = await page.evaluate(async () => {

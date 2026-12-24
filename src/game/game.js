@@ -28,7 +28,9 @@ import { loadPeople } from '../render/people.js';
 import { ShipHands } from '../render/shipcrew.js';
 import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
+import { theNation } from '../sim/nations.js';
 import { moorShips } from './harbour.js';
+import { Converse } from './converse.js';
 import { loadShips, shipsReady, prewarmHulls } from '../render/shipsPhoto.js';
 import { setFoliageWind, subject } from '../render/foliage.js';
 import { forestDensity } from '../render/terrain.js';
@@ -222,6 +224,7 @@ export class Game {
       ambient: this.settings.data.ambientVolume,
     });
     this.qualityController = new QualityController(this.renderer);
+    this.converse = new Converse(this);
     this._bindWorldEvents();
     this.ui.showLoading(false);
     if (this.autoStart) {
@@ -612,6 +615,7 @@ export class Game {
       case 'retire': break;
       default: break;
     }
+    this.converse.apply(dt, !paused, dialogueOpen);
     if (this.mode !== this._shownMode) { this._shownMode = this.mode; this.renderer.wake?.(); if (this.mode !== 'port') this.ui.speech([], null, this.scene, this.camera); }
     if (!paused && !this.danceScene) this.updateAI(dt, paused);
     this.updateProjectiles(dt);
@@ -2059,7 +2063,8 @@ export class Game {
     const w = this.world, ashore = this.mode === 'port' && this.charPos, c = life.ctx;
     c.world = w; c.hour = w.time.hour; c.storm = Math.max(w.weather.storm || 0, (w.weather.rain || 0) > 0.7 ? 0.6 : 0); c.night = w.isNight();
     c.player = ashore ? this.charPos : null; c.armed = !!(ashore && this.portCombat.drawn !== 'none');
-    this.ui.speech(ashore ? life.speech : [], this.portVisual.root.position, this.scene, this.camera);
+    const face = this.converse.soul; this.ui.caption(ashore && face ? life.speech.find((s) => s.agent === face) : null);
+    this.ui.speech(ashore ? life.speech.filter((s) => s.agent !== face) : [], this.portVisual.root.position, this.scene, this.camera);
   }
 
   updateInteractions(port) {
@@ -2078,19 +2083,20 @@ export class Game {
     const daughter = DAUGHTER_BY_ID.get(port.daughterId);
     if (daughter) candidates.push({ id: 'daughter', label: daughter.name, x: points.daughter?.x || 0, z: points.daughter?.z || 0, r: 3.5 });
     for (const f of layout.shore || []) candidates.push({ id: `shore:${f.kind}`, label: f.kind === 'tower' && !onTower(layout, this.charPos.x, this.charPos.z) ? 'The watchtower' : SPOTS[f.kind], ask: f.kind === 'tower' && !onTower(layout, this.charPos.x, this.charPos.z) ? 'take the stair up the outside' : null, ...shoreSpot(f) });
-    const show = this.portVisual.stage?.now; if (show && Math.hypot(show.x - this.charPos.x, show.z - this.charPos.z) < 5.6) { this.happening(show, port); return; }
+    const partner = this.converse.soul; // whoever one is talking to comes before anything else in reach
+    const show = this.portVisual.stage?.now; if (show && !partner && Math.hypot(show.x - this.charPos.x, show.z - this.charPos.z) < 5.6) { this.happening(show, port); return; }
     let best = null, bd = Infinity;
     for (const c of candidates) {
       const d = Math.hypot(c.x - this.charPos.x, c.z - this.charPos.z);
       if (d < c.r && d < bd) { bd = d; best = c; }
     }
     // Somebody within arm's reach outranks a doorway.
-    const soul = this.portVisual.life?.addressable(this.charPos);
-    if (soul && bd > 3.2 && !(soul.keeps && best?.id === `shore:${soul.keeps}` && landmarkOffer(this.world, port.id, soul.keeps).ready)) {
+    const soul = partner || this.portVisual.life?.addressable(this.charPos);
+    if (partner || soul && bd > 3.2 && !(soul.keeps && best?.id === `shore:${soul.keeps}` && landmarkOffer(this.world, port.id, soul.keeps).ready)) {
       this.interactCandidate = { id: 'townsperson', label: soul.name };
       this.ui.prompt(`<b>${soul.name}</b>, ${tradeLabel(soul.role)} \u2014 pass the time of day <kbd>E</kbd>`);
       if (this.input.consume('interact')) {
-        const line = this.portVisual.life.address(soul);
+        const line = this.portVisual.life.address(soul); this.converse.begin(soul);
         if (tellsTales(soul.role) && taleOf(port.id) && !hasHeard(this.world, port.id)) { // strangers are asked in once; after that, talk is just talk
           this._tale = { port, speaker: soul.name, told: false };
           this.ui.dialogue({ speaker: `${soul.name}, ${tradeLabel(soul.role)}`, text: line, choices: [{ text: `Is there a story to ${port.name}?` }, { text: 'Good day to you.' }] });
@@ -2267,7 +2273,7 @@ export class Game {
     const wars = w.politics.wars;
     if (wars.length) {
       const [a, b] = wars[0];
-      lines.push(`They say ${a} and ${b} are at each other's throats. Every prize is legal if you fly the right flag.`);
+      lines.push(`They say ${theNation(a)} and ${theNation(b)} are at each other's throats. Every prize is legal if you fly the right flag.`);
     } else lines.push('Peace, for now. The merchants are fat and the navies are bored.');
     const nemesis = NEMESES.find((n) => !w.nemesisState[n.id]?.defeated);
     if (nemesis) lines.push(`${nemesis.name} was seen near ${w.ports[nemesis.port]?.name || 'the Main'}. ${nemesis.taunt}`);
@@ -4100,7 +4106,7 @@ export class Game {
 
   tellTale(port, speaker) {
     const tale = hearTale(this.world, port); if (!tale) { this._tale = null; this.ui.hideDialogue(); return; }
-    this._tale = { port, speaker, told: true };
+    this._tale = { port, speaker, told: true }; this.converse.tell(tale.text);
     this.ui.dialogue({ speaker: `${speaker} \u00b7 ${tale.title}`, text: tale.text, choices: [{ text: tale.fresh ? 'I will tell that one aboard.' : 'It gets better every time.' }] });
     if (tale.fresh) this.ui.toast(tale.fame ? `${tale.count} tales gathered. People begin to tell yours. Fame +${tale.fame}.` : 'A story for the night watch. The crew will like it.', tale.fame ? 'gold' : 'good', 4200);
   }
