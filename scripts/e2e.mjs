@@ -160,20 +160,19 @@ try {
     w.cityState.xibalba.discovered = true;
     g.startCity('xibalba');
     const zones = [];
-    for (const z of [25, 15, 6]) {
+    for (const z of [27, 22, 12]) {
       g.cityCharPos = { x: 0, z };
       await window.__GAME__.step(1 / 30, 3);
-      zones.push({ z, room: g.cityRun.room, status: g.cityRun.status, visited: g.cityVisitedZones });
+      zones.push({ z, room: g.cityRun.room, status: g.cityRun.status });
     }
-    const door = g.cityScene.points.door;
-    g.cityCharPos = { x: door.x, z: door.z };
-    await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 3);
-    const puzzleOpen = !!document.querySelector('#overlay .choice-row') || /glyph/i.test(document.getElementById('overlay')?.innerText || '');
-    const seq = g.cityRun.puzzle.sequence;
-    for (const glyph of seq) { await window.__GAME__.click('city-glyph', glyph); }
+    const round = g.cityScene.resolve({ x: 22, z: 2 }, 'puzzle'), puzzleOpen = Math.abs(round.x) < 15 && g.cityRun.status === 'puzzle';
+    for (const glyph of g.cityRun.puzzle.sequence) {
+      const s = g.cityScene.stelae.find((q) => q.g === glyph); g.cityCharPos = { x: s.x - Math.sign(s.x) * 2, z: s.z };
+      await window.__GAME__.step(1 / 30, 1); await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 2);
+    }
     await window.__GAME__.step(1 / 30, 3);
     const status2 = g.cityRun.status;
-    g.cityCharPos = { x: 0, z: 13 };
+    g.cityCharPos = { x: 0, z: 8 };
     await window.__GAME__.step(1 / 30, 3);
     const duelMode = g.mode;
     if (g.duel) { g.debugFinishDuel(); }
@@ -184,7 +183,7 @@ try {
     return { zones, puzzleOpen, status2, duelMode, cleared: w.cityState.xibalba.cleared, mode: g.mode };
   });
   check('walks through all ruin rooms', traverse.zones.map((z) => z.room).join(',') === '1,2,3', JSON.stringify(traverse.zones));
-  check('glyph door needs proximity', traverse.puzzleOpen === true, JSON.stringify(traverse));
+  check('the glyph wall cannot be walked round', traverse.puzzleOpen === true, JSON.stringify(traverse));
   check('guardian duel and altar claim', traverse.status2 === 'guardian' && traverse.duelMode === 'duel' && traverse.cleared === true, JSON.stringify(traverse));
 
   await calm(); console.log('• stealth to completion');

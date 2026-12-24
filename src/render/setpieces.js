@@ -14,6 +14,7 @@ import { rocksReady, scatterRocks } from './rocks.js';
 import { buildTerrain, gridHeight, paintTownMask, terrainParams, terrainReady, coastDistance, rawHeight } from './terrain.js';
 import { gallery, canvasUrl } from './gallery.js';
 import { planHunt } from '../sim/hunt.js';
+import { planRuin, FLANK, GAP } from '../sim/ruins.js';
 
 const TAU = Math.PI * 2, lin = (hex) => { const c = Color3.FromHexString(hex).toLinearSpace(); return [c.r, c.g, c.b]; };
 const mul = (c, k) => c.map((v) => v * k);
@@ -170,12 +171,20 @@ function carveGlyph(c, name) {
   }[name]);
 }
 
+/** A gilded sun with a face of dark stone, on the front of whatever faces `e`. */
+function sunDisc(k, x, y, z, e, R) {
+  const ring = (slot, r0, r1, d, n, tint) => { for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, P = (r, t) => [x + Math.cos(t) * r, y + Math.sin(t) * r, z + e * d]; k.poly(slot, [P(r0, a), P(r0, b), P(r1, b), P(r1, a)], [0, 0, e], tint); } };
+  ring('gilt', R * 0.62, R * 0.8, 0.03, 24); ring('coral', 0.001, R * 0.62, 0.015, 24, [0.12, 0.11, 0.1]); ring('gilt', R * 0.2, R * 0.36, 0.025, 16);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, w = 0.13; k.poly('gilt', [[x + Math.cos(a - w) * R * 0.84, y + Math.sin(a - w) * R * 0.84, z + e * 0.03], [x + Math.cos(a + w) * R * 0.84, y + Math.sin(a + w) * R * 0.84, z + e * 0.03], [x + Math.cos(a) * R * 1.18, y + Math.sin(a) * R * 1.18, z + e * 0.03]], [0, 0, e]); }
+}
+
 export function buildRuinScene(scene, city) {
   const r = new RNG(city.id, 'ruin'), S = STONE[city.culture] || STONE.Maya, inca = city.culture === 'Inca';
   const PZ = -30, B = 36, walls = [], solid = (x, z, w, d) => walls.push({ x, z, w, d });
   solid(0, PZ, B, B); solid(0, PZ + B / 2 + 1.6, 9, 4.6); solid(0, -6, 3, 1.6); for (const e of [-1, 1]) solid(e * 11, 4.6, 17, 2.2);
-  const columns = []; for (let i = 0; i < 5; i++) for (const e of [-1, 1]) { const c = { x: e * 7.4, z: 11 + i * 6, h: r.next() < 0.4 ? r.float(0.9, 2.6) : 5.2 }; columns.push(c); solid(c.x, c.z, 1.3, 1.3); }
-  const stelae = GLYPHS.map((g, i) => { const e = i % 2 ? 1 : -1, s = { g, x: e * 11.4, z: 13 + (i >> 1) * 8, yaw: -e * Math.PI / 2 }; solid(s.x, s.z, 1.2, 2.2); return s; });
+  const traps = planRuin(city); for (const w of traps.walls) solid(w.x, w.z, w.w, w.d);
+  const columns = []; for (let i = 0; i < 5; i++) for (const e of [-1, 1]) { const c = { x: e * 7.4, z: [14, 18.4, 26.8, 31.7, 38.4][i], h: r.next() < 0.4 ? r.float(0.9, 2.6) : 5.2 }; columns.push(c); solid(c.x, c.z, 1.3, 1.3); }
+  const stelae = GLYPHS.map((g, i) => { const e = i % 2 ? 1 : -1, s = { g, x: e * 12.4, z: [11, 20.8, 29][i >> 1], yaw: -e * Math.PI / 2 }; solid(s.x, s.z, 1.2, 2.2); return s; });
   const trees = []; for (let i = 0; i < 400 && trees.length < 46; i++) { const a = r.float(0, TAU), d = r.float(16, 60), x = Math.cos(a) * d, z = Math.sin(a) * d; if (z > 47 || (Math.abs(x) < 15 && z > -12) || walls.some((o) => Math.abs(x - o.x) < o.w / 2 + 3 && Math.abs(z - o.z) < o.d / 2 + 3) || trees.some((q) => Math.hypot(q.x - x, q.z - z) < 4.6)) continue; trees.push({ x, z, bed: false }); }
   const rocks = []; for (let i = 0; i < 26; i++) { const a = r.float(0, TAU), d = r.float(17, 52); const x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(x) > 14 && z < 46) rocks.push({ x, z, s: r.float(0.4, 1.5), yaw: r.float(0, 6), kind: r.int(0, 5) }); }
   const origin = new Vector3(FAR, 0, 3400), isle = wildIsland(scene, `city_${city.id}`, origin, { plateau: 62, rocks, buildings: walls, plan: { trees, squares: [{ x: 0, z: -5, w: 20, d: 14 }], streets: [{ x0: 0, z0: 48, x1: 0, z1: 6, w: 7 }], dirt: false } });
@@ -204,11 +213,28 @@ export function buildRuinScene(scene, city) {
   k.box('ashlar', 0, 0.2, -6, 3.8, 0.4, 2.2, mossy()); k.box('coral', 0, 0.75, -6, 2.9, 0.75, 1.5, tone()); k.box('ashlar', 0, 1.2, -6, 3.3, 0.18, 1.9, tone());
   for (const s of stelae) k.box('ashlar', s.x, 0.25, s.z, 1.5, 0.5, 2.6, mossy());
   const fires = [[-4.6, 7.4], [4.6, 7.4], [-3.4, -6], [3.4, -6]]; for (const [x, z] of fires) { k.cyl('ashlar', x, 0, z, 0.34, 0.26, 1, 10, tone()); k.cyl('coral', x, 1, z, 0.3, 0.55, 0.3, 12, tone()); }
+  // The three gates: broken courses to either side, and what waits in the gap.
+  for (const w of traps.walls) {
+    const along = w.w > w.d, L = along ? w.w : w.d, n = Math.round(L / 1.5);
+    for (let i = 0; i < n; i++) { const u = -L / 2 + (i + 0.5) * L / n, inner = !along || Math.abs(w.x + u) < 6, H = inner ? 3 : r.float(1.6, 3.2); for (let y = 0; y < H - 0.1; y += 0.75) k.box(r.next() < 0.2 ? 'rubble' : 'ashlar', w.x + (along ? u : r.float(-0.03, 0.03)), y + 0.37, w.z + (along ? r.float(-0.04, 0.04) : u), along ? L / n - 0.02 : w.w, 0.74, along ? w.d : L / n - 0.02, r.next() < 0.35 ? mossy() : tone(), 'u'); }
+  }
+  for (const e of [-1, 1]) for (let i = 0; i < 4; i++) for (const y of [0.9, 1.35]) k.box('timber', e * (GAP - 0.01), y, 35.4 - i * 1.6, 0.05, 0.16, 0.16, [0.02, 0.02, 0.02]); // the holes the darts come from
+  for (const s of traps.stones) { for (const e of [-1, 1]) k.box('ashlar', e * 3.85, 3.4, s.z, 1.25, 6.8, 1.2, tone(), 'u'); k.box('ashlar', 0, 7.1, s.z, 9.4, 0.7, 1.4, mossy()); }
+  for (const f of traps.fires) for (let i = 0; i < 6; i++) { k.box('ashlar', -2.6 + i * 1.04, 0.05, f.z, 0.8, 0.16, 0.62, tone(), 'u'); k.box('timber', -2.6 + i * 1.04, 0.135, f.z, 0.5, 0.012, 0.3, [0.015, 0.012, 0.01]); }
   k.build(scene, root, `ruin_${city.id}`);
-  const gate = new TransformNode('gate', scene); gate.parent = root; const g = new Kit(); g.box('coral', 0, 2.35, 0, 3.4, 4.7, 0.55, mul(S, 0.72)); for (let i = 0; i < 3; i++) g.box('gilt', 0, 1.2 + i * 1.3, 0.3, 0.75, 0.75, 0.06); g.build(scene, gate, 'gate'); gate.position.set(0, Y, 4.6);
+  const part = (name, x, y, z, draw) => { const n = new TransformNode(name, scene), q = new Kit(); n.parent = root; draw(q); q.build(scene, n, name); n.position.set(x, y, z); return n; };
+  const slabs = traps.slabs.map((s, i) => { // a loose slab stands proud, with a clean pale edge and no moss
+    const y = Math.max(...[-0.7, 0.7].flatMap((u) => [-0.7, 0.7].map((v) => heightAt(s.x + u, s.z + v)))) + (s.trapped ? 0.07 : 0.015);
+    return { y, node: part(`slab${i}`, s.x, y, s.z, (q) => { const t = s.trapped ? mul(S, 1.12) : r.next() < 0.6 ? mossy() : mul(S, r.float(0.6, 0.78)); q.box('ashlar', 0, -0.15, 0, 1.52, 0.3, 1.52, t); if (s.trapped) for (const e of [-1, 1]) { q.box('coral', e * 0.5, 0.004, 0, 0.09, 0.02, 1.1, mul(S, 0.42)); q.box('coral', 0, 0.004, e * 0.5, 1.1, 0.02, 0.09, mul(S, 0.42)); } }) };
+  });
+  const stones = traps.stones.map((s, i) => part(`stone${i}`, 0, Y + 6.8, s.z, (q) => { q.box('coral', 0, -5.35, 0, 1.7, 1.7, 0.9, mul(S, 0.62)); for (const e of [-1, 1]) { q.beam('cloth', [e * 0.5, 0, 0], [e * 0.6, -4.5, 0], 0.09, [0.4, 0.3, 0.18]); for (const v of [-0.45, 0.45]) q.beam('iron', [e * 0.85, -5.35 + v, 0], [e * 1.12, -5.35 + v, 0], 0.13, [0.35, 0.3, 0.26]); } for (const e of [-1, 1]) sunDisc(q, 0, -5.35, e * 0.46, e, 0.52); }));
+  const jets = traps.fires.map((f, i) => part(`jet${i}`, 0, Y + 0.12, f.z, (q) => { for (let j = 0; j < 6; j++) for (let c = 0; c < 3; c++) q.cyl('flame', -2.6 + j * 1.04 + (c - 1) * 0.13, 0, (c % 2) * 0.12 - 0.05, 0.13, 0.015, 1.5 + ((j * 0.618 + c * 0.37) % 1) * 1.1, 7); }));
+  const darts = part('darts', 0, Y + 1.1, 0, (q) => { for (let i = 0; i < 9; i++) q.beam('timber', [(i % 3) * 0.7, (i % 2) * 0.45 - 0.2, (i / 9 - 0.5) * 1.5], [(i % 3) * 0.7 + 0.55, (i % 2) * 0.45 - 0.2, (i / 9 - 0.5) * 1.5], 0.035, [1.6, 1.3, 0.9]); }); darts.setEnabled(false); let flight = null;
+  const gate = new TransformNode('gate', scene); gate.parent = root; const g = new Kit(); g.box('coral', 0, 2.35, 0, 3.4, 4.7, 0.55, mul(S, 0.72)); for (let i = 0; i < 3; i++) sunDisc(g, 0, 1.2 + i * 1.3, 0.29, 1, 0.42); g.build(scene, gate, 'gate'); gate.position.set(0, Y, 4.6);
   const glyphs = stelae.map((s, i) => {
     const m = MeshBuilder.CreateBox(`glyph${i}`, { width: 1.9, height: 2.9, depth: 0.5 }, scene), tex = new DynamicTexture(`glyphTex_${s.g}`, 256, scene, true), mat = new Mat(`glyphMat_${s.g}`, scene);
-    carveGlyph(tex.getContext(), s.g); tex.update(); mat.diffuseTexture = tex; mat.roughness = 0.95; m.material = mat; m.parent = root; m.position.set(s.x, Y + 1.9, s.z); m.rotation.y = s.yaw; m.rotation.z = r.float(-0.04, 0.04); m.receiveShadows = true;
+    { const c = tex.getContext(); c.translate(256, 256); c.rotate(Math.PI); carveGlyph(c, s.g); } tex.update(); // the face towards the avenue is the box's far one, mapped upside down
+    mat.diffuseTexture = tex; mat.roughness = 0.95; m.material = mat; m.parent = root; m.position.set(s.x, Y + 1.9, s.z); m.rotation.y = s.yaw; m.rotation.z = r.float(-0.04, 0.04); m.receiveShadows = true;
     return { mesh: m, glyph: s.g, material: mat };
   });
   const fk = new Kit(); for (const [x, z] of fires) for (let i = 0; i < 5; i++) { const a = i * 1.26; fk.cyl('flame', x + Math.cos(a) * 0.16 * (i > 0), 1.2, z + Math.sin(a) * 0.16 * (i > 0), 0.1, 0.01, i ? 0.4 : 0.75, 6); } const flames = new TransformNode('flames', scene); flames.parent = root; flames.position.y = Y; fk.build(scene, flames, 'flames');
@@ -217,16 +243,26 @@ export function buildRuinScene(scene, city) {
   const guardian = createCharacter(scene, { kind: 'guardian', name: 'guardian', scale: 1.35, color: '#3a4a3a' }); guardian.root.parent = root; guardian.setPosition(0, Y, 1.6); guardian.setRotation(0); guardian.setBaseState?.('swordIdle');
   let open = 0;
   return {
-    root, origin, glyphs, guardian, light, flora: isle.flora, heightAt, layout: isle.layout, spawn: { x: 0, z: 38 },
-    points: { entrance: { x: 0, z: 38 }, hall: { x: 0, z: 18 }, door: { x: 0, z: 6.4 }, guardian: { x: 0, z: 4 }, altar: { x: 0, z: -4 } },
+    root, origin, glyphs, guardian, light, flora: isle.flora, heightAt, layout: isle.layout, spawn: { x: 0, z: 41 }, stelae,
+    points: { entrance: { x: 0, z: 41 }, hall: { x: 0, z: 18 }, door: { x: 0, z: 6.4 }, guardian: { x: 0, z: 4 }, altar: { x: 0, z: -4 } },
     /** Keep a walker out of the masonry, the forest and (until solved) the gate. */
     resolve(p, status) {
-      const shut = status === 'exploring' || status === 'puzzle', all = shut ? [...walls, { x: 0, z: 4.6, w: 5, d: 2.2 }] : walls; let { x, z } = p;
+      const shut = status === 'exploring' || status === 'puzzle' || status === 'beaten', all = shut ? [...walls, { x: 0, z: 4.6, w: 5, d: 2.2 }] : walls; let { x, z } = p;
       for (const o of all) { const a = o.w / 2 + 0.4, b = o.d / 2 + 0.4, dx = x - o.x, dz = z - o.z; if (Math.abs(dx) < a && Math.abs(dz) < b) { if (a - Math.abs(dx) < b - Math.abs(dz)) x = o.x + Math.sign(dx || 1) * a; else z = o.z + Math.sign(dz || 1) * b; } }
-      const d = Math.hypot(x, z); return d > 46 ? { x: x * 46 / d, z: z * 46 / d } : { x, z };
+      x = Math.max(-FLANK, Math.min(FLANK, x)); const d = Math.hypot(x, z); return d > 46 ? { x: x * 46 / d, z: z * 46 / d } : { x, z };
     },
+    /** Set every moving stone, slab and flame to where the traps say it is. */
+    showTraps(dt, m, blow) {
+      slabs.forEach((s, i) => { const to = s.y - (m.down.has(i) && traps.slabs[i].trapped ? 0.1 : 0); s.node.position.y += (to - s.node.position.y) * Math.min(1, dt * 18); });
+      stones.forEach((n, i) => { if (!m.asleep) n.rotation.z = Math.asin(m.swing(traps.stones[i]) / 5.35); else n.rotation.z *= Math.exp(-dt); });
+      jets.forEach((n, i) => { const f = m.fire(traps.fires[i]), k = f === 2 ? 0.17 : f * 0.13; if (f === 2) for (let j = 0; j < 6; j++) blow(new Vector3(origin.x - 2.6 + j * 1.04, Y + 0.25, origin.z + traps.fires[i].z), dt); n.setEnabled(k > 0.005); n.scaling.set(1, Math.max(0.01, n.scaling.y + (k - n.scaling.y) * Math.min(1, dt * 14)), 1); });
+      if (flight) { flight.t += dt; darts.position.x = flight.side * (3.2 - flight.t * 30); if (flight.t > 0.24) { flight = null; darts.setEnabled(false); } }
+    },
+    loose(z, side) { flight = { t: 0, side }; darts.setEnabled(true); darts.position.set(side * 3.2, Y + 1.1, z); darts.rotation.y = side > 0 ? Math.PI : 0; },
+    /** A pressed glyph glows until the door opens or the order is broken. */
+    lightGlyphs(cut) { for (const q of glyphs) q.material.emissiveColor = cut.includes(q.glyph) ? new Color3(0.13, 0.065, 0.012) : Color3.Black(); },
     update(dt, time, status) {
-      const want = status === 'exploring' || status === 'puzzle' ? 0 : 1; open += Math.sign(want - open) * Math.min(Math.abs(want - open), dt * 0.4); gate.position.y = Y - open * 4.75;
+      const want = status === 'exploring' || status === 'puzzle' || status === 'beaten' ? 0 : 1; open += Math.sign(want - open) * Math.min(Math.abs(want - open), dt * 0.4); gate.position.y = Y - open * 4.75;
       guardian.root.setEnabled(status !== 'cleared' && (open > 0.02)); flames.scaling.y = 1 + Math.sin(time * 11) * 0.07 + Math.sin(time * 17) * 0.05; light.intensity = 40 * (1 + Math.sin(time * 9) * 0.06); guardian.update(dt, 0);
     },
     dispose() { guardian.dispose?.(); light.dispose(); for (const q of glyphs) { q.material.diffuseTexture?.dispose(); q.material.dispose(); } root.dispose(false, false); },

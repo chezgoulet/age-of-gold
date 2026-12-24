@@ -143,8 +143,14 @@ export class LostCityRun {
     return { sequence: seq, input: [], solved: false };
   }
 
-  // Advance through a ruin room; hazard checks resolve automatically based on
-  // preparation (lockpicks, torches) and a timing roll.
+  /** A walker has got through a gate. */
+  reach(room) { while (this.room < room) { this.room++; this.log.push({ room: this.room, text: ['A court of standing stones. The slabs behind you settle.', 'A second court. Something heavy swings behind you.', 'The last court, and the glyph door.'][Math.min(2, this.room - 1)] }); } if (this.room >= 3 && this.status === 'exploring') this.status = 'puzzle'; }
+
+  /** Hurt by the ruin itself. Returns true if it is more than anyone can take. */
+  wound(n) { this.traps++; this.hp = Math.max(0, this.hp - n); if (this.hp <= 0) this.status = 'beaten'; return this.hp <= 0; }
+
+  // A ruin room settled by a roll, for careers simulated without a walker
+  // (playstyles.js). In play the traps are in sim/ruins.js.
   advance({ careful = true } = {}) {
     if (this.status !== 'exploring') return { ok: false };
     this.room++;
@@ -161,7 +167,7 @@ export class LostCityRun {
   }
 
   attemptGlyph(glyph) {
-    if (this.status !== 'puzzle') return { ok: false, status: this.status };
+    if (this.status !== 'puzzle' && this.status !== 'exploring') return { ok: false, status: this.status };
     this.attempts++;
     const { sequence } = this.puzzle;
     const idx = this.puzzle.input.length;

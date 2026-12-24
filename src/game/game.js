@@ -14,6 +14,7 @@ import { buildShipMesh, ShipBody, pointOfSail } from '../render/ship.js';
 import { currentAt, OUTER } from '../sim/currents.js';
 import { overheard } from '../sim/banter.js';
 import { Hunt, compassPoint, degrees } from '../sim/hunt.js';
+import { RuinTraps, ROOMS } from '../sim/ruins.js';
 import { advance, finish } from '../core/steps.js';
 import { buildPortVisuals, distantIslandSteps, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
@@ -793,7 +794,7 @@ export class Game {
     if (this.mode === 'stealth') return '<kbd>WASD</kbd> move · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach the boat, then <kbd>E</kbd> to leave';
     if (this.mode === 'land') return '<kbd>1</kbd>-<kbd>4</kbd> squad · click send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike';
     if (this.mode === 'treasure') return this.hunt && !this.hunt.found ? '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>E</kbd> try the ground · <kbd>Esc</kbd> leave' : '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
-    if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>E</kbd> advance · <kbd>Esc</kbd> leave';
+    if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>Shift</kbd> run · <kbd>E</kbd> press a glyph · <kbd>Esc</kbd> leave';
     return '';
   }
 
@@ -2924,24 +2925,21 @@ export class Game {
     if (!this.world.cityState[cityId]?.discovered) { this.ui.toast('You have not charted this city.', 'bad'); return; }
     this.cityRun = new LostCityRun(city, { rng: this.world.rng.next.bind(this.world.rng), difficulty: (this.world.difficulty === 'hard' ? 1.3 : 1) * [1, 1, 0.65, 0.35][cityChainStatus(this.world, cityId).sets], player: this.world.player, door: doorOf(this.world, cityId) });
     this.mode = 'city';
-    this.cityScene = buildRuinScene(this.scene, city);
+    this.cityScene = buildRuinScene(this.scene, city); this.ruinTraps = new RuinTraps(city, { difficulty: this.cityRun.difficulty });
     this.ui.clearModeHud();
     this.ui.banner(city.name, 3000);
     this.ui.setControls(this.controlsHint());
     this.ui.modeHud.classList.remove('hidden');
-    this.ui.modeHud.innerHTML = `<div class="stealth-hud"><div id="city-goal">${city.desc}</div><div id="city-status" style="font-size:11px;color:#8b9aa2;margin-top:6px">Walk into the ruins.</div></div>`;
+    this.ui.modeHud.innerHTML = `<div class="stealth-hud"><div id="city-goal">${city.desc}</div><div id="city-status"></div></div>`; this.ruinNotes();
     this.ui.hideScreen();
     if (!this.playerChar) this.playerChar = createCharacter(this.scene, { kind: 'captain', name: 'player' });
     this.playerChar.root.setEnabled(true);
     this.cityCharPos = { ...this.cityScene.spawn };
     this.cameraYaw = Math.PI;
     this.cameraPitch = 0.05;
-    this.cityVisitedZones = 0;
-    this.lastCityHp = this.cityRun.hp;
     this.playerChar.setPosition(this.cityScene.origin.x + this.cityCharPos.x, this.cityScene.heightAt(this.cityCharPos.x, this.cityCharPos.z), this.cityScene.origin.z + this.cityCharPos.z);
     this.playerChar.setRotation(Math.PI);
     this.audio.setMode('tense', 0.4);
-    this._cityGlyphUI = false;
     this._guardianDuel = false;
     this._cityDone = false;
   }
@@ -2981,6 +2979,7 @@ export class Game {
     if (!cam.target) cam.target = target.clone();
     cam.target.copyFrom(target);
     cam.alpha = -this.cameraYaw - Math.PI / 2;
+    { const q = this.naval.shake ** 2 * 0.35; if (q > 0.001) cam.target.addInPlaceFromFloats((Math.random() - 0.5) * q, (Math.random() - 0.5) * q, (Math.random() - 0.5) * q); }
     cam.beta = clamp(1.42 + this.cameraPitch, 0.5, 1.62);
     cam.radius = 5.4;
     this.ocean.follow({ x: origin.x + pos.x, z: origin.z + pos.z });
@@ -3009,35 +3008,41 @@ export class Game {
       }
       return;
     }
+    if (run.status === 'beaten') return;
     this.updateRuinWalk(dt);
-    // Exploration rooms trigger when the player physically reaches them.
-    const z = this.cityCharPos.z;
-    const thresholds = [26, 16, 7];
-    if (run.status === 'exploring' && this.cityVisitedZones < 3 && z < thresholds[this.cityVisitedZones]) {
-      this.cityVisitedZones++;
-      const before = run.hp;
-      const res = run.advance({ careful: true });
-      if (res.hp < before) this.ui.toast(`A dart trap! Health ${res.hp}.`, 'bad', 4000);
-      else this.ui.toast(run.log[run.log.length - 1]?.text || 'Deeper into the ruins.', 'info', 4000);
-      this.audio.sfx('sail');
-      this.lastCityHp = res.hp;
-      if (run.status === 'puzzle') {
-        { const el = document.getElementById('city-status'); if (el) el.textContent = 'The glyph door bars the way. Approach it.'; }
+    const pos = this.cityCharPos, traps = this.ruinTraps;
+    if (run.status === 'exploring' || run.status === 'puzzle') {
+      for (const e of traps.update(dt, pos)) {
+        if (e.kind === 'click') { this.audio.sfx('hit', { volume: 0.4 }); continue; }
+        if (e.kind === 'darts') { this.cityScene.loose(e.z, e.side); this.audio.sfx('sword'); continue; }
+        this.audio.sfx('hit'); this.naval.shake = 0.8; if (e.push) Object.assign(pos, this.cityScene.resolve(e.push, run.status));
+        this.ui.toast(e.say, 'bad', 3800);
+        if (run.wound(e.hit)) { this.ruinNotes(); this.ui.banner('Your men drag you out'); this.cross(this.world.ship.name, 'You wake on your own deck, bandaged and empty-handed.', () => { adjustMorale(this.world, -6, 'The captain was carried out of the ruins.'); this.finishCity(false); }); return; }
+        this.ruinNotes();
       }
+      const room = ROOMS.filter((z) => pos.z < z).length;
+      if (room > run.room) { run.reach(room); this.ui.toast(run.log[run.log.length - 1].text, 'info', 4000); this.ruinNotes(); }
     }
-    if (run.status === 'puzzle') {
-      const d = Math.hypot(this.cityCharPos.x - this.cityScene.points.door.x, this.cityCharPos.z - this.cityScene.points.door.z);
-      this.ui.prompt(d < 9 ? '<b>The glyph door</b> — <kbd>E</kbd> study the symbols' : 'Three rooms behind you. The glyph door waits ahead.');
-      if (d < 9 && this.input.consume('interact')) this.showCityPuzzle();
+    this.cityScene.showTraps(dt, traps, (at, t) => this.naval.jet(at, t));
+    if (run.status === 'exploring' || run.status === 'puzzle') {
+      const near = this.cityScene.stelae.find((s) => Math.hypot(pos.x - s.x, pos.z - s.z) < 2.9);
+      this.ui.prompt(near ? (run.puzzle.input.includes(near.g) ? `<b>The ${near.g}</b> \u2014 already pressed` : `<b>The ${near.g}</b> \u2014 <kbd>E</kbd> press the glyph`) : null);
+      if (near && this.input.consume('interact') && !run.puzzle.input.includes(near.g)) {
+        const res = run.attemptGlyph(near.g); this.cityScene.lightGlyphs(run.puzzle.input);
+        if (res.solved) { traps.asleep = true; this.audio.sfx('strike'); this.ui.toast('Stone grinds on stone. The traps fall still, and the door sinks into the ground.', 'gold', 7000); }
+        else if (res.correct) { this.audio.sfx('anvil'); this.ui.toast(`The ${near.g} sinks in and stays.`, 'good'); }
+        else { this.audio.sfx('sword'); this.naval.shake = 0.5; this.ui.toast('The glyph throws your hand back, and the others rise again.', 'bad', 5000); }
+        this.ruinNotes();
+      }
     } else if (run.status === 'guardian') {
       const g = this.cityScene.points.guardian;
       const d = Math.hypot(this.cityCharPos.x - g.x, this.cityCharPos.z - g.z);
-      this.ui.prompt(d < 10 ? '<b>The guardian wakes.</b> Draw your blade!' : 'Something moves among the pillars.');
-      if (d < 10 && !this._guardianDuel) {
+      this.ui.prompt(d < 7 ? '<b>The guardian wakes.</b> Draw your blade!' : 'Something moves among the pillars.');
+      if (d < 7 && !this._guardianDuel) {
         this._guardianDuel = true;
         this.playerChar.root.setEnabled(false);
         const duel = new DuelState({
-          player: { skill: duelSkill(this.world.player, this.world.modifiers), stamina: this.world.modifiers.stamina },
+          player: { hp: Math.max(40, run.hp), skill: duelSkill(this.world.player, this.world.modifiers), stamina: this.world.modifiers.stamina },
           enemy: { skill: 8 + run.city.danger * 0.3, hp: run.guardian.maxHp, name: 'The Guardian' },
           rng: this.world.rng.next.bind(this.world.rng), difficulty: 1.1 * this.world.difficultyData.enemyAccuracy, modifiers: this.world.modifiers, loadout: effectiveLoadout(this.world.player, this.world.modifiers), crateAvailable: false,
         });
@@ -3050,10 +3055,10 @@ export class Game {
             { const el = document.getElementById('city-status'); if (el) el.textContent = 'Claim the treasury at the altar.'; }
           } else {
             this.ui.toast('The guardian drives you back into the jungle.', 'bad', 6000);
-            run.hp = Math.max(1, run.hp - 20); run.status = 'guardian';
+            run.status = 'guardian';
             run.guardian.hp = run.guardian.maxHp;
             this._guardianDuel = false;
-            this.cityCharPos = { x: 0, z: 24 };
+            this.cityCharPos = { x: 0, z: 12.5 };
           }
           this.mode = 'city';
           this.cityScene?.root.setEnabled(true);
@@ -3068,24 +3073,16 @@ export class Game {
     }
   }
 
-  showCityPuzzle() {
-    if (this._cityPuzzleOpen) return;
-    this._cityPuzzleOpen = true;
-    const run = this.cityRun;
-    const glyphs = ['jaguar', 'serpent', 'sun', 'moon', 'rain', 'maize'];
-    this.ui.showScreen(`
-      ${this.ui.panelHeader('The Glyph Door', 'Three symbols, in the order the priests cut them.')}
-      <p class="flavor">Six glyphs are carved around the door. Choose carefully: the door bites.</p>
-      <p class="flavor">From the painted skins: ${doorNotes(this.world, run.city.id).map((g, i) => `${['first', 'second', 'third'][i]}, ${g ? `the ${g}` : 'a part you never read'}`).join('; ')}.</p>
-      <div class="choice-row">${glyphs.map((g) => `<button class="choice" data-action="city-glyph" data-value="${g}">${g}</button>`).join('')}</div>
-      <p class="hint">Entered: ${run.puzzle.input.join(' → ') || '—'} · Health ${run.hp}</p>
-      <div class="actions"><button class="btn ghost" data-action="city-puzzle-close">Step back</button></div>`, { id: 'city-puzzle', className: 'city-screen', closeable: true });
+  /** What the captain knows of the door, and how much more they can take. */
+  ruinNotes() {
+    const run = this.cityRun, el = document.getElementById('city-status'); if (!run || !el) return;
+    const known = doorNotes(this.world, run.city.id).map((g, i) => { const done = i < run.puzzle.input.length; return `<span class="${done ? 'cut' : ''}">${g ? `the ${g}` : 'unread'}</span>`; }).join(' \u2192 ');
+    el.innerHTML = `<div class="ruin-hp"><i style="width:${run.hp}%"></i></div>${run.status === 'guardian' ? 'The door is open.' : `Your painted skins give the order: ${known}`}`;
   }
 
   finishCity(cleared) {
     this.mode = 'sail';
     this._guardianDuel = false;
-    this._cityPuzzleOpen = false;
     this.ui.clearModeHud();
     this.ui.prompt(null);
     this.cityScene?.dispose();
@@ -3717,13 +3714,6 @@ export class Game {
         this.openRoutes();
         break;
       }
-      case 'city-glyph': {
-        const res = this.cityRun?.attemptGlyph(value);
-        if (res?.correct) { this.ui.toast(res.solved ? 'The door opens.' : 'The glyph sinks in.', 'good'); this._cityPuzzleOpen = false; this.ui.hideScreen(); }
-        else { this.ui.toast('The glyph rejects you. A dart hisses from the wall.', 'bad'); this.ui.hideScreen(); this._cityPuzzleOpen = false; }
-        break;
-      }
-      case 'city-puzzle-close': this._cityPuzzleOpen = false; this.ui.hideScreen(); break;
       case 'reset-bindings': {
         this.settings.data.bindings = structuredClone(DEFAULT_BINDINGS);
         this.settings.save();
