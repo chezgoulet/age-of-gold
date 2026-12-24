@@ -20,6 +20,13 @@ export function portrait(face, captain, { others = [], solid = () => false, side
   return best;
 }
 
+/** Indoors: the head and shoulders of whoever keeps the place, a quarter of the way across, on the side the eye came from. */
+export function hostShot(c, from, fov, aspect, reach = 1.75, across = 0.46) {
+  const node = (c._skull ||= c.root.getDescendants(false).find((n) => /(^|_)Head$/.test(n.name))), r = c.root.getAbsolutePosition(), head = node ? node.getAbsolutePosition().clone() : new Vector3(r.x, r.y + 1.6, r.z); head.y += 0.07;
+  const dx = from.x - head.x, dz = from.z - head.z, l = Math.hypot(dx, dz) || 1, eye = new Vector3(head.x + dx / l * reach, head.y + 0.04, head.z + dz / l * reach), turn = Math.atan(across * Math.tan(fov / 2) * aspect), a = Math.atan2(-dx, -dz) + turn;
+  return { head, eye, at: new Vector3(eye.x + Math.sin(a) * reach, head.y - 0.2, eye.z + Math.cos(a) * reach) };
+}
+
 export class Converse {
   constructor(game) { this.g = game; this.k = 0; this.soul = null; this.base = null; }
   get on() { return !!this.soul; }

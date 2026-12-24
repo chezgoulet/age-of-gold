@@ -37,7 +37,7 @@ export function townNews(world, port) {
     const here = priceFor(port, g.id, 'buy'); if (!here) continue;
     for (const p of near(world, port)) {
       const there = priceFor(p, g.id, 'sell');
-      if (there > here * 1.55) { add('trade', 1.5, `${g.name} is dear in ${p.name}, near ${Math.round(there)} a ton, and here it goes for ${Math.round(here)}. If I had a ship, Captain...`); break; }
+      if (there > here * 1.55) { add('trade', 1.5, `${g.name} ${/[^s]s$/.test(g.name) ? 'are' : 'is'} dear in ${p.name}, near ${Math.round(there)} a ton, and here ${/[^s]s$/.test(g.name) ? 'they go' : 'it goes'} for ${Math.round(here)}. If I had a ship, Captain...`); break; }
     }
   }
   for (const n of NEMESES) {

@@ -102,8 +102,11 @@ function washing(k, a, b, r) {
   const at = sag(k, a, b, 0.25, 8, 0.022, PALE), CL = [[0.86, 0.82, 0.72], [0.8, 0.76, 0.66], [0.42, 0.1, 0.08], [0.12, 0.2, 0.34], [0.55, 0.42, 0.2], [0.88, 0.85, 0.78]], L = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.floor(L / 1.05);
   const nx = (b[2] - a[2]) / L, nz = -(b[0] - a[0]) / L;
   for (let i = 0; i < n; i++) {
-    const u0 = (i + 0.18) / n, u1 = (i + 0.84) / n, h = r.float(0.6, 1.25), c = CL[r.int(0, 5)], G = 4;
-    for (let g = 0; g < G; g++) for (let v = 0; v < 3; v++) { const Q = (gu, gv) => { const p = at(u0 + (u1 - u0) * gu / G), w = Math.sin(gu * 2.4 + i) * 0.05 * gv; return [p[0] + nx * w, p[1] - 0.01 - h * gv / 3, p[2] + nz * w]; }; k.poly('cloth', [Q(g, v), Q(g + 1, v), Q(g + 1, v + 1), Q(g, v + 1)], [nx, 0.2, nz], c.map((q) => q * (0.84 + 0.16 * Math.sin(g * 2.4 + i)))); }
+    const u0 = (i + 0.18) / n, u1 = (i + 0.84) / n, h = r.float(0.6, 1.25), c = CL[r.int(0, 5)], G = 12, R = 6, ph = r.float(0, 6), tall = r.float(9, 13);
+    // Pinned at the corners, so it hangs in folds that open towards the hem.
+    const Q = (gu, gv) => { const t = gu / G, d = gv / R, p = at(u0 + (u1 - u0) * t), w = (Math.sin(t * tall + ph) * 0.05 + Math.sin(t * tall * 0.47 - ph) * 0.045) * (0.25 + d) + 0.05 * d * d; return [p[0] + nx * w, p[1] - 0.01 - h * d - 0.05 * Math.sin(t * Math.PI) * (1 - d * 0.6), p[2] + nz * w]; };
+    const N = (gu, gv) => { const e = 0.1, a = Q(gu - e, gv), b = Q(gu + e, gv), t = Q(gu, gv - e), d = Q(gu, gv + e), x = b.map((q, m) => q - a[m]), y = d.map((q, m) => q - t[m]), c = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = Math.hypot(...c) * Math.sign(c[0] * nx + c[2] * nz) || 1; return c.map((q) => q / l); };
+    for (let g = 0; g < G; g++) for (let v = 0; v < R; v++) { const at4 = [[g, v], [g + 1, v], [g + 1, v + 1], [g, v + 1]]; k.poly('cloth', at4.map((q) => Q(...q)), [nx, 0.1, nz], c, { round: at4.map((q) => N(...q)) }); }
   }
 }
 

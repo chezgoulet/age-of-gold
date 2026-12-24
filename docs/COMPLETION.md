@@ -174,6 +174,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Caps, skin and burdens | ✅ | Soft caps have a rolled hem on a smooth line; painted skin is brought back from sunburn red to flesh in the shader, dark skin most of all. Porters and carters walk upright with their hands where the load is (`BEARING` in `src/render/poses.js`). |
 | Conversation camera | ✅ | Speaking to a townsperson brings the eye in to a three-quarter portrait, clear of the captain, bystanders and walls (`src/game/converse.js`). Their words run as a subtitle, other panels fade, their lips follow a told story, and any step lets go. Works in third and first person; cuts instead of gliding with reduced motion. |
 | Faces in conversation | ✅ | Soft light fills the shadows on the speaker's face, scaled to the day and with a floor at night (`gaTalk` in `src/render/people.js`). Eyebrows are real hairs grown by `tools/build-world-hair.py` (all but the captain, friar and girl). Speakers hold a pleasant look and lift their brows on questions and new clauses. Market fruit is packed in layers by size. |
+| Mouths and hosts | ✅ | All 25 people have a mouth that opens: lips part, with teeth, a tongue and a dark hollow behind (`mouth()` in `tools/build-world-hair.py`). Indoors the camera holds the wide view, then moves up to the host beside the panel while they say their line (`hostShot` in `src/game/converse.js`). Washing hangs in folds. |
 
 ## §6.9 Final gate
 

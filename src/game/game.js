@@ -30,7 +30,7 @@ import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
 import { theNation } from '../sim/nations.js';
 import { moorShips } from './harbour.js';
-import { Converse } from './converse.js';
+import { Converse, hostShot } from './converse.js';
 import { loadShips, shipsReady, prewarmHulls } from '../render/shipsPhoto.js';
 import { setFoliageWind, subject } from '../render/foliage.js';
 import { forestDensity } from '../render/terrain.js';
@@ -682,18 +682,27 @@ export class Game {
       this.leaveRoom();
       if (kind) {
         const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
-        this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'trouble' ? 'They are all listening at the skylight, you know.' : panel === 'rising' ? 'Put the light down where we can see it.' : panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin') this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
+        this._roomT = 0; this._roomHead = null; this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'trouble' ? 'They are all listening at the skylight, you know.' : panel === 'rising' ? 'Put the light down where we can see it.' : panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin') this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
       }
     }
     if (!this.room) return;
     this.room.update(dt); this.ui.roomPanel();
     if (this.freeCamera) return;
     const t = (this._roomT = (this._roomT || 0) + dt), { eye, look } = this.room, cam = this.camera, e = eye.add(new Vector3(Math.sin(t * 0.21) * 0.05, Math.sin(t * 0.33) * 0.015, Math.sin(t * 0.17) * 0.04)), d = e.subtract(look);
-    cam.target = look.clone(); cam.radius = d.length(); cam.alpha = Math.atan2(d.z, d.x); cam.beta = Math.acos(d.y / d.length());
+    // Hold on the room for a moment, then go up to whoever keeps it, set in the half the panel leaves free.
+    const host = this.room.kind !== 'cabin' && this.room.folk.find((f) => f.host); let at = look;
+    if (host) {
+      this._roomFov ||= cam.fov; const k = this.settings?.data?.reduceMotion ? 1 : clamp((t - 1.1) / 2.4, 0, 1), s = k * k * (3 - 2 * k);
+      if (t > 0.6 && !host.greeted) { host.greeted = true; host.c.face?.say(this.room.line); }
+      const w = hostShot(host.c, eye, cam.fov, this.scene.getEngine().getAspectRatio(cam)); this._roomHead = this._roomHead && t > dt * 2 ? Vector3.Lerp(this._roomHead, w.head, Math.min(1, dt * 4)) : w.head; const off = this._roomHead.subtract(w.head);
+      e.copyFrom(Vector3.Lerp(e, w.eye.add(off), s)); at = Vector3.Lerp(look, w.at.add(off), s); cam.fov = this._roomFov + (0.72 - this._roomFov) * s; e.subtractToRef(at, d);
+    }
+    cam.target = at.clone(); cam.radius = d.length(); cam.alpha = Math.atan2(d.z, d.x); cam.beta = Math.acos(d.y / d.length());
   }
 
   leaveRoom() {
     if (!this.room) return;
+    if (this._roomFov) this.camera.fov = this._roomFov; this._roomFov = 0;
     this.room.dispose(); this.room = null; this.camera.lowerRadiusLimit = this._roomLimit; this.ui.leaveRoom(); this.renderer.wake?.();
   }
 

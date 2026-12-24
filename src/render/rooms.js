@@ -251,7 +251,8 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   for (const p of fires) light([p[0] + (kind === 'bohio' ? 0 : 0.65), p[1] + 0.65, p[2]], new Color3(1, 0.5, 0.18), kind === 'bohio' ? 26 : 17, 13, 1);
   for (const p of lamps.slice(0, 2)) light([p[0], p[1] - 0.15, p[2]], new Color3(1, 0.7, 0.38), kind === 'church' ? 8 : 15, 12, 0.3);
   light([S.eye[0] - 0.6, 2.2, S.eye[2] + 0.9], new Color3(1, 0.86, 0.7), 9, 11, 0);
-  const away = scene.lights.filter((l) => !lights.includes(l) && l.getClassName() !== 'HemisphericLight' && l.isEnabled()); for (const l of away) l.setEnabled(false);
+  // The sun stays on at no strength: with it gone every light moves up a slot, and materials built for one kind of light are handed another.
+  const sun = scene.lights.find((l) => l.getClassName() === 'DirectionalLight' && l.isEnabled()), away = scene.lights.filter((l) => !lights.includes(l) && l !== sun && l.getClassName() !== 'HemisphericLight' && l.isEnabled()); for (const l of away) l.setEnabled(false);
   const hemi = scene.lights.find((l) => l.getClassName() === 'HemisphericLight'), envWas = scene.environmentIntensity;
   // What is in the hands of the people who came with something in them.
   const lit = guest?.rising && throng ? new Held(scene, root) : null, blades = lit ? new Arms(scene, 'cutlass', 6) : null, mh = new Matrix(), at = new Vector3(), up = new Quaternion();
@@ -259,7 +260,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   return {
     root, kind, eye, look, folk, line: guest?.line || rng.pick(kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line),
     update(dt) {
-      t += dt; scene.environmentIntensity = 0.2 + 0.16 * daylight; if (hemi) hemi.intensity = 0.14 + 0.24 * daylight;
+      t += dt; scene.environmentIntensity = 0.2 + 0.16 * daylight; if (hemi) hemi.intensity = 0.14 + 0.24 * daylight; if (sun) sun.intensity = 0;
       for (const l of lights) { const { power, flick } = l.metadata; l.intensity = power * (1 + flick * (Math.sin(t * 9.1) * 0.06 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 41.3) * 0.03)); }
       for (const q of tongues) { const h = 0.75 + 0.35 * Math.sin(t * 7.3 + q.p * 2.1) + 0.2 * Math.sin(t * 15.7 + q.p); q.m.scaling.set(0.85 + 0.2 * Math.sin(t * 9 + q.p), h, 1); q.m.position.y = q.y + 0.33 * h; }
       for (const w of walkers) { // round the tables, pausing at each

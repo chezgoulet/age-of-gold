@@ -162,7 +162,7 @@ def edge(P, N, U, T, img, mr):
 def brows(P, N, U, T, img, mr, tag, rng):
     """Eyebrows as hairs: find the painted ones, thin their paint, and grow short hairs along them."""
     every = T; top = P[look(mr, U)[:, 0] > .9][:, 1].max(); c = P[T].mean(1); T = T[(tag[T] == 0).all(1) & (look(mr, U[T].mean(1))[:, 0] > .9) & (N[T][..., 2].mean(1) > .25) & (c[:, 1] > top - .13) & (c[:, 1] < top - .06) & (np.abs(c[:, 0]) < .062)]
-    f, b = scatter(P, T, .00035, rng); s, m, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), unit(np.einsum('ij,ijk->ik', b, N[T[f]])), np.einsum('ij,ijk->ik', b, U[T[f]]); eye = np.abs(look(mr, U)[:, 0] - .75) < .06; e = P[eye & (P[:, 2] > P[T][..., 2].max() - .05) & (np.abs(P[:, 0]) < .05) & (P[:, 1] > top - .15) & (P[:, 1] < top - .08)]
+    f, b = scatter(P, T, .00035, rng); s, m, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), unit(np.einsum('ij,ijk->ik', b, N[T[f]])), np.einsum('ij,ijk->ik', b, U[T[f]]); e = eyes(P, U, every, mr)
     if len(e) < 20: print('no eyes found'); return None
     ey, ex = np.median(e[:, 1]), np.median(np.abs(e[:, 0])); col = look(img, uv)[:, :3]; lum = col.mean(1); some = rng.permutation(len(s))[:len(s) // 25]; far = some[cKDTree(s[some]).query(s, k=48, workers=-1)[1]]; plain = np.percentile(lum[far], 75, 1)
     # One arc for both sides, fitted to the paint: height over the eye against distance from the nose.
@@ -188,13 +188,57 @@ def brows(P, N, U, T, img, mr, tag, rng):
     return V.astype('f4'), np.repeat(g, 8, 0), np.repeat(hu[rng.choice(pickd, r)], 8, 0), F, np.repeat(body[cKDTree(P[body]).query(q)[1]], 8), np.zeros(r * 8, 'i1')
 
 
-def maw(P, U, T, img, mr):
-    """The inside of the mouth is dark; the bake left it as pale as a cheek."""
-    top = P[look(mr, U)[:, 0] > .9][:, 1].max(); T = T[look(mr, U[T].mean(1))[:, 0] > .9]; e = P[(np.abs(look(mr, U)[:, 0] - .75) < .06) & (np.abs(P[:, 0]) < .05) & (P[:, 1] > top - .15) & (P[:, 1] < top - .08)]
-    if len(e) < 20: return
-    ey = np.median(e[:, 1]); c = P[T].mean(1); front = P[T][..., 2].max(); T = T[(np.abs(c[:, 0]) < .03) & (c[:, 1] > ey - .09) & (c[:, 1] < ey - .052) & (c[:, 2] > front - .09)]; f, b = scatter(P, T, .0003, np.random.default_rng(5)); s, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), np.einsum('ij,ijk->ik', b, U[T[f]])
-    cell = ((s[:, 0] + .05) / .0012).astype(int) * 1000 + ((s[:, 1] - ey + .1) / .0012).astype(int); face = np.full(cell.max() + 1, -9.); np.maximum.at(face, cell, s[:, 2]); deep = face[cell] - s[:, 2]; k = np.clip((deep - .0035) / .003, 0, 1)[:, None] * .92; h, w = img.shape[:2]; hit = k[:, 0] > 0
-    y, x = (uv[hit][:, 1] % 1 * h).astype(int), (uv[hit][:, 0] % 1 * w).astype(int); img[y, x, :3] = img[y, x, :3] * (1 - k[hit]) + np.array([.16, .045, .04]) * k[hit]
+def eyes(P, U, T, mr):
+    """Corners of the eyeballs' triangles, wherever they sit in the head."""
+    top = P[look(mr, U)[:, 0] > .9][:, 1].max(); c = P[T].mean(1); k = look(mr, U[T].mean(1))[:, 0]; front = np.percentile(c[(k > .9) & (np.abs(c[:, 0]) < .03) & (c[:, 1] > top - .2)][:, 2], 99)
+    return P[T[(np.abs(k - .75) < .08) & (np.abs(c[:, 0]) < .052) & (np.abs(c[:, 0]) > .014) & (c[:, 2] > front - .055) & (c[:, 1] > top - .16) & (c[:, 1] < top - .025)]].reshape(-1, 3)
+
+
+def mouth(P, N, U, T, img, mr, tag, open_, free):
+    """The bake left the lips sewn together: when the jaw drops, a sheet of skin stretches over the gap. Unpick it, so that
+    its upper edge goes down with the lower lip, and put a mouth behind: a dark hollow, two rows of teeth and a tongue. Returns the triangles, the new points and how each moves with the jaw."""
+    e = eyes(P, U, T, mr)
+    if len(e) < 9: print('no eyes, no mouth'); return None
+    ey = np.median(e[:, 1]); c = P[T].mean(1); fall = -open_[:, 1]; near = (np.abs(c[:, 0]) < .036) & (c[:, 1] < ey - .045) & (c[:, 1] > ey - .10) & (tag[T] == 0).all(1) & (c[:, 2] > .06) & (look(mr, U[T].mean(1))[:, 0] > .9)
+    J = np.percentile(fall[np.unique(T[near])], 96); spread = fall[T].max(1) - fall[T].min(1); sewn = near & (spread > .42 * J) & (np.ptp(P[T][..., 1], 1) < .011)  # the cheeks stretch too, but their triangles are tall
+    if sewn.any(): y0 = np.median(c[sewn][:, 1]); sewn &= np.abs(c[:, 1] - y0) < .008
+    if J < .003 or sewn.sum() < 4: print('mouth does not open', J, sewn.sum()); return None
+    q = P[T[sewn]].reshape(-1, 3); f = open_[T[sewn]].reshape(-1, 3); half = np.percentile(np.abs(q[:, 0]), 92); cut = sewn & (np.abs(c[:, 0]) < half * .97); up, low = q[-f[:, 1] < .3 * J], q[-f[:, 1] > .7 * J]
+    fit = lambda x: np.stack([np.ones_like(x), x * x], 1); solve = lambda x, y: np.linalg.lstsq(fit(x), y, rcond=None)[0]; mid = np.concatenate([up, low]); ky, kz = solve(mid[:, 0], mid[:, 1]), solve(mid[:, 0], mid[:, 2]); line = lambda x: fit(x) @ ky
+    # The front of the lips along the line, seen from outside.
+    b = np.abs(P[:, 1] - line(P[:, 0])) < .004; lip = P[b & (np.abs(P[:, 0]) < half) & (P[:, 2] > .06) & (tag == 0)]; bins = np.round(lip[:, 0] / .004).astype(int); fx, fz = np.array([(lip[bins == k][:, 0].mean(), lip[bins == k][:, 2].max()) for k in np.unique(bins)]).T; kz = solve(fx, fz); front = lambda x: fit(x) @ kz
+    drop = np.median(open_[np.unique(T[near])][fall[np.unique(T[near])] > .85 * J], 0); V, M, W, F, K = [], [], [], [], []; at = 0
+    dark, white, pink = (swatch(img, mr, spot, *how) for spot, how in zip(free, (((.045, .011, .009), .7), ((.70, .63, .50), .3), ((.42, .13, .12), .35))))
+    def sheet(g, n, uv, k, a, b):
+        nonlocal at
+        V.append(g); M.append(np.broadcast_to(unit(np.array(n, float)), g.shape)); W.append(np.repeat(uv[None], a * b, 0)); K.append(k); i = np.arange(a - 1)[:, None] * b + np.arange(b - 1)[None]; i = i.ravel(); f = np.concatenate([np.stack([i, i + 1, i + b + 1], 1), np.stack([i, i + b + 1, i + b], 1)]); turned = (np.cross(g[f[:, 1]] - g[f[:, 0]], g[f[:, 2]] - g[f[:, 0]]) @ np.array(n, float)).sum() < 0; F.append((f[:, ::-1] if turned else f) + at); at += a * b
+    u, v = np.meshgrid(np.linspace(-1, 1, 15), np.linspace(-1, 1, 9), indexing='ij'); u, v = u.ravel(), v.ravel(); x = u * half * .97; y = line(x) + v * .010 * np.sqrt(np.maximum(.12, 1 - u * u)); hollow = np.cos(u * np.pi / 2) ** .7 * np.cos(v * np.pi / 2) ** .7
+    sheet(np.stack([x, y, front(x) - .0085 - .007 * np.abs(v) * (v < 0) - .004 * u ** 4 - .016 * hollow], 1), (0, 0, 1), dark, np.clip(.5 - v * 1.6, 0, 1) * np.sqrt(np.maximum(0, 1 - u * u)), 15, 9)
+    for top_, y0, y1, back, k in ((True, .0065, -.0032, .0058, 0), (False, -.0085, -.0022, .0078, 1)):
+        u, v = np.meshgrid(np.linspace(-1, 1, 23), [0, .35, 1], indexing='ij'); u, v = u.ravel(), v.ravel(); x = u * half * .80; y = line(x) + y0 + (y1 - y0) * v * (1 - .22 * np.abs(u)); y += np.where((np.arange(len(u)) // 3) % 2 == 1, 0, .0003 * (1 if top_ else -1)) * (v == 1); sheet(np.stack([x, y, front(x) - back - .009 * u * u + .0008 * np.sin(v * np.pi)], 1), (0, .25 if top_ else .5, 1), white, np.full(len(u), k * 1.), 23, 3)
+    u, v = np.meshgrid(np.linspace(-1, 1, 9), np.linspace(0, 1, 5), indexing='ij'); u, v = u.ravel(), v.ravel(); x = u * half * .55 * (.55 + .45 * np.sin(v * np.pi / 2 + .5)); y = line(x) - .0035 + .0022 * np.cos(u * np.pi / 2) - .002 * (1 - v) ** 3 - .001 * np.exp(-(u / .15) ** 2); sheet(np.stack([x, y, front(x) - .0095 - .010 * v], 1), (0, 1, .5), pink, np.full(len(u), .74), 9, 5)
+    V, M, W, F, K = (np.concatenate(a) for a in (V, M, W, F, K)); body = np.unique(T[near]); L = P[body]; upper = body[fall[body] < .3 * J]; lower = body[fall[body] > .7 * J]; C = np.where(K > .5, lower[cKDTree(P[lower][:, :2]).query(V[:, :2])[1]], upper[cKDTree(P[upper][:, :2]).query(V[:, :2])[1]])
+    # The stitches: every corner of the sheet that stayed up gets a twin that follows the lower lip beside it.
+    T = T.copy(); part = T[cut]; stay = np.unique(part[fall[part] < .7 * J]); twin = np.full(len(P), -1); twin[stay] = np.arange(len(stay)) + len(P) + len(V); T[cut] = np.where(twin[part] >= 0, twin[part], part); beside = lower[cKDTree(P[lower][:, :1]).query(P[stay][:, :1], k=3)[1]]
+    V, M, W, C = np.concatenate([V, P[stay]]), np.concatenate([M, N[stay]]), np.concatenate([W, U[stay]]), np.concatenate([C, stay]); move = np.concatenate([K[:, None] * drop, open_[stay] + (open_[beside].mean(1) - open_[stay]) * np.clip((1 - np.abs(P[stay][:, :1]) / half) / .22, 0, 1)])  # and part company gradually from the corner
+    return T, (V.astype('f4'), M.astype('f4'), W.astype('f4'), F, C, np.zeros(len(V), 'i1')), move, np.arange(135, len(K)), upper  # the hollow gives with the lips; bone and tongue do not
+
+
+def spare(U, T, n=64):
+    """Squares of the atlas that nothing is painted in."""
+    used = np.zeros((n, n), bool); uv = U[T] % 1
+    for a, b in ((0, 0), (1, 0), (0, 1), (.5, .5), (.5, 0), (0, .5), (.33, .33), (.25, .25), (.75, .25), (.25, .75)): q = uv[:, 0] * (1 - a - b) + uv[:, 1] * a + uv[:, 2] * b; used[(q[:, 1] * n).astype(int) % n, (q[:, 0] * n).astype(int) % n] = True
+    for t in uv * n:
+        if (np.ptp(t, 0) > 1.5).any() and (np.ptp(t, 0) < n / 2).all():
+            x0, y0 = np.floor(t.min(0)).astype(int); x1, y1 = np.ceil(t.max(0)).astype(int); g = np.stack(np.meshgrid(np.arange(x0, x1, .5), np.arange(y0, y1, .5)), -1).reshape(-1, 2) + .25; e = [(t[(k + 1) % 3, 0] - t[k, 0]) * (g[:, 1] - t[k, 1]) - (t[(k + 1) % 3, 1] - t[k, 1]) * (g[:, 0] - t[k, 0]) for k in range(3)]; g = g[np.all([k >= 0 for k in e], 0) | np.all([k <= 0 for k in e], 0)].astype(int); used[g[:, 1] % n, g[:, 0] % n] = True
+    far = distance_transform_edt(~np.pad(used, 1, constant_values=True))[1:-1, 1:-1]; out = []
+    while len(out) < 3: y, x = np.unravel_index(far.argmax(), far.shape); assert far[y, x] >= 1, 'no room in the atlas'; out.append(np.array([(x + .5) / n, (y + .5) / n])); far[y, x] = 0
+    return out
+
+
+def swatch(img, mr, uv, colour, rough, n=64):
+    for im, c in ((img, (*colour, 1)), (mr, (.25, rough, 0, 1))): k = im.shape[0] // n; x, y = (uv * n).astype(int) * k; im[y:y + k, x:x + k] = c
+    return uv
 
 
 def scatter(P, T, gap, rng):
@@ -263,19 +307,25 @@ def main():
                     q = T_[(np.abs(look(mr, U_[T_].mean(1))[:, 0] - .5) < .1) & (P_[T_][..., 2].min(1) < behind)].ravel(); t_[q[t_[q] == 0]] = 2
             skin = g.image(pbr['baseColorTexture']); edge(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture'])); g.paint(pbr['baseColorTexture'], skin)
             got = grow(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, g.image(pbr['baseColorTexture']), g.image(pbr['metallicRoughnessTexture']), tag, COMB[name], np.random.default_rng(len(name) * 977 + n0)) if name in COMB else None
-            skin = g.image(pbr['baseColorTexture']); mr = g.image(pbr['metallicRoughnessTexture']); hairs = brows(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, mr, tag, dice)
-            maw(data['POSITION'], data['TEXCOORD_0'], tri, skin, mr)
+            skin = g.image(pbr['baseColorTexture']); mr = g.image(pbr['metallicRoughnessTexture']); hairs = None if name == 'captain' else brows(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, mr, tag, dice)
             if hairs: got = tuple(np.concatenate([a, b + (len(got[0]) if i == 3 else 0)]) for i, (a, b) in enumerate(zip(got, hairs))) if got else hairs; print(name, 'brow hairs', len(hairs[0]) // 8)
-            g.paint(pbr['baseColorTexture'], skin)
+            jaw = None; worn = tri; free = spare(U2, T2); made = mouth(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, mr, tag, sh[0, :, :3] * (.05 / 127), free)
+            g.paint(pbr['baseColorTexture'], skin); g.paint(pbr['metallicRoughnessTexture'], mr, 95)
+            if made: print(name, 'lips unpicked', len(made[2])); tri, parts, jaw, bone, gum = made; first = len(got[0]) if got else 0; tri = np.where(tri >= n0, tri + first, tri); jaw = (first, jaw, bone + first, gum); got = tuple(np.concatenate([a, b + (len(got[0]) if i == 3 else 0)]) for i, (a, b) in enumerate(zip(got, parts))) if got else parts
             if name in SOFT:
                 P0 = data['POSITION'] = data['POSITION'].copy(); mr = g.image(pbr['metallicRoughnessTexture']); skin = P0[look(mr, data['TEXCOORD_0'])[:, 0] > .9]; head = skin[skin[:, 1] > skin[:, 1].max() - .16]
-                V, M, F, C = hem(P0, data['NORMAL'], tri, tag, np.array([0, 0, (head[:, 2].min() + head[:, 2].max()) / 2 - .015])); base = n0 + (len(got[0]) if got else 0)
-                cap = data['TEXCOORD_0'][tri[(tag[tri] == 1).all(1)]].mean(1); ink = look(g.image(pbr['baseColorTexture']), cap)[:, :3]; plain = cap[[np.abs(ink - np.median(ink, 0)).sum(1).argmin()]]
+                V, M, F, C = hem(P0, data['NORMAL'], worn, tag, np.array([0, 0, (head[:, 2].min() + head[:, 2].max()) / 2 - .015])); base = n0 + (len(got[0]) if got else 0)
+                cap = data['TEXCOORD_0'][worn[(tag[worn] == 1).all(1)]].mean(1); ink = look(g.image(pbr['baseColorTexture']), cap)[:, :3]; plain = cap[[np.abs(ink - np.median(ink, 0)).sum(1).argmin()]]
                 rows = V, M, np.repeat(plain, len(V), 0), F + (base - n0), C, np.ones(len(V), 'i1'); got = tuple(np.concatenate(x) for x in zip(got, rows)) if got else rows
             if got:
                 V, M, W, F, C, G = got; new = {'POSITION': V, 'NORMAL': M, 'TEXCOORD_0': W}
                 data = {k: np.concatenate([v, new.get(k, v[C])]) for k, v in data.items()}; tri = np.concatenate([tri, F + n0])
-                add = kn[:, C].copy(); add[0, :, 3] = G; kn = np.concatenate([kn, add], 1); sh = np.concatenate([sh, sh[:, C]], 1)
+                add = kn[:, C].copy(); add[0, :, 3] = G
+                if jaw: add[:, jaw[2], :3] = kn[:, jaw[3], :3].mean(1, keepdims=True).round()
+                kn = np.concatenate([kn, add], 1); more = sh[:, C].copy()
+                if jaw: more[0, jaw[0]:jaw[0] + len(jaw[1]), :3] = (jaw[1] * (127 / .05)).round().clip(-127, 127)
+                if jaw: more[1:, jaw[2], :3] = 0
+                sh = np.concatenate([sh, more], 1)
             mesh['extras'] = {**mesh.get('extras', {}), 'bare': bare}
             assert len(data['POSITION']) < 65536
             for k, i in at.items(): g.put(i, data[k])
