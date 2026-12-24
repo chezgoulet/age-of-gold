@@ -1896,7 +1896,7 @@ export class Game {
     }
     // Somebody within arm's reach outranks a doorway.
     const soul = this.portVisual.life?.addressable(this.charPos);
-    if (soul && bd > 3.2) {
+    if (soul && bd > 3.2 && !(soul.keeps && best?.id === `shore:${soul.keeps}` && landmarkOffer(this.world, port.id, soul.keeps).ready)) {
       this.interactCandidate = { id: 'townsperson', label: soul.name };
       this.ui.prompt(`<b>${soul.name}</b>, ${tradeLabel(soul.role)} \u2014 pass the time of day <kbd>E</kbd>`);
       if (this.input.consume('interact')) {
@@ -1940,18 +1940,21 @@ export class Game {
     }
   }
 
+  /** The name of whoever is minding a landmark, or of the place if nobody is about. */
+  whoKeeps(kind) { const a = this.portVisual.life?.agents.filter((q) => q.keeps === kind && !q.inside).sort((p, q) => Math.hypot(p.x - this.charPos.x, p.z - this.charPos.z) - Math.hypot(q.x - this.charPos.x, q.z - this.charPos.z))[0]; return a && kind !== 'tower' ? `${a.name}, ${tradeLabel(a.role)}` : SPOTS[kind]; }
+
   /** Search the wreck, climb the tower, deal at the pans. */
   useShore(kind, port, share = 0) {
     const o = landmarkOffer(this.world, port.id, kind);
     if (o.good && o.ready && o.qty > 0 && !share) {
       const half = Math.max(1, Math.floor(o.qty / 2)), full = GOOD_BY_ID.get(o.good).name.toLowerCase(); this._deal = { kind, port, half: o.qty > 1 };
-      this.ui.dialogue({ speaker: SPOTS[kind], text: `“${o.qty} tons of ${full} I can let you have, at ${o.price} gold the ton. You will not see that price in town.”`, choices: [{ text: `Take ${o.qty} tons for ${o.cost} gold.` }, ...(o.qty > 1 ? [{ text: `Take ${half} for ${half * o.price} gold.` }] : []), { text: 'Not today.' }] });
+      this.ui.dialogue({ speaker: this.whoKeeps(kind), text: `“${o.qty} tons of ${full} I can let you have, at ${o.price} gold the ton. You will not see that price in town.”`, choices: [{ text: `Take ${o.qty} tons for ${o.cost} gold.` }, ...(o.qty > 1 ? [{ text: `Take ${half} for ${half * o.price} gold.` }] : []), { text: 'Not today.' }] });
       return;
     }
     const res = useLandmark(this.world, port.id, kind, share || 1); if (!res.ok) { this.ui.toast(res.text, 'info', 4000); return; }
     this.audio.sfx(res.chart || kind === 'wreck' ? 'discover' : res.cost ? 'coin' : 'click');
     if (kind === 'tower' || kind === 'mole') { const f = this.portVisual.layout.shore.find((q) => q.kind === kind), e = f.pts?.at(-1) || f; this._vista = { x: e.x, y: f.pts ? 0 : f.y, z: e.z, t: 0, yaw: Math.atan2(e.x * 0.6, e.z + 40) }; }
-    this.ui.dialogue({ speaker: SPOTS[kind], text: res.text, choices: [{ text: kind === 'tower' ? 'Down again.' : kind === 'mole' ? 'Much obliged.' : 'Good.' }] });
+    this.ui.dialogue({ speaker: this.whoKeeps(kind), text: res.text, choices: [{ text: kind === 'tower' ? 'Down again.' : kind === 'mole' ? 'Much obliged.' : 'Good.' }] });
     if (res.sails?.length) this.ui.toast('Pricked on your chart for three days.', 'info', 4000);
     this.autosave?.();
   }

@@ -3,7 +3,7 @@ import { World } from '../src/sim/world.js';
 import { landmarkOffer, landmarkReady, markedSail, useLandmark } from '../src/sim/landmarks.js';
 import { PORTS } from '../src/sim/content.js';
 import { generateTownLayout, walkHeightAt } from '../src/render/port.js';
-import { shoreSpot, shoreDeck, marksOf } from '../src/render/shoreline.js';
+import { shoreSpot, shoreDeck, shoreHands, marksOf } from '../src/render/shoreline.js';
 import { rawHeight } from '../src/render/terrain.js';
 
 const afloat = () => { const w = new World({ seed: 5, eraId: '1680', player: { name: 'T', specialty: 'Navigation', nation: 'England' } }); w.giveStartingShip('brig'); return w; };
@@ -27,6 +27,18 @@ describe('landmarks have a use', () => {
     const all = PORTS.map((p) => useLandmark(w, p.id, 'tower')).filter((r) => r.sails.some((s) => s.id === 991));
     if (all.length) { expect(markedSail(w, 991)).toBe(true); w.time.totalDays += 4; expect(markedSail(w, 991)).toBe(false); }
     w.ship.crew = w.ship.crewMax - 2; const r = useLandmark(w, 'maracaibo', 'stilts'); expect(r.hands).toBe(2);
+  });
+  it('keeps its hands on dry ground, clear of walls', () => {
+    for (const port of PORTS) { const l = generateTownLayout(port);
+      for (const h of shoreHands(l)) { expect(h.posts.length, `${port.id} ${h.role}`).toBeGreaterThan(1);
+        for (const p of h.posts) { expect(walkHeightAt(l, p.x, p.z), `${port.id} ${h.role} ${p.x | 0},${p.z | 0}`).toBeGreaterThan(0.2); expect(l.buildings.some((b) => !b.open && Math.abs(b.x - p.x) < b.w / 2 && Math.abs(b.z - p.z) < b.d / 2), `${port.id} ${h.role} in a wall`).toBe(false); } } }
+  }, 60000);
+  it('is pocket money, not a trade', () => {
+    let year = 0; const w = afloat(); w.player.gold = 1e6; w.ship.classId = 'galleon';
+    for (const port of PORTS) for (const k of marksOf(port.id)) {
+      if (k === 'wreck') year += 125 * 2; else if (k === 'salt' || k === 'mill') { const o = landmarkOffer(w, port.id, k), good = w.ports[port.id].market[o.good]; if (good) year += (good.price - o.price) * o.qty * 4; }
+    }
+    expect(year, `every landmark on the Main, every season: ${Math.round(year)}g`).toBeLessThan(20000);
   });
   it('can be walked to', () => {
     for (const port of PORTS) { if (!marksOf(port.id).length) continue; const l = generateTownLayout(port);

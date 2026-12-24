@@ -66,6 +66,33 @@ export function shoreDeck(layout, x, z) {
   }
   return null;
 }
+/**
+ * Who works at a landmark, and where: each hand has a few posts he moves between in
+ * a straight line, the first of them his way home. awake keeps him out after dark.
+ */
+export function shoreHands(layout) {
+  const out = [], face = (x, z, X, Z) => Math.atan2(X - x, Z - z), H = (x, z) => layout.heightAt(x, z);
+  for (const f of layout.shore || []) {
+    if (f.kind === 'mole') {
+      const e = f.pts.at(-1), a = f.pts.at(-2), l = Math.hypot(a.x - e.x, a.z - e.z), ux = (a.x - e.x) / l, uz = (a.z - e.z) / l, at = (u, s) => ({ x: e.x + ux * u - uz * s, z: e.z + uz * u + ux * s }), sea = (p) => face(p.x, p.z, p.x * 0.6, p.z + 200);
+      const p = [at(3.4, 0), at(3.5, 1.7), at(5.4, -1.5), at(7, 1.4)];
+      out.push({ kind: 'mole', role: 'keeper', awake: true, posts: [{ ...p[0], yaw: Math.atan2(-ux, -uz), state: 'interact' }, { ...p[1], yaw: sea(p[1]), state: 'armsFolded', night: 'workLantern' }, { ...p[2], yaw: sea(p[2]), state: 'idle', night: 'workLantern' }, { ...p[3], yaw: sea(p[3]), state: 'workFix', night: 'armsFolded' }] });
+    } else if (f.kind === 'salt') for (let n = 0; n < 3; n++) {
+      const cx = f.x + (n - 1) * 11.5, home = { x: f.x + 22, z: f.z + (n - 1) * 2, yaw: 1.57, state: 'idle' };
+      out.push({ kind: 'salt', role: 'salter', female: n === 1, posts: [home, ...[[-3, -9], [2.8, 0.6], [-1.5, 8.5], [3.6, 9.6]].map(([x, z], i) => ({ x: cx + x, z: f.z + z, yaw: (i * 2.1 + n) % 6.28, state: ['workHarvest', 'workHarvest', 'armsFolded', 'workHarvest'][(i + n) % 4] }))] });
+    } else if (f.kind === 'mill') {
+      const q = Math.round(Math.atan2(f.x, f.z + 60) / (Math.PI / 2)) * Math.PI / 2, c = Math.cos(q), s = Math.sin(q), at = (x, z) => ({ x: f.x + x * c + z * s, z: f.z - x * s + z * c });
+      for (const n of [0, 1]) { const S = n ? -1 : 1; out.push({ kind: 'mill', role: 'miller', posts: [{ ...at(S * 0.6, 4.6), yaw: q + Math.PI, state: 'interact', unload: true }, { ...at(S * 6.5, 6.4), yaw: q + S * 1.57, state: 'workFix', load: true }, { ...at(S * 4.4, 8.2), yaw: q + (n ? 1.2 : -1.2), state: n ? 'armsFolded' : 'talk' }].filter((p) => Math.abs(H(p.x, p.z) - H(f.x, f.z)) < 3) }); }
+    } else if (f.kind === 'tower') {
+      const a = Math.atan2(f.x, f.z), at = (d, r) => ({ x: f.x + Math.sin(a + d) * r, z: f.z + Math.cos(a + d) * r }), p = [at(0, 4.6), at(0.55, 5.4), at(-0.5, 5.6)];
+      out.push({ kind: 'tower', role: 'lookout', awake: true, posts: p.map((q, i) => ({ ...q, yaw: i ? a : a + Math.PI, state: i === 1 ? 'armsFolded' : 'idle', night: i ? 'workLantern' : 'idle' })) });
+    } else if (f.kind === 'stilts') f.huts.forEach((h, n) => {
+      if (n % 2) return; const s = Math.sign(h.shore - h.x), near = h.x + s * (h.w * (h.yaw % 2 ? 0.41 : 0.5) + 0.35);
+      out.push({ kind: 'stilts', role: 'fisher', female: n % 4 === 2, posts: [{ x: near, z: h.z, yaw: -s * 1.57, state: 'interact' }, { x: near + s * 1.6, z: h.z, yaw: 0, state: 'armsFolded' }, { x: h.shore + s * 2.5, z: h.z, yaw: -s * 1.57, state: 'workFix' }, { x: h.shore + s * 4.2, z: h.z, yaw: s * 1.2, state: 'idle' }] });
+    });
+  }
+  return out;
+}
 /** Where a captain stands to deal with a landmark. */
 export function shoreSpot(f) {
   if (f.kind === 'mole') { const e = f.pts[f.pts.length - 1]; return { x: e.x, z: e.z, r: 5 }; }

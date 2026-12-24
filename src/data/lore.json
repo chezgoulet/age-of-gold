@@ -78,7 +78,11 @@
     "scoundrel": ["Purse looks heavy, friend. I could lighten the load.", "I knew a man wore a coat like that. Knew him briefly."],
     "pickpocket": ["Beg pardon, sir! Didn't see you there. Lovely buttons."],
     "crew": ["Ready when you are, Captain. Nobody's too drunk. Well. Nobody important."],
-    "fisher": ["They're biting on the turn of the tide, off the point. Don't tell my cousin."]
+    "fisher": ["They're biting on the turn of the tide, off the point. Don't tell my cousin.", "The tide comes in under the bed. You sleep better than any admiral.", "My grandmother was born in that house and never once stood on dry land when she could help it.", "You net at dusk, you mend at dawn, and in between you tell people how big it was."],
+    "keeper": ["One light, eleven years. I have never once been thanked by a ship that did not sink.", "You can smell a squall before the glass drops. It smells of pennies.", "Sixty-one steps. I count them going up. Coming down I count my blessings, and there are fewer.", "Every sail goes in the book. The ones that come back, I tick."],
+    "salter": ["Sun does the work. We only take the blame.", "Pink water is nearly salt. White is salt. Green is somebody not listening to me.", "The birds get in the brine and turn that colour. My wife says I am next.", "Every barrel of beef on your ship began here, Captain. Lick your hand and tell me I lie."],
+    "miller": ["When she turns, stand back. She took Pieter's hat, and Pieter was in it.", "Wind from the east, we grind all night. No wind, we lie about and lie to the owner.", "Two tons of cane for a hundredweight of sugar. The rest is flies.", "That door you are looking at. Do not go through it while the sails are moving."],
+    "lookout": ["Nothing, nothing, nothing, a pelican. That is the whole of Tuesday.", "If I light that basket, you run uphill. If you see me running, you should have started already.", "Three sails means trade. One sail means trouble. No sails means I fell asleep."]
   },
   "names": {
     "England": [["Nell", "Joan", "Hester", "Abigail", "Moll", "Prudence"], ["Will", "Tom", "Ned", "Josiah", "Hugh", "Rafe"], ["Harker", "Pyke", "Tregear", "Ashdown", "Coffin", "Lovelock", "Marsh"]],

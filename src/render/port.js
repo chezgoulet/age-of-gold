@@ -27,7 +27,7 @@ import { Hearths } from './commons.js';
 import { planTown, planCommons, frontOf, localSize } from './townplan.js';
 import { townName } from '../sim/gossip.js';
 import { rocksReady, scatterRocks } from './rocks.js';
-import { planShore, buildShore, shoreDeck } from './shoreline.js';
+import { planShore, buildShore, shoreDeck, shoreHands } from './shoreline.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
 const MAT_CACHE = new Map();
@@ -892,6 +892,11 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     if (deferPeople && !now) peopleTimer = setTimeout(runPeople, 5000); else runPeople();
   };
   // Fauna lives immediately so animals are visible from the first frame.
+  if (life) for (const [i, h] of shoreHands(layout).entries()) peopleTasks.push(() => { // the hands who work the landmarks
+    if (!h.posts.length) return; const kind = h.role === 'lookout' ? 'guard' : layout.isVillage ? 'native' : h.role, p0 = h.posts[0], c = makePerson({ kind, name: `${port.id}_${h.role}${i}`, female: !!h.female, scale: 1, quality, minimalGear: true, static: quality === 'low' });
+    c.setPosition(p0.x, walkHeightAt(layout, p0.x, p0.z), p0.z); c.root.parent = root;
+    crowd.push(life.add({ character: c, role: h.role, kind, x: p0.x, z: p0.z, homeX: p0.x, homeZ: p0.z, stationary: true, posts: h.posts, awake: h.awake, keeps: h.kind, name: townName(prof.owner, !!h.female, i * 11 + 5) }));
+  });
   const fauna = createTownFauna(scene, root, layout, prof, { quality });
   timings.fauna = performance.now() - _t; _t = performance.now();
 

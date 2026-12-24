@@ -6,7 +6,7 @@ import { priceFor } from './economy.js';
 
 const LABEL = {
   dockworker: 'docker', vendor: 'stallholder', tavern: 'tavern hand', patrician: 'person of quality', courtier: 'courtier', scoundrel: 'rough customer', native: 'islander', refugee: 'refugee',
-  pickpocket: 'loiterer', guard: 'sentry', smuggler: 'quiet trader', drunk: 'merry soul', fisher: 'fisher',
+  pickpocket: 'loiterer', guard: 'sentry', smuggler: 'quiet trader', drunk: 'merry soul', fisher: 'fisher', keeper: 'keeper of the light', salter: 'salt raker', miller: 'mill hand', lookout: 'lookout',
 };
 export const tradeLabel = (role) => LABEL[role] || role;
 

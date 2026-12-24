@@ -127,7 +127,12 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
   const say = (a, text, dur = 2.6 + text.length * 0.045) => { const o = speech.findIndex((s) => s.agent === a); if (o >= 0) speech.splice(o, 1); a.character.face?.say(text, dur); speech.push({ agent: a, text, left: dur }); a.quiet = 14 + rng.next() * 18; };
   const leave = (a) => { if (a.spot && a.spot.user === a) a.spot.user = null; a.spot = null; a.character.setState('idle'); };
 
+  const abed = (a) => (ctx.night || ctx.storm > 0.55) && !(a.awake && ctx.storm <= 0.55);
   function choose(a) {
+    if (a.posts) { // hands at a landmark keep to their own ground
+      if (abed(a)) return a.posts[0].door;
+      const free = a.posts.filter((s) => s !== a.last && (!s.load || !a.loaded) && (!s.unload || a.loaded)); return free[Math.floor(rng.next() * free.length)] || a.posts[1];
+    }
     if (a.loaded) { const t = spots.filter((s) => s.unload && !s.user); if (t.length) return t[Math.floor(rng.next() * t.length)]; }
     let best = null, bs = 0;
     for (const s of spots) {
@@ -142,10 +147,10 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
   }
   function go(a, s, run = false) {
     leave(a); a.spot = s; a.last = s; if (!s.many) s.user = a;
-    a.path = nav.path(a, s) || [{ x: s.x, z: s.z }]; paths++; a.mode = 'walk'; a.run = run || a.role === 'child' && rng.next() < 0.7;
+    a.path = (a.posts ? null : nav.path(a, s)) || [{ x: s.x, z: s.z }]; paths++; a.mode = 'walk'; a.run = run || a.role === 'child' && rng.next() < 0.7;
   }
   function arrive(a) {
-    const s = a.spot; a.mode = 'do'; a.x = s.x; a.z = s.z; a.yawTo = s.yaw; a.character.setState(s.state);
+    const s = a.spot; a.mode = 'do'; a.x = s.x; a.z = s.z; a.yawTo = s.yaw; a.character.setState(ctx.night && s.night || s.state);
     a.left = s.long ? 60 + rng.next() * 90 : s.type === 'chat' ? 25 + rng.next() * 35 : s.seat ? 40 + rng.next() * 60 : s.load || s.unload ? 3.5 : s.brief ? 1 + rng.next() * 3 : 8 + rng.next() * 16;
     if (s.load) a.loaded = false;
     if (s.type === 'home') a.left = 1.4;
@@ -158,6 +163,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
   }
 
   function add(entry) {
+    if (entry.posts) { entry.posts = entry.posts.map((p) => ({ type: 'post', user: null, ...p })); entry.posts[0].door = { ...entry.posts[0], type: 'home', state: 'interact', many: true, load: false, unload: false }; }
     const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5, walkSpeed: entry.role === 'child' ? 1.5 : 1.15 + rng.next() * 0.35 });
     // Open on a town already in motion: start most people at their business.
     const s = choose(a); if (s && !s.many) { a.spot = s; a.last = s; s.user = a; arrive(a); a.left *= rng.next(); a.yaw = s.yaw; } else if (s && appetite(a.role, 'home', ctx.hour, ctx.storm) > 20) { a.mode = 'inside'; a.left = 20 + rng.next() * 60; a.character.setEnabled(false); a.x = s.x; a.z = s.z; }
@@ -181,7 +187,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
 
   function step(a, dt) {
     const c = a.character, p = ctx.player, pd = p ? Math.hypot(p.x - a.x, p.z - a.z) : 99; a.quiet -= dt; a.playerDistance = pd;
-    if (a.mode === 'inside') { a.left -= dt; if (a.left <= 0) { if (appetite(a.role, 'home', ctx.hour, ctx.storm) > 20) a.left = 30; else { a.inside = false; c.setEnabled(true); a.mode = 'think'; } } return; }
+    if (a.mode === 'inside') { a.left -= dt; if (a.left <= 0) { if (a.posts ? abed(a) : appetite(a.role, 'home', ctx.hour, ctx.storm) > 20) a.left = 30; else { a.inside = false; c.setEnabled(true); a.mode = 'think'; } } return; }
     // Steel in the street clears it.
     if (ctx.armed && pd < 7 && a.mode !== 'flee') { if (a.quiet < 10) say(a, warning(rng, a.role)); const dx = (a.x - p.x) / (pd || 1), dz = (a.z - p.z) / (pd || 1); leave(a); a.path = nav.path(a, { x: a.x + dx * 13, z: a.z + dz * 13 }) || []; a.mode = 'flee'; a.run = true; }
     if (a.mode === 'think') { if (paths < 2) { const s = choose(a); if (s) go(a, s); else { a.mode = 'do'; a.left = 4; } } c.update(dt, 0, 0); return; }
@@ -202,7 +208,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     } else {
       a.left -= dt;
       // Nobody lingers once the hour for it has passed.
-      if (a.spot && a.left > 14 && !appetite(a.role, a.spot.type, ctx.hour, ctx.storm)) a.left = ctx.storm > 0.55 ? rng.next() * 3 : rng.next() * 14;
+      if (a.spot && a.left > 14 && (a.posts ? abed(a) : !appetite(a.role, a.spot.type, ctx.hour, ctx.storm))) a.left = ctx.storm > 0.55 ? rng.next() * 3 : rng.next() * 14;
       if (a.left <= 0) { if (a.spot) finish(a); else a.mode = 'think'; }
       const s = a.spot;
       if (s?.type === 'tavern' && s.seat && c.state !== 'drink' && rng.next() < dt * 0.09) c.playAction('drink');
@@ -219,7 +225,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
 
   function hands(a) {
     const c = a.character; if (a.inside || c.distance > 60) return;
-    const carry = c.state === 'workCarry' ? 'chestcrate' : a.mode === 'do' && a.spot?.type === 'tavern' && a.spot.seat ? 'jug' : ctx.night && a.mode === 'walk' ? 'lantern' : a.basket && a.mode === 'walk' ? 'basket' : null; if (!carry) return;
+    const carry = c.state === 'workCarry' ? 'chestcrate' : a.mode === 'do' && a.spot?.type === 'tavern' && a.spot.seat ? 'jug' : ctx.night && (a.mode === 'walk' || c.state === 'workLantern') ? 'lantern' : a.basket && a.mode === 'walk' ? 'basket' : null; if (!carry) return;
     c.handMatrix('r', mR); mR.getTranslationToRef(vP); let y = a.yaw, k = 0.62;
     if (carry === 'chestcrate') { c.handMatrix('l', mL); const t = mL.getTranslation(); vP.addInPlace(t).scaleInPlace(0.5); vP.y -= 0.16; vP.x += Math.sin(y) * 0.12; vP.z += Math.cos(y) * 0.12; k = 0.72; }
     else if (carry === 'jug') { vP.y -= 0.05; k = 0.55; } else if (carry === 'lantern') { vP.y -= 0.32; k = 0.9; } else { vP.y -= 0.16; k = 1; }

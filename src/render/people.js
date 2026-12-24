@@ -289,7 +289,7 @@ export const getPerson = (name) => lib.people.get(name) || null;
 // Which bodies can play a role; index by seed for variety.
 const CAST = {
   captain: ['captain'], pirate: ['pirate', 'buccaneer'], scoundrel: ['pirate', 'buccaneer', 'topman'], smuggler: ['buccaneer', 'topman', 'pirate'],
-  sailor: ['sailor', 'topman', 'docker'], crew: ['topman', 'sailor', 'docker', 'pirate'], dockworker: ['docker', 'topman', 'sailor'],
+  sailor: ['sailor', 'topman', 'docker'], crew: ['topman', 'sailor', 'docker', 'pirate'], dockworker: ['docker', 'topman', 'sailor'], keeper: ['sailor', 'docker'], salter: ['docker', 'topman'], miller: ['docker', 'sailor'],
   merchant: ['merchant', 'gentleman'], vendor: ['merchant', 'publican', 'fisher'], patrician: ['gentleman', 'merchant'], courtier: ['gentleman'],
   governor: ['governor'], daughter: ['daughter'], tavern: ['publican'], shipwright: ['carpenter'], carpenter: ['carpenter'], blacksmith: ['smith'],
   priest: ['friar'], guard: ['soldier'], soldier: ['soldier'], native: ['kalinago'], beggar: ['beggar'], refugee: ['beggar', 'fisher'], drunk: ['sailor', 'fisher', 'buccaneer'],
