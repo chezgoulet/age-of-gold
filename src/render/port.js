@@ -716,7 +716,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   if (port.daughterId) fixedList.push(['daughter', port.daughterName || 'The Governor\u2019s Daughter', p.daughter, true, 'idle']);
   fixedList.push(['tavern', 'Tavern Keeper', p.tavern, false, 'workLantern']);
   fixedList.push(['merchant', 'Merchant', p.market && { ...p.market, z: p.market.z + (layout.buildings.find((b) => b.type === 'market')?.open ? 9 : 0) }, false, 'talk']);
-  fixedList.push(['shipwright', 'Shipwright', p.shipwright, false, 'workChop']);
+  fixedList.push(['shipwright', 'Shipwright', p.shipwright, false, 'armsFolded']);
   fixedList.push(['priest', 'Priest', p.church, false, 'armsFolded']);
   fixedList.push(['guard', 'Jailer', p.prison, false, 'armsFolded']);
   if (layout.isVillage) {

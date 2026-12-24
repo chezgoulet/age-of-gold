@@ -6,10 +6,27 @@ import { RNG } from '../src/core/rng.js';
 import { townNews, townLine, townTalk, townName } from '../src/sim/gossip.js';
 import { declareWar } from '../src/sim/politics.js';
 import { NavGrid, appetite, townSpots } from '../src/render/townlife.js';
+import { toolFor, pieceFor } from '../src/render/tools.js';
 import { generateTownLayout, walkHeightAt } from '../src/render/port.js';
 import { townProfile, ROLE_BEHAVIOUR } from '../src/sim/towns.js';
 
 const world = new World({ seed: 5 });
+
+describe('hands at work', () => {
+  it('hold the tool for the job, and put it down to walk', () => {
+    const yard = { type: 'yard', state: 'workChop' }, bench = { type: 'yard', state: 'workFix' }, post = { type: 'post', state: 'workFix' };
+    expect(toolFor('carpenter', yard, 'workChop')).toBe('hatchet'); expect(toolFor('blacksmith', yard, 'workChop')).toBe('hammer'); expect(toolFor('carpenter', bench, 'workFix')).toBe('hammer');
+    expect(toolFor('carpenter', yard, 'walk', true)).toBe(null); expect(toolFor('salter', post, 'workCarry', true)).toBe('rake'); expect(toolFor('salter', { type: 'home' }, 'interact')).toBe(null);
+    expect(pieceFor(yard)).toBe('trestle'); expect(pieceFor(bench)).toBe('plank'); expect(pieceFor(post, 'fisher')).toBe('net'); expect(pieceFor(post, 'miller')).toBe(null);
+  });
+  it('find room in the yard clear of the lumber', () => {
+    for (const p of PORTS.filter((q) => q.type === 'port').slice(0, 14)) {
+      const l = generateTownLayout(p); l.clutter = [{ x: l.points.shipwright?.x || 0, z: (l.points.shipwright?.z || 0) + 1, r: 1.2 }];
+      const nav = new NavGrid((x, z) => walkHeightAt(l, x, z) > 1.2 && !l.obstacles.some((o) => Math.abs(x - o.x) < o.w / 2 + 0.35 && Math.abs(z - o.z) < o.d / 2 + 0.35)), yard = townSpots(l, townProfile(p), [], nav, new RNG(p.id)).filter((s) => s.type === 'yard');
+      for (const s of yard) for (const c of l.clutter) expect(Math.hypot(s.x - c.x, s.z - c.z), p.id).toBeGreaterThan(c.r);
+    }
+  });
+});
 
 describe('street talk', () => {
   it('gives every settlement its own lore and every trade something to say', () => {

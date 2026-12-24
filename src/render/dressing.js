@@ -92,7 +92,8 @@ export function dressTown(scene, layout, parent, prof, { walkable = () => true }
       }
       for (let i = 0; i < 3; i++) put('barrel', W - 0.7, front + 0.7 + i * 0.92, r.float(0, T)); put('barrel', W - 0.7, front + 1.15, 1, 1, 0.98);
     } else if (b.type === 'shipwright') {
-      put('ladder', W - 1, front + 0.5, 0, 1.8); put('axe', -W + 1.2, front + 0.35, 0, 1.2); for (let i = 0; i < 4; i++) put('barrel', W + 1.2 + (i % 2), front - 1 - Math.floor(i / 2), 0); put('table', -W + 0.5, front + 3, 1.57, 0.8); put('chestcrate', 1, front + 2.4, 0.4, 1.1);
+      put('ladder', W - 1, front + 0.5, 0, 1.8); put('axe', -W + 1.2, front + 0.35, 0, 1.2); for (let i = 0; i < 4; i++) put('barrel', W + 1.2 + (i % 2), front - 1 - Math.floor(i / 2), 0); put('table', -W + 0.5, front + 3, 1.57, 0.8); put('chestcrate', W - 3.1, front + 0.55, 0.06, 1.1);
+      for (const [lx, lz, rad] of [[W - 3.1, front + 0.55, 0.65], [-W + 0.5, front + 3, 1.2]]) { const [x, z] = at(lx, lz); clutter.push({ x, z, r: rad }); }
     } else if (b.type === 'market' || b.type === 'merchant' || b.type === 'warehouse') { const [x, z] = at(-W + 1.2, front + 1.4); stack(x, Y, z, 4); }
     else if (b.type === 'church') { put('bench', -W + 1.4, front + 1.6, 0, 1.2); put('pot', 1.6, front + 0.7, 0, 1.9); put('pot', -1.6, front + 0.7, 0, 1.9); }
     else if (b.house && !layout.isVillage) {

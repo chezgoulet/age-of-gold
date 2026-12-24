@@ -6,6 +6,7 @@ import { Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
 import { propParts, stallSpots } from './dressing.js';
 import { townLine, townTalk, warning } from '../sim/gossip.js';
+import { TOOLS, pieceFor, toolFor, toolParts } from './tools.js';
 
 const CELL = 1.25;
 
@@ -65,7 +66,11 @@ export function townSpots(layout, prof, seats, nav, rng) {
   } else if (market) { const [x, z, q] = front(market, 0, 1.4); add('stall', x, z, q, 'talk', { long: true }); for (const d of [-1, 1]) { const [a, b] = front(market, d, 3.4); add('shop', a, b, q + Math.PI, 'talk'); } }
   for (const s of seats) add(s.bench ? 'bench' : 'tavern', s.x, s.z, s.yaw, rng.next() < 0.6 ? 'sitTalk' : 'sit', { seat: true });
   const inn = by('tavern'); if (inn) for (const lx of [-3.6, 4.4, 5.6]) { const [x, z, q] = front(inn, lx, 1.1); add('tavern', x, z, q + rng.float(-0.4, 0.4), lx > 5 ? 'dance' : 'armsFolded', { stand: true }); }
-  const yard = by('shipwright'); if (yard) { [[-3, 2.6, 'workChop'], [0.5, 3.2, 'workFix'], [3.4, 2.8, 'workChop']].forEach(([lx, o, st]) => { const [x, z, q] = front(yard, lx, o); add('yard', x, z, q + rng.float(-0.8, 0.8), st, { long: true }); }); }
+  const yard = by('shipwright'); if (yard) { [[-3, 2.6, 'workChop'], [0.5, 3.2, 'workFix'], [3.4, 2.8, 'workChop']].forEach(([lx, o, st]) => { let [x, z, q] = front(yard, lx, o); const yaw = q + rng.float(-0.8, 0.8);
+    // Room for the man and for the work in front of him: the yard is full of chests and barrels.
+    const room = (X, Z) => [0, 0.8].every((d) => { const u = X + Math.sin(yaw) * d, v = Z + Math.cos(yaw) * d; return nav.free(u, v) && !(layout.clutter || []).some((c) => Math.hypot(u - c.x, v - c.z) < c.r + 0.55) && !spots.some((s) => s.type === 'yard' && Math.hypot(u - s.x, v - s.z) < 1.5); });
+    for (let i = 0; i < 60 && !room(x, z); i++) { const [X, Z] = front(yard, lx + rng.float(-3, 3), o + rng.float(0, 5)); if (room(X, Z)) { x = X; z = Z; } }
+    add('yard', x, z, yaw, st, { long: true }); }); }
   const church = by('church'); if (church) for (const [lx, o] of [[-2.2, 2.6], [2.4, 3], [0, 4.6]]) { const [x, z, q] = front(church, lx, o); add('church', x, z, q + Math.PI, lx ? 'idle' : 'armsFolded'); }
   for (const { type, x, z, yaw, state, ...o } of layout.spots || []) add(type, x, z, yaw, state, o);
   for (const x of [-17, -11.5, -7.5, 8, 12, 16]) add('sea', x, 60.1, rng.float(-0.3, 0.3), 'armsFolded');
@@ -104,7 +109,7 @@ class Held {
   begin() { for (const k of this.kinds.values()) k.n = 0; }
   put(id, m) {
     let k = this.kinds.get(id);
-    if (!k) { k = { n: 0, buf: new Float32Array(16 * 64), meshes: propParts(id).map((p, i) => { const h = new Mesh(`held_${id}_${i}`, this.scene); p.data.applyToMesh(h); h.material = p.mat; h.isPickable = false; h.alwaysSelectAsActiveMesh = true; h.metadata = { noMerge: true }; return h; }) }; for (const h of k.meshes) h.thinInstanceSetBuffer('matrix', k.buf, 16, false); this.kinds.set(id, k); }
+    if (!k) { k = { n: 0, buf: new Float32Array(16 * 64), meshes: (TOOLS.includes(id) ? toolParts(id, this.scene) : propParts(id)).map((p, i) => { const h = new Mesh(`held_${id}_${i}`, this.scene); p.data.applyToMesh(h); h.material = p.mat; h.isPickable = false; h.hasVertexAlpha = false; h.alwaysSelectAsActiveMesh = true; h.metadata = { noMerge: true }; return h; }) }; for (const h of k.meshes) h.thinInstanceSetBuffer('matrix', k.buf, 16, false); this.kinds.set(id, k); }
     if (k.n < 64) m.copyToArray(k.buf, k.n++ * 16);
   }
   end() { for (const k of this.kinds.values()) for (const h of k.meshes) { h.setEnabled(k.n > 0); h.thinInstanceCount = k.n; if (k.n) h.thinInstanceBufferUpdated('matrix'); } }
@@ -203,7 +208,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
         const h = Math.hypot(hx, hz) || 1, st = Math.min(d, v * slow * dt), nx = a.x + (hx / h) * st, nz = a.z + (hz / h) * st;
         if (nav.free(nx, nz) || d < 1.6) { a.x = nx; a.z = nz; } else { a.x += (dx / (d || 1)) * st; a.z += (dz / (d || 1)) * st; }
         a.yawTo = Math.atan2(hx, hz); if (d < 0.35) a.path.shift();
-        c.setState(a.run ? 'run' : a.loaded ? 'workCarry' : 'walk');
+        c.setState(a.run ? 'run' : a.loaded ? 'workCarry' : a.role === 'salter' && a.spot?.type === 'post' ? 'workCarry' : 'walk');
       }
     } else {
       a.left -= dt;
@@ -225,12 +230,25 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
 
   function hands(a) {
     const c = a.character; if (a.inside || c.distance > 60) return;
+    const tool = a.mode === 'flee' ? null : toolFor(a.role, a.spot, c.state, a.mode === 'walk');
+    if (tool === 'hatchet' || tool === 'hammer') held.put(tool, c.gripMatrix('sword', mO));
+    else if (tool === 'rake') {
+      c.handMatrix('r', mR); mR.getTranslationToRef(vP); const floor = c.root.getAbsolutePosition().y; vS.setAll(1);
+      if (c.state === 'workCarry') { // run along the pan ahead of him, the pole through both hands
+        c.handMatrix('l', mL); vP.addInPlace(mL.getTranslation()).scaleInPlace(0.5); const h = Math.max(0.3, vP.y - floor), lean = Math.acos(Math.min(0.95, h / 1.75)), out = h * Math.tan(lean); vP.x += Math.sin(a.yaw) * out; vP.z += Math.cos(a.yaw) * out;
+        Quaternion.RotationYawPitchRollToRef(a.yaw, -lean, 0, qR);
+      } else { vP.x += Math.sin(a.yaw) * 0.1 + Math.cos(a.yaw) * 0.09; vP.z += Math.cos(a.yaw) * 0.1 - Math.sin(a.yaw) * 0.09; Quaternion.RotationYawPitchRollToRef(a.yaw, 0, 0, qR); }
+      vP.y = floor; Matrix.ComposeToRef(vS, qR, vP, mO); held.put(tool, mO);
+    }
+    if (tool) return;
     const carry = c.state === 'workCarry' ? 'chestcrate' : a.mode === 'do' && a.spot?.type === 'tavern' && a.spot.seat ? 'jug' : ctx.night && (a.mode === 'walk' || c.state === 'workLantern') ? 'lantern' : a.basket && a.mode === 'walk' ? 'basket' : null; if (!carry) return;
     c.handMatrix('r', mR); mR.getTranslationToRef(vP); let y = a.yaw, k = 0.62;
     if (carry === 'chestcrate') { c.handMatrix('l', mL); const t = mL.getTranslation(); vP.addInPlace(t).scaleInPlace(0.5); vP.y -= 0.16; vP.x += Math.sin(y) * 0.12; vP.z += Math.cos(y) * 0.12; k = 0.72; }
     else if (carry === 'jug') { vP.y -= 0.05; k = 0.55; } else if (carry === 'lantern') { vP.y -= 0.32; k = 0.9; } else { vP.y -= 0.16; k = 1; }
     vS.setAll(k); Quaternion.RotationYawPitchRollToRef(y, 0, 0, qR); Matrix.ComposeToRef(vS, qR, vP, mO); held.put(carry, mO);
   }
+
+  const piece = (s, role) => { const id = pieceFor(s, role); if (!id) return; const o = root.getAbsolutePosition(); vP.set(o.x + s.x, o.y + heightAt(s.x, s.z), o.z + s.z); vS.setAll(1); Quaternion.RotationYawPitchRollToRef(s.yaw, 0, 0, qR); Matrix.ComposeToRef(vS, qR, vP, mO); held.put(id, mO); };
 
   return {
     agents, spots, nav, speech, ctx, add,
@@ -239,7 +257,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       for (const a of agents) step(a, dt);
       talkGroups(dt);
       for (let i = speech.length - 1; i >= 0; i--) { speech[i].left -= dt; if (speech[i].left <= 0 || speech[i].agent.inside) speech.splice(i, 1); }
-      held.begin(); for (const a of agents) hands(a); held.end();
+      held.begin(); for (const a of agents) { hands(a); if (a.posts) for (const p of a.posts) piece(p, a.role); } for (const s of spots) piece(s); held.end();
     },
     /** The person the captain could address, if any. */
     addressable(p, r = 2.4) { let b = null, bd = r; for (const a of agents) { if (a.inside || a.mode === 'flee') continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; b = a; } } return b; },

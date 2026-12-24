@@ -79,7 +79,7 @@ export function shoreHands(layout) {
       out.push({ kind: 'mole', role: 'keeper', awake: true, posts: [{ ...p[0], yaw: Math.atan2(-ux, -uz), state: 'interact' }, { ...p[1], yaw: sea(p[1]), state: 'armsFolded', night: 'workLantern' }, { ...p[2], yaw: sea(p[2]), state: 'idle', night: 'workLantern' }, { ...p[3], yaw: sea(p[3]), state: 'workFix', night: 'armsFolded' }] });
     } else if (f.kind === 'salt') for (let n = 0; n < 3; n++) {
       const cx = f.x + (n - 1) * 11.5, home = { x: f.x + 22, z: f.z + (n - 1) * 2, yaw: 1.57, state: 'idle' };
-      out.push({ kind: 'salt', role: 'salter', female: n === 1, posts: [home, ...[[-3, -9], [2.8, 0.6], [-1.5, 8.5], [3.6, 9.6]].map(([x, z], i) => ({ x: cx + x, z: f.z + z, yaw: (i * 2.1 + n) % 6.28, state: ['workHarvest', 'workHarvest', 'armsFolded', 'workHarvest'][(i + n) % 4] }))] });
+      out.push({ kind: 'salt', role: 'salter', female: n === 1, posts: [home, ...[[-3, -9], [2.8, 0.6], [-1.5, 8.5], [3.6, 9.6]].map(([x, z], i) => ({ x: cx + x, z: f.z + z, yaw: (i * 2.1 + n) % 6.28, state: ['idle', 'workLantern', 'idle', 'talk'][(i + n) % 4] }))] });
     } else if (f.kind === 'mill') {
       const q = Math.round(Math.atan2(f.x, f.z + 60) / (Math.PI / 2)) * Math.PI / 2, c = Math.cos(q), s = Math.sin(q), at = (x, z) => ({ x: f.x + x * c + z * s, z: f.z - x * s + z * c });
       for (const n of [0, 1]) { const S = n ? -1 : 1; out.push({ kind: 'mill', role: 'miller', posts: [{ ...at(S * 0.6, 4.6), yaw: q + Math.PI, state: 'interact', unload: true }, { ...at(S * 6.5, 6.4), yaw: q + S * 1.57, state: 'workFix', load: true }, { ...at(S * 4.4, 8.2), yaw: q + (n ? 1.2 : -1.2), state: n ? 'armsFolded' : 'talk' }].filter((p) => Math.abs(H(p.x, p.z) - H(f.x, f.z)) < 3) }); }
