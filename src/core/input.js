@@ -43,6 +43,7 @@ export const DEFAULT_BINDINGS = {
   takeDown: ['KeyE'],
   dig: ['KeyE'],
   photo: ['KeyF2'],
+  lookOver: ['KeyC'],
   danceUp: ['KeyW', 'ArrowUp'],
   danceDown: ['KeyS', 'ArrowDown'],
   danceLeft: ['KeyA', 'ArrowLeft'],

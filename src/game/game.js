@@ -70,6 +70,7 @@ import { hireCrew, crewReport, buyRound, adjustMorale, crewCasualties, tire, sha
 import { strikeAngle } from '../sim/combat.js';
 import { Consorts } from './consorts.js';
 import { CompanyDesk } from './companyDesk.js';
+import { askCrier, takePart, storyFor, GIFT, TIP } from '../sim/happenings.js';
 import { inCompany, forHire } from '../sim/company.js';
 import { SeaGuns } from './seaguns.js';
 import { DeckFight, mettleOf } from '../sim/deckfight.js';
@@ -1611,7 +1612,7 @@ export class Game {
     this.updateCharacterWalk(dt, { bounds: true });
     this.updatePortCombat(dt);
     this.roads?.update(dt, performance.now() / 1000, w.weather);
-    this.updateInteractions(port);
+    this.settleSquare(); this.updateInteractions(port);
     this.audio.setMode('port', 0.4 + Math.max(0, 1 - Math.hypot(this.charPos.x, this.charPos.z) / 100) * 0.2);
   }
 
@@ -2046,6 +2047,7 @@ export class Game {
     const daughter = DAUGHTER_BY_ID.get(port.daughterId);
     if (daughter) candidates.push({ id: 'daughter', label: daughter.name, x: points.daughter?.x || 0, z: points.daughter?.z || 0, r: 3.5 });
     for (const f of layout.shore || []) candidates.push({ id: `shore:${f.kind}`, label: f.kind === 'tower' && !onTower(layout, this.charPos.x, this.charPos.z) ? 'The watchtower' : SPOTS[f.kind], ask: f.kind === 'tower' && !onTower(layout, this.charPos.x, this.charPos.z) ? 'take the stair up the outside' : null, ...shoreSpot(f) });
+    const show = this.portVisual.stage?.now; if (show && Math.hypot(show.x - this.charPos.x, show.z - this.charPos.z) < 5.6) { this.happening(show, port); return; }
     let best = null, bd = Infinity;
     for (const c of candidates) {
       const d = Math.hypot(c.x - this.charPos.x, c.z - this.charPos.z);
@@ -2094,6 +2096,45 @@ export class Game {
       case 'daughter': this.cross('The Governor\u2019s Ball', port.name, () => this.startDance(port.id)); break;
       case 'dock': this.cross(this.world.ship.name, 'Back aboard.', () => this.leavePort()); break;
       default: this.ui.toast('Nothing here but gulls and gossip.', 'info'); break;
+    }
+  }
+
+  /** Something is going on, and the captain is standing in it. */
+  happening(show, port) {
+    const w = this.world, k = show.kind, press = this.input.consume('interact'), look = this.input.consume('lookOver'), say = (r) => this.ui.toast(r.text || r.reason, r.ok ? 'good' : 'info', 8000); this.interactCandidate = { id: 'happening', label: show.name };
+    if (k === 'auction') {
+      const A = show.sale, lot = `${A.qty} tons of ${A.good.name.toLowerCase()}`;
+      this.ui.prompt(A.sold ? '<b>The next lot is coming up.</b>' : A.holder === 'you' ? `<b>${lot}</b>: ${A.price} gold, and the bid is yours` : `<b>${lot}</b>: ${A.holder == null ? 'opening at' : `${A.price} bid, against you. Say`} ${A.ask} gold <kbd>E</kbd>${A.looked ? '' : ' \u00b7 look at the casks <kbd>C</kbd>'}`);
+      if (look && !A.looked) this.ui.toast(A.look(), 'info', 7000); if (press && !A.sold) { const r = A.bid('you'); if (r.ok) { this.playerChar?.playAction?.('cheer'); this.audio.sfx('ding'); } else this.ui.toast(r.reason, 'bad', 3500); } return;
+    }
+    if (k === 'crabs') {
+      const R = show.race, mine = R.bet ? R.field[R.bet.i] : null;
+      this.ui.prompt(R.phase === 'betting' ? (mine ? `<b>${R.bet.stake} gold on ${mine.name}</b>. They go in ${Math.ceil(R.clock)}.` : `<b>${R.field.map((c) => `${c.name} ${c.odds}`).join(' \u00b7 ')}</b><br>off in ${Math.ceil(R.clock)} \u00b7 lay a bet <kbd>E</kbd>`) : R.phase === 'running' ? `<b>${mine ? `Come on, ${mine.name}!` : 'They are off!'}</b>` : `<b>${R.field[R.winner].name} wins it.</b>`);
+      if (press && R.phase === 'betting' && !R.bet) this.crabBook(R); return;
+    }
+    const ask = { crier: `ask what he was not paid to shout (${TIP} gold)`, fiddle: `pay for the next tune (${GIFT.fiddle} gold)`, sermon: `put something in the box (${GIFT.sermon} gold)`, drill: 'count the garrison', areito: 'take a hand in it', story: 'sit down and listen' }[k];
+    this.ui.prompt(`<b>${show.name}</b> \u2014 ${ask} <kbd>E</kbd>`); if (!press) return;
+    if (k === 'crier') { const r = askCrier(w, port); if (r.ok) { this.audio.sfx('coin'); this.ui.dialogue({ speaker: 'The crier, quietly', text: r.text, choices: [{ text: 'I never heard it.' }] }); } else say(r); return; }
+    if (k === 'story' && taleOf(port.id) && !hasHeard(w, port.id)) { this.tellTale(port, 'An elder'); return; }
+    if (k === 'story') { this.ui.dialogue({ speaker: 'An elder', text: storyFor(w, port, w.rng), choices: [{ text: 'Go on.' }] }); return; }
+    const r = takePart(w, port, k); if (r.ok) { if (GIFT[k]) this.audio.sfx('coin'); if (k === 'fiddle' || k === 'areito') this.playerChar?.playAction?.('dance'); } say(r);
+  }
+  /** The tout's prices. One crab may be turned over before the money goes down. */
+  crabBook(R, note = '') {
+    this._choose = (i) => {
+      if (R.phase !== 'betting') { this.ui.toast('Too late. They are off.', 'bad'); return; } if (i >= 4) return; const c = R.field[i];
+      this._choose = (j) => { if (j === 0) { const t = R.look(i); this.crabBook(R, t || 'You have turned over one already. The tout moves your hand away, politely.'); return; } const stake = [0, 10, 50][j]; if (!stake) return; const r = R.wager(this.world, i, stake); this.ui.toast(r.ok ? `${stake} gold on ${c.name}, at ${c.odds} to one.` : r.reason, r.ok ? 'gold' : 'bad', 4000); if (r.ok) this.audio.sfx('coin'); };
+      this.ui.dialogue({ speaker: `${c.name}, ${c.odds} to one`, text: note || 'The tout spreads his arms. \u201CA champion, Captain. They are all champions.\u201D', choices: [{ text: 'Turn it over and have a look.' }, { text: '10 gold on it.' }, { text: '50 gold on it.' }, { text: 'Not that one.' }] });
+    };
+    this.ui.dialogue({ speaker: 'The tout', text: note || '\u201CFour crabs, four prices, and I have never met any of them before in my life.\u201D', choices: [...R.field.map((c) => ({ text: `${c.name}, ${c.odds} to one` })), { text: 'I will only watch.' }] });
+  }
+  /** Whatever the square has just done: heard, and settled up. */
+  settleSquare() {
+    const ev = this.portVisual?.staged; if (!ev) return; this.portVisual.staged = null; if (this.mode !== 'port') return;
+    for (const e of ev) {
+      if (e.sfx) this.audio.sfx(e.sfx, { pos: e.at, ...(e.drum ? { volume: e.loud ? 1.6 : 0.8, rate: e.loud ? 0.55 : 0.75 } : {}) });
+      if (e.got) { this.audio.sfx('coin'); this.ui.toast(e.got.text, e.got.qty ? 'gold' : 'bad', 8000); }
+      if (e.type === 'won' && e.bet) { this.audio.sfx(e.hit ? 'treasure' : 'error'); this.ui.toast(e.hit ? `${e.pay} gold. The tout pays you as if each coin were a tooth.` : 'Your crab is still thinking about it.', e.hit ? 'gold' : 'bad', 5000); }
     }
   }
 
@@ -3977,6 +4018,7 @@ export class Game {
   }
 
   handleDialogueChoice(idx) {
+    if (this._choose) { const f = this._choose; this._choose = null; this.ui.hideDialogue(); f(idx); return; }
     if (this._deal) { const { kind, port, half } = this._deal; this._deal = null; this.ui.hideDialogue(); if (idx === 0 || (idx === 1 && half)) this.useShore(kind, port, idx ? 0.5 : 1); return; }
     if (this._tale) {
       const { port, speaker, told } = this._tale; this._tale = null;

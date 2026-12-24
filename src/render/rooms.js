@@ -74,7 +74,7 @@ const ROOMS = {
     // Bar, back shelves and the stillage.
     for (let i = 0; i < 9; i++) k.box('planks', -1.5 + i * 0.4, 0.52, 1.75, 0.39, 1.04, 0.08, mul(OAK, 0.75 + (i % 3) * 0.12)); k.box('timber', 0.1, 1.08, 1.95, 3.9, 0.08, 0.66, PALE); k.box('iron', 0.1, 0.2, 1.62, 3.7, 0.05, 0.05);
     for (const y of [1.35, 1.85, 2.3]) { shelf(k, 0.1, y, hd, 3.4, 2); for (let i = 0; i < 4; i++) f.add('bottles', -1.1 + i * 0.8 + rng.float(-0.05, 0.05), y + 0.02, hd - 0.16, rng.float(-0.1, 0.1) + (i % 2) * Math.PI); }
-    for (let i = 0; i < 3; i++) { k.box('timber', 2.75 + i * 0.75, 0.3, hd - 0.75, 0.12, 0.6, 0.9, DARK); f.add('cask', 2.75 + i * 0.75, 0.95, hd - 1.2, 0, 1, Math.PI / 2); } f.add('barrel', 3.7, 0, 1.5, 0.4); f.add('jug', 3.62, 0.98, 1.48, 1);
+    for (let i = 0; i < 3; i++) { k.box('timber', 2.75 + i * 0.75, 0.3, hd - 0.75, 0.12, 0.6, 0.9, DARK); f.add('barrel', 2.75 + i * 0.75, 0.95, hd - 1.2, 0, 1, Math.PI / 2); } f.add('barrel', 3.7, 0, 1.5, 0.4); f.add('jug', 3.62, 0.98, 1.48, 1);
     mug(k, -0.9, 1.12, 1.9); mug(k, -0.72, 1.12, 2.02); mug(k, 0.9, 1.12, 1.88); f.add('jug', 1.3, 1.12, 1.98, 2); f.add('bowl', -1.3, 1.12, 2, 0); candle(k, 0.45, 1.12, 2.1);
     // Tables, their company and what they are having.
     for (const [x, z, n] of [[-2.9, -1.2, 3], [2.9, -0.7, 3], [0.2, -0.2, 2]]) {

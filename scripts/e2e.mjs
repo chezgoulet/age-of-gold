@@ -439,6 +439,17 @@ try {
   const heard = await page.evaluate(() => { const g = window.__GAME__.game; const o = { owed: g.world.ship.owed, stage: g.world.ship.trouble?.stage, panel: g.ui.currentPanel }; g.ui.hideScreen(); return o; });
   check('the hands come aft unpaid and go forward paid', heard.owed === 0 && heard.panel === 'trouble', JSON.stringify(heard));
 
+  await calm(); console.log('• something going on in the square');
+  await page.evaluate(async () => { const G = window.__GAME__, g = G.game; g.ui.hideScreen(); g.ui.hideDialogue(); if (g.mode === 'port') g.leavePort(); g.world.player.gold = 9000; g.world.ship.cargo = {}; await G.sailTo('port_royale'); await G.step(1 / 30, 5); await G.dock(); });
+  await page.waitForFunction(() => window.__GAME__.game.portVisual?.peopleReady && window.__GAME__.game.portVisual.stage, null, { timeout: 30000 }).catch(() => {});
+  await page.evaluate(() => { const g = window.__GAME__.game, st = g.portVisual.stage; g.ui.hideScreen(); g.ui.hideDialogue(); g.world.time.hour = 10; st.first = true; const n = st.start('auction'); if (n?.sale) { n.sale.rivals = []; n.left = 300; } g.charPos.x = n.x; g.charPos.z = n.z + 4.8; });
+  await page.waitForTimeout(900); await page.keyboard.press('e');
+  await page.waitForFunction(() => Object.keys(window.__GAME__.game.world.ship.cargo).length > 0, null, { timeout: 30000 }).catch(() => {});
+  const square = await page.evaluate(() => { const g = window.__GAME__.game, n = g.portVisual.stage.now; return { gold: g.world.player.gold, cargo: g.world.ship.cargo, cast: n?.cast.length, watch: n?.watch.filter((w) => w.user).length }; });
+  check('a lot is won at auction by key, in front of a crowd', square.gold < 9000 && Object.keys(square.cargo).length === 1 && square.cast === 3 && square.watch > 2, JSON.stringify(square));
+  await page.evaluate(() => { const g = window.__GAME__.game; g.portVisual.stage.stop(); g.leavePort(); g.world.ship.cargo = {}; });
+
+
   // Run rum into Havana: the panel by key, the string by command, the cellar by a held key.
   await page.evaluate(async () => { const G = window.__GAME__, g = G.game, w = g.world; if (g.mode === 'port') await G.leavePort(); w.politics.reputations.Spain = 40; w.ship.cargo = { food: 20, rum: 12 }; w.ship.crew = Math.max(20, w.ship.crew); await G.sailTo('havana'); await G.step(1 / 30, 5); });
   await page.waitForTimeout(800); await page.keyboard.press('n'); await page.waitForTimeout(700);

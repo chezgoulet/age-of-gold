@@ -23,6 +23,7 @@ import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
 import { Crowd, peopleReady } from './people.js';
 import { createTownLife } from './townlife.js';
+import { Stage } from './happenings.js';
 import { furnishTown } from './furnish.js';
 import { Hearths } from './commons.js';
 import { planTown, planCommons, frontOf, localSize } from './townplan.js';
@@ -732,9 +733,9 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   // visible rigged roster is capped per preset while the profile still carries
   // the full simulation target (ambientTarget). Proportional caps preserve the
   // wealth/war signal (rich > poor) on every preset.
-  const crowdCap = throng ? { low: 14, medium: 32 }[quality] ?? 72 : quality === 'high' ? 10 : quality === 'medium' ? 8 : 6;
+  const crowdCap = throng ? { low: 14, medium: 40 }[quality] ?? 120 : quality === 'high' ? 10 : quality === 'medium' ? 8 : 6;
   const guardCap = throng ? 8 : quality === 'high' ? 4 : quality === 'medium' ? 3 : 2;
-  const richScale = clamp(prof.ambientCount / 28, 0.3, 1);
+  const richScale = clamp(prof.ambientCount / 26, 0.3, 1);
   const visibleCrowdCap = Math.max(3, Math.round(crowdCap * richScale));
   const visibleGuardCap = Math.max(1, Math.round(guardCap * clamp(prof.guards / 9, 0.25, 1)));
   // Fixed NPCs first so interactions exist as soon as the town appears.
@@ -832,7 +833,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const crowdRoster = [];
   const civil = prof.ambient.filter((r) => r !== 'guard' && r !== 'soldier');
   // The simulated roster names the mix of trades; a full-size street repeats it.
-  const crowdRoles = (throng ? Array.from({ length: 6 }, () => civil).flat() : civil).slice(0, visibleCrowdCap);
+  const crowdRoles = (throng ? Array.from({ length: 9 }, () => civil).flat() : civil).slice(0, visibleCrowdCap);
   const crowdRng = new RNG(port.id, `crowd-${prof.wealth}-${prof.defense}-${prof.owner}-${prof.atWar ? 'w' : 'p'}-${prof.ambientCount}-${prof.blockade ? 'b' : 'o'}`);
   for (let i = 0; i < crowdRoles.length; i++) {
     const role = crowdRoles[i];
@@ -902,6 +903,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     crowd.push(life.add({ character: c, role: h.role, kind, x: p0.x, z: p0.z, homeX: p0.x, homeZ: p0.z, stationary: true, posts: h.posts, awake: h.awake, keeps: h.kind, name: townName(prof.owner, !!h.female, i * 11 + 5) }));
   });
   const fauna = createTownFauna(scene, root, layout, prof, { quality });
+  const stage = life ? new Stage({ scene, root, layout, prof, port, life, fauna, makePerson, heightAt: (x, z) => walkHeightAt(layout, x, z) }) : null;
   timings.fauna = performance.now() - _t; _t = performance.now();
 
   function applyNight(night) {
@@ -919,7 +921,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   let lastNight = null;
   const api = {
     buildTimings: timings,
-    root, layout, island, flora, flags, throng, life, fires: furniture.hearths.filter((h) => h.fire), seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
+    root, layout, island, flora, flags, throng, life, stage, fires: furniture.hearths.filter((h) => h.fire), seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna,
     profile: prof, profileSignature: PROFILE_SIG, reachable: true,
     get peopleReady() { return peopleMade && peopleProgress >= peopleTotal; },
     /** Knock the fort about: 0 whole, 1 cracked, 2 breached. */
@@ -1002,7 +1004,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         }
       }
       // Ambient crowd.
-      if (!curfew) life?.update(dt);
+      if (!curfew) life?.update(dt); if (stage) this.staged = curfew || !api.peopleReady ? null : stage.update(dt);
       if (!life && !curfew) for (const person of crowd) {
         if (person._animActive === false) continue; // frozen until near the camera
         const c = person.character;
@@ -1073,7 +1075,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     get isDisposed() { return disposedFlag; },
     dispose() {
       disposedFlag = true;
-      try { life?.dispose(); } catch { /* ignore */ }
+      try { stage?.dispose(); life?.dispose(); } catch { /* ignore */ }
       try { throng?.dispose(); } catch { /* ignore */ }
       try { fauna?.dispose(); } catch { /* ignore */ }
       hearths.dispose();

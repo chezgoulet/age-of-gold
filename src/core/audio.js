@@ -133,11 +133,11 @@ export class AudioEngine {
   }
   _schedule() { this._timer = setInterval(() => this.score.tick(), 150); }
   /** A recorded take in the world; far guns are late and dull. False if there is no recording. */
-  _take(name, { pos = null, volume = 1, wait = 0, take = null } = {}) {
+  _take(name, { pos = null, volume = 1, wait = 0, take = null, rate = 1 } = {}) {
     const def = PLAY[name]; if (!def || !this.samples?.has(def[0])) return false;
     if (this.voices >= VOICES) return true;
     const c = this.ctx, src = c.createBufferSource(), g = c.createGain(); let t = c.currentTime + wait, out = g;
-    src.buffer = take != null ? this.samples.takes.get(def[0])[take] : this.samples.pick(def[0]); src.playbackRate.value = (def[4] || 1) * (1 + (Math.random() * 2 - 1) * def[2]); g.gain.value = def[1] * volume;
+    src.buffer = take != null ? this.samples.takes.get(def[0])[take] : this.samples.pick(def[0]); src.playbackRate.value = rate * (def[4] || 1) * (1 + (Math.random() * 2 - 1) * def[2]); g.gain.value = def[1] * volume;
     src.connect(g);
     if (pos && def[3]) {
       const l = this._listener, d = Math.hypot(pos.x - l.x, pos.y - l.y, pos.z - l.z); if (d > def[3] * 60) return true;

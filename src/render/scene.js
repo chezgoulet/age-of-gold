@@ -247,9 +247,11 @@ export class QualityController {
     this.timer += dt;
     if (this.timer < 2.5) return this.level;
     this.timer = 0;
-    const avg = this.samples.reduce((a, b) => a + b, 0) / this.samples.length;
-    const fps = 1 / avg;
-    if (fps < 48 && this.level !== 'low') {
+    // The typical frame, not the average: one long hitch while a town loads is not a slow machine.
+    const fps = 1 / [...this.samples].sort((a, b) => a - b)[this.samples.length >> 1];
+    this.slow = fps < 48 ? (this.slow || 0) + 1 : 0;
+    if (this.slow >= 2 && this.level !== 'low') {
+      this.slow = 0;
       this.level = this.level === 'high' ? 'medium' : 'low';
       this.renderer.setQuality(this.level);
     } else if (fps > 58 && this.level !== 'high' && this.samples.length > 60) {

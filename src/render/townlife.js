@@ -95,9 +95,11 @@ const WORK = {
 };
 /** Utility of a kind of place for a trade at an hour. Exported for tests. */
 export function appetite(role, type, hour, storm = 0) {
+  if (type === 'cast') return 100;
   if (storm > 0.55) return type === 'home' ? 100 : 0;
   const night = hour >= 21.5 || hour < 5.5, evening = hour >= 17.5 && !night, reveller = ['sailor', 'drunk', 'scoundrel', 'smuggler', 'musician', 'crew'].includes(role);
   if (night) return type === 'home' ? (reveller ? 3 : 60) : type === 'tavern' ? (reveller ? 9 : 0.5) : type === 'sea' && role === 'smuggler' ? 3 : 0;
+  if (type === 'watch') return role === 'child' ? 12 : ['vendor', 'crew', 'blacksmith'].includes(role) ? 0 : 7;
   const work = WORK[role]?.includes(type) ? (evening ? 2 : 8) : 0;
   const base = { stall: 0, yard: 0, cargo: 0, store: 0, plant: 0, court: evening ? 4 : 1.6, tavern: evening ? 4 : 1, shop: evening ? 0.8 : 2.4, chat: 2.2, stroll: evening ? 2.4 : 1.7, bench: 1.6, sea: 0.7, church: hour > 6 && hour < 9 ? 2.5 : 0.6, well: 1.1, home: evening ? 1.2 : 0.25 }[type] ?? 0;
   return role === 'child' ? (['shop', 'chat', 'well', 'sea', 'church', 'stroll'].includes(type) ? 1 : 0) + (type === 'home' && evening ? 3 : 0) : work + base;
@@ -134,6 +136,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
 
   const abed = (a) => (ctx.night || ctx.storm > 0.55) && !(a.awake && ctx.storm <= 0.55);
   function choose(a) {
+    if (a.cast) return a.cast; if (a.gone) return spots.filter((s) => s.type === 'home').sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0] || null;
     if (a.posts) { // hands at a landmark keep to their own ground
       if (abed(a)) return a.posts[0].door;
       const free = a.posts.filter((s) => s !== a.last && (!s.load || !a.loaded) && (!s.unload || a.loaded)); return free[Math.floor(rng.next() * free.length)] || a.posts[1];
@@ -156,12 +159,13 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
   }
   function arrive(a) {
     const s = a.spot; a.mode = 'do'; a.x = s.x; a.z = s.z; a.yawTo = s.yaw; a.character.setState(ctx.night && s.night || s.state);
-    a.left = s.long ? 60 + rng.next() * 90 : s.type === 'chat' ? 25 + rng.next() * 35 : s.seat ? 40 + rng.next() * 60 : s.load || s.unload ? 3.5 : s.brief ? 1 + rng.next() * 3 : 8 + rng.next() * 16;
+    a.left = s.type === 'cast' ? 1e9 : s.type === 'watch' ? 45 + rng.next() * 90 : s.long ? 60 + rng.next() * 90 : s.type === 'chat' ? 25 + rng.next() * 35 : s.seat ? 40 + rng.next() * 60 : s.load || s.unload ? 3.5 : s.brief ? 1 + rng.next() * 3 : 8 + rng.next() * 16;
     if (s.load) a.loaded = false;
     if (s.type === 'home') a.left = 1.4;
   }
   function finish(a) {
     const s = a.spot;
+    if (s?.type === 'home' && a.gone) { leave(a); a.inside = true; a.over = true; a.mode = 'inside'; a.left = 1e9; a.character.setEnabled(false); return; }
     if (s?.type === 'home') { a.inside = true; a.character.setEnabled(false); a.left = ctx.night || ctx.storm > 0.55 ? 40 + rng.next() * 60 : 12 + rng.next() * 40; leave(a); a.mode = 'inside'; return; }
     if (s?.load) a.loaded = true; if (s?.unload) a.loaded = false;
     a.mode = 'think';
@@ -218,14 +222,14 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       const s = a.spot;
       if (s?.type === 'tavern' && s.seat && c.state !== 'drink' && rng.next() < dt * 0.09) c.playAction('drink');
       // Notice the captain standing in front of them.
-      const face = p && pd < 2.6 && !s?.seat && !s?.group && s?.state !== 'workChop' && s?.state !== 'workFix'; a.greeting = face;
+      const face = p && pd < 2.6 && !s?.seat && !s?.group && s?.type !== 'cast' && s?.type !== 'watch' && s?.state !== 'workChop' && s?.state !== 'workFix'; a.greeting = face;
       if (face) { a.yawTo = Math.atan2(p.x - a.x, p.z - a.z); if (a.quiet <= 0 && ctx.world) { say(a, townLine(ctx.world, port, a.role, rng)); c.setState('talk'); } } else if (s) a.yawTo = s.yaw;
     }
     // Never share a spot with the captain: give ground.
     if (p && !a.spot?.seat) { const e = Math.hypot(a.x - p.x, a.z - p.z); if (e < 1.1) { const k = (1.1 - e) * Math.min(1, dt * (e < 0.7 ? 14 : 3.5)), ux = e > 0.01 ? (a.x - p.x) / e : 1, uz = e > 0.01 ? (a.z - p.z) / e : 0; if (nav.free(a.x + ux * k, a.z + uz * k)) { a.x += ux * k; a.z += uz * k; } else if (nav.free(a.x - uz * k, a.z + ux * k)) { a.x -= uz * k; a.z += ux * k; } } }
     a.yaw = turn(a.yaw, a.yawTo, Math.min(1, dt * 7));
     const floor = heightAt(a.x, a.z); a.floor = Math.abs(floor - (a.floor ?? 1e9)) > 1.5 ? floor : a.floor + (floor - a.floor) * Math.min(1, dt * 12); // a stride takes a step smoothly
-    c.setPosition(a.x, a.floor + 0.02 + (a.mode === 'do' && a.spot?.seat ? SEAT_Y : 0), a.z); c.setRotation(a.yaw);
+    c.setPosition(a.x, a.floor + 0.02 + (a.mode === 'do' && a.spot?.seat ? SEAT_Y : 0) + (a.mode === 'do' && a.spot?.lift || 0), a.z); c.setRotation(a.yaw);
     c.update(dt, c.state === 'walk' ? 0.36 + (a.walkSpeed - 1.15) : c.state === 'run' ? 0.9 : 0, 0);
   }
 
@@ -256,6 +260,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     update(dt) {
       paths = 0; clock += dt;
       for (const a of agents) step(a, dt);
+      for (let i = agents.length - 1; i >= 0; i--) if (agents[i].over) { agents[i].character.dispose?.(); agents.splice(i, 1); }
       talkGroups(dt);
       for (let i = speech.length - 1; i >= 0; i--) { speech[i].left -= dt; if (speech[i].left <= 0 || speech[i].agent.inside) speech.splice(i, 1); }
       held.begin(); for (const a of agents) { hands(a); if (a.posts) for (const p of a.posts) piece(p, a.role); } for (const s of spots) piece(s); held.end();
@@ -264,6 +269,18 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     addressable(p, r = 2.4) { let b = null, bd = r; for (const a of agents) { if (a.inside || a.mode === 'flee') continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; b = a; } } return b; },
     address(a) { if (!ctx.world) return ''; const t = townLine(ctx.world, port, a.role, rng); say(a, t, 4 + t.length * 0.05); if (ctx.player && !a.spot?.seat) { a.yawTo = Math.atan2(ctx.player.x - a.x, ctx.player.z - a.z); if (a.mode === 'walk') { a.mode = 'do'; a.left = 5; a.path = null; leave(a); } a.character.setState('talk'); } return t; },
     say,
+    /** Somebody with a part to play: they come out of the nearest door and take their place, or are already in it. */
+    addCast({ spot, ...entry }, there = false) {
+      const door = there ? null : spots.filter((s) => s.type === 'home').sort((p, q) => Math.hypot(p.x - spot.x, p.z - spot.z) - Math.hypot(q.x - spot.x, q.z - spot.z))[0], a = Object.assign(entry, { cast: spot, mode: 'think', spot: null, last: null, path: null, left: 0, x: door?.x ?? spot.x, z: door?.z ?? spot.z, yaw: spot.yaw, yawTo: spot.yaw, quiet: 1e9, loaded: false, inside: false, run: false, basket: false, walkSpeed: 1.5 });
+      a.character.setBaseState?.(spot.state); a.character.setState('walk'); a.character.auto = false; agents.push(a); if (there || !door) { a.spot = spot; spot.user = a; arrive(a); } a.character.setPosition(a.x, heightAt(a.x, a.z) + 0.02, a.z); a.character.setRotation(a.yaw); return a;
+    },
+    dismiss(a) { a.cast = null; a.gone = true; a.character.setBaseState?.('idle'); a.quiet = 1e9; if (a.spot) leave(a); a.mode = 'think'; },
+    /** Word gets round: those near and not busy come to look, and more drift up as they finish what they are at. */
+    gather(places, there = false) {
+      spots.push(...places); const free = agents.filter((a) => !a.cast && !a.gone && !a.posts && !a.inside && a.mode !== 'flee' && !a.loaded && appetite(a.role, 'watch', ctx.hour, ctx.storm) > 0).sort((p, q) => Math.hypot(p.x - places[0]?.x, p.z - places[0]?.z) - Math.hypot(q.x - places[0]?.x, q.z - places[0]?.z));
+      places.slice(0, Math.ceil(places.length * 0.8)).forEach((s, i) => { const a = free[i]; if (!a) return; if (there) { leave(a); a.spot = a.last = s; s.user = a; arrive(a); a.yaw = s.yaw; a.floor = undefined; } else setTimeout(() => { if (spots.includes(s) && !s.user && !a.inside && !a.over) go(a, s); }, 400 + i * 350); });
+    },
+    scatter(places) { for (const s of places) { const i = spots.indexOf(s); if (i >= 0) spots.splice(i, 1); if (s.user) { const a = s.user; leave(a); a.mode = 'think'; } } },
     dispose() { held.dispose(); },
   };
 }

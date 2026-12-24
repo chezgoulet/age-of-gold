@@ -56,6 +56,12 @@
       "text": "A ship you take needs a master from among your own hands, and enough people to sail her. Whoever goes is gone from your deck. In company she fights beside you, and a skilled master fights her better. Sent off alone she is back in ten nights with gold, or with nothing, or with holes in her. Look at how loyal a master is before you give away a ship: the sullen have been known to keep them."
     },
     {
+      "id": "the-square",
+      "category": "Crew",
+      "title": "The Square",
+      "text": "There is usually something going on in the middle of a town by day, and dancing in the evening. A prize cargo goes cheap at auction for good reason or for none: look at the casks before you bid. The tout at the crab track prices what everybody can see, and will let you turn one crab over. The crier shouts what he is paid to shout, and for a few coins will tell you a price he is not. Counting a garrison at drill tells you what a raid would meet."
+    },
+    {
       "id": "family",
       "category": "Story",
       "title": "The People He Took",
