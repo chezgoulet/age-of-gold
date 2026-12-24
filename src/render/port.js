@@ -904,7 +904,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     c.setPosition(p0.x, walkHeightAt(layout, p0.x, p0.z), p0.z); c.root.parent = root;
     crowd.push(life.add({ character: c, role: h.role, kind, x: p0.x, z: p0.z, homeX: p0.x, homeZ: p0.z, stationary: true, posts: h.posts, awake: h.awake, hails: h.hails, basket: h.basket, keeps: h.kind, name: townName(prof.owner, !!h.female, i * 11 + 5) }));
   });
-  const boats = life && quality !== 'low' ? new HarbourBoats({ scene, root, layout, plan: harbour, makePerson }) : null;
+  const boats = life && quality !== 'low' ? new HarbourBoats({ scene, root, layout, plan: harbour, makePerson, heightAt: (x, z) => walkHeightAt(layout, x, z) }) : null;
   const fauna = createTownFauna(scene, root, layout, prof, { quality });
   const stage = life ? new Stage({ scene, root, layout, prof, port, life, fauna, makePerson, heightAt: (x, z) => walkHeightAt(layout, x, z) }) : null;
   timings.fauna = performance.now() - _t; _t = performance.now();

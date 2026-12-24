@@ -13,6 +13,20 @@ import { Held, castLine } from './townlife.js';
 export const COURSE = [[-1.5, 86.3], [-7.5, 88.2], [-12.5, 97], [-14, 116], [-14.5, 140], [-12, 160], [-5.5, 167], [0.5, 160], [2.2, 140], [2.4, 116], [2.4, 97], [1.6, 89.2]];
 export const FISHING = { x: -22, z: 91 };
 
+/** Where two porters set casks down on the pier head, and where they stand to hand them over the side. */
+export const STORE = [[-4.05, 81.4], [-4.05, 82.2]], BRINK = [[-2.75, 83.85], [-0.25, 83.85]];
+const PACE = 1.1, STOOP = 1.7;
+/** What porter `j` is doing `since` seconds after a boat came alongside. The first boat lands her casks; the second, half a lap later, takes them away. */
+export function porter(j, since, landing) {
+  const brink = { x: BRINK[j][0], z: BRINK[j][1], yaw: 0 }, store = { x: STORE[j][0] + 0.72, z: STORE[j][1], yaw: -Math.PI / 2 }, a = landing ? brink : store, b = landing ? store : brink, way = Math.hypot(b.x - a.x, b.z - a.z) / PACE;
+  let t = since - 1.8 - j * 1.1;
+  if (t < 0) return { ...a, state: 'idle', cask: 0 }; // cask: 0 where it was, 1 in the arms, 2 where it is going
+  if (t < STOOP) return { ...a, state: 'workHarvest', cask: Math.max(0, t / STOOP * 2 - 1) }; t -= STOOP;
+  if (t < way) { const k = t / way; return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, yaw: Math.atan2(b.x - a.x, b.z - a.z), state: 'workCarry', cask: 1 }; } t -= way;
+  if (t < STOOP) return { ...b, state: 'workHarvest', cask: 1 + Math.min(1, t / STOOP * 2) };
+  return { ...b, state: t % 23 < 9 ? 'armsFolded' : 'idle', cask: 2 };
+}
+
 /** People, things and boats for a waterfront. Pure layout, so it can be checked without drawing it. */
 export function planHarbour(layout, { rich = 2 } = {}) {
   const r = new RNG(layout.portId, 'harbour'), quay = layout.quay, hands = [], pieces = [], clutter = [], village = !!layout.isVillage, W = Math.PI / 2;
@@ -30,7 +44,7 @@ export function planHarbour(layout, { rich = 2 } = {}) {
   // The fish table, by the town end of the pier.
   const fx = -3.0, fz = 48.9;
   put('fishtable', fx, fz, W, 0.62); clutter.push({ x: fx, z: fz - 0.6, r: 0.5 }, { x: fx, z: fz + 0.6, r: 0.5 }); put('creel', fx - 0.1, fz + 1.35, 1, 0.3); put('creel', fx + 0.15, fz - 1.4, 2, 0.3);
-  hands.push({ role: 'fishwife', kind: village ? 'native' : 'vendor', female: true, basket: true, posts: [{ x: fx - 1.0, z: fz, yaw: W, state: 'talk', long: true }, { x: -1.6, z: 82.7, yaw: 0, state: 'interact' }, { x: fx - 1.0, z: fz + 0.5, yaw: W, state: 'idle', long: true }] });
+  hands.push({ role: 'fishwife', kind: village ? 'native' : 'vendor', female: true, basket: true, posts: [{ x: fx - 1.0, z: fz, yaw: W, state: 'talk', long: true }, { x: 1.3, z: 82.7, yaw: 0, state: 'interact' }, { x: fx - 1.0, z: fz + 0.5, yaw: W, state: 'idle', long: true }] });
   hands.push({ role: village ? 'native' : 'clerk', kind: village ? 'native' : 'merchant', hails: true, posts: [{ x: 2.6, z: 66.5, yaw: -W, state: 'idle', long: true }, { x: 1.6, z: 78.8, yaw: 0.4, state: 'talk' }, { x: 2.7, z: 56.2, yaw: -2, state: 'armsFolded' }] });
   if (!village) for (const n of rich >= 3 ? [0, 1] : [0]) hands.push({ role: 'carter', kind: 'dockworker', posts: [{ x: -0.9 + n * 1.9, z: 76.5 - n * 5, yaw: 0, state: 'wheelStand', load: true }, { x: -0.7 + n * 1.5, z: 35.5 - n * 3, yaw: Math.PI, state: 'interact', unload: true }] });
   // Boys run the length of the pier to look at whatever has come in.
@@ -39,6 +53,7 @@ export function planHarbour(layout, { rich = 2 } = {}) {
   // Boats keep off anything built out into the water.
   const blocked = (x, z, pad) => (layout.shore || []).some((f) => (f.pts || []).some((p, i, a) => { const q = a[i + 1] || p, dx = q.x - p.x, dz = q.z - p.z, t = Math.max(0, Math.min(1, ((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(p.x + dx * t - x, p.z + dz * t - z) < pad; }));
   const boats = COURSE.some(([x, z]) => blocked(x, z, 6)) ? [] : [{ at: 0 }, { at: 0.5 }];
+  if (boats.length) clutter.push({ x: STORE[0][0], z: (STORE[0][1] + STORE[1][1]) / 2, r: 0.6 }); // where the casks are set down
   if (!blocked(FISHING.x, FISHING.z, 7)) boats.push({ still: true, ...FISHING });
   if (village) for (const h of hands) { if (h.kind === 'child') h.scale = 0.74; h.kind = 'native'; } // a village's children are its own
   return { hands, pieces, clutter, boats };
@@ -54,16 +69,17 @@ export function trackOf(points, step = 0.5) {
   return out;
 }
 
-const REST = 22, V = new Vector3(), Q = new Quaternion(), ONE = Vector3.One(), CASK = new Vector3(0.66, 0.66, 0.66), mA = new Matrix(), mB = new Matrix();
+const REST = 22, V = new Vector3(), Q = new Quaternion(), ONE = Vector3.One(), CASK = new Vector3(0.5, 0.5, 0.5), mA = new Matrix(), mB = new Matrix();
 const aim = (held, id, from, to) => { const d = to.subtract(from).normalize(); Quaternion.RotationYawPitchRollToRef(Math.atan2(d.x, d.z), -Math.asin(Math.max(-1, Math.min(1, d.y))), 0, Q); Matrix.ComposeToRef(ONE, Q, from, mB); held.put(id, mB); };
 
 /** The boats themselves, and whoever is in them. */
 export class HarbourBoats {
-  constructor({ scene, root, layout, plan, makePerson }) {
+  constructor({ scene, root, layout, plan, makePerson, heightAt = () => 1.6 }) {
     this.scene = scene; this.root = root; this.village = !!layout.isVillage; this.held = new Held(scene, root); this.track = trackOf(COURSE); this.time = 0; this.boats = [];
     const r = new RNG(layout.portId, 'boats'), paints = [[0.16, 0.3, 0.36], [0.42, 0.12, 0.09], [0.5, 0.46, 0.36], [0.12, 0.2, 0.13]];
     // Once round, with a rest at the pier head: everyone on the same clock, so two never want the landing at once.
     this.lap = this.track.length * 0.5 / (this.village ? 1.35 : 1.15) + REST;
+    this.heightAt = heightAt; this.porters = plan.boats.some((b) => !b.still) ? [0, 1].map((j) => { const c = makePerson({ kind: this.village ? 'native' : 'dockworker', name: `${layout.portId}_porter${j}`, minimalGear: true }); c.root.parent = root; c.auto = false; return { c, yaw: 0 }; }) : [];
     plan.boats.forEach((b, i) => {
       const k = new Kit().place(0, 0, 0); if (this.village) dugout(k, 5.6, [0, 0], false); else boat(k, b.still ? 4.2 : 4.9, 1.65, paints[(i + r.int(0, 3)) % 4], { oars: false });
       const who = makePerson({ kind: this.village ? 'native' : b.still ? 'fisher' : ['sailor', 'dockworker'][i % 2], name: `${layout.portId}_boat${i}`, minimalGear: true }); who.root.parent = root; who.setBaseState?.(b.still ? 'angle' : this.village ? 'paddle' : 'row');
@@ -78,6 +94,27 @@ export class HarbourBoats {
     if (s <= 0) return { u: 0, way: 0 };
     const k = s / span, soft = 0.05, e = k < soft ? k * k / (2 * soft) : k > 1 - soft ? 1 - soft - (1 - k) ** 2 / (2 * soft) : k - soft / 2; return { u: Math.min(n - 1e-3, e / (1 - soft) * n), way: Math.min(1, k / soft, (1 - k) / soft), home: k > 0.5 };
   }
+  /** Hulls for the sea to break round. */
+  get traffic() { const o = this.root.getAbsolutePosition(); return this.boats.filter((b) => b.meshes[0]?.isEnabled()).map((b) => ({ x: o.x + b.x, z: o.z + b.z, heading: b.yaw, length: this.village ? 5.6 : b.still ? 4.2 : 4.9, beam: this.village ? 0.9 : 1.65, wake: b.still ? 0 : (b.way || 0) * 0.62 })); }
+  /** The two at the pier head, and the casks that pass through their hands. */
+  handle(dt, idle, o) {
+    const half = this.lap / 2, phase = this.time % this.lap, landing = phase < half, since = landing ? phase : phase - half, boat = this.boats.find((b) => b.at === (landing ? 0 : 0.5));
+    this.porters.forEach((q, j) => {
+      const c = q.c, w = porter(j, since, landing); c.setEnabled(!idle);
+      let d = (w.yaw - q.yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; q.yaw += d * Math.min(1, dt * 6);
+      if (c.state !== w.state) { c.setBaseState?.(w.state); c.setState?.(w.state); } c.setPosition(w.x, this.heightAt(w.x, w.z) + 0.02, w.z); c.setRotation(q.yaw); c.update(dt, w.state === 'workCarry' ? 0.3 : 0, 0);
+      const ground = this.heightAt(STORE[j][0], STORE[j][1]), store = V.set(o.x + STORE[j][0], o.y + ground, o.z + STORE[j][1]).clone(), aboard = boat && this.berth(boat, j, o), from = landing ? aboard : store, to = landing ? store : aboard;
+      c.handMatrix('l', mB); const arms = mB.getTranslation(); c.handMatrix('r', mB); arms.addInPlace(mB.getTranslation()).scaleInPlace(0.5); arms.y -= this.village ? 0.1 : 0.2; arms.x += Math.sin(q.yaw) * 0.16; arms.z += Math.cos(q.yaw) * 0.16;
+      if (w.cask >= 2 && !landing || !from || !to) return; // gone with the boat
+      const at = idle ? store : w.cask <= 1 ? Vector3.Lerp(from, arms, w.cask) : Vector3.Lerp(arms, to, w.cask - 1);
+      Matrix.ComposeToRef(this.village ? ONE : CASK, Quaternion.RotationYawPitchRoll(w.cask === 1 ? q.yaw : 0.3 + j, 0, 0), at, mB); this.held.put(this.village ? 'basket' : 'barrel', mB);
+    });
+  }
+  /** Where cask `j` rides in a boat. The nearer end is the porter's own. */
+  berth(b, j, o) {
+    const s = Math.sin(b.yaw), k = Math.cos(b.yaw), ends = this.village ? [0.9, -1.9] : [1.25, -1.3], e = ends[(s * ends[0] < s * ends[1]) === (j === 0) ? 0 : 1];
+    return new Vector3(o.x + b.x + s * e, o.y + (b.y || 0) + (this.village ? 0.12 : 0.16), o.z + b.z + k * e);
+  }
   update(dt, { night = false, storm = 0 } = {}, camera = null) {
     const o = this.root.getAbsolutePosition(), idle = night || storm > 0.55; if (!idle) this.time += dt; this.clock = (this.clock || 0) + dt; this.held.begin();
     for (const b of this.boats) {
@@ -85,23 +122,24 @@ export class HarbourBoats {
       for (const m of b.meshes) m.setEnabled(!away); c.setEnabled(!idle); if (away) continue;
       if (!b.still) {
         const p = this.place(b, this.time), n = this.track.length, i = Math.floor(p.u), f = p.u - i, A = this.track[i % n], B = this.track[(i + 1) % n], C = this.track[(i + 5) % n]; b.x = A.x + (B.x - A.x) * f; b.z = A.z + (B.z - A.z) * f; b.way = p.way;
-        const want = Math.atan2(C.x - A.x, C.z - A.z); let d = (want - b.yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; b.yaw += b.set ? d * Math.min(1, dt * 1.6) : d; b.set = true; b.laden = !!p.home;
+        const want = Math.atan2(C.x - A.x, C.z - A.z); let d = (want - b.yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; b.yaw += b.set ? d * Math.min(1, dt * 1.6) : d; b.set = true; b.laden = p.way > 0 && !!p.home === (b.at === 0); // one brings casks in, the other takes them out
         const state = p.way > 0.08 ? (this.village ? 'paddle' : 'row') : 'sit'; if (c.state !== state) c.setBaseState(state);
       }
       const far = camera && Math.hypot(camera.globalPosition.x - o.x - b.x, camera.globalPosition.z - o.z - b.z) > 170;
-      const swell = this.sea ? this.sea(o.x + b.x, o.z + b.z) * 0.85 : 0, y = swell + (this.village ? -0.16 : -0.2) + Math.sin(t * 0.95 + b.x) * 0.03, roll = Math.sin(t * 1.1 + b.z) * 0.03, pitch = Math.sin(t * 0.8 + b.x * 0.3) * 0.015;
-      for (const m of b.meshes) { m.position.set(b.x, y, b.z); m.rotation.set(pitch, b.yaw, roll); }
+      const swell = this.sea ? this.sea(o.x + b.x, o.z + b.z) * 0.85 : 0, y = swell + (this.village ? -0.16 : -0.2) + Math.sin(t * 0.95 + b.x) * 0.03, roll = Math.sin(t * 1.1 + b.z) * 0.03 * (b.way === 0 ? 0.5 : 1), pitch = Math.sin(t * 0.8 + b.x * 0.3) * 0.015;
+      b.y = y; for (const m of b.meshes) { m.position.set(b.x, y, b.z); m.rotation.set(pitch, b.yaw, roll); }
       const s = Math.sin(b.yaw), k = Math.cos(b.yaw), seat = this.village ? -0.9 : 0, facing = this.village || b.still ? b.yaw : b.yaw + Math.PI, back = this.village ? 0.28 : b.still ? 0.12 : -0.12; // an oarsman sits with his back to where he is going
       c.setPosition(b.x + s * (seat + back), y + (this.village ? -0.1 : 0), b.z + k * (seat + back)); c.setRotation(facing); c.update(dt, 0, 0);
       if (far) continue;
       Matrix.ComposeToRef(ONE, Quaternion.RotationYawPitchRoll(b.yaw, pitch, roll), V.set(o.x + b.x, o.y + y, o.z + b.z), mA); const at = (x, h, z) => Vector3.TransformCoordinates(new Vector3(x, h, z), mA);
       if (b.still) { castLine(this.held, c, facing, o.y + swell); continue; }
-      if (b.laden || b.way === 0) for (const [x, z, a] of this.village ? [[0, 0.9, 0], [0, -1.9, 1]] : [[0, 1.25, 0.3], [0, -1.3, 1.2]]) { Matrix.ComposeToRef(this.village ? ONE : CASK, Quaternion.RotationYawPitchRoll(b.yaw + a, 0, 0), at(x, this.village ? 0.12 : 0.16, z), mB); this.held.put(this.village ? 'basket' : 'barrel', mB); }
+      if (b.laden) for (const [x, z, a] of this.village ? [[0, 0.9, 0], [0, -1.9, 1]] : [[0, 1.25, 0.3], [0, -1.3, 1.2]]) { Matrix.ComposeToRef(this.village ? ONE : CASK, Quaternion.RotationYawPitchRoll(b.yaw + a, 0, 0), at(x, this.village ? 0.12 : 0.16, z), mB); this.held.put(this.village ? 'basket' : 'barrel', mB); }
       if (c.state === 'row') for (const side of ['l', 'r']) { c.handMatrix(side, mB); const h = mB.getTranslation(), e = side === 'r' ? -1 : 1, lock = at(e * 0.84, 0.76, -0.42); aim(this.held, 'oar', h, lock); }
       else if (c.state === 'paddle') { c.handMatrix('l', mB); const top = mB.getTranslation(); c.handMatrix('r', mB); aim(this.held, 'paddle', top, mB.getTranslation()); }
       else if (!this.village) for (const e of [-1, 1]) aim(this.held, 'oar', at(e * 0.45, 0.6, -1.5), at(e * 0.45, 0.62, 1)); // shipped
     }
+    if (this.porters.length) this.handle(dt, idle, o);
     this.held.end();
   }
-  dispose() { this.held.dispose(); for (const b of this.boats) { b.who.dispose?.(); for (const m of b.meshes) m.dispose(); } this.boats.length = 0; }
+  dispose() { this.held.dispose(); for (const q of this.porters) q.c.dispose?.(); for (const b of this.boats) { b.who.dispose?.(); for (const m of b.meshes) m.dispose(); } this.boats.length = 0; }
 }

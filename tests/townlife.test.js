@@ -6,7 +6,7 @@ import { RNG } from '../src/core/rng.js';
 import { harbourHail, townNews, townLine, townTalk, townName } from '../src/sim/gossip.js';
 import { declareWar } from '../src/sim/politics.js';
 import { NavGrid, appetite, townSpots } from '../src/render/townlife.js';
-import { COURSE, HarbourBoats, planHarbour, trackOf } from '../src/render/harbourlife.js';
+import { BRINK, COURSE, HarbourBoats, STORE, planHarbour, porter, trackOf } from '../src/render/harbourlife.js';
 import { toolFor, pieceFor } from '../src/render/tools.js';
 import { generateTownLayout, walkHeightAt } from '../src/render/port.js';
 import { townProfile, ROLE_BEHAVIOUR } from '../src/sim/towns.js';
@@ -80,6 +80,13 @@ describe('the harbour', () => {
     const lap = track.length * 0.5 / 1.15 + 22, me = { track, lap }, at = (b, t) => { const u = HarbourBoats.prototype.place.call(me, b, t); return track[Math.floor(u.u) % track.length]; };
     let near = 1e9; for (let t = 0; t < lap; t += 0.5) { const a = at({ at: 0 }, t), b = at({ at: 0.5 }, t); near = Math.min(near, Math.hypot(a.x - b.x, a.z - b.z)); } expect(near).toBeGreaterThan(5);
     expect(plans.filter(({ plan }) => plan.boats.length > 1).length).toBeGreaterThan(plans.length * 0.7);
+  });
+  it('has porters who empty one boat and fill the next, and never drop or conjure a cask', () => {
+    for (const { p, layout } of plans) for (const [x, z] of [...STORE, ...BRINK]) expect(walkHeightAt(layout, x, z), `${p.id} ${x},${z}`).toBeGreaterThan(1.2);
+    for (const j of [0, 1]) {
+      for (const landing of [true, false]) { let last = porter(j, 0, landing); for (let t = 0; t < 40; t += 0.1) { const w = porter(j, t, landing); expect(Math.hypot(w.x - last.x, w.z - last.z)).toBeLessThan(0.2); expect(w.cask).toBeGreaterThanOrEqual(last.cask); expect(w.cask - last.cask).toBeLessThan(0.2); last = w; } expect(porter(j, 21, landing).cask).toBe(2); }
+      for (const landing of [true, false]) { const end = porter(j, 40, landing), next = porter(j, 0, !landing); expect([end.x, end.z]).toEqual([next.x, next.z]); }
+    }
   });
   it('is met by an officer who has read the ship right', () => {
     const w = new World({ seed: 7 }); w.giveStartingShip('sloop'); const port = w.ports.havana; w.ship.hull = w.ship.hullMax; w.ship.crew = w.ship.crewMax;

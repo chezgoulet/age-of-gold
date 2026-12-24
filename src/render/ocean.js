@@ -195,7 +195,8 @@ void main() {
     float off = ad - B * 0.40 * smoothstep(0.0, L * 0.4, bowA) - bowA * 0.27 + (jag * 0.9 + jog * 1.2) * min(1.0, bowA * 0.03) * (1.0 + bowA * 0.03);
     float feather = off > 0.0 ? 0.35 + bowA * 0.010 : 0.9 + bowA * 0.050, crest = smoothstep(-0.35, 0.85, sin(bowA * 0.62 + off * 1.25 + jog * 5.0));
     float arm = exp(-pow(off / feather, 2.0)) * exp(-bowA * 0.020) * smoothstep(-0.4, L * 0.35 + 1.0, al + L) * mix(1.0, crest * smoothstep(0.30, 0.62, nz(p * 0.21 + 80.0) + 0.30 * exp(-bowA * 0.03)), clamp(bowA * 0.035 - 0.25, 0.0, 0.80));
-    wash = max(wash, max(one, (churn * 1.05 + arm * 1.05) * K.z));
+    float small = smoothstep(16.0, 6.0, K.x); churn *= exp(-b * 0.16 * small); arm *= exp(-bowA * 0.20 * small); // a skiff's wash is gone in a few lengths
+    wash = max(wash, max(one * (1.0 - 0.45 * small), (churn * 1.05 + arm * 1.05) * K.z));
     col = mix(col, vec3(0.05, 0.30, 0.31) * (0.2 + sunUp) * day, clamp(churn * K.z * 0.5, 0.0, 0.6));
   }
   if (aboard > 0.5) discard;
@@ -638,7 +639,12 @@ export class FFTOcean {
         if (speed < 1.0) this._wake += (0 - this._wake) * Math.min(1, dt * 0.4);
       }
     }
-    this._lastFollowPos = { x: player.x, z: player.z };
+    this._lastFollowPos = { x: player.x, z: player.z }; this._centre = player; this.layHulls();
+  }
+
+  /** Tell the water where every hull lies. Boats go on moving while a free camera leaves the sea where it was. */
+  layHulls() {
+    const player = this._centre; if (!player) return;
     for (const m of this.meshes) {
       if (m.material) {
         m.material.setVector2('uOffset', new Vector2(player.x, player.z));
@@ -651,7 +657,7 @@ export class FFTOcean {
           let slip = this._wake > 0.2 ? Math.atan2(this._wakeDirX, this._wakeDirZ) - h : 0; slip = Math.max(-0.1, Math.min(0.1, Math.atan2(Math.sin(slip), Math.cos(slip))));
           put(0, player.x, player.z, Math.sin(h + slip), Math.cos(h + slip), l, w, this._wake, this._bend || 0);
         }
-        (this._traffic || []).slice(0, 7).forEach((t, i) => put(i + 1, t.x, t.z, Math.sin(t.heading), Math.cos(t.heading), t.length, t.beam, Math.min(1, Math.max(0, ((t.speed || 0) - 1.5) / 5))));
+        (this._traffic || []).slice(0, 7).forEach((t, i) => put(i + 1, t.x, t.z, Math.sin(t.heading), Math.cos(t.heading), t.length, t.beam, t.wake ?? Math.min(1, Math.max(0, ((t.speed || 0) - 1.5) / 5))));
         m.material.setArray4('uShips', A); m.material.setArray4('uHulls', K);
       }
     }

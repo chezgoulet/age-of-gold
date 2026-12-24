@@ -7,18 +7,27 @@ import { HANDLE } from './poses.js';
 
 const ASH = [1.5, 1.28, 1.0], STEEL = [2.2, 2.2, 2.3], TWINE = [0.62, 0.52, 0.38], CORK = [1.7, 1.2, 0.75];
 const FISH = [[0.17, 0.19, 0.21], [0.3, 0.085, 0.06], [0.13, 0.15, 0.1]], WICKER = [0.72, 0.58, 0.38], TAR = [0.62, 0.5, 0.4];
-/** A fish on its side, nose along `a`. */
+/** A fish on its side, nose along `a`: round in the body, dark along the back and pale beneath. */
 function fish(k, x, y, z, a, L, tint) {
-  const c = Math.cos(a), s = Math.sin(a), at = (u, v, h) => [x + (u * s + v * c) * L, y + h * L, z + (u * c - v * s) * L], W = [[-0.5, 0.01], [-0.3, 0.075], [0, 0.145], [0.28, 0.11], [0.44, 0.035]];
-  for (let i = 1; i < W.length; i++) for (const e of [-1, 1]) { const [u, w] = W[i - 1], [v, q] = W[i]; k.poly('cloth', [at(u, 0, 0.09), at(v, 0, 0.09), at(v, e * q, 0.02), at(u, e * w, 0.02)], [e * 0.3, 1, 0], e > 0 ? tint : tint.map((t) => t * 1.35)); }
-  k.poly('cloth', [at(-0.48, 0, 0.05), at(-0.66, 0.12, 0.03), at(-0.6, 0, 0.04), at(-0.66, -0.12, 0.03)], [0, 1, 0], tint.map((t) => t * 0.7));
+  const c = Math.cos(a), s = Math.sin(a), at = (u, v, h) => [x + (u * s + v * c) * L, y + h * L, z + (u * c - v * s) * L], g = k.part('cloth'), base = g.p.length / 3, R = 10;
+  const W = [[-0.5, 0.022], [-0.42, 0.03], [-0.28, 0.07], [-0.1, 0.12], [0.08, 0.14], [0.24, 0.125], [0.36, 0.09], [0.45, 0.045], [0.49, 0.008]], T = (w) => 0.012 + w * 0.42;
+  W.forEach(([u, w], q) => {
+    const slope = (W[Math.min(8, q + 1)][1] - W[Math.max(0, q - 1)][1]) / (W[Math.min(8, q + 1)][0] - W[Math.max(0, q - 1)][0]);
+    for (let r = 0; r <= R; r++) {
+      const t = r / R * 6.2832, v = Math.cos(t), h = Math.sin(t), nv = v * T(w), nh = h * w, nl = Math.hypot(nv, nh, slope * w) || 1, back = 0.55 + 1.5 * Math.max(0, 0.5 - v * 0.55) ** 1.3, gill = q === 6 && h > 0 ? 0.6 : 1;
+      g.p.push(...at(u, v * w, T(0.14) * 0.9 + h * T(w))); g.n.push((nv * c - slope * w * s) / nl, nh / nl, (-nv * s - slope * w * c) / nl); g.uv.push(u * 0.6, r / R * 0.3); g.c.push(tint[0] * back * gill, tint[1] * back * gill, tint[2] * back * gill, 1);
+      if (q && r < R) { const n = base + q * (R + 1) + r, m = R + 1; g.i.push(n, n - m, n + 1, n + 1, n - m, n - m + 1); }
+    }
+  });
+  const fin = tint.map((t) => t * 0.6), up = [0, 1, 0]; for (const e of [-1, 1]) k.poly('cloth', [at(-0.48, 0, 0.06), at(-0.68, e * 0.13, 0.04), at(-0.7, e * 0.09, 0.04), at(-0.6, 0, 0.055)], up, fin);
+  k.poly('cloth', [at(0.16, 0.12, 0.06), at(0.0, 0.19, 0.055), at(-0.16, 0.16, 0.05), at(-0.14, 0.09, 0.06)], up, fin); k.box('iron', ...(() => { const e = at(0.39, 0.02, T(0.14) * 0.9 + T(0.075)); return e; })(), 0.022 * L, 0.012 * L, 0.022 * L, [0.05, 0.05, 0.05]);
 }
 const MAKE = {
   rod(k) { let a = [0, 0, -0.45]; for (let i = 1; i <= 9; i++) { const u = i / 9, b = [0, -0.16 * u ** 3, -0.45 + 3.6 * u]; k.beam('timber', a, b, 0.032 - 0.024 * u, [1.35, 1.1, 0.72]); a = b; } },
   line(k) { k.beam('thatch', [0, 0, 0], [0, -1, 0], 0.006, [0.8, 0.8, 0.75]); }, // one metre; stretched to reach the water
   creel(k) { // a catch in a wicker basket
-    k.cyl('thatch', 0, 0, 0, 0.2, 0.29, 0.26, 14, WICKER, false); for (const y of [0.02, 0.13, 0.25]) k.cyl('thatch', 0, y, 0, 0.215 + y * 0.32, 0.225 + y * 0.32, 0.035, 14, [0.55, 0.42, 0.27]);
-    k.cyl('cloth', 0, 0.12, 0, 0.24, 0.24, 0.05, 12, [0.2, 0.2, 0.2]); for (let i = 0; i < 7; i++) fish(k, Math.sin(i * 2.4) * 0.09, 0.17 + i * 0.012, Math.cos(i * 2.4) * 0.09, i * 1.9, 0.34, FISH[i % 3]);
+    k.cyl('thatch', 0, 0, 0, 0.2, 0.29, 0.26, 14, WICKER, false); for (const y of [0.02, 0.13, 0.25]) k.cyl('thatch', 0, y, 0, 0.215 + y * 0.32, 0.225 + y * 0.32, 0.035, 14, [0.55, 0.42, 0.27], false);
+    k.cyl('thatch', 0, 0.12, 0, 0.235, 0.235, 0.05, 14, [0.3, 0.24, 0.16]); for (let i = 0; i < 7; i++) fish(k, Math.sin(i * 2.4) * 0.09, 0.17 + i * 0.012, Math.cos(i * 2.4) * 0.09, i * 1.9, 0.34, FISH[i % 3]);
   },
   fishtable(k) { // boards on trestles, the catch in rows
     for (const x of [-0.62, 0.62]) for (const e of [-1, 1]) k.beam('timber', [x, 0, e * 0.34], [x, 0.8, e * 0.12], 0.06, ASH);

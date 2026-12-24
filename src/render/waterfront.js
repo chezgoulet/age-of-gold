@@ -27,21 +27,29 @@ export function tier(k, f, x, z, n) {
 }
 /** A full sack, slumped on its side or stood on end, tied at the neck. Rounded normals: cloth has no corners. */
 export function sack(k, x, y, z, s, tint, lie = null) {
-  const g = k.part('cloth'), base = g.p.length / 3, SIDES = 12, prof = [[0, 0.02], [0.20, 0], [0.29, 0.07], [0.32, 0.2], [0.30, 0.36], [0.22, 0.48], [0.075, 0.56], [0.06, 0.59], [0.13, 0.68], [0, 0.66]];
-  const c = Math.cos(lie || 0), d = Math.sin(lie || 0);
-  prof.forEach(([r, h], j) => {
-    const a = prof[Math.max(0, j - 1)], b = prof[Math.min(prof.length - 1, j + 1)], ny = -(b[0] - a[0]), nr = b[1] - a[1], nl = Math.hypot(ny, nr) || 1;
-    for (let i = 0; i <= SIDES; i++) {
-      const t = i / SIDES * 6.2832, fold = 1 + 0.05 * Math.sin(t * 3 + x * 7) + (j > 4 ? 0.08 * Math.sin(t * 6) : 0); let p = [Math.cos(t) * r * fold, h, Math.sin(t) * r * fold], n = [Math.cos(t) * nr / nl, ny / nl, Math.sin(t) * nr / nl];
-      if (lie != null) { const on = (v, off) => { const f = v[1], u = v[0] * 0.78 + off; return [v[2] * c + f * d, u, -v[2] * d + f * c]; }; p = on(p, 0.24); n = on(n, 0); }
-      g.p.push(x + p[0] * s, y + p[1] * s, z + p[2] * s); g.n.push(...n); g.uv.push(i / SIDES, h); const ao = 0.72 + 0.28 * Math.min(1, Math.max(0, p[1]) * 2.4); g.c.push(tint[0] * ao, tint[1] * ao, tint[2] * ao, 1);
-      if (j && i < SIDES) { const q = base + j * (SIDES + 1) + i, w = SIDES + 1; g.i.push(q, q - w, q + 1, q + 1, q - w, q - w + 1); }
-    }
-  });
+  const g = k.part('cloth'), base = g.p.length / 3, SIDES = 18, c = Math.cos(lie || 0), d = Math.sin(lie || 0), seed = x * 7 + z * 5;
+  const prof = [[0, 0.015], [0.15, 0], [0.24, 0.035], [0.285, 0.12], [0.3, 0.27], [0.28, 0.42], [0.22, 0.54], [0.12, 0.62], [0.055, 0.655], [0.045, 0.675], [0.07, 0.715], [0.085, 0.755], [0, 0.735]], N = prof.length;
+  const at = (i, j) => {
+    const [r, h] = prof[j], t = i / SIDES * 6.2832, full = Math.min(1, r * 4), neck = Math.max(0, (h - 0.42) / 0.3);
+    const f = 1 + full * (0.04 * Math.sin(t * 3 + seed) + 0.035 * Math.sin(t * 5 + h * 11 + seed * 2)) + neck * (j < N - 1 ? 0.13 : 0) * Math.sin(t * 7 + seed), a = Math.cos(t) * r * f, b = Math.sin(t) * r * f;
+    if (lie == null) return [a, h + 0.012 * Math.sin(t * 2 + seed) * full, b];
+    // On its side the grain spreads: broad, low and flat beneath, with the ends pulled in.
+    const up = a > 0 ? a * 0.72 : Math.max(-0.16, a * 0.72), w = b * 1.16, u = up + 0.16 + 0.018 * Math.sin(h * 14 + seed); return [w * c + h * d, u, -w * d + h * c];
+  };
+  const middle = lie == null ? [0, 0.3, 0] : [0.33 * d, 0.16, 0.33 * c];
+  for (let j = 0; j < N; j++) for (let i = 0; i <= SIDES; i++) {
+    const p = at(i, j), e = at(i + 0.5, j), w = at(i - 0.5, j), a = at(i, Math.max(0, j - 1)), b = at(i, Math.min(N - 1, j + 1)), U = [e[0] - w[0], e[1] - w[1], e[2] - w[2]], W = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let n = [U[1] * W[2] - U[2] * W[1], U[2] * W[0] - U[0] * W[2], U[0] * W[1] - U[1] * W[0]]; const l = Math.hypot(...n);
+    if (l < 1e-7) { const q = j ? 1 : -1; n = lie == null ? [0, q, 0] : [d * q, 0, c * q]; } else n = n.map((v) => v / l);
+    if (l >= 1e-7 && j < 8 && n[0] * (p[0] - middle[0]) + n[1] * (p[1] - middle[1]) + n[2] * (p[2] - middle[2]) < 0) n = n.map((v) => -v);
+    const crease = 1 - 0.3 * Math.max(0, -Math.sin(i / SIDES * 6.2832 * 7 + seed)) * Math.max(0, (prof[j][1] - 0.42) / 0.3), ao = (0.62 + 0.38 * Math.min(1, Math.max(0, p[1]) * 2.6)) * (j === 8 || j === 9 ? 0.5 : crease);
+    g.p.push(x + p[0] * s, y + p[1] * s, z + p[2] * s); g.n.push(...n); g.uv.push(i / SIDES * 1.9, prof[j][1] * 1.3); g.c.push(tint[0] * ao, tint[1] * ao, tint[2] * ao, 1);
+    if (j && i < SIDES) { const q = base + j * (SIDES + 1) + i, v = SIDES + 1; g.i.push(q, q - v, q + 1, q + 1, q - v, q - v + 1); }
+  }
 }
 // Stacked like bricks, necks outward, each course set in the hollows of the last.
 function sacks(k, r, x, z, n) {
-  let left = n; for (let row = 0; left > 0; row++) { const across = Math.max(1, 4 - row); for (let q = 0; q < 2 && left > 0; q++) for (let i = 0; i < across && left > 0; i++, left--) { const b = r.float(0.8, 1.15); sack(k, x + (i - (across - 1) / 2) * 0.62 + r.float(-0.04, 0.04), Y + row * 0.42, z + (q ? 0.04 : -0.04), r.float(1.05, 1.2), [0.26 * b, 0.185 * b, 0.10 * b], (q ? 0 : Math.PI) + r.float(-0.15, 0.15)); } }
+  let left = n; for (let row = 0; left > 0; row++) { const across = Math.max(1, 4 - row); for (let q = 0; q < 2 && left > 0; q++) for (let i = 0; i < across && left > 0; i++, left--) { const b = r.float(0.8, 1.15); sack(k, x + (i - (across - 1) / 2) * 0.62 + r.float(-0.04, 0.04), Y + row * 0.36, z + (q ? 0.04 : -0.04), r.float(1.05, 1.2), [0.26 * b, 0.185 * b, 0.10 * b], (q ? 0 : Math.PI) + r.float(-0.15, 0.15)); } }
 }
 function scales(k, x, z) {
   for (const [dx, dz] of [[-0.8, -0.6], [0.8, -0.6], [0, 0.8]]) k.beam('timber', [x + dx, Y, z + dz], [x, Y + 2.5, z], 0.11, WOOD);

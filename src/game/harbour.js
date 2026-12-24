@@ -23,9 +23,11 @@ export function moorShips({ scene, port, layout, origin, flagship, ocean, qualit
     put(buildSimpleShip(scene, id, { nation: port.owner, key: `moor_${port.id}_${i}`, quality }), x, z, rng.float(-0.5, 0.5) + (rng.next() < 0.4 ? Math.PI : 0), false); i++;
   }
   for (const m of moored) m.vis.stow?.();
-  ocean.setTraffic(moored.filter((m) => !m.own).map((m) => ({ x: m.x, z: m.z, heading: m.yaw, length: m.vis.cls.length, beam: m.vis.cls.beam, speed: 0 })));
+  const ships = moored.filter((m) => !m.own).map((m) => ({ x: m.x, z: m.z, heading: m.yaw, length: m.vis.cls.length, beam: m.vis.cls.beam, speed: 0 })); ocean.setTraffic(ships);
   return {
     moored,
+    /** Rowing boats come first: they are the ones close enough to look at. */
+    attend(boats) { ocean.setTraffic([...(boats?.traffic || []), ...ships]); ocean.layHulls(); },
     update(dt, t, wind) {
       for (const m of moored) {
         const r = m.vis.root;
