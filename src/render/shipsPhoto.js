@@ -1,6 +1,7 @@
 // Photoscanned 17th-century hulls with a live rig: yards brace to the wind,
 // canvas fills, luffs and furls. One spar mesh and one sail mesh per ship keep
 // a whole fleet cheap. Hulls come from tools/build-world-ships.py.
+import { peopleReady } from './people.js';
 import {
   LoadAssetContainerAsync, Mesh, VertexData, TransformNode, PBRMaterial, DynamicTexture, Color3, MeshBuilder, Vector3,
 } from '@babylonjs/core';
@@ -353,7 +354,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
   }
 
   const crew = [];
-  if (hero && assetsLoaded() && quality !== 'low') {
+  if (hero && assetsLoaded() && quality !== 'low' && !peopleReady()) { // otherwise shipcrew.js mans her from her real crew
     const states = ['workCarry', 'railLean', 'workFix', 'armsFolded', 'talk'], w = cls.beam * 0.24, L = cls.length;
     const spots = [[w, 0.02, 0.35], [-w, 0.1, -0.3], [w * 0.9, 0.2, 0.2], [-w, -0.06, -0.2], [w * 0.6, 0.13, 0.6]];
     for (let c = 0; c < (L > 33 ? 5 : L > 17 ? 4 : 3); c++) {

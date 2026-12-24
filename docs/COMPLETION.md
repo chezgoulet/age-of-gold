@@ -168,6 +168,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Tutorial and codex | ✅ | contextual tutorial steps + 14-entry codex |
 | Photo mode, replay/theatre, stats/legacy | ✅ | photo mode, `sim/replay.js` + 3D Battle Theatre (recorded transforms/events, speed/pause, replay on the live ocean), replay persisted in saves, stats/legacy |
 | Working harbours | ✅ | Every waterfront has a harbour officer who comes to meet the captain and says the most useful true thing about hull, crew, hold, war or blockade; anglers with legs over the edge, a fish table, carters, boys running to see the ship; rowing boats (canoes at villages) going between pier head and roads, laid up at night and in storms (`src/render/harbourlife.js`). Rowing, paddling and rod poses are solved in `src/render/poses.js`; `src/render/lid.js` keeps the sea out of open boats |
+| Hands on every deck | ✅ | Every ship within 230 m is manned from her real crew count, in port and at sea: a master aft, hands standing and pacing, two men to each open-deck gun on the engaged side in a fight, and men who fall as the crew is cut down (`src/render/shipcrew.js`). Medium preset mans to 120 m, low not at all |
 
 ## §6.9 Final gate
 

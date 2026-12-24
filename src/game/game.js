@@ -25,6 +25,7 @@ import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
 import { loadPeople } from '../render/people.js';
+import { ShipHands } from '../render/shipcrew.js';
 import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
 import { moorShips } from './harbour.js';
@@ -367,7 +368,7 @@ export class Game {
     for (const pv of this.portVisuals.values()) { pv.gi?.dispose(); pv.dispose(); }
     this.portVisuals.clear();
     // Dispose old scene content except ocean/sky.
-    this.consorts.clear(); for (const key of [...this.aiVisuals.keys()]) { this.aiVisuals.get(key).dispose?.(); this.aiVisuals.delete(key); }
+    this.shipHands?.clear(); this.consorts.clear(); for (const key of [...this.aiVisuals.keys()]) { this.aiVisuals.get(key).dispose?.(); this.aiVisuals.delete(key); }
     this.stopRaising(); for (const key of [...this.islandVisuals.keys()]) { this.islandVisuals.get(key).dispose(); this.islandVisuals.delete(key); }
     if (this.portVisual) { this.portVisual.dispose(); this.portVisual = null; }
     if (this.playerVisual) { this.playerVisual.dispose(); this.playerVisual = null; }
@@ -402,7 +403,8 @@ export class Game {
     const profile = townProfile(port, this.world);
     const sig = `${profile.owner}|${profile.wealth}|${profile.defense}|${profile.atWar ? 'w' : 'p'}|${profile.blockade ? 'b' : 'o'}|${Math.round(profile.unrest * 5)}|${profile.isHaven ? 'h' : ''}`;
     let pv = this.portVisuals.get(port.id);
-    if (pv && pv.profileSignature !== sig) {
+    const RANK = { low: 0, medium: 1, high: 2 }, thin = pv && RANK[pv.builtAt] < RANK[this.renderer.quality]; // peopled in a slow spell, and there is room for more now
+    if (pv && (pv.profileSignature !== sig || thin)) {
       // The simulation changed the town (conquest, wealth, war, blockade):
       // rebuild its people, lighting, stalls and dressing so the change shows.
       if (this.portVisual === pv) { this.portVisual = null; this.disposePortGI(); }
@@ -413,7 +415,7 @@ export class Game {
       pv = null;
     }
     if (pv) return pv;
-    pv = buildPortVisuals(this.scene, port, { quality: this.renderer.quality, deferPeople: !full, profile, camera: this.camera });
+    pv = buildPortVisuals(this.scene, port, { quality: this.renderer.quality, deferPeople: !full, profile, camera: this.camera }); pv.builtAt = this.renderer.quality;
     pv.root.position.set(portPosition(port).x, 0, portPosition(port).z);
     pv.root.computeWorldMatrix(true);
     for (const m of pv.root.getChildMeshes()) if (!m.metadata?.afloat && (m.gaArch || m.name.startsWith('island_'))) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
@@ -475,7 +477,7 @@ export class Game {
       if (this.playerChar?.root.isEnabled()) list.push(...this.playerChar.root.getChildMeshes().filter(solid));
     }
     list.push(...((this.digScene || this.cityScene)?.wilds?.casters() || []));
-    if (this.playerVisual?.root?.isEnabled()) list.push(...this.playerVisual.root.getChildMeshes().filter(solid));
+    if (this.playerVisual?.root?.isEnabled()) list.push(...this.playerVisual.root.getChildMeshes().filter(solid), ...(this.shipHands?.casters() || []));
     this.renderer.setCasters('world', list);
   }
 
@@ -1218,7 +1220,7 @@ export class Game {
     notifyQuest(this.world, 'shipDefeated', { entityId: enemy.id });
     if (this.aiVisuals.has(enemy.id)) {
       const vis = this.aiVisuals.get(enemy.id);
-      vis.sinking = true; this.audio.sfx('founder', { pos: vis.root.position });
+      vis.sinking = true; this.shipHands?.cheer(this.playerVisual); this.audio.sfx('founder', { pos: vis.root.position });
     }
     if (enemy.kind === 'nemesis') this.onNemesisDefeated(enemy);
     this.stopped(enemy);
@@ -1271,7 +1273,7 @@ export class Game {
   onShipSunk(ship) {
     if (ship && this.aiVisuals.has(ship.id)) {
       const vis = this.aiVisuals.get(ship.id);
-      vis.sinking = true; this.audio.sfx('founder', { pos: vis.root.position });
+      vis.sinking = true; this.shipHands?.cheer(this.playerVisual); this.audio.sfx('founder', { pos: vis.root.position });
     }
     if (ship && ship.name) this.world?.log(`${ship.name} goes down.`, 'navy');
   }
@@ -1474,7 +1476,23 @@ export class Game {
     }
   }
 
+  /** Hands on the deck of every ship near enough to see. Boardings and duels people their own decks. */
+  manShips(dt) {
+    const w = this.world, hands = (this.shipHands ||= new ShipHands(this.scene)); if (!w || !this.scene.activeCamera) return;
+    if (!['sail', 'battle', 'port'].includes(this.mode) || this.room || this.renderer.quality === 'low') { if (hands.ships.size) hands.clear(); return; }
+    const mine = w.ship, list = [], pv = this.playerVisual, foe = this.mode === 'battle' ? w.entities.find((e) => e.id === this.combatTarget && e.alive) : null;
+    const side = (vis, at) => { const p = vis.root.position, h = vis.root.rotation.y; return (at.x - p.x) * Math.cos(h) - (at.z - p.z) * Math.sin(h) > 0 ? 1 : -1; };
+    if (pv?.root.isEnabled()) list.push({ key: 'own', vis: pv, own: true, crew: mine.crew, max: mine.crewMax, nation: w.player.nation, fight: foe ? side(pv, foe) : 0 });
+    if (this.mode === 'port') for (const [i, m] of (this.roads?.moored || []).entries()) { if (!m.own) list.push({ key: `road${i}`, vis: m.vis, crew: 6, max: 10, nation: w.ports[this.currentPortId]?.owner, fight: 0 }); }
+    else {
+      for (const vis of this.aiVisuals.values()) { const e = vis.entity; if (e) list.push({ key: e.id, vis, crew: e.crew ?? 10, max: e.crewMax || e.crew || 20, nation: e.nation, navy: e.kind === 'navy' || e.kind === 'escort', fight: foe === e && pv ? side(vis, pv.root.position) : 0 }); }
+      for (const [e, vis] of this.consorts.vis) list.push({ key: `c${e.name}`, vis, crew: e.crew ?? 10, max: e.crewMax || 20, nation: w.player.nation, fight: foe && this.consorts.line.includes(e) ? side(vis, foe) : 0 });
+    }
+    hands.update(dt, list, this.scene.activeCamera, { range: this.renderer.quality === 'medium' ? 120 : 230 });
+  }
+
   updateEnvironmentVisuals(dt) {
+    this.manShips(dt);
     // Port visuals update when ashore.
     if (this.portVisual) {
       const night = this.lampLit();

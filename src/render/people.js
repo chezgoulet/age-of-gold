@@ -491,7 +491,7 @@ export class Crowd {
       _matrix(out) {
         const w = root.parent ? root.parent.getAbsolutePosition() : Vector3.ZeroReadOnly;
         tmpP.set(root.position.x + w.x, root.position.y + w.y, root.position.z + w.z); tmpS.setAll(size); Quaternion.RotationYawPitchRollToRef(root.rotation.y, root.rotation.x, root.rotation.z, tmpQ);
-        return Matrix.ComposeToRef(tmpS, tmpQ, tmpP, out);
+        Matrix.ComposeToRef(tmpS, tmpQ, tmpP, out); return a.aboard ? out.multiplyToRef(a.aboard.getWorldMatrix(), out) : out; // aboard ship he heaves and rolls with her
       },
       debugInfo() { return { rigged: true, mode: 'baked-clips', outfit: who, state: a.state, clip: CROWD_CLIPS[a.state], animating: true, frame: a.frame, boneCount: g.p.container.skeletons[0]?.bones.length ?? 65, weapon: null, position: root.position.asArray(), scale: size }; },
       animationSnapshot() { return { state: a.state, clip: CROWD_CLIPS[a.state], group: true, frame: a.frame, boneQuat: null, bonePos: null }; },

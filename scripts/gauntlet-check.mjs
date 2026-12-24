@@ -41,16 +41,16 @@ try {
     g.world.time.hour = 17.2; g.world.weather.windDir = 0.9; g.world.weather.windSpeed = 14; g.world.weather.cloud = 0.3; g.world.weather.storm = 0; g.world.weather.rain = 0; g.world.weather.lightning = 0;
     g.ui.hideDialogue();
     await G.step(1 / 30, 8);
-    const ship = g.playerVisual;
+    await new Promise((r) => setTimeout(r, 1200)); const ship = g.playerVisual, HANDS = g.shipHands;
     return {
       assets: await G.assetInfo(),
-      ship: { cls: ship.cls.name, rig: ship.rig, sails: ship.sails.length, crew: ship.crew.length, crewRigged: ship.crew.filter((c) => c.debugInfo?.().rigged).length, children: ship.root.getChildMeshes().length, hasFlag: !!ship.flag, pennants: ship.pennants.length, hull: !!ship.hull },
+      ship: { cls: ship.cls.name, rig: ship.rig, sails: ship.sails.length, crewRigged: (HANDS?.ships.get(ship)?.men || []).filter((m) => m.c.isRigged).length, children: ship.root.getChildMeshes().length, hasFlag: !!ship.flag, pennants: ship.pennants.length, hull: !!ship.hull },
       wildlife: G.game.wildlife?.info?.() || null,
     };
   });
   evidence.start = start;
   check('Quaternius asset library loaded', start.assets.loaded && start.assets.outfits >= 4 && start.assets.clips >= 80 && start.assets.models >= 30, JSON.stringify(start.assets));
-  check('player ship is a detailed hero asset with rigged deck crew', start.ship.sails >= 6 && start.ship.crewRigged >= 3 && start.ship.children >= 20 && start.ship.hasFlag && start.ship.pennants >= 2, JSON.stringify(start.ship));
+  check('player ship is a detailed hero asset with rigged deck crew', start.ship.sails >= 6 && start.ship.crewRigged >= 3 && start.ship.children >= 15 && start.ship.hasFlag && start.ship.pennants >= 2, JSON.stringify(start.ship));
   check('open-sea wildlife escorts the ship', start.wildlife && start.wildlife.enabled && start.wildlife.entries.includes('dolphin') && start.wildlife.entries.includes('shark') && start.wildlife.gulls > 0, JSON.stringify(start.wildlife));
 
   console.log('• dock at Tortuga and inspect the living town');
@@ -243,9 +243,10 @@ try {
   console.log('• poor vs wealthy ports (systemic population & dressing)');
   const compare = await page.evaluate(async () => {
     const G = window.__GAME__; const g = G.game;
-    const waitTown = async () => { for (let i = 0; i < 40; i++) { if (g.portVisual?.peopleReady) break; await new Promise((r) => setTimeout(r, 150)); } };
+    const waitTown = async () => { for (let i = 0; i < 120; i++) { if (g.portVisual?.peopleReady) break; await new Promise((r) => setTimeout(r, 150)); } };
     g.ui.hideScreen(); g.ui.hideDialogue();
     const grab = async (pid) => {
+      g.renderer.setQuality('high'); g.qualityController.level = 'high'; g.qualityController.slow = 0; // stepping the game by hand reads as a slow machine
       await G.sailTo(pid); await G.step(1 / 30, 4); await G.dock(); await G.step(1 / 30, 2);
       await waitTown();
       if (g.portVisual) { g.portVisual.crowd.forEach((c) => c.character.root.setEnabled(true)); }

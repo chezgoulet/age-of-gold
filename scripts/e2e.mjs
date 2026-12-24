@@ -159,6 +159,16 @@ try {
   });
   check('an officer meets the captain, and the boats are where they are drawn', quayside.heard.length >= 2 && quayside.heard[0].includes('book') && quayside.moved >= 1 && quayside.sunk === 0, JSON.stringify(quayside));
 
+  await calm(); console.log('• hands on deck');
+  const decks = await page.evaluate(async () => {
+    const G = window.__GAME__, g = G.game, w = g.world, W = (ms) => new Promise((r) => setTimeout(r, ms)), was = g.renderer.quality; g.renderer.quality = 'high'; if (g.mode !== 'sail') g.leavePort?.(); g.mode = 'sail'; g.playerVisual.root.setEnabled(true); w.ai.encounterCooldown = 9999; w.entities.length = 0;
+    const id = await G.spawnEnemy('pirate'), e = w.entities.find((q) => q.id === id); Object.assign(e, { x: g.body.x + 60, z: g.body.z - 40, crewMax: 100, crew: 90 });
+    const up = () => { const s = g.shipHands?.ships.get(g.aiVisuals.get(e.id)); return s ? s.men.filter((m) => !m.down).length : 0; }; for (let i = 0; i < 40 && up() < 6; i++) { await W(200); }
+    const mine = g.shipHands?.ships.get(g.playerVisual)?.men.length || 0, before = up(); e.crew = 5; for (let i = 0; i < 20; i++) { await W(100); } const after = up(); w.entities.length = 0; g.renderer.quality = was; await W(300);
+    return { mine, before, after, cleared: g.shipHands.ships.size, mode: g.mode };
+  });
+  check('crews are seen on deck, and thin as they are cut down', decks.mine >= 3 && decks.before >= 5 && decks.after < decks.before, JSON.stringify(decks));
+
   await calm(); console.log('• lost city to completion');
   const city = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
@@ -525,15 +535,15 @@ try {
     g.ui.hideDialogue(); g._tutorialStep = 99; g.ui.hideTutorial?.();
     g.world.time.hour = 16.2; g.world.weather.windDir = 0.9; g.world.weather.windSpeed = 14; g.world.weather.cloud = 0.3; g.world.weather.storm = 0;
     await G.step(1 / 30, 8);
-    const ship = g.playerVisual;
+    await new Promise((r) => setTimeout(r, 1200)); const ship = g.playerVisual, HANDS = g.shipHands;
     return {
       assets: await G.assetInfo(),
-      ship: { rig: ship.rig, sails: ship.sails.length, crew: ship.crew.length, crewRigged: ship.crew.filter((c) => c.debugInfo?.().rigged).length, children: ship.root.getChildMeshes().length, pennants: ship.pennants.length },
+      ship: { rig: ship.rig, sails: ship.sails.length, crewRigged: (HANDS?.ships.get(ship)?.men || []).filter((m) => m.c.isRigged).length, children: ship.root.getChildMeshes().length, pennants: ship.pennants.length },
       wildlife: G.game.wildlife?.info?.() || null,
     };
   });
   check('gauntlet assets loaded (outfits, clips, models)', gauntletStart.assets.loaded && gauntletStart.assets.outfits >= 4 && gauntletStart.assets.clips >= 80 && gauntletStart.assets.models >= 30, JSON.stringify(gauntletStart.assets));
-  check('hero ship with rigged crew + open-sea wildlife', gauntletStart.ship.sails >= 6 && gauntletStart.ship.crewRigged >= 3 && gauntletStart.ship.children >= 20 && gauntletStart.ship.pennants >= 2 && gauntletStart.wildlife?.entries?.includes('dolphin') && gauntletStart.wildlife?.entries?.includes('shark'), JSON.stringify(gauntletStart.ship));
+  check('hero ship with rigged crew + open-sea wildlife', gauntletStart.ship.sails >= 6 && gauntletStart.ship.crewRigged >= 3 && gauntletStart.ship.children >= 15 && gauntletStart.ship.pennants >= 2 && gauntletStart.wildlife?.entries?.includes('dolphin') && gauntletStart.wildlife?.entries?.includes('shark'), JSON.stringify(gauntletStart.ship));
 
   await page.evaluate(async () => {
     const G = window.__GAME__; await G.sailTo('tortuga'); await G.step(1 / 30, 4); await G.dock(); await G.stepPort(1 / 30, 2);

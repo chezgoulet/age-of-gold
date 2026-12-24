@@ -647,7 +647,10 @@ export class FFTOcean {
         const put = (i, x, z, sx, sz, l, w, wake, bend = 0) => { K[i * 4 + 3] = bend; A[i * 4] = x; A[i * 4 + 1] = z; A[i * 4 + 2] = sx; A[i * 4 + 3] = sz; K[i * 4] = l; K[i * 4 + 1] = w; K[i * 4 + 2] = wake; };
         const [l, w] = this._size || [0, 0];
         if (q) put(0, q.x, q.z, Math.sin(q.heading), Math.cos(q.heading), l, w, 0);
-        else if (h != null) put(0, player.x, player.z, this._wake > 0.2 ? this._wakeDirX : Math.sin(h), this._wake > 0.2 ? this._wakeDirZ : Math.cos(h), l, w, this._wake, this._bend || 0);
+        else if (h != null) { // the wash may trail her a little, but the dry patch turns with the hull or shows beside it
+          let slip = this._wake > 0.2 ? Math.atan2(this._wakeDirX, this._wakeDirZ) - h : 0; slip = Math.max(-0.1, Math.min(0.1, Math.atan2(Math.sin(slip), Math.cos(slip))));
+          put(0, player.x, player.z, Math.sin(h + slip), Math.cos(h + slip), l, w, this._wake, this._bend || 0);
+        }
         (this._traffic || []).slice(0, 7).forEach((t, i) => put(i + 1, t.x, t.z, Math.sin(t.heading), Math.cos(t.heading), t.length, t.beam, Math.min(1, Math.max(0, ((t.speed || 0) - 1.5) / 5))));
         m.material.setArray4('uShips', A); m.material.setArray4('uHulls', K);
       }
