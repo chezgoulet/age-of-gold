@@ -42,7 +42,7 @@ import { createFirstPersonArms } from '../render/fpArms.js';
 import { hurricaneStrain } from '../sim/hurricane.js';
 import { Afloat } from './afloat.js';
 import { Soundscape } from './soundscape.js';
-import { seasonHand, ringleader } from '../sim/hands.js';
+import { seasonHand } from '../sim/hands.js';
 import { customsStop, customsChoice } from '../sim/customs.js';
 import { Runners, runOffers, buyerAt, perHand, cellarDoor, landGoods, dropGoods, askPrices, knownRoutes } from '../sim/smuggle.js';
 import { buildSimpleShip } from './scenes.js';
@@ -149,7 +149,6 @@ export class Game {
     this.islandVisuals = new Map();
     this.paused = false;
     this.uiPaused = false;
-    this._lastMutiny = 0;
     this._tutorialStep = 0;
     this._autosaveClock = 0;
     this._fps = 60;
@@ -3920,9 +3919,6 @@ export class Game {
         break;
       }
       case 'dialogue-choice': this.handleDialogueChoice(Number(value)); break;
-      case 'mutiny-pay': this.resolveMutiny('pay'); break;
-      case 'mutiny-duel': this.resolveMutiny('duel'); break;
-      case 'mutiny-abandon': this.resolveMutiny('abandon'); break;
       default: break;
     }
   }
