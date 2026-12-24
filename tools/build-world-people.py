@@ -170,7 +170,7 @@ class Body:
             t = (np.array(co), np.array(no), np.array(ar), np.array(le), w, F2, UV2)
         s.cache[group] = t; return t
 
-    def cut(s, group, keep, offset, name, mat, wrinkle=0.004, smooth=0, rim=0.004, subdiv=0, z=(), arm=(), leg=()):
+    def cut(s, group, keep, offset, name, mat, wrinkle=0.004, smooth=0, rim=0.004, subdiv=0, z=(), arm=(), leg=(), snap=None):
         """Lift faces of a helper group off the body into a garment. Edges near the given heights or limb stations are cut there exactly."""
         CO, NO, AR, LE, WT, FA, UV = s.topo(group); s.cw = WT; idx = {}; faces = []; uvs = []
         for f, u in zip(FA, UV):
@@ -193,6 +193,7 @@ class Body:
             p = CO[i]; n = NO[i]; w = mnoise.noise(Vector(p * 9)) * wrinkle + mnoise.noise(Vector(p * 23)) * wrinkle * 0.5
             co[j] = p + n * (offset(p, AR[i], LE[i]) * s.k + w)
             if j in rim_ and (z or arm or leg): co[j] = trim(co[j], i)
+            if snap and j in rim_: co[j] = snap(co[j])
             for g, v in WT[i].items():
                 if g in s.bones: gr.setdefault(g, []).append((j, v))
         if group != 'body' or name != 'skin': s.hem(co, faces)
@@ -466,7 +467,7 @@ def dress(B, spec):
         o = obj_from(V, F, 'baldric', gr); o.data.materials.append(material('baldric', g['baldric'], kind='leather', dirt=0)); o.data.uv_layers.new(name='src'); B.finish(o, 0, 0.005); out.append(o)
     if g.get('kerchief'):  # headscarf or cap hugging the skull
         col, puff = g['kerchief'][:2]; c, rx, ry, top = B.head(); lo = c[2] + 0.012
-        add(B.cut('body', lambda q, a, l, f: q[2] > lo - max(0, q[1] - c[1]) * 0.75 and q[2] > NK + 0.04 and not all(('ears' in B.cw[i]) for i in f), lambda p, a, l: 0.010 + puff * math.sin(math.pi * min(1, max(0, (p[2] - lo) / (top - lo)) * 0.6 + 0.2)), 'scarf', material('scarf', col, kind='linen', stripe=g['kerchief'][2] if len(g['kerchief']) > 2 else None, dirt=0), wrinkle=0.004, smooth=2, rim=0.005))
+        add(B.cut('body', lambda q, a, l, f: q[2] > lo - max(0, q[1] - c[1]) * 0.75 and q[2] > NK + 0.04 and not all(('ears' in B.cw[i]) for i in f), lambda p, a, l: 0.010 + puff * math.sin(math.pi * min(1, max(0, (p[2] - lo) / (top - lo)) * 0.6 + 0.2)), 'scarf', material('scarf', col, kind='linen', stripe=g['kerchief'][2] if len(g['kerchief']) > 2 else None, dirt=0), wrinkle=0.004, smooth=2, rim=0.005, snap=lambda q: np.array([q[0], q[1], h]) if abs((h := lo - max(0, q[1] - c[1]) * 0.75) - q[2]) < 0.028 * k else q))
     if g.get('hat'): out += hat(B, *g['hat'])
     return out
 
@@ -710,16 +711,31 @@ def rebind(B, P, N, weights, names, parent, G):
     return outP * fit, outN, order.astype(np.uint8), W4, D, 1 / fit
 
 
+# Some things are worn by some people and not by others who share the body: the shader
+# leaves out what a person goes without. 0 always, 1 hat, 2 what a hat would cover, 3 beard, 4 moustache.
+def part(o, code):
+    l = o.data.uv_layers.get('part') or o.data.uv_layers.new(name='part')
+    for d in l.data: d.uv = (code / 8, 0.5)
+
+
+def split(o, thr, lap=0.0):
+    """Take what lies above thr(point) off into an object of its own."""
+    top = o.copy(); top.data = o.data.copy(); bpy.context.scene.collection.objects.link(top)
+    for q, bad in ((o, lambda c: c.z > thr(c)), (top, lambda c: c.z <= thr(c) - lap)):
+        bm = bmesh.new(); bm.from_mesh(q.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if bad(f.calc_center_median())], context='FACES'); bm.to_mesh(q.data); bm.free()
+    part(top, 2); return top
+
+
 def arrays(o):
-    """Split to unique (vertex, uv) corners."""
-    me = o.data; me.calc_loop_triangles(); uv = me.uv_layers['atlas'].data; gn = [g.name for g in o.vertex_groups]; key = {}; P, N, U, W, I = [], [], [], [], []
+    """Split to unique (vertex, uv) corners. Also says which part each belongs to."""
+    me = o.data; pt = me.uv_layers.get('part'); T = []; me.calc_loop_triangles(); uv = me.uv_layers['atlas'].data; gn = [g.name for g in o.vertex_groups]; key = {}; P, N, U, W, I = [], [], [], [], []
     cn = me.corner_normals
     for t in me.loop_triangles:
         for li in t.loops:
             vi = me.loops[li].vertex_index; q = uv[li].uv; nn = cn[li].vector; k = (vi, round(q.x, 5), round(q.y, 5), round(nn.x, 2), round(nn.y, 2), round(nn.z, 2)); j = key.get(k)
-            if j is None: j = key[k] = len(P); v = me.vertices[vi]; P.append(v.co[:]); N.append(nn[:]); U.append((q.x, 1 - q.y)); W.append({gn[g.group]: g.weight for g in v.groups if g.weight > 1e-4})
+            if j is None: j = key[k] = len(P); v = me.vertices[vi]; P.append(v.co[:]); N.append(nn[:]); U.append((q.x, 1 - q.y)); W.append({gn[g.group]: g.weight for g in v.groups if g.weight > 1e-4}); T.append(round(pt.data[li].uv.x * 8) if pt else 0)
             I.append(j)
-    return np.array(P), np.array(N), np.array(U, np.float32), W, np.array(I, np.uint32)
+    o['tags'] = T; return np.array(P), np.array(N), np.array(U, np.float32), W, np.array(I, np.uint32)
 
 
 def write_glb(path, lods, imgs, names, parent, G, D):
@@ -785,20 +801,31 @@ def make(name, spec, rig):
     body = skin(B, spec, clothes); g = spec['wear']
     for o in extra:
         if any(w in o.get('src', '') for w in ('shoes', 'flats')): shod(B, o, [body] + [c for c in clothes if c.name.split('.')[0] == 'stockings'])
+    thr = None
     if g.get('hat') or g.get('kerchief'):
         lo = B.head()[0][2] + (0.012 if g.get('hat') else 0.004); cy = B.head()[0][1]
+        thr = lambda c: lo - (0 if g.get('hat') else max(0, c.y - cy) * 0.75 - 0.012); free = spec.get('bare')
         for o in [body] + [e for e in extra if e.get('kind') == 'hair']:
-            bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z > lo - (0 if g.get('hat') else max(0, f.calc_center_median().y - cy) * 0.75 - 0.012)], context='FACES'); bm.to_mesh(o.data); bm.free()
+            if not free: bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z > thr(f.calc_center_median())], context='FACES'); bm.to_mesh(o.data); bm.free()
     bury(clothes, B.k); clothes = [o for o in clothes if len(o.data.polygons)]
     count = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
     def thin(objs, cap):
         n = sum(map(count, objs))
         if n <= cap: return
         for o in objs: bpy.context.view_layer.objects.active = o; m = o.modifiers.new('d', 'DECIMATE'); m.ratio = cap / n; bpy.ops.object.modifier_apply(modifier='d')
-    cap = spec.get('tris', 11000); thin([body], int(cap * 0.42)); rest = [body] + [e for e in extra if e not in clothes]; fine = [o for o in clothes if o.name.split('.')[0] in ('hat', 'hattrim', 'buttons', 'cravat', 'baldric', 'belt') or o.get('kind') == 'clothes']
+    cap = spec.get('tris', 11000); thin([body], int(cap * (0.46 if spec.get('bare') else 0.42))); rest = [body] + [e for e in extra if e not in clothes]; fine = [o for o in clothes if o.name.split('.')[0] in ('hat', 'hattrim', 'buttons', 'cravat', 'baldric', 'belt') or o.get('kind') == 'clothes']
     thin([o for o in clothes if o not in fine], max(3000, cap - sum(map(count, rest + fine))))
     folds = sum(unfold(o) for o in clothes if o not in fine); tuck(B, clothes); bury(clothes, B.k, 1); clothes = [o for o in clothes if len(o.data.polygons)]; print('@@ folds', name, folds)
-    B.obj.hide_render = True; B.rig.hide_render = True
+    B.obj.hide_render = True; B.rig.hide_render = True; loose = spec.get('bare') or any('beard' in e.get('src', '') or 'moust' in e.get('src', '') for e in extra)
+    if spec.get('bare'):
+        crown = [split(o, thr, 0.012 if o is body else 0) for o in [body] + [e for e in extra if e.get('kind') == 'hair']]; crown[0]['kind'] = 'skin'
+        for o in crown[1:]: o['kind'] = 'hair'
+        extra += [o for o in crown if len(o.data.polygons)]
+        for o in clothes:
+            if o.name.split('.')[0] in ('hat', 'hattrim', 'scarf'): part(o, 1)
+    for e in extra:
+        if 'moust' in e.get('src', ''): part(e, 4)
+        elif 'beard' in e.get('src', ''): part(e, 3)
     # Everyone is dressed: refuse to export a figure whose torso or hips are bare.
     bare = B.bare
     if bare > 30: raise RuntimeError(f'{name}: {bare} uncovered torso faces')
@@ -807,7 +834,7 @@ def make(name, spec, rig):
     tag = {}
     for o in parts:
         for m in o.data.materials:
-            t = tag[m.name] = 'hair' if o.get('kind') == 'hair' else o.get('kind') or o.name.split('.')[0]
+            t = tag[m.name] = 'skin' if m.name.startswith('skin') else 'hair' if o.get('kind') == 'hair' else o.get('kind') or o.name.split('.')[0]
             # What the shader takes it for: skin, eye, hair, hard goods or cloth.
             m['rid'] = {'skin': 1.0, 'eyes': 0.75, 'hair': 0.5, 'eyebrows': 0.5, 'clothes': 0.25, 'belt': 0.25, 'baldric': 0.25, 'buttons': 0.25}.get(t, 0.0)
             if 'beard' in m.name or 'moust' in m.name: m['rid'] = 0.5
@@ -842,14 +869,16 @@ def make(name, spec, rig):
         for li in p.loop_indices: uv.data[li].uv *= k
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin=0.003, margin_method='FRACTION'); bpy.ops.object.mode_set(mode='OBJECT')
     im = bake(o, name)
-    orm = im['orm']; ao = np.clip(im['ao'], 0, 1)[..., None]; ao = np.where(np.abs(orm[..., :1] - 0.75) < 0.1, np.maximum(ao, 0.9), ao); col = im['color'] * (0.42 + 0.58 * ao); alpha = np.where(im['alpha'] > 0.42, 1.0 - 0.45 * np.clip(im['orm'][..., 2], 0, 1), im['alpha'] * 0.9)[..., None]
+    orm = im['orm']; ao = np.clip(im['ao'], 0, 1)[..., None]; ao = np.where(np.abs(orm[..., :1] - 0.75) < 0.1, np.maximum(ao, 0.9), ao); ao = np.where(orm[..., :1] > 0.4, np.maximum(ao, 0.78), ao) if loose else ao; # no shadow from a hat that may not be there
+    col = im['color'] * (0.42 + 0.58 * ao); alpha = np.where(im['alpha'] > 0.42, 1.0 - 0.45 * np.clip(im['orm'][..., 2], 0, 1), im['alpha'] * 0.9)[..., None]
     tmp = os.path.join(OUT, f'.{name}.webp'); imgs = [save_img(np.concatenate([col, alpha], 2), 2048 if spec.get('hero') else 1024, 84, tmp), save_img(im['normal'], 1024, 80, tmp), save_img(orm, 512, 80, tmp)]
-    names, parent, G = rig; lods = {}; tris = {}
-    for lod, cap in (('lod0', spec.get('tris', 11000)), ('lod1', 2400)):
+    names, parent, G = rig; lods = {}; tris = {}; tags = b''
+    for lod, cap in (('lod0', spec.get('tris', 11000) + (2600 if loose else 0)), ('lod1', 2900 if loose else 2400)):
         c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c); n = sum(len(p.vertices) - 2 for p in c.data.polygons)
         if n > cap: bpy.context.view_layer.objects.active = c; m = c.modifiers.new('d', 'DECIMATE'); m.ratio = cap / n; bpy.ops.object.modifier_apply(modifier='d')
-        P, N, U, W, I = arrays(c); P2, N2, J, W4, D, true = rebind(B, P, N, W, names, parent, G); lods[lod] = (P2, N2, U, J, W4, I); tris[lod] = len(I) // 3; bpy.data.objects.remove(c)
+        P, N, U, W, I = arrays(c); tags += bytes(list(c['tags'])); P2, N2, J, W4, D, true = rebind(B, P, N, W, names, parent, G); lods[lod] = (P2, N2, U, J, W4, I); tris[lod] = len(I) // 3; bpy.data.objects.remove(c)
     path = os.path.join(OUT, name + '.glb'); write_glb(path, lods, imgs, names, parent, G, D)
+    open(os.path.join(OUT, name + '.tag'), 'wb').write(tags)
     ix = os.path.join(OUT, 'index.json'); idx = json.load(open(ix)) if os.path.exists(ix) else {}
     idx[name] = {'scale': round(true, 4), 'height': round(float(lods['lod0'][0][:, 1].max() * true), 3), 'female': spec['body']['gender'] < 0.5}; json.dump(dict(sorted(idx.items())), open(ix, 'w'), indent=1)
     print('@@', name, tris, f'{os.path.getsize(path) / 1024:.0f} KiB', f'height {lods["lod0"][0][:, 1].max():.2f}', flush=True)

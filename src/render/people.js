@@ -55,6 +55,9 @@ const lib = { scene: null, index: null, people: new Map(), loading: null };
 // Family likeness: one number per person, 0.9 to just under 1, stirred into six face shapes
 // and the tone of skin and hair. Exactly 1 leaves the sculpted face alone (the captain's).
 export const KIN = [10, 73.1, 317.3, 97.9, 211.7, 463.9];
+// The same number settles who goes bareheaded and who is shaven, bearded or moustached.
+// Parts nobody wears are folded to a point (tags come from build-world-people.py).
+const LOOK = ['577.3', '739.1'], BARE = '0.36';
 const KIN_MULT = KIN.map((k) => k.toFixed(1)).join(',');
 export const kinOf = (person, seed) => (person === 'captain' ? 1 : 0.9 + ((Math.imul(seed ^ (seed >>> 13), 1540483477) >>> 8) % 9973) / 99800);
 const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
@@ -96,6 +99,17 @@ if (vertexInputs.bakedVertexAnimationSettingsInstanced.w<8388607.0) {ks=1.0;}
 if (ks<0.9999) {let kc: i32=i32(uniforms.gaDye.w+0.5);var km: array<f32,6>=array<f32,6>(${KIN_MULT});
 for (var k: i32=0;k<6;k++) {let ki: i32=i32(vertexInputs.vertexIndex)+(k+4)*kc;
 positionUpdated+=(textureLoad(gaFaceTex,vec2i(ki&255,ki>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*(fract((ks-0.9)*km[k])*3.0-1.5);}}}
+{var pk: f32=uniforms.gaKin.x;var pr: i32=4;
+#if defined(INSTANCES) && defined(INSTANCESCOLOR)
+pk=vertexInputs.instanceColor.a;
+#endif
+#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+if (vertexInputs.bakedVertexAnimationSettingsInstanced.w<8388607.0) {pr=10;}
+#endif
+let pi: i32=i32(vertexInputs.vertexIndex)+pr*i32(uniforms.gaDye.w+0.5);let part: i32=i32(textureLoad(gaFaceTex,vec2i(pi&255,pi>>8u),0).w*255.0+0.5)-128;
+if (part>0) {var hat: bool=true;var chin: i32=3;
+if (pk<0.9999) {hat=fract((pk-0.9)*${LOOK[0]})>=${BARE};let grow: f32=fract((pk-0.9)*${LOOK[1]});chin=select(select(4,3,grow<0.72),0,grow<0.40);}
+if ((part==1&&!hat)||(part==2&&hat)||(part>2&&part!=chin)) {positionUpdated=vec3f(0.0,1.6,0.0);}}}
 #endif
 `, CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 #ifdef GAFACE
@@ -130,6 +144,17 @@ if (bakedVertexAnimationSettingsInstanced.w<8388607.0) ks=1.0;
 if (ks<0.9999) {int kc=int(gaDye.w+0.5);float km[6]=float[6](${KIN_MULT});
 for (int k=0;k<6;k++) {int ki=gl_VertexID+(k+4)*kc;
 positionUpdated+=(texelFetch(gaFaceTex,ivec2(ki&255,ki>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*(fract((ks-0.9)*km[k])*3.0-1.5);}}}
+{float pk=gaKin.x;int pr=4;
+#if defined(INSTANCES) && defined(INSTANCESCOLOR)
+pk=instanceColor.a;
+#endif
+#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+if (bakedVertexAnimationSettingsInstanced.w<8388607.0) pr=10;
+#endif
+int pi=gl_VertexID+pr*int(gaDye.w+0.5);int part=int(texelFetch(gaFaceTex,ivec2(pi&255,pi>>8),0).w*255.0+0.5)-128;
+if (part>0) {bool hat=true;int chin=3;
+if (pk<0.9999) {hat=fract((pk-0.9)*${LOOK[0]})>=${BARE};float grow=fract((pk-0.9)*${LOOK[1]});chin=grow<0.40?0:grow<0.72?3:4;}
+if ((part==1&&!hat)||(part==2&&hat)||(part>2&&part!=chin)) positionUpdated=vec3(0.0,1.6,0.0);}}
 #endif
 `, CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 #ifdef GAFACE
@@ -233,9 +258,9 @@ export async function loadPeople(scene) {
       const c = await LoadAssetContainerAsync(`${BASE}${name}.glb`, scene, { pluginExtension: '.glb' });
       const mat = dress(c.materials[0]), fc = faces?.people[name], head = c.meshes.find((m) => m.name.startsWith('lod0'));
       if (fc && shapes && head?.getTotalVertices() === fc.count) {
-        const rows = Math.ceil(fc.count * 10 / 256), px = new Uint8Array(rows * 1024).fill(128), src = new Int8Array(shapes, fc.offset, fc.count * 16);
+        const rows = Math.ceil((fc.count * 10 + (fc.far || 0)) / 256), px = new Uint8Array(rows * 1024).fill(128), src = new Int8Array(shapes, fc.offset, fc.count * 16);
         for (let i = 0; i < src.length; i++) px[i] = src[i] + 128;
-        if (kin) { const own = new Int8Array(kin, fc.offset * 1.5, fc.count * 24); for (let i = 0; i < own.length; i++) px[src.length + i] = own[i] + 128; }
+        if (kin) { const own = new Int8Array(kin, fc.kin, fc.count * 24 + fc.far * 4); for (let i = 0; i < own.length; i++) px[src.length + i] = own[i] + 128; }
         const tex = RawTexture.CreateRGBATexture(px, 256, rows, scene, false, false, Texture.NEAREST_NEAREST); tex.name = `face_${name}`; mat.dyePlugin.face = { tex, count: fc.count };
         mat.dyePlugin.markAllDefinesAsDirty?.(); mat.markDirty?.(true);
       }

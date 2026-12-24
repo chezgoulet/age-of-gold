@@ -5,8 +5,8 @@
   "female": false
  },
  "boy": {
-  "scale": 0.7665,
-  "height": 1.428,
+  "scale": 0.7631,
+  "height": 1.422,
   "female": false
  },
  "buccaneer": {
@@ -31,7 +31,7 @@
  },
  "docker": {
   "scale": 1.1036,
-  "height": 1.95,
+  "height": 1.954,
   "female": false
  },
  "fisher": {
@@ -51,7 +51,7 @@
  },
  "girl": {
   "scale": 0.7321,
-  "height": 1.32,
+  "height": 1.324,
   "female": true
  },
  "goodwife": {
@@ -86,7 +86,7 @@
  },
  "market": {
   "scale": 0.906,
-  "height": 1.685,
+  "height": 1.687,
   "female": true
  },
  "merchant": {
@@ -96,7 +96,7 @@
  },
  "pirate": {
   "scale": 1.0561,
-  "height": 1.86,
+  "height": 1.863,
   "female": false
  },
  "publican": {
@@ -111,12 +111,12 @@
  },
  "smith": {
   "scale": 1.0788,
-  "height": 1.907,
+  "height": 1.912,
   "female": false
  },
  "soldier": {
-  "scale": 1.0241,
-  "height": 1.846,
+  "scale": 1.0228,
+  "height": 1.843,
   "female": false
  },
  "topman": {

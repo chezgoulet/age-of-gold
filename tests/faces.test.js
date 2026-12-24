@@ -21,11 +21,17 @@ describe('faces', () => {
   });
   it('gives people who share a body different features, always the same ones', () => {
     const { people, kin } = JSON.parse(fs.readFileSync(`${DIR}faces.json`)), own = zlib.gunzipSync(fs.readFileSync(`${DIR}kin.bin`)), all = Object.values(people);
-    expect(kin.length).toBe(KIN.length); expect(own.length).toBe(all.reduce((n, p) => n + p.count, 0) * 4 * KIN.length);
+    expect(kin.length).toBe(KIN.length); expect(own.length).toBe(all.reduce((n, p) => n + p.count * 4 * KIN.length + p.far * 4, 0));
     const ks = Array.from({ length: 60 }, (_, i) => Math.fround(kinOf('sailor', hashSeed(`man${i}`)))); expect(new Set(ks).size).toBeGreaterThan(55);
     for (const k of ks) { expect(k).toBeGreaterThanOrEqual(0.8999); expect(k).toBeLessThan(0.9999); }
     for (const m of KIN) { const w = ks.map((k) => ((k - 0.9) * m) % 1); expect(Math.max(...w) - Math.min(...w)).toBeGreaterThan(0.7); }
     expect(kinOf('sailor', 7)).toBe(kinOf('sailor', 7)); expect(kinOf('captain', 7)).toBe(1);
+  });
+  it('marks hats, beards and what a hat hides, near and far', () => {
+    const { people } = JSON.parse(fs.readFileSync(`${DIR}faces.json`)), own = zlib.gunzipSync(fs.readFileSync(`${DIR}kin.bin`));
+    const tags = (p) => { const near = new Set(), far = new Set(); for (let i = 0; i < p.count; i++) near.add(own[p.kin + i * 4 + 3]); for (let i = 0; i < p.far; i++) far.add(own[p.kin + p.count * 24 + i * 4 + 3]); return [near, far]; };
+    for (const n of ['sailor', 'docker', 'topman', 'merchant', 'gentleman', 'pirate', 'maid', 'lady']) for (const t of tags(people[n])) { expect(t.has(0), n).toBe(true); expect(t.has(1), `${n} hat`).toBe(true); expect(t.has(2), `${n} crown`).toBe(true); }
+    expect(tags(people.sailor)[0].has(3)).toBe(true); expect(tags(people.sailor)[0].has(4)).toBe(true); expect([...tags(people.captain)[0]]).toEqual([0]);
   });
   it('closes the lips on m, b and p and opens them on vowels', () => {
     expect(viseme('M')).toBe(0); expect(viseme('p')).toBe(0); expect(viseme('a')).toBeGreaterThan(0.5);

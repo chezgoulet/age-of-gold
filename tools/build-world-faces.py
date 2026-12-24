@@ -7,7 +7,8 @@ Rebuilds each body, reads MakeHuman's CC0 expression units (jaw, eyelids, smile,
 brows) and carries their offsets onto the finished lod0 mesh, beards included.
 Writes faces.bin: per person, one signed RGBA8 row set per shape, indexed by
 vertex, plus faces.json with offsets. kin.bin (gzip) holds the family shapes the
-same way: nose, jaw, chin, cheeks and mouth, mixed per person so no two are twins. The first shape's alpha says how freely a
+same way: nose, jaw, chin, cheeks and mouth, mixed per person so no two are twins, with the
+parts a person may go without (hat, beard) marked in alpha. The first shape's alpha says how freely a
 vertex hangs: coat skirts and gowns, not breeches. Models and textures are left alone.
 """
 import sys, os, json, gzip, struct
@@ -96,6 +97,7 @@ for name, spec in g['CAST'].items():
         for u, v in ((f'thigh_{s}', f'calf_{s}'), (f'calf_{s}', f'foot_{s}')):
             ax = jp[v] - jp[u]; t = np.clip(((P - jp[u]) @ ax) / (ax @ ax), 0, 1); R = np.minimum(R, np.linalg.norm(P - (jp[u] + t[:, None] * ax), axis=1) / fit)
     top = jp['pelvis'][1]; depth = np.clip((top - P[:, 1]) / (top - jp['calf_l'][1]), 0, 1); free = np.clip((R - 0.095) / 0.055, 0, 1); hang = np.where(armed, 0, depth ** 1.4 * free * free * (3 - 2 * free))
-    q[0, :, 3] = np.round(hang * 127); table[name] = {'offset': len(out), 'count': len(P)}; kin += q[4:].tobytes(); out += q[:4].tobytes()
+    q[0, :, 3] = np.round(hang * 127); tag = np.frombuffer(open(os.path.join(DIR, name + '.tag'), 'rb').read(), np.uint8); far = np.zeros((len(tag) - len(P), 4), np.int8); far[:, 3] = tag[len(P):]; q[4, :, 3] = tag[:len(P)] # what may be left off, for the near body and the far one
+    table[name] = {'offset': len(out), 'count': len(P), 'far': len(far), 'kin': len(kin)}; kin += q[4:].tobytes() + far.tobytes(); out += q[:4].tobytes()
     print('@@', name, len(P), 'cloth', int((hang > 0.3).sum()), 'eyes', int(eye.sum()), 'max mm', [round(float(np.linalg.norm(D[s], axis=1).max() * 1000 / fit), 1) for s in range(M)], flush=True)
 open(os.path.join(DIR, 'faces.bin'), 'wb').write(out); open(os.path.join(DIR, 'kin.bin'), 'wb').write(gzip.compress(bytes(kin), 9)); json.dump({'range': RANGE, 'kin': list(KIN), 'people': table}, open(os.path.join(DIR, 'faces.json'), 'w'), indent=1)
