@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { sailFoe, bears, reloadTime, wouldRun, ESCAPE_RANGE } from '../src/sim/seafight.js';
+import { sailFoe, bears, reloadTime, wouldRun, ESCAPE_RANGE, drawnClear } from '../src/sim/seafight.js';
 import { resolveBroadside } from '../src/sim/combat.js';
 import { SHIP_BY_ID } from '../src/sim/content.js';
 import { RNG } from '../src/core/rng.js';
@@ -44,5 +44,16 @@ describe('ships in battle', () => {
   it('keep off the land', () => {
     const e = ship('brig', 0, 0, 0, 'navy'), foe = ship('sloop', 0, 300, 0, 'pirate'), rng = new RNG(5), shoal = (x, z) => Math.hypot(x, z - 150) < 60; let bad = 0; foe.speed = 0;
     for (let i = 0; i < 900; i++) { sailFoe(e, foe, 0.1, { wind: { dir: Math.PI, speed: 14 }, skill: 0.5, rng, shoal }); bad += shoal(e.x, e.z); } expect(bad).toBe(0);
+  });
+});
+
+describe('breaking off', () => {
+  it('ends the fight for a captain who outruns her, and only for him', () => {
+    const run = (speed) => { const c = {}; let d = 500; for (let t = 0; t < 120; t += 0.05) { d += speed * 0.05; if (drawnClear(c, d, 0.05)) return { t, d }; } return null; };
+    const slow = run(3); expect(slow.d).toBeGreaterThan(ESCAPE_RANGE); expect(slow.t).toBeGreaterThan(40);
+    expect(run(-2)).toBeNull(); expect(run(0)).toBeNull();
+  });
+  it('does not mistake two ships closing from far off for a chase given up', () => {
+    const c = {}; let d = 780, gone = false; for (let t = 0; t < 60 && d > 100; t += 0.05) { d -= 6 * 0.05; gone ||= drawnClear(c, d, 0.05); } expect(gone).toBe(false);
   });
 });

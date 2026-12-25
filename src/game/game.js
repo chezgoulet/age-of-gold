@@ -85,7 +85,7 @@ import { SeaGuns } from './seaguns.js';
 import { DeckFight, mettleOf } from '../sim/deckfight.js';
 import { battery } from '../sim/gunnery.js';
 import { lightWindows } from '../render/architecture.js';
-import { sailFoe, captainSkill, bears, reloadTime, ESCAPE_RANGE } from '../sim/seafight.js';
+import { sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
 import { resolveBroadside, deedWorth, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
@@ -726,9 +726,6 @@ export class Game {
     this.cleanupDuel?.();
   }
 
-  checkQuestTargetDefeated(enemy) {
-    notifyQuest(this.world, 'shipDefeated', { entityId: enemy.id });
-  }
 
   /** Lamps are lit at sundown, well before the watch calls it night. */
   lampLit() { const h = this.world.time.hour; return h < 6.4 || h >= 17.2 || this.world.weather.storm > 0.6; }
@@ -841,7 +838,7 @@ export class Game {
 
     // Combat.
     const enemies = nearbyShips(w, 900);
-    this.nearbyEnemy = enemies.find((e) => this.isEnemyEntity(e)) || null;
+    this.nearbyEnemy = enemies.find((e) => this.isEnemyEntity(e) && !this.leftAstern(e)) || null;
     if (this.nearbyEnemy) {
       const d = Math.hypot(this.nearbyEnemy.x - this.body.x, this.nearbyEnemy.z - this.body.z);
       if (d < 780 && this.mode === 'sail' && !(w.ai.encounterCooldown > 0)) {
@@ -1078,7 +1075,7 @@ export class Game {
     this.ui.setControls(this.controlsHint());
     if (entity.ai) entity.ai.wasOn = entity.ai.mode === 'chase' ? entity.ai.foe : null;
     entity.engaged = true; entity.inFight = true; entity.fleeing = false; entity.plan = null; entity.way = entity.speed || 0;
-    this._battleLog = []; this._battleLost = 0; this.fleetOrder = 'engage';
+    this._battleLog = []; this._battleLost = 0; this.fleetOrder = 'engage'; this._clear = { t: 0 };
     this.replay = new BattleReplay({
       playerName: this.world.ship.name, enemyName: entity.name,
       playerClass: this.world.ship.classId, enemyClass: entity.shipClass || entity.classId,
@@ -1142,6 +1139,17 @@ export class Game {
       enemy, fleet: this.consorts.ships,
     });
     if (enemy.fleeing && dist > ESCAPE_RANGE && this.mode === 'battle') { this.ui.toast(`${enemy.name} shows you her heels and is gone.`, 'bad', 5000); this.exitBattle(false); }
+    else if (!paused && this.mode === 'battle') this.breakOff(enemy, dist, dt);
+  }
+
+  /** Outrun her, and the fight is over. */
+  breakOff(enemy, dist, dt) {
+    const c = (this._clear ||= { t: 0 }), gone = drawnClear(c, dist, dt);
+    const near = c.t > 0.5 && !gone; if (near !== !!c.told) { c.told = near; this.ui.prompt(near ? `<b>Drawing clear of ${enemy.name}</b> · hold your course` : null); }
+    if (!gone) return;
+    enemy.shookOff = this.world.time.totalDays + HEELS.peace / TIME.secondsPerDay; if (enemy.ai) { enemy.ai.mode = 'patrol'; enemy.ai.timer = 30; }
+    this.ui.toast(`You have shown ${enemy.name} your heels.`, 'good', 5000); this.replay?.event('flee', 'You break off and run'); this.exitBattle(false);
+    this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, 30);
   }
 
   setShot(type) {
@@ -1166,8 +1174,7 @@ export class Game {
     this.ui.toast(res.hits ? `${res.hits} of ${shots} home: ${res.damage} damage${res.crew ? `, ${res.crew} crew down` : ''}` : 'Every ball in the sea. Hold the guns until the deck comes level.', res.hits ? 'good' : 'bad', 2200);
     if (res.alight) this.ui.toast(`${enemy.name} is alight!`, 'gold', 2600);
     this.replay?.event('broadside', `${type} broadside: ${res.hits} hits, ${res.damage} damage`);
-    if (res.sunk || enemy.hull <= 0) this.onEnemyDefeated(enemy, false);
-    this.checkQuestTargetDefeated(enemy);
+    if (res.sunk || enemy.hull <= 0) this.onEnemyDefeated(enemy, false); // and only then is a commission on her head earned
   }
   /** Her broadside has arrived. */
   struckBy(enemy, res, type, shots) {
@@ -1465,6 +1472,9 @@ export class Game {
     const f = this.boardContext?.fight; if (!f || this.duelContext?.context !== 'boarding') return; const k = { enemyHit: 0.7, parried: 0.9, riposte: 0.6, pistol: ev.fired ? 3 : 0, crate: ev.connected ? 2 : 0, swing: ev.connected ? 4 : 0, taunt: 1.5 }[ev.type];
     if (k) f.captain(0, k); if (ev.type === 'hit' || ev.type === 'smashed') f.captain(1, 1.8); if (ev.type === 'raiderHit') f.captain(1, 1); if (ev.type === 'raiderMet' && ev.how === 'beaten') f.raiderDown();
   }
+
+  /** She was outrun a little while ago, and is still too far off to try again. */
+  leftAstern(e) { return e.kind !== 'nemesis' && e.shookOff > this.world.time.totalDays && Math.hypot(e.x - this.body.x, e.z - this.body.z) > 380; }
 
   isEnemyEntity(e) {
     const w = this.world;
