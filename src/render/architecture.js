@@ -25,12 +25,16 @@ class Weathered extends MaterialPluginBase {
   constructor(material, slot, kind = '') { super(material, 'GaWeathered', 150, { GAWEATHERED: false, GACANVAS: false, GARUST: false, GAHOLED: false, GALEAF: false }, true, true); this.slot = slot; this.kind = kind; }
   getClassName() { return 'Weathered'; }
   getUniforms() { return { ubo: [{ name: 'gwHole', size: 4, type: 'vec4', arraySize: HOLES }, { name: 'gwHoles', size: 4, type: 'vec4' }], fragment: `uniform vec4 gwHole[${HOLES}]; uniform vec4 gwHoles;` }; }
-  bindForSubMesh(ubo) { ubo.updateFloat4('gwHoles', holeCount, 0, 0, 0); ubo.updateArray('gwHole', holes); }
+  bindForSubMesh(ubo, scene) { ubo.updateFloat4('gwHoles', holeCount, scene.__gaWet || 0, 0, 0); ubo.updateArray('gwHole', holes); }
   prepareDefines(d) { d.GAWEATHERED = this.slot !== 'glass'; d.GAHOLED = cut && this.kind !== 'ruin'; d.GALEAF = this.kind === 'leaf'; d.GACANVAS = this.slot === 'cloth'; d.GARUST = this.slot === 'iron'; }
   getCustomCode(type) {
     return type === 'vertex' ? null : {
-      CUSTOM_FRAGMENT_DEFINITIONS: `float gwHash(vec2 p) { p = fract(mod(p, 289.0) * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+      CUSTOM_FRAGMENT_DEFINITIONS: `float gwSoak = 0.0; float gwHash(vec2 p) { p = fract(mod(p, 289.0) * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float gwNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gwHash(i), gwHash(i + vec2(1.0, 0.0)), f.x), mix(gwHash(i + vec2(0.0, 1.0)), gwHash(i + vec2(1.0, 1.0)), f.x), f.y); }`,
+      CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `
+      #ifdef GAWEATHERED
+      metallicRoughness.g = mix(metallicRoughness.g, min(metallicRoughness.g, 0.36), gwSoak);
+      #endif`,
       CUSTOM_FRAGMENT_UPDATE_ALBEDO: `float gwSoot = 0.0; float gwRaw = 0.0;
       #ifdef GAHOLED
       if (gwHoles.x > 0.5) {
@@ -61,6 +65,8 @@ class Weathered extends MaterialPluginBase {
         #ifdef GARUST
         w = mix(surfaceAlbedo, vec3(0.17, 0.075, 0.032), smoothstep(0.5, 0.82, b * 0.6 + c * 0.4) * 0.6) * mix(0.8, 1.2, a);
         #endif
+        // Rain runs down a wall in tongues from the top, and lies on anything level.
+        float soak = gwHoles.y * mix(0.45 + 0.55 * smoothstep(0.30, 0.62, gwNoise(vec2(u.x * 1.1, u.y * 0.12)) + 0.12), 1.0, flat1); w *= mix(1.0, 0.62, soak); gwSoak = soak * mix(0.7, 1.0, flat1);
         surfaceAlbedo = w;
       }
       #endif

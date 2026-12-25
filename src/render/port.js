@@ -453,7 +453,7 @@ export function* distantIslandSteps(scene, port) {
   // The same buildings that stand ashore, at reduced detail, so nothing pops.
   const prof = townProfile(port);
   const town = new TransformNode(`farTown_${port.id}`, scene); town.parent = root;
-  yield* architectureSteps(scene, layout, town, { wealth: prof.wealth, defense: prof.defense, detail: 0 });
+  const arch = yield* architectureSteps(scene, layout, town, { wealth: prof.wealth, defense: prof.defense, detail: 0, breach: port.breach || 0 });
   buildHarbour(scene, layout, town, { detail: 0 }); yield;
   const shore = buildShore(scene, layout, root, { detail: 0 }); yield;
   const flora = yield* foliageSteps(scene, yield* plantSteps(layout, { distant: true }), root, { distant: true });
@@ -464,6 +464,8 @@ export function* distantIslandSteps(scene, port) {
     // Houses are a pixel or two beyond this; the painted ground carries the town.
     setDistance(d) { const near = d < 1700; if (town.isEnabled(false) !== near) town.setEnabled(near); if (near) shore.update(scene.getEngine().getDeltaTime() / 1000); },
     position: port,
+    /** The state of the fort's walls, for those who pass by sea. */
+    breachFort(level) { for (const f of arch?.forts || []) if (f.breach !== level) for (const m of f.set(level)) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); } },
     dispose() { root.dispose(false, false); },
   };
 }

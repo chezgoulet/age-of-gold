@@ -6,6 +6,7 @@ import { SHIP_BY_ID } from '../sim/content.js';
 import { sailFoe, bears, reloadTime } from '../sim/seafight.js';
 import { gunsLeft, resolveBroadside } from '../sim/combat.js';
 import { inCompany } from '../sim/company.js';
+import { minding, sailShown } from '../sim/topmen.js';
 import { SHIP } from '../sim/config.js';
 import { clamp } from '../core/rng.js';
 
@@ -51,11 +52,14 @@ export class Consorts {
       if (battle && this.line.includes(e)) this.fight(e, v, battle, dt, shoal(e)); else keepStation(e, lead, i, dt, shoal(e));
       this.clearView(e, dt); this.fend(e, i, ships);
       const cls = SHIP_BY_ID.get(e.classId) || { draft: 1 }, t = performance.now() / 1000 + i * 3.1;
-      ride(v, cls, e, dt, g.ocean, w.weather, body.sailState === 0 && !battle ? 0 : 0.85);
-      v.update?.(dt, { time: t, sailState: body.sailState === 0 && !battle ? 0 : 2, windDir: w.weather.windDir, windSpeed: w.weather.windSpeed });
+      if (dt > 0) minding(e, w.weather, dt);
+      ride(v, cls, e, dt, g.ocean, w.weather, body.sailState === 0 && !battle ? 0 : 0.85 * (e.canvas ?? 1));
+      v.update?.(dt, { time: t, sailState: this.sail(e, battle), windDir: w.weather.windDir, windSpeed: w.weather.windSpeed });
       g.naval.wounds(v, e.hull / Math.max(1, e.hullMax), dt); v.setSailDamage?.(e.sails ?? 1);
     });
   }
+  /** She furls with the captain, and otherwise judges the wind for herself. */
+  sail(e, battle) { return this.g.body.sailState === 0 && !battle ? 0 : sailShown(e); }
   /** Keep hulls out of one another. */
   fend(e, i, ships) {
     const L = SHIP_BY_ID.get(e.classId)?.length || 24;

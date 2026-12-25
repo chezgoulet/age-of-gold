@@ -16,8 +16,10 @@ import { gallery, canvasUrl } from './gallery.js';
 import { planHunt } from '../sim/hunt.js';
 import { danceAt, DANCES, LEAD_IN } from '../sim/dance.js';
 import { planRuin, FLANK, GAP } from '../sim/ruins.js';
-import { planAscent, Ascent, TOP } from '../sim/ascent.js';
-import { carveStair, dressAscent, ledgeGreen } from './ascent.js';
+import { planAscent, Ascent, shapeOf } from '../sim/ascent.js';
+import { dressAscent, ledgeGreen } from './ascent.js';
+import { Mason } from './masonry.js';
+import { lookOf, layCity, groundsOf, clearOf, sink, stepsAt, hearthsOf, rooted, glyphTextures } from './cities.js';
 import { Wilds } from './wilds.js';
 import { country } from '../sim/wilds.js';
 
@@ -29,11 +31,11 @@ const FAR = -4000;
 export const wildTerrain = (id, plateau) => ({ ...terrainParams({ id, size: 1, lat: 17, lon: -85 }), plateau });
 const WOOD = /palm|tree|banana|pine|divi|mangrove|cotton|cedar|mahog/;
 /** An uninhabited island. `plan` and `buildings` keep the forest off clearings. */
-function wildIsland(scene, id, origin, { plateau, plan, buildings = [], rocks = [], density = 1, keep = () => true, extra = () => [] }) {
+function wildIsland(scene, id, origin, { plateau, plan, buildings = [], rocks = [], density = 1, keep = () => true, extra = () => [], clear = [], dig = null }) {
   const root = new TransformNode(`wild_${id}`, scene); root.position.copyFrom(origin);
   const terra = wildTerrain(id, plateau);
-  const layout = { portId: id, terra, islandRadius: terra.islandRadius, plateau, buildings, rocks, seaStacks: [], paths: [], plan: { squares: [], streets: [], trees: [], dirt: true, ...plan } };
-  const mask = paintTownMask(scene, layout), terrain = buildTerrain(scene, layout, { mask }); terrain.parent = root;
+  const layout = { portId: id, terra, islandRadius: terra.islandRadius, plateau, buildings, rocks, clear, seaStacks: [], paths: [], plan: { squares: [], streets: [], trees: [], dirt: true, ...plan } };
+  const mask = paintTownMask(scene, layout), terrain = buildTerrain(scene, layout, { mask }); terrain.parent = root; dig?.(layout.grid, terrain);
   layout.heightAt = (x, z) => gridHeight(layout.grid, x, z);
   const planted = plantIsland(layout, { density }).filter(keep), flora = buildFoliage(scene, planted.concat(extra(planted, layout.heightAt)), root), trees = planted.filter((p) => WOOD.test(p.sp)).map((p) => ({ x: p.x, z: p.z })), bushes = planted.filter((p) => /shrub|scrub|sapling/.test(p.sp) && p.s > 0.45).map((p) => ({ x: p.x, z: p.z, r: 0.75 * p.s })); flora.freeze?.();
   if (rocksReady()) scatterRocks(scene, layout, root);
@@ -193,14 +195,11 @@ export function buildBallroom(scene, port, daughter) {
 }
 
 // ---- Lost cities ----
-// The ashlar scan is a warm brown; these lift it to limestone, basalt and granite.
-const STONE = { Maya: [1.35, 1.62, 2.0], Aztec: [0.6, 0.72, 0.88], Inca: [1.05, 1.32, 1.75] };
 const GLYPHS = ['jaguar', 'serpent', 'sun', 'moon', 'rain', 'maize'];
 
 // Each glyph is drawn as itself, so the carvings can be told apart in play.
 function carveGlyph(c, name) {
-  c.fillStyle = '#8d8570'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(${i % 2 ? '40,44,30' : '190,182,158'},.12)`; c.fillRect((i * 73) % 256, (i * 151) % 256, 5, 4); }
-  const cut = (draw) => { for (const [o, col, w] of [[3, 'rgba(225,215,190,.55)', 13], [0, '#2d2a20', 12]]) { c.save(); c.translate(o, o); c.strokeStyle = c.fillStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); draw(); c.restore(); } };
+  const cut = (draw) => { c.save(); c.strokeStyle = c.fillStyle = '#000'; c.lineWidth = 12; c.lineCap = c.lineJoin = 'round'; c.beginPath(); draw(); c.restore(); };
   cut(() => { c.roundRect(20, 20, 216, 216, 34); c.stroke(); });
   cut({
     sun: () => { c.arc(128, 128, 36, 0, TAU); c.stroke(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8; c.moveTo(128 + Math.cos(a) * 56, 128 + Math.sin(a) * 56); c.lineTo(128 + Math.cos(a) * 82, 128 + Math.sin(a) * 82); } c.stroke(); },
@@ -220,66 +219,32 @@ function sunDisc(k, x, y, z, e, R) {
 }
 
 export function buildRuinScene(scene, city, { quality = 'high', relicTaken = false } = {}) {
-  const r = new RNG(city.id, 'ruin'), S = STONE[city.culture] || STONE.Maya, inca = city.culture === 'Inca';
-  const PZ = -30, B = 36, walls = [], solid = (x, z, w, d) => walls.push({ x, z, w, d });
-  solid(0, PZ, B, B); solid(0, -6, 3, 1.6); for (const e of [-1, 1]) solid(e * 11, 4.6, 17, 2.2);
-  const traps = planRuin(city); for (const w of traps.walls) solid(w.x, w.z, w.w, w.d);
-  const columns = []; for (let i = 0; i < 5; i++) for (const e of [-1, 1]) { const c = { x: e * 7.4, z: [14, 18.4, 26.8, 31.7, 38.4][i], h: r.next() < 0.4 ? r.float(0.9, 2.6) : 5.2 }; columns.push(c); solid(c.x, c.z, 1.3, 1.3); }
+  const r = new RNG(city.id, 'ruin'), look = lookOf(city), S = [1, 1, 1], mason = () => new Mason(look, r), route = planAscent(city), shape = shapeOf(city);
+  const PZ = -10.5 - shape.foot, B = shape.out * 2 + 1.1, walls = groundsOf(city), solid = (x, z, w, d, h) => walls.push({ x, z, w, d, h });
+  solid(0, PZ, B, B); solid(0, -6, 3, 1.6, 1.3); for (const e of [-1, 1]) solid(e * 11, 4.6, 17, 2.2, 4.4);
+  const traps = planRuin(city); for (const w of traps.walls) solid(w.x, w.z, w.w, w.d, 3);
+  const columns = []; for (let i = 0; i < 5; i++) for (const e of [-1, 1]) { const c = { x: e * 7.4, z: [14, 18.4, 26.8, 31.7, 36.9][i], h: r.next() < 0.4 ? r.float(0.9, 2.6) : 5.2 }; columns.push(c); solid(c.x, c.z, 1.3, 1.3); }
   const stelae = GLYPHS.map((g, i) => { const e = i % 2 ? 1 : -1, s = { g, x: e * 12.4, z: [11, 20.8, 29][i >> 1], yaw: -e * Math.PI / 2 }; solid(s.x, s.z, 1.2, 2.2); return s; });
-  const trees = []; for (let i = 0; i < 400 && trees.length < 46; i++) { const a = r.float(0, TAU), d = r.float(16, 60), x = Math.cos(a) * d, z = Math.sin(a) * d; if (z > 47 || (Math.abs(x) < 15 && z > -12) || walls.some((o) => Math.abs(x - o.x) < o.w / 2 + 3 && Math.abs(z - o.z) < o.d / 2 + 3) || trees.some((q) => Math.hypot(q.x - x, q.z - z) < 4.6)) continue; trees.push({ x, z, bed: false }); }
-  const rocks = []; for (let i = 0; i < 26; i++) { const a = r.float(0, TAU), d = r.float(17, 52); const x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(x) > 14 && z < 46) rocks.push({ x, z, s: r.float(0.4, 1.5), yaw: r.float(0, 6), kind: r.int(0, 5) }); }
-  const route = planAscent(city), origin = new Vector3(FAR, 0, 3400), isle = wildIsland(scene, `city_${city.id}`, origin, { plateau: 62, rocks, buildings: walls, plan: { trees, squares: [{ x: 0, z: -5, w: 20, d: 14 }], streets: [{ x0: 0, z0: 48, x1: 0, z1: 6, w: 7 }], dirt: false }, extra: (_, h) => ledgeGreen(route, new RNG(city.id, 'ledges'), h(0, 0) - 0.3, PZ) });
-  const { root, heightAt } = isle, Y = heightAt(0, 0), k = new Kit(), tone = () => mul(S, r.float(0.72, 1.06)), mossy = () => mul([S[0] * 0.62, S[1] * 0.78, S[2] * 0.5], r.float(0.75, 1.1));
-  // Terraced pyramid, each course battered and faced with separate blocks.
-  k.place(0, Y - 0.3, PZ); const tiers = 7, th = 2.5;
-  for (let i = 0; i < tiers; i++) {
-    const s0 = B / 2 - i * 2.05, s1 = s0 - 0.55, y0 = i * th, y1 = y0 + th, n = Math.max(6, Math.round(s0 * 1.1));
-    for (let q = 0; q < 4; q++) { k.place(0, Y - 0.3, PZ, q); for (let c = 0; c < n; c++) for (let h = 0; h < 2; h++) {
-      const u0 = -1 + 2 * c / n, u1 = u0 + 2 / n - 0.004, a = h / 2, b = a + 0.49, A = s0 + (s1 - s0) * a, C = s0 + (s1 - s0) * b, j = r.float(-0.09, 0.05), t = r.next() < 0.2 + i * 0.03 ? mossy() : tone();
-      k.poly(r.next() < 0.04 ? 'rubble' : 'ashlar', [[u0 * A, y0 + a * th, A + j], [u1 * A, y0 + a * th, A + j], [u1 * C, y0 + b * th, C + j], [u0 * C, y0 + b * th, C + j]], [0, 0.2, 1], t);
-    } k.poly('rubble', [[-s1, y1, s1], [s1, y1, s1], [s1 - 1.7, y1 + 0.02, s1 - 1.7], [-s1 + 1.7, y1 + 0.02, s1 - 1.7]], [0, 1, 0], mossy()); }
-  }
-  k.place(0, Y - 0.3, PZ); const top = tiers * th;
-  for (let i = 0; i < tiers; i++) { const s0 = B / 2 - i * 2.05 - 0.14, s1 = s0 - 0.55; for (let q = 0; q < 4; q++) { k.place(0, Y - 0.3, PZ, q); k.poly('rubble', [[-s0, i * th, s0], [s0, i * th, s0], [s1, i * th + th, s1], [-s1, i * th + th, s1]], [0, 0.2, 1], mul(S, 0.16)); } } // earth and dark behind the joints
-  k.place(0, Y - 0.3, PZ); for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) k.box('ashlar', -4.2 + i * 1.7, top - 0.1, -4.2 + j * 1.7, 1.68, 0.2 + (i * 7 + j * 5) % 3 * 0.012, 1.68, r.next() < 0.35 ? mossy() : tone(), 'u');
-  carveStair(k, route, r, tone, mossy);
-  // Temple on the summit: three doorways and a roof comb.
-  const tw = 9.5, td = 5.4, tz = -0.6; for (const [x, w] of [[-4.2, 1.5], [-1.5, 1.3], [1.5, 1.3], [4.2, 1.5]]) k.box('ashlar', x, top + 1.6, tz + td / 2, w, 3.2, 0.9, tone());
-  k.box('ashlar', 0, top + 1.6, tz - td / 2, tw, 3.2, 0.9, tone()); for (const e of [-1, 1]) k.box('ashlar', e * tw / 2, top + 1.6, tz, 0.9, 3.2, td, tone());
-  k.box('coral', 0, top + 3.7, tz, tw + 1.3, 1, td + 1.5, tone()); k.box('ashlar', 0, top + 4.3, tz, tw + 1.8, 0.25, td + 2, mossy()); k.box('ashlar', 0, top + 0.05, tz, tw, 0.1, td, [0.08, 0.08, 0.07]);
-  if (!inca) for (let i = 0; i < 7; i++) k.box('coral', -3.9 + i * 1.3, top + 5.3 + (3 - Math.abs(i - 3)) * 0.3, tz, 0.95, 1.9 + (3 - Math.abs(i - 3)) * 0.6, 0.7, i % 2 ? mossy() : tone());
-  // The glyph wall and its gate across the avenue.
-  k.place(0, Y, 0); for (const e of [-1, 1]) for (let i = 0; i < 9; i++) { const w = 1.88, H = i > 6 ? r.float(1.4, 3) : r.float(4.1, 4.7), x = e * (3.4 + i * w); for (let y = 0; y < H; y += 0.75) k.box(r.next() < 0.2 ? 'rubble' : 'ashlar', x, y + 0.37, 4.6 + r.float(-0.05, 0.05), w - 0.02, 0.74, 1.7, r.next() < 0.3 ? mossy() : tone(), 'u'); }
-  for (const e of [-1, 1]) k.box('ashlar', e * 2.15, 2.4, 4.6, 1, 4.8, 2.3, tone(), 'u'); k.box('ashlar', 0, 5.15, 4.6, 6.2, 0.8, 2.4, tone()); k.box('coral', 0, 5.85, 4.6, 5, 0.6, 1.9, mossy());
-  for (const c of columns) { k.box('ashlar', c.x, 0.2, c.z, 1.7, 0.4, 1.7, mossy()); for (let y = 0.4; y < c.h; y += 0.8) k.cyl('ashlar', c.x + r.float(-0.05, 0.05), y, c.z, 0.56, 0.55, 0.78, 12, tone()); if (c.h > 5) k.box('coral', c.x, c.h + 0.5, c.z, 1.6, 0.45, 1.6, tone()); else for (let i = 0; i < 2; i++) { const x = c.x + Math.sign(c.x) * (1.6 + i * 0.9); k.beam('ashlar', [x, 0.42, c.z - 0.6 + i], [x + 0.3, 0.42, c.z + 0.3 + i], 0.95, mossy()); } }
-  k.box('ashlar', 0, 0.2, -6, 3.8, 0.4, 2.2, mossy()); k.box('coral', 0, 0.75, -6, 2.9, 0.75, 1.5, tone()); k.box('ashlar', 0, 1.2, -6, 3.3, 0.18, 1.9, tone());
-  for (const s of stelae) k.box('ashlar', s.x, 0.25, s.z, 1.5, 0.5, 2.6, mossy());
-  const fires = [[-4.6, 7.4], [4.6, 7.4], [-3.4, -6], [3.4, -6]]; for (const [x, z] of fires) { k.cyl('ashlar', x, 0, z, 0.34, 0.26, 1, 10, tone()); k.cyl('coral', x, 1, z, 0.3, 0.55, 0.3, 12, tone()); }
-  // The three gates: broken courses to either side, and what waits in the gap.
-  for (const w of traps.walls) {
-    const along = w.w > w.d, L = along ? w.w : w.d, n = Math.round(L / 1.5);
-    for (let i = 0; i < n; i++) { const u = -L / 2 + (i + 0.5) * L / n, inner = !along || Math.abs(w.x + u) < 6, H = inner ? 3 : r.float(1.6, 3.2); for (let y = 0; y < H - 0.1; y += 0.75) k.box(r.next() < 0.2 ? 'rubble' : 'ashlar', w.x + (along ? u : r.float(-0.03, 0.03)), y + 0.37, w.z + (along ? r.float(-0.04, 0.04) : u), along ? L / n - 0.02 : w.w, 0.74, along ? w.d : L / n - 0.02, r.next() < 0.35 ? mossy() : tone(), 'u'); }
-  }
-  for (const e of [-1, 1]) for (let i = 0; i < 4; i++) for (const y of [0.9, 1.35]) k.box('timber', e * (GAP - 0.01), y, 35.4 - i * 1.6, 0.05, 0.16, 0.16, [0.02, 0.02, 0.02]); // the holes the darts come from
-  for (const s of traps.stones) { for (const e of [-1, 1]) k.box('ashlar', e * 3.85, 3.4, s.z, 1.25, 6.8, 1.2, tone(), 'u'); k.box('ashlar', 0, 7.1, s.z, 9.4, 0.7, 1.4, mossy()); }
-  for (const f of traps.fires) for (let i = 0; i < 6; i++) { k.box('ashlar', -2.6 + i * 1.04, 0.05, f.z, 0.8, 0.16, 0.62, tone(), 'u'); k.box('timber', -2.6 + i * 1.04, 0.135, f.z, 0.5, 0.012, 0.3, [0.015, 0.012, 0.01]); }
-  k.build(scene, root, `ruin_${city.id}`);
-  const part = (name, x, y, z, draw) => { const n = new TransformNode(name, scene), q = new Kit(); n.parent = root; draw(q); q.build(scene, n, name); n.position.set(x, y, z); return n; };
+  const trees = []; for (let i = 0; i < 400 && trees.length < 46; i++) { const a = r.float(0, TAU), d = r.float(16, 60), x = Math.cos(a) * d, z = Math.sin(a) * d; if (z > 47 || (Math.abs(x) < 15 && z > -12) || (Math.abs(x) < 39 && z > -11 && z < 7.5) || walls.some((o) => Math.abs(x - o.x) < o.w / 2 + 3 && Math.abs(z - o.z) < o.d / 2 + 3) || trees.some((q) => Math.hypot(q.x - x, q.z - z) < 4.6)) continue; trees.push({ x, z, bed: false }); }
+  const rocks = []; for (let i = 0; i < 26; i++) { const a = r.float(0, TAU), d = r.float(17, 52); const x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(x) > 14 && z < 46 && !(z > -11 && z < 7) && !walls.some((o) => Math.abs(x - o.x) < o.w / 2 + 1.5 && Math.abs(z - o.z) < o.d / 2 + 1.5)) rocks.push({ x, z, s: r.float(0.4, 1.5), yaw: r.float(0, 6), kind: r.int(0, 5) }); }
+  const origin = new Vector3(FAR, 0, 3400), isle = wildIsland(scene, `city_${city.id}`, origin, { plateau: 62, rocks, buildings: walls, clear: clearOf(city), dig: (grid, mesh) => sink(city, grid, mesh), plan: { trees, squares: [{ x: 0, z: -5, w: 20, d: 14 }, ...[-1, 1].map((e) => ({ x: e * 26, z: -3, w: 21, d: 9 }))], streets: [{ x0: 0, z0: 48, x1: 0, z1: 6, w: 7 }], dirt: true }, extra: (_, h) => [...ledgeGreen(shape, route, new RNG(city.id, 'ledges'), h(0, 0) - 0.3, PZ, look.green), ...rooted(city, shape, h(0, 0), PZ)] });
+  const { root } = isle, Y = isle.heightAt(0, 0), cell = isle.layout.grid.cell, heightAt = (x, z) => stepsAt(city, cell, Y, x, z) ?? isle.heightAt(x, z), k = mason(), tone = () => mul(S, r.float(0.72, 1.06)), ascent = new Ascent(city, { relicTaken });
+  const fires = [[-4.6, 7.4], [4.6, 7.4], [-3.4, -6], [3.4, -6]]; layCity(k, { city, ascent, Y, PZ, columns, traps, fires, stelae, cell }); k.build(scene, root, `ruin_${city.id}`);
+  const part = (name, x, y, z, draw) => { const n = new TransformNode(name, scene), q = mason(); n.parent = root; draw(q); q.build(scene, n, name); n.position.set(x, y, z); return n; };
   const slabs = traps.slabs.map((s, i) => { // a loose slab stands proud, with a clean pale edge and no moss
     const y = Math.max(...[-0.7, 0.7].flatMap((u) => [-0.7, 0.7].map((v) => heightAt(s.x + u, s.z + v)))) + (s.trapped ? 0.07 : 0.015);
-    return { y, node: part(`slab${i}`, s.x, y, s.z, (q) => { const t = s.trapped ? mul(S, 1.12) : r.next() < 0.6 ? mossy() : mul(S, r.float(0.6, 0.78)); q.box('ashlar', 0, -0.15, 0, 1.52, 0.3, 1.52, t); if (s.trapped) for (const e of [-1, 1]) { q.box('coral', e * 0.5, 0.004, 0, 0.09, 0.02, 1.1, mul(S, 0.42)); q.box('coral', 0, 0.004, e * 0.5, 1.1, 0.02, 0.09, mul(S, 0.42)); } }) };
+    return { y, node: part(`slab${i}`, s.x, y, s.z, (q) => { const t = s.trapped ? mul(S, 1.12) : mul(S, r.float(0.6, 0.8)); q.box('ashlar', 0, -0.15, 0, 1.52, 0.3, 1.52, t); if (s.trapped) for (const e of [-1, 1]) { q.box('coral', e * 0.5, 0.004, 0, 0.09, 0.02, 1.1, mul(S, 0.42)); q.box('coral', 0, 0.004, e * 0.5, 1.1, 0.02, 0.09, mul(S, 0.42)); } }) };
   });
   const stones = traps.stones.map((s, i) => part(`stone${i}`, 0, Y + 6.8, s.z, (q) => { q.box('coral', 0, -5.35, 0, 1.7, 1.7, 0.9, mul(S, 0.62)); for (const e of [-1, 1]) { q.beam('cloth', [e * 0.5, 0, 0], [e * 0.6, -4.5, 0], 0.09, [0.4, 0.3, 0.18]); for (const v of [-0.45, 0.45]) q.beam('iron', [e * 0.85, -5.35 + v, 0], [e * 1.12, -5.35 + v, 0], 0.13, [0.35, 0.3, 0.26]); } for (const e of [-1, 1]) sunDisc(q, 0, -5.35, e * 0.46, e, 0.52); }));
   const jets = traps.fires.map((f, i) => part(`jet${i}`, 0, Y + 0.12, f.z, (q) => { for (let j = 0; j < 6; j++) for (let c = 0; c < 3; c++) q.cyl('flame', -2.6 + j * 1.04 + (c - 1) * 0.13, 0, (c % 2) * 0.12 - 0.05, 0.13, 0.015, 1.5 + ((j * 0.618 + c * 0.37) % 1) * 1.1, 7); }));
   const darts = part('darts', 0, Y + 1.1, 0, (q) => { for (let i = 0; i < 9; i++) q.beam('timber', [(i % 3) * 0.7, (i % 2) * 0.45 - 0.2, (i / 9 - 0.5) * 1.5], [(i % 3) * 0.7 + 0.55, (i % 2) * 0.45 - 0.2, (i / 9 - 0.5) * 1.5], 0.035, [1.6, 1.3, 0.9]); }); darts.setEnabled(false); let flight = null;
-  const gate = new TransformNode('gate', scene); gate.parent = root; const g = new Kit(); g.box('coral', 0, 2.35, 0, 3.4, 4.7, 0.55, mul(S, 0.72)); for (let i = 0; i < 3; i++) sunDisc(g, 0, 1.2 + i * 1.3, 0.29, 1, 0.42); g.build(scene, gate, 'gate'); gate.position.set(0, Y, 4.6);
+  const gate = new TransformNode('gate', scene); gate.parent = root; const g = mason(); g.block(0, 2.35, 0, 3.4, 4.7, 0.55, { tint: mul(S, 0.8), damp: 0.1 }); g.disc(city.id === 'xibalba' ? 'c' : city.id === 'ciudad_oro' ? 'd' : 'c', 0, 2.95, 0.3, 1.25, 0.12, 1, mul(S, 1.1)); for (let i = 0; i < 3; i++) sunDisc(g, (i - 1) * 0.95, 0.95, 0.29, 1, 0.3); g.build(scene, gate, 'gate'); gate.position.set(0, Y, 4.6);
   const glyphs = stelae.map((s, i) => {
-    const m = MeshBuilder.CreateBox(`glyph${i}`, { width: 1.9, height: 2.9, depth: 0.5 }, scene), tex = new DynamicTexture(`glyphTex_${s.g}`, 256, scene, true), mat = new Mat(`glyphMat_${s.g}`, scene);
-    { const c = tex.getContext(); c.translate(256, 256); c.rotate(Math.PI); carveGlyph(c, s.g); } tex.update(); // the face towards the avenue is the box's far one, mapped upside down
-    mat.diffuseTexture = tex; mat.roughness = 0.95; m.material = mat; m.parent = root; m.position.set(s.x, Y + 1.9, s.z); m.rotation.y = s.yaw; m.rotation.z = r.float(-0.04, 0.04); m.receiveShadows = true;
+    const m = MeshBuilder.CreateBox(`glyph${i}`, { width: 1.9, height: 2.9, depth: 0.5 }, scene), { a, n } = glyphTextures(scene, city.id, s.g, (c) => carveGlyph(c, s.g)), mat = new PBRMaterial(`glyphMat_${s.g}`, scene);
+    mat.albedoTexture = a; mat.bumpTexture = n; mat.metallic = 0; mat.roughness = 0.92; mat.environmentIntensity = 0.55; m.material = mat; m.parent = root; m.position.set(s.x, Y + 1.9, s.z); m.rotation.y = s.yaw; m.rotation.z = r.float(-0.04, 0.04); m.receiveShadows = true;
     return { mesh: m, glyph: s.g, material: mat };
   });
-  const fk = new Kit(); for (const [x, z] of fires) for (let i = 0; i < 5; i++) { const a = i * 1.26; fk.cyl('flame', x + Math.cos(a) * 0.16 * (i > 0), 1.2, z + Math.sin(a) * 0.16 * (i > 0), 0.1, 0.01, i ? 0.4 : 0.75, 6); } const flames = new TransformNode('flames', scene); flames.parent = root; flames.position.y = Y; fk.build(scene, flames, 'flames');
+  const fk = new Kit(); for (const [x, z, y = 0] of [...fires, ...hearthsOf(city, ascent, 0, PZ).map((h) => [h.x, h.z, h.y - 1.25])]) for (let i = 0; i < 5; i++) { const a = i * 1.26; fk.cyl('flame', x + Math.cos(a) * 0.16 * (i > 0), y + 1.2, z + Math.sin(a) * 0.16 * (i > 0), 0.1, 0.01, i ? 0.4 : 0.75, 6); } const flames = new TransformNode('flames', scene); flames.parent = root; flames.position.y = Y; fk.build(scene, flames, 'flames');
   if (propsReady()) { const f = new PropField(); f.add('chest', 0, Y + 1.29, -6, 0, 1); f.add('pot', 1.1, Y + 1.29, -5.8, 1, 0.8); f.add('bowl', -1.1, Y + 1.29, -5.8, 0, 1); f.build(scene, root, 'altar'); }
   const light = new PointLight('ruinLight', new Vector3(0, Y + 2.6, 1), scene); light.parent = root; light.intensity = 40; light.range = 26; light.diffuse = new Color3(1, 0.55, 0.22);
   const guardian = createCharacter(scene, { kind: 'guardian', name: 'guardian', scale: 1.35, color: '#3a4a3a' }); guardian.root.parent = root; guardian.setPosition(0, Y, 1.6); guardian.setRotation(0); guardian.setBaseState?.('swordIdle');
@@ -287,7 +252,9 @@ export function buildRuinScene(scene, city, { quality = 'high', relicTaken = fal
   const wilds = new Wilds(scene, root, { id: `city_${city.id}`, life: 'ruin', heightAt, quality, trees: isle.trees, bushes: isle.bushes, about: { x: 0, z: 26, r: 34 }, clear: [{ x: 0, z: 41, r: 8 }], open: (x, z) => !walled(x, z, 0.5) && (Math.abs(x) > 4.4 || z > 38) });
   /** Whether a body could run straight from one place to the other. */
   const clearRun = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5); for (let i = 0; i <= n; i++) if (walled(ax + (bx - ax) * i / n, az + (bz - az) * i / n, 0.35)) return false; return true; };
-  const ascent = new Ascent(city, { relicTaken }), climb = dressAscent(scene, root, { ascent, y: Y - 0.3, z: PZ, stone: S, r });
+  const climb = dressAscent(scene, root, { ascent, y: Y - 0.3, z: PZ, stone: S, r, kit: mason }), mass = ascent.mass.bind(ascent), TOP = ascent.top;
+  ascent.mass = (x, z) => walls.reduce((h, o) => (o.h > 0 && Math.abs(x - o.x) < o.w / 2 && Math.abs(z + PZ - o.z) < o.d / 2 ? Math.max(h, o.h + 0.3) : h), mass(x, z)); // the lens keeps out of every building
+  const hearths = hearthsOf(city, ascent, Y, PZ); let breath = 0;
   let open = 0;
   return {
     ascent, climb, summit: { x: 0, z: PZ, y: Y - 0.3 }, wilds, clearRun, root, origin, glyphs, guardian, light, flora: isle.flora, heightAt, layout: isle.layout, spawn: { x: 0, z: 41 }, stelae,
@@ -296,7 +263,7 @@ export function buildRuinScene(scene, city, { quality = 'high', relicTaken = fal
     resolve(p, status) {
       const shut = status === 'exploring' || status === 'puzzle' || status === 'beaten', all = shut ? [...walls, { x: 0, z: 4.6, w: 5, d: 2.2 }] : walls; let { x, z } = p;
       for (const o of all) { const a = o.w / 2 + 0.4, b = o.d / 2 + 0.4, dx = x - o.x, dz = z - o.z; if (Math.abs(dx) < a && Math.abs(dz) < b) { if (a - Math.abs(dx) < b - Math.abs(dz)) x = o.x + Math.sign(dx || 1) * a; else z = o.z + Math.sign(dz || 1) * b; } }
-      x = Math.max(-FLANK, Math.min(FLANK, x)); const d = Math.hypot(x, z); return d > 46 ? { x: x * 46 / d, z: z * 46 / d } : { x, z };
+      const side = z < 3.45 ? 37.4 : FLANK; x = Math.max(-side, Math.min(side, x)); const d = Math.hypot(x, z); return d > 46 ? { x: x * 46 / d, z: z * 46 / d } : { x, z };
     },
     /** Set every moving stone, slab and flame to where the traps say it is. */
     showTraps(dt, m, blow) {
@@ -313,7 +280,9 @@ export function buildRuinScene(scene, city, { quality = 'high', relicTaken = fal
       climb.update(dt, time); light.position.set(0, ascent.h > TOP / 2 ? Y + TOP + 2.2 : Y + 2.6, ascent.h > TOP / 2 ? PZ + 3.9 : 1);
       guardian.root.setEnabled(status !== 'cleared' && (open > 0.02)); flames.scaling.y = 1 + Math.sin(time * 11) * 0.07 + Math.sin(time * 17) * 0.05; light.intensity = 40 * (1 + Math.sin(time * 9) * 0.06); guardian.update(dt, 0);
     },
-    dispose() { wilds.dispose(); guardian.dispose?.(); light.dispose(); for (const q of glyphs) { q.material.diffuseTexture?.dispose(); q.material.dispose(); } root.dispose(false, false); },
+    /** Smoke from the fires that are still fed. */
+    smoke(dt, naval) { if (hearths.length && (breath -= dt) < 0) { breath = 0.35; for (const h of hearths) naval.smoulder(new Vector3(origin.x + h.x, h.y, origin.z + h.z)); } },
+    dispose() { wilds.dispose(); guardian.dispose?.(); light.dispose(); for (const q of glyphs) { q.material.albedoTexture.dispose(); q.material.bumpTexture.dispose(); q.material.dispose(); } root.dispose(false, false); },
   };
 }
 

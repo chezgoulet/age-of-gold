@@ -3,13 +3,15 @@
 // a whole fleet cheap. Hulls come from tools/build-world-ships.py.
 import { peopleReady } from './people.js';
 import {
-  LoadAssetContainerAsync, Mesh, VertexData, TransformNode, PBRMaterial, DynamicTexture, Color3, MeshBuilder, Vector3,
+  LoadAssetContainerAsync, Mesh, VertexData, TransformNode, PBRMaterial, DynamicTexture, Color3, MeshBuilder, Vector3, BoundingInfo,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { SHIP_BY_ID } from '../sim/content.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { createCharacter } from './character.js';
 import { assetsLoaded } from './assets.js';
+import { Aloft, footropes, netsFor } from './aloft.js';
+import { furlOf } from '../sim/topmen.js';
 
 const lib = new Map();
 let decks = null;
@@ -138,7 +140,7 @@ const WOOD = [0.13, 0.075, 0.04, 1], ROPE = [0.07, 0.055, 0.04, 1], IRON = [0.03
 
 // Sails and spars, rebuilt in place whenever the trim changes.
 class LiveRig {
-  constructor(scene, H, cls, nation, parent) {
+  constructor(scene, H, cls, nation, parent, scale) {
     this.H = H; const plan = this.plan = rigPlan(cls, H);
     const [fu, mu, zu] = H.masts, U = { fore: fu, main: mu, mizzen: zu }, stern = -H.length / 2;
     this.sails = []; this.tubes = [];
@@ -151,7 +153,7 @@ class LiveRig {
       const levels = plan.square[m] || [], u = U[m], s0 = this.sails.length, t0 = this.tubes.length;
       levels.forEach(([y, hw, foot], i) => {
         const low = i === 0 && levels.length > 1, belowHw = i > 0 ? levels[i - 1][1] : hw * 1.08;
-        this.sails.push({ kind: 'square', u, a: [-hw, y, 0.42], b: [hw, y, 0.42], c: [belowHw * 0.98, foot, 0.42], d: [-belowHw * 0.98, foot, 0.42], depth: (y - foot) * 0.27, low, emblem: m === 'main' && i === 0, phase: u + i * 2 });
+        this.sails.push({ kind: 'square', u, a: [-hw, y, 0.42], b: [hw, y, 0.42], c: [belowHw * 0.98, foot, 0.42], d: [-belowHw * 0.98, foot, 0.42], depth: (y - foot) * 0.27, low, level: i, of: levels.length, emblem: m === 'main' && i === 0, phase: u + i * 2 });
         this.tubes.push({ yaw: 'square', u, a: [-hw * 1.1, y + 0.14, 0.34], b: [hw * 1.1, y + 0.14, 0.34], r: 0.05 + hw * 0.028, taper: true, col: WOOD });
         const aft = order[order.indexOf(m) + 1];
         for (const s of [-1, 1]) {
@@ -159,6 +161,7 @@ class LiveRig {
           this.tubes.push({ yaw: 'end', u, a: [s * hw * 0.95, y + 0.14, 0.34], fixed: [0, y + hw * 0.55, u], r: 0.016, col: ROPE });
         }
       });
+      for (const s of this.sails.slice(s0)) if (s.level < 2) for (const [a, b] of footropes(s, scale)) this.tubes.push({ yaw: 'square', u, a, b, r: 0.013 / scale.y, col: ROPE });
       if (plan.gaff.includes(m)) {
         const aft = order[order.indexOf(m) + 1], len = (aft ? u - U[aft] - 0.9 : (u - stern) * 0.94), d = Math.max(deck(u), deck(u - len * 0.8)) + 1.7;
         const throat = Math.min(tops[m] * 0.52, d + len * 1.15), peak = plan.bermuda ? tops[m] * 0.9 : throat + len * 0.34;
@@ -176,6 +179,9 @@ class LiveRig {
       }
       tag(m, s0, t0);
     }
+    // What the scans lack of shrouds and ratlines.
+    this.nets = netsFor(H.name, order, scale.y);
+    for (const m of order) for (const [a, b, r] of this.nets[m]?.add || []) this.tubes.push({ a, b, r: r / scale.y, col: ROPE, m });
     const s1 = this.sails.length, t1 = this.tubes.length;
     // Headsails and standing rigging that survives any mast layout.
     const front = order[0], fz = U[front], [su, sy] = SPRIT[H.name];
@@ -198,10 +204,13 @@ class LiveRig {
       for (const s of [-1, 1]) this.tubes.push({ a: [s * (w - 0.5), y, u], b: [s * (w + 0.55), y + 0.03, u], r: 0.13, col: IRON });
     }
     this.ports = []; for (let r = 0; r < rows; r++) for (let i = 0; i < Math.min(row, 12); i++) { const u = (row > 1 ? i / (row - 1) - 0.5 : 0) * span - H.length * 0.03; this.ports.push([profile(H.side, u) + 0.6, H.gunZ + r * 1.55, u]); }
-    this.furl = this.sails.map(() => 0); this.brace = 0; this.swing = 0.3; this.lee = 1;
+    this.furl = this.sails.map(() => 0); this.tight = this.sails.map(() => 1); this.wait = this.sails.map(() => 0); this.manned = this.sails.map(() => 0); this.brace = 0; this.swing = 0.3; this.lee = 1;
     this.sailMesh = this._sailMesh(scene, sailMaterial(scene, nation), parent);
     this.sparMesh = this._sparMesh(scene, parent);
     this.apply(0, 1);
+    for (const m of [this.sailMesh, this.sparMesh]) { // measured with the sails set, and room for the yards to swing: without it they vanished whenever the keel was out of view
+      m.refreshBoundingInfo(); const b = m.getBoundingInfo().boundingBox, room = new Vector3(2, 1, 5); m.setBoundingInfo(new BoundingInfo(b.minimum.subtract(room), b.maximum.add(room)));
+    }
   }
   _sailMesh(scene, mat, parent) {
     const n = this.sails.length * (NU + 1) * (NV + 1), uv = [], idx = [];
@@ -233,9 +242,19 @@ class LiveRig {
     this.brace += (brace - this.brace) * k; this.lee += (side - this.lee) * k; this.swing += ((0.12 + (Math.PI - off) / Math.PI * 1.0) - this.swing) * k;
     this.luff = Math.max(0, (off - 2.35) / 0.8);
     let moving = Math.abs(brace - this.brace) > 0.01;
-    this.sails.forEach((s, i) => { const t = sailState === 0 ? 1 : sailState === 1 ? (s.low ? 1 : s.kind === 'square' ? 0.12 : 0.35) : 0, d = t - this.furl[i]; if (Math.abs(d) > 0.004) moving = true; this.furl[i] += Math.sign(d) * Math.min(Math.abs(d), dt * 0.35); });
+    this.sails.forEach((s, i) => {
+      let t = s.kind === 'square' ? furlOf(sailState, s.level, s.of) : sailState >= 1 ? 0.35 * (2 - sailState) : 0.35 + (1 - sailState) * 0.65;
+      if (this.wait[i] > 0) { this.wait[i] -= dt; if (t < 0.7) t = Math.max(t, Math.min(this.furl[i], 0.86)); } // the gaskets are still on: men are on their way up
+      const d = t - this.furl[i]; if (Math.abs(d) > 0.004) moving = true; this.furl[i] += Math.sign(d) * Math.min(Math.abs(d), dt * 0.35);
+      // Clewed up from the deck she hangs in bights; it takes hands on the yard, or time, to stow her snug.
+      this.manned[i] -= dt; const was = this.tight[i]; this.tight[i] = Math.max(0, Math.min(1, was + (Math.abs(d) > 0.06 ? -dt : this.manned[i] > 0 ? 0 : dt * 0.06))); if (this.tight[i] !== was && this.furl[i] > 0.05) moving = true;
+    });
     return moving;
   }
+  /** Men are going up to this sail: she waits for them, but not for ever. */
+  await(i, secs) { this.wait[i] = Math.max(this.wait[i], secs); this.manned[i] = Math.max(this.manned[i], 40); }
+  /** One man's work at the yard: gaskets cast off, or canvas fisted in. */
+  hand(i, dt) { this.wait[i] = 0; this.manned[i] = Math.max(this.manned[i], 1); this.tight[i] = Math.min(1, this.tight[i] + dt * 0.09); }
   /** Shot away? A ship with one mast loses her topsails and headsails; any other loses the mast entire. */
   _lost(s) { return !!this.gone && (this.plan.masts.length < 2 ? s.kind === 'square' || s.kind === 'jib' || s.yaw === 'square' || (s.yaw === 'end' && s.mode !== 'gaff') : s.m === this.gone || s.m2 === this.gone); }
   _yaw(kind) { return kind === 'square' ? this.brace : kind === 'gaff' ? -this.lee * this.swing : 0; }
@@ -243,21 +262,27 @@ class LiveRig {
     const P = this.sp; let k = 0;
     this.sails.forEach((s, si) => {
       if (this._lost(s)) { for (let i = (NU + 1) * (NV + 1); i--;) { P[k++] = 0; P[k++] = 1; P[k++] = s.u; } return; }
-      const f = this.furl[si], yaw = this._yaw(s.kind === 'square' ? 'square' : s.kind === 'jib' ? '' : 'gaff'), ca = Math.cos(yaw), sa = Math.sin(yaw), sq = s.kind === 'square', roll = s.kind === 'gaff' || s.kind === 'jib';
+      const f = this.furl[si], slack = 1 - this.tight[si], yaw = this._yaw(s.kind === 'square' ? 'square' : s.kind === 'jib' ? '' : 'gaff'), ca = Math.cos(yaw), sa = Math.sin(yaw), sq = s.kind === 'square', roll = s.kind === 'gaff' || s.kind === 'jib';
       const fill = s.depth * (0.45 + 0.6 * Math.min(1, wind)) * (1 - f) * (1 - Math.min(0.8, this.luff || 0)), flap = (0.05 + (this.luff || 0) * 0.35) * (1 - f);
       for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
         let u = i / NU, v = j / NV; const u0 = u, v0 = v;
-        if (roll) u *= 1 - f * 0.94; else v *= 1 - f * 0.93;
+        if (roll) u *= 1 - f * 0.94; else v *= 1 - f * (0.95 - 0.13 * slack);
         const w = [0, 1, 2].map((q) => (s.a[q] * (1 - u) + s.b[q] * u) * (1 - v) + (s.d[q] * (1 - u) + s.c[q] * u) * v);
         const belly = Math.pow(Math.sin(Math.PI * Math.min(1, v0 * 0.92 + 0.04)), 0.8) * Math.pow(Math.sin(Math.PI * (0.04 + u0 * 0.92)), 0.65);
         const wave = Math.sin(time * 2.6 + s.phase + u0 * 5 + v0 * 4) * flap * Math.sin(Math.PI * u0 * 0.9 + 0.1);
         let x = w[0], y = w[1], z = w[2];
         if (sq) {
           // Deep roach at the foot; a tidy bunt when stowed.
-          y += (1 - Math.pow(u0 * 2 - 1, 2)) * v0 * (s.a[1] - s.d[1]) * 0.11 * (1 - f) - f * Math.sin(Math.PI * v0) * 0.12;
-          z += fill * belly + wave + f * Math.sin(Math.PI * v0) * (0.30 + 0.07 * Math.sin(u0 * 28));
+          y += (1 - Math.pow(u0 * 2 - 1, 2)) * v0 * (s.a[1] - s.d[1]) * 0.11 * (1 - f) - f * Math.sin(Math.PI * v0) * (0.12 + 0.3 * slack * Math.abs(Math.sin(u0 * 9.42)));
+          z += fill * belly + wave + f * Math.sin(Math.PI * v0) * (0.24 + 0.24 * slack + 0.07 * Math.sin(u0 * 28));
+          if (f > 0.7) { // stowed: rolled up snug under the fore side of the yard, or bundled there till somebody sees to it
+            const k = ((f - 0.7) / 0.3) ** 1.5, R = (0.15 + 0.11 * slack + 0.025 * Math.sin(u0 * 28)) * (0.5 + 0.5 * Math.sin(Math.PI * (0.06 + u0 * 0.88))), g = v0 * 5.4; y += (s.a[1] - 0.1 - 0.1 * slack * Math.abs(Math.sin(u0 * 9.42)) + R * Math.cos(g) - y) * k; z += (0.5 + R * Math.sin(g) - z) * k;
+          }
         } else {
           x += this.lee * fill * belly + wave * 0.8 + f * Math.sin(Math.PI * (roll ? u0 : v0) * 2) * 0.16;
+          if (roll && f > 0.7) { // brailed in to the mast, or bundled along her stay
+            const k = ((f - 0.7) / 0.3) ** 1.5, R = (0.12 + 0.03 * Math.sin(v0 * 22)) * (0.45 + 0.55 * Math.sin(Math.PI * (0.06 + v0 * 0.88))), g = u0 * 5.8, on = (q) => s.a[q] * (1 - v) + s.d[q] * v; x += (R * Math.sin(g) - x) * k; y += (on(1) - y) * k; z += (on(2) + R * Math.cos(g) - z) * k;
+          }
         }
         P[k++] = x * ca + z * sa; P[k++] = y; P[k++] = s.u + z * ca - x * sa;
       }
@@ -265,8 +290,9 @@ class LiveRig {
     VertexData.ComputeNormals(P, this.si, this.sn);
     this.sailMesh.updateVerticesData('position', P); this.sailMesh.updateVerticesData('normal', this.sn);
     // Spars and running rigging.
-    const T = this.tp, N = this.tn; k = 0;
+    const T = this.tp, N = this.tn, still = this._still === (this.gone || 1); this._still = this.gone || 1; k = 0;
     for (const t of this.tubes) {
+      if (still && !t.yaw) { k += t.rings * t.n * 3; continue; } // stays, shrouds and guns do not move
       if (this._lost(t)) { for (let i = t.rings * t.n; i--;) { N[k] = 0; T[k++] = 0; N[k] = 1; T[k++] = 1; N[k] = 0; T[k++] = 0; } continue; }
       const yaw = this._yaw(t.yaw === 'end' ? t.mode || 'square' : t.yaw), ca = Math.cos(yaw), sa = Math.sin(yaw), o = t.u || 0;
       const turn = (p) => (t.yaw ? [p[0] * ca + p[2] * sa, p[1], o + p[2] * ca - p[0] * sa] : p);
@@ -325,7 +351,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
   body.parent = root;
   const sx = cls.beam / H.beam, sz = cls.length / H.length, sy = Math.sqrt(sx * sz) * 0.98;
   body.scaling.set(sx, sy, sz); body.position.y = -0.3 * sy;
-  const rig = new LiveRig(scene, H, cls, nation, body);
+  const rig = new LiveRig(scene, H, cls, nation, body, { x: sx, y: sy, z: sz });
   const near = [], far = [];
   const add = (list, key, names) => {
     const t = template(scene, H, key, names); if (!t) return;
@@ -400,6 +426,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
     });
     return best;
   }
+  const aloft = new Aloft(rig, rig.nets, H, { x: sx, y: sy, z: sz }, floorAt);
   let torn = 0, wreck = null;
   // A mast shot through goes over the side with all its canvas, and leaves a stump.
   const dismast = (down) => {
@@ -419,7 +446,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
   };
   let tick = Math.floor(Math.random() * 6);
   return {
-    floorAt, clearings, duelGround,
+    floorAt, clearings, duelGround, aloft,
     /** Muzzles down one side, in ship space (+1 starboard, -1 larboard). */
     gunPorts: (side) => rig.ports.map(([x, y, z]) => [side * x * sx, (y - 0.3) * sy, z * sz]),
     /** Canvas shows the shot that has gone through it. */
@@ -428,7 +455,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
     setSailDamage(left) { const t = left < 0.4 ? 2 : left < 0.78 ? 1 : 0; if (t !== torn) { torn = t; rig.sailMesh.material = sailMaterial(scene, nation, torn); } },
     root, body, hull: near[0] || far[0], sails: rig.sails, masts: rig.plan.masts, flag, pennant: pennants[0], pennants, crew, cls, rig: cls.rig || 'Square', deckAt,
     // Canvas furled at once, for ships already at rest.
-    stow() { rig.furl.fill(1); rig.apply(0, 0); },
+    stow() { rig.furl.fill(1); rig.tight.fill(1); rig.wait.fill(0); rig.apply(0, 0); },
     setNation(n) {
       nation = n;
       for (const m of [...near, ...far]) m.material = tinted(H, H.templates.get([...H.templates.keys()].find((k) => m.name === `${k.startsWith('hull') ? 'hull' : 'rigging'}_${k}_${nameKey}`)).metadata.src, n);

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { WORLD } from '../src/sim/config.js';
 import { SHIPS, PORTS, ERAS } from '../src/sim/content.js';
 import { currentAt, STREAMS, OUTER } from '../src/sim/currents.js';
-import { portPosition, islandReach } from '../src/sim/geography.js';
+import { portPosition, landDistance, projectLonLat, roadstead } from '../src/sim/geography.js';
 import { classesFor } from '../src/sim/fleets.js';
 import { overheard, subjects, BANTER } from '../src/sim/banter.js';
 import { availabilityForShipyard } from '../src/sim/economy.js';
@@ -21,12 +21,12 @@ describe('ocean currents', () => {
     expect(OUTER).toBeGreaterThan(400);
   });
   it('runs the Gulf Stream north past Florida and leaves harbours slack', () => {
-    const c = currentAt(4860, 5215); expect(c.name).toBe('Gulf Stream'); expect(c.z).toBeGreaterThan(1);
+    const at = projectLonLat(-79.67, 27), c = currentAt(at.x, at.z); expect(c.name).toBe('Gulf Stream'); expect(c.z).toBeGreaterThan(1);
     for (const s of STREAMS) for (let i = 1; i < s.pts.length; i++) for (let f = 0; f <= 1; f += 0.05) {
       const a = s.pts[i - 1], b = s.pts[i], x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f;
-      for (const q of PORTS) { const o = portPosition(q); expect(Math.hypot(x - o.x, z - o.z) - islandReach(q), `${s.name} ${Math.round(x)},${Math.round(z)} ${q.id}`).toBeGreaterThan(40); }
+      expect(-landDistance(x, z), `${s.name} ${Math.round(x)},${Math.round(z)}`).toBeGreaterThan(60);
     }
-    for (const q of PORTS) { const a = portPosition(q), h = currentAt(a.x, a.z + islandReach(q)); expect(Math.hypot(h.x, h.z), q.id).toBeLessThan(0.1); }
+    for (const q of PORTS) { const a = portPosition(q), h = currentAt(a.x, a.z + 120); expect(Math.hypot(h.x, h.z), q.id).toBeLessThan(0.1); expect(roadstead(q).z).toBeGreaterThan(a.z); }
     expect(STREAMS.length).toBe(2);
   });
 });

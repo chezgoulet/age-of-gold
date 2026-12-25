@@ -9,7 +9,8 @@ import {
   DynamicTexture, Texture, Constants, Color3, Vector4,
 } from '@babylonjs/core';
 import { hashString, clamp, RNG } from '../core/rng.js';
-import { islandRadiusFor } from '../sim/geography.js';
+import { islandRadiusFor, isIsle, portPosition, portsNear, shoreDistance, harbourGap, projectLonLat } from '../sim/geography.js';
+import { PORTS } from '../sim/content.js';
 
 export const SEA_FLOOR = -16;
 export const TOWN_Y = 2.2;
@@ -48,6 +49,59 @@ export const landOf = (id) => LAND[id] || 'high';
 // relief and its spread in metres; clear: how much of the hills stands open; dry: how brown the ground is.
 const KINDS = { high: { h: 40, dh: 34, up: 5, clear: 0, dry: 0 }, low: { h: 6, dh: 5, up: 1, clear: 0.2, dry: 0.15 }, dry: { h: 24, dh: 22, up: 3, clear: 0.2, dry: 1 }, cane: { h: 18, dh: 14, up: 2, clear: 0.24, dry: 0.25 } };
 
+// The country between the ports: what grows there and how high it stands, by longitude and latitude.
+const COUNTRY = [
+  ['low', 7, [[-82, 28], [-81, 26], [-84.5, 30], [-88, 30.4], [-91, 29.5], [-95, 29], [-97.4, 26], [-97.5, 23], [-94, 18.2], [-92, 18.5], [-89.5, 21.2], [-87.4, 20.6], [-88.2, 18], [-83.6, 13.5], [-83.4, 15], [-81.4, 31], [-61.6, 9.2], [-78.6, 22.3]]],
+  ['dry', 30, [[-71.9, 12.1], [-69.9, 11.6], [-75.3, 10], [-64, 10.6], [-71.2, 10.9]]],
+  ['cane', 24, [[-83.5, 22.6], [-80, 22.6], [-77.6, 21.2], [-69.2, 18.5], [-66.4, 18.4], [-71.5, 9.3]]],
+  ['high', 62, [[-79.5, 9.3], [-77.3, 8.7], [-83, 9.8], [-86.5, 15.7], [-88.4, 15.8], [-61.3, 10.6], [-96.6, 20], [-74.5, 20.3], [-73.6, 18.4]]],
+  ['high', 105, [[-76.6, 20], [-77, 18.1], [-78, 18.3], [-71, 19.2], [-72.6, 19.6], [-73.8, 11.1], [-67, 10.5], [-68, 10.4]]],
+].flatMap(([land, h, at]) => at.map(([lon, lat]) => ({ land, h, ...projectLonLat(lon, lat) })));
+const HEIGHT = { low: 7, dry: 28, cane: 22, high: 60 };
+for (const p of PORTS) if (!isIsle(p.id)) COUNTRY.push({ land: landOf(p.id), h: HEIGHT[landOf(p.id)], ...portPosition(p) });
+/** What kind of country lies here, and how high its hills stand. */
+const STEP = 250, COLS = 100, tall = new Map();
+function heightHere(X, Z) { // hills change slowly: remembered on a coarse grid
+  const u = X / STEP, v = Z / STEP, i = Math.floor(u), j = Math.floor(v), at = (a, b) => { const k = b * COLS + a; let h = tall.get(k); if (h === undefined) tall.set(k, h = countryAt(a * STEP, b * STEP).h); return h; };
+  return lerp(lerp(at(i, j), at(i + 1, j), u - i), lerp(at(i, j + 1), at(i + 1, j + 1), u - i), v - j);
+}
+export function countryAt(X, Z) {
+  let sum = 0, h = 0, best = Infinity, land = 'high';
+  for (const c of COUNTRY) { const d = (c.x - X) ** 2 + (c.z - Z) ** 2, w = 1 / (d + 4e4) ** 1.5; sum += w; h += c.h * w; if (d < best) { best = d; land = c.land; } }
+  return { land, h: h / sum };
+}
+const smin = (a, b, k) => { const d = clamp(0.5 + 0.5 * (a - b) / k, 0, 1); return lerp(a, b, d) - k * d * (1 - d); }, smax = (a, b, k) => -smin(-a, -b, k);
+/** Metres from the shore of the mainland and the great islands, positive inland, in world places: the surveyed coast, roughened, with the towns' ground and harbours let into it. */
+export function mainCoast(X, Z) {
+  let s = shoreDistance(X, Z);
+  if (Math.abs(s) < 300) s += (noise2(X / 74, Z / 74, 7) - 0.5) * 40 + (noise2(X / 23, Z / 23, 9) - 0.5) * 13;
+  for (const p of portsNear(X, Z)) {
+    if (p.isle) continue; const u = X - p.x, v = Z - p.z, r = Math.hypot(u, v); if (r > 620) continue; const a = Math.atan2(v, u);
+    s = smax(s, p.r + Math.sin(a * 5 + p.x) * 5 + Math.sin(a * 9 + p.z) * 3 - r, 26); s = smin(s, Math.max(harbourGap(u, v), v - 250), 14);
+  }
+  return s;
+}
+/** Height of open country at a distance s from its shore. */
+function openCountry(X, Z, s, outside = 1) {
+  const inland = smooth(16, 112, s) * outside; let y = 0;
+  if (inland > 0) {
+    const h = heightHere(X, Z), n = fbm(X / 128, Z / 128, 311, 4), ridge = 1 - Math.abs(2 * fbm(X / 92 + 9, Z / 92 - 4, 402, 4) - 1), range = 1 - Math.abs(2 * noise2(X / 410 + 3, Z / 410, 77) - 1);
+    y += inland * h * (0.42 + 0.58 * smooth(60, 260, s) + smooth(180, 800, s) * 0.9 * range) * (0.12 + 0.5 * n + 0.62 * ridge * ridge);
+    y += inland * (noise2(X / 8, Z / 8, 5) - 0.5) * 1.3;
+  }
+  return y + outside * smooth(8, 26, s) * (1 - inland) * noise2(X / 17, Z / 17, 3) * 1.5;
+}
+const seabed = (X, Z, d, seed) => Math.max(SEA_FLOOR, -8.5 * (1 - Math.exp(-d / 62)) - Math.max(0, d - 70) * 0.05 + (noise2(X / 14, Z / 14, seed) - 0.5) * Math.min(1.1, d * 0.02));
+/** The height of the great lands anywhere in the world, away from the towns. */
+export function mainHeight(X, Z, s = mainCoast(X, Z)) { if (s < 0) return seabed(X, Z, -s, 11); const k = Math.min(1, s / 36); return TOWN_Y * k * (2 - k) + openCountry(X, Z, s); }
+
+const survey = new Map();
+/** Ground or seabed at any place in the world, whichever port it belongs to. terraOf gives a port's own ground, with its rocks. */
+export function groundAt(X, Z, terraOf = (id) => { if (!survey.has(id)) survey.set(id, terrainParams(PORTS.find((p) => p.id === id))); return survey.get(id); }) {
+  let y = null; for (const p of portsNear(X, Z)) { const t = terraOf(p.id), R = t.islandRadius * (p.isle ? 1.4 : 1.36), u = X - p.x, v = Z - p.z; if (p.isle ? Math.hypot(u, v) < R : Math.max(Math.abs(u), Math.abs(v)) < R) { const h = rawHeight(t, u, v); y = y == null ? h : Math.max(y, h); } }
+  return y ?? mainHeight(X, Z);
+}
+
 // Everything the height function needs, derived once per port.
 export function terrainParams(port) {
   const size = port?.size || 2;
@@ -58,10 +112,12 @@ export function terrainParams(port) {
     islandRadius: islandRadiusFor(port), plateau: 78 + size * 9,
     seed: h & 0xffff, p1: f(0) * 6.28, p2: f(8) * 6.28, p3: f(16) * 6.28,
     peakX: (f(4) - 0.5) * 0.8, relief: K.h + f(12) * K.dh + size * K.up, land, clear: K.clear, dry: K.dry, stacks: [],
+    main: port && !isIsle(port.id) ? portPosition(port) : null, // on a longer shore: where, in the world
   };
 }
 
 export function coastDistance(t, x, z) {
+  if (t.main) return mainCoast(t.main.x + x, t.main.z + z);
   const R = t.islandRadius, r = Math.hypot(x, z), a = Math.atan2(z, x);
   const coast = R * (1 + Math.sin(a * 3 + t.p1) * 0.06 + Math.sin(a * 5 + t.p2) * 0.035 + Math.sin(a * 11 + t.p3) * 0.015) - r;
   // Harbour bay: a funnel of open water in front of the pier.
@@ -73,10 +129,10 @@ export function coastDistance(t, x, z) {
 
 export function rawHeight(t, x, z) {
   const s = coastDistance(t, x, z), r = Math.hypot(x, z), P = t.plateau;
+  if (t.tile) return mainHeight(t.main.x + x, t.main.z + z, s);
   if (s < 0) {
     const d = -s;
-    const y = -8.5 * (1 - Math.exp(-d / 62)) - Math.max(0, d - 70) * 0.05;
-    let bed = Math.max(SEA_FLOOR, y + (noise2(x / 14, z / 14, t.seed) - 0.5) * Math.min(1.1, d * 0.02));
+    let bed = t.main ? seabed(t.main.x + x, t.main.z + z, d, 11) : seabed(x, z, d, t.seed);
     // Rocks at sea stand on a shoal, which is what makes the surf break round them.
     if (d > 12) for (const q of t.stacks || []) { const e = Math.hypot(x - q.x, z - q.z); if (e < q.r * 2.4) bed = lerp(bed, Math.max(bed, -0.4), 1 - smooth(q.r * 1.1, q.r * 2.4, e)); }
     return bed;
@@ -85,6 +141,7 @@ export function rawHeight(t, x, z) {
   const w = lerp(36, 11, town), k = Math.min(1, s / w);
   let y = TOWN_Y * k * (2 - k);
   const outside = smooth(P * 0.99, P + 62, r);
+  if (t.main) return y + openCountry(t.main.x + x, t.main.z + z, s, outside);
   const inland = smooth(16, 112, s) * outside;
   if (inland > 0) {
     const R = t.islandRadius, mx = t.peakX * R, mz = -R * 0.56;
@@ -104,9 +161,10 @@ export function rawHeight(t, x, z) {
 export function forestDensity(t, x, z) {
   const r = Math.hypot(x, z);
   if (r < t.plateau * 0.96) return 0;
-  const s = coastDistance(t, x, z);
+  const s = coastDistance(t, x, z), o = t.main || { x: 0, z: 0 };
   if (s < 24) return 0;
-  const n = fbm(x / 46, z / 46, t.seed + 31, 3);
+  const n = fbm((x + o.x) / 46, (z + o.z) / 46, (t.main ? 0 : t.seed) + 31, 3);
+  if (t.tile) return smooth(24, 60, s) * smooth(0.18 + (t.clear || 0), 0.42 + (t.clear || 0), n);
   return smooth(24, 60, s) * smooth(t.plateau * 0.96, t.plateau + 26, r) * smooth(0.18 + (t.clear || 0), 0.42 + (t.clear || 0), n);
 }
 
@@ -143,9 +201,9 @@ let seaClock = 0;
 export function setSeaClock(t, light) { seaClock = t ? Math.floor(t % 600 * 100) + Math.min(0.99, light) : 0; }
 
 class TerrainPlugin extends MaterialPluginBase {
-  constructor(material, arrays, mask, maskHalf, dry = 0) {
+  constructor(material, arrays, mask, maskHalf, dry = 0, world = false) {
     super(material, 'GaTerrain', 150, { GATERRAIN: false }, true, true);
-    this.arrays = arrays; this.mask = mask; this.maskHalf = maskHalf; this.dry = dry;
+    this.arrays = arrays; this.mask = mask; this.maskHalf = maskHalf; this.dry = dry; this.world = world;
     this.origin = new Vector4(0, 0, 0, 0);
   }
   getClassName() { return 'TerrainPlugin'; }
@@ -154,12 +212,14 @@ class TerrainPlugin extends MaterialPluginBase {
   getSamplers(s) { s.push('terrAlb', 'terrNrm', 'terrMask'); }
   getAttributes(a) { a.push('terrInfo'); }
   getUniforms() {
-    return { ubo: [{ name: 'terrOrigin', size: 4, type: 'vec4' }, { name: 'terrNight', size: 4, type: 'vec4' }], fragment: 'uniform vec4 terrOrigin; uniform vec4 terrNight;' };
+    return { ubo: [{ name: 'terrOrigin', size: 4, type: 'vec4' }, { name: 'terrNight', size: 4, type: 'vec4' }, { name: 'terrLow', size: 4, type: 'vec4' }, { name: 'terrHigh', size: 4, type: 'vec4' }], fragment: 'uniform vec4 terrOrigin; uniform vec4 terrNight; uniform vec4 terrLow; uniform vec4 terrHigh;' };
   }
   bindForSubMesh(ubo, scene, engine, subMesh) {
     const m = subMesh.getMesh().getWorldMatrix().m;
     ubo.updateFloat4('terrOrigin', m[12], m[14], this.maskHalf, seaClock);
-    ubo.updateFloat4('terrNight', scene.__gaNight || 0, this.dry, 0, 0);
+    ubo.updateFloat4('terrNight', scene.__gaNight || 0, this.dry, scene.__gaWet || 0, scene.__gaRain || 0);
+    const k = scene.__gaSky || { low: Color3.Black(), high: Color3.Black() }, w = this.world; // one pattern runs on across every tile of the mainland
+    ubo.updateFloat4('terrLow', k.low.r, k.low.g, k.low.b, w ? 0 : m[12]); ubo.updateFloat4('terrHigh', k.high.r, k.high.g, k.high.b, w ? 0 : m[14]);
     ubo.setTexture('terrAlb', this.arrays.albedo);
     ubo.setTexture('terrNrm', this.arrays.normal);
     ubo.setTexture('terrMask', this.mask);
@@ -176,10 +236,12 @@ class TerrainPlugin extends MaterialPluginBase {
         uniform highp sampler2DArray terrAlb;
         uniform highp sampler2DArray terrNrm;
         uniform sampler2D terrMask;
-        vec3 gTAlb = vec3(0.5); float gTRough = 0.9;
+        vec3 gTAlb = vec3(0.5); float gTRough = 0.9; float gTPool = 0.0;
         float tHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float tNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(tHash(i), tHash(i+vec2(1,0)), f.x), mix(tHash(i+vec2(0,1)), tHash(i+vec2(1,1)), f.x), f.y); }
+        // Drops on standing water: a ring opens in each cell at its own moment.
+        vec2 tRings(vec2 p, float t) { vec2 c = floor(p), f = fract(p) - 0.5, o = vec2(tHash(c) - 0.5, tHash(c + 17.0) - 0.5) * 0.5; float k = fract(t + tHash(c + 5.0)), d = length(f - o); return (f - o) / max(d, 0.02) * sin((d - k * 0.45) * 42.0) * (1.0 - smoothstep(0.0, 0.09, abs(d - k * 0.45))) * (1.0 - k); }
         vec3 tToLin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
         // Two rotated scales hide the tile without a second material.
         void tLayer(vec2 uv, vec2 dx, vec2 dy, float far, float l, float w, inout vec3 alb, inout vec3 nr, inout float tot) {
@@ -193,14 +255,14 @@ class TerrainPlugin extends MaterialPluginBase {
           alb += tToLin(a) * hw; nr += n * hw; tot += hw;
         }`,
       '!albedoOpacityOutParams albedoOpacityOut;': `{
-        vec2 wp = vPositionW.xz - terrOrigin.xy;
+        vec2 wp = vPositionW.xz - vec2(terrLow.w, terrHigh.w), mp = vPositionW.xz - terrOrigin.xy;
         vec3 pdx = dFdx(vPositionW), pdy = dFdy(vPositionW);
         float y = vPositionW.y, dist = distance(vEyePosition.xyz, vPositionW);
         float far = smoothstep(18.0, 110.0, dist);
         float n1 = tNoise(wp * 0.045), n2 = tNoise(wp * 0.21 + 7.0), n3 = tNoise(wp * 0.9);
         float slope = 1.0 - normalW.y;
-        vec3 mk = texture2D(terrMask, wp / (2.0 * terrOrigin.z) + 0.5).rgb;
-        mk *= step(max(abs(wp.x), abs(wp.y)), terrOrigin.z * 0.99);
+        vec3 mk = texture2D(terrMask, mp / (2.0 * terrOrigin.z) + 0.5).rgb;
+        mk *= step(max(abs(mp.x), abs(mp.y)), terrOrigin.z * 0.99);
         float forest = clamp(vTerr.x + (n2 - 0.5) * 0.5, 0.0, 1.0);
         float shore = vTerr.y;
         float rock = smoothstep(0.30, 0.47, slope + (n2 - 0.5) * 0.10 + (n3 - 0.5) * 0.05);
@@ -255,11 +317,26 @@ class TerrainPlugin extends MaterialPluginBase {
         gTAlb = alb;
         gTRough = mix(clamp(nr.b * 1.05, 0.45, 1.0), 0.30, wet * step(-0.2, y));
         vec2 tn = (nr.rg * 2.0 - 1.0) * mix(1.15, 0.25, far);
+        // Rain: everything darkens as it soaks, stones shine, and the hollows of the street fill.
+        if (terrNight.z > 0.01 && y > 0.3) {
+          float W = terrNight.z, flat0 = 1.0 - smoothstep(0.03, 0.10, slope), hollow = n2 * 0.60 + n1 * 0.16 + tNoise(wp * 0.55 + 3.0) * 0.24 - (nr.b - 0.7) * 0.10;
+          float pool = (1.0 - smoothstep(0.355, 0.425, mix(1.0, hollow, W))) * flat0 * clamp(cob + dirtN * 1.1 + soft * (1.0 - sand) * 0.35, 0.0, 1.0) * (1.0 - far * 0.35);
+          float soak = W * (1.0 - 0.35 * soft * (1.0 - sand));
+          gTAlb *= mix(vec3(1.0), mix(vec3(0.60, 0.57, 0.54), vec3(0.56, 0.58, 0.60), cob), soak);
+          gTRough = mix(gTRough, mix(0.62, 0.34, cob), soak);
+          gTAlb = mix(gTAlb, gTAlb * 0.42, pool); gTRough = mix(gTRough, 0.05, pool);
+          vec2 rings = vec2(0.0); if (pool > 0.05 && terrNight.w > 0.0 && dist < 30.0) { float rt = floor(terrNight.w) * 0.01, ra = fract(terrNight.w); rings = (tRings(wp * 3.1, rt * 1.7) + tRings(wp * 4.7 + 9.0, rt * 2.1)) * 0.16 * ra * (1.0 - dist / 30.0); }
+          tn = mix(tn, rings, pool); gTPool = pool;
+        }
         normalW = normalize(normalW + vec3(tn.x, 0.0, tn.y));
       }
       albedoOpacityOutParams albedoOpacityOut;`,
       CUSTOM_FRAGMENT_UPDATE_ALBEDO: 'surfaceAlbedo = mix(gTAlb, mix(vec3(dot(gTAlb, vec3(0.2126, 0.7152, 0.0722))), gTAlb, 0.45) * 0.85, terrNight.x);',
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: 'metallicRoughness.g = gTRough;',
+      CUSTOM_FRAGMENT_BEFORE_FOG: `if (gTPool > 0.01) { // the sky lies in standing water, broken by the drops
+        vec3 pv = normalize(vEyePosition.xyz - vPositionW); float pf = 0.03 + 0.97 * pow(1.0 - clamp(dot(pv, normalize(normalW)), 0.0, 1.0), 4.0);
+        vec3 pr = reflect(-pv, normalize(normalW)); finalColor.rgb = mix(finalColor.rgb, finalColor.rgb * 0.5 + dot(mix(terrLow.rgb, terrHigh.rgb, smoothstep(0.1, 0.6, pr.y)), vec3(0.3, 0.5, 0.2)) * mix(vec3(0.16, 0.17, 0.16), vec3(0.72, 0.80, 0.90), smoothstep(0.06, 0.34, pr.y)), gTPool * pf);
+      }`,
     };
   }
 }
@@ -291,12 +368,12 @@ export async function loadTerrainTextures(scene, { size = 1024 } = {}) {
 }
 export function terrainReady() { return !!arrays; }
 
-function terrainMaterial(scene, name, mask, maskHalf, dry) {
+export function terrainMaterial(scene, name, mask, maskHalf, dry, world = false) {
   const m = new PBRMaterial(name, scene, true); // GLSL source on both backends
   m.metallic = 0; m.roughness = 1; m.albedoColor = Color3.White();
   m.environmentIntensity = 0.55;
   m.specularIntensity = 0.6;
-  if (arrays) m.gaTerrain = new TerrainPlugin(m, arrays, mask || emptyMask(scene), maskHalf || 1, dry);
+  if (arrays) m.gaTerrain = new TerrainPlugin(m, arrays, mask || emptyMask(scene), maskHalf || 1, dry, world);
   else m.albedoColor = new Color3(0.2, 0.24, 0.1);
   return m;
 }
@@ -375,7 +452,7 @@ export function* terrainSteps(scene, layout, { segments = 232, mask = null, name
   vd.positions = pos; vd.normals = nrm; vd.indices = new Uint32Array(idx);
   vd.applyToMesh(mesh);
   mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), info, 'terrInfo', false, false, 2));
-  mesh.material = terrainMaterial(scene, `terrain_${layout.portId}_${segments}`, mask, MASK_HALF, t.dry || 0);
+  mesh.material = terrainMaterial(scene, `terrain_${layout.portId}_${segments}`, mask, MASK_HALF, t.dry || 0, !!t.main);
   mesh.receiveShadows = true;
   mesh.onDisposeObservable.addOnce(() => { mesh.material?.dispose(false, false); mask?.dispose(); });
   return mesh;

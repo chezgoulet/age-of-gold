@@ -2,6 +2,7 @@
 // with a rod. Each starts from the seated clip; the back is bent and the arms are
 // solved to where the hands have to be, frame by frame.
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core';
+import { STRIDES, tread } from '../sim/topmen.js';
 
 const TAU = Math.PI * 2, mix = (a, b, k) => a + (b - a) * k, ease = (k) => k * k * (3 - 2 * k);
 /** Where the hands are and how far the back leans at phase u. Hands are [out, up, forward] in metres from the hips; out is away from the body on that hand's own side. */
@@ -53,6 +54,24 @@ export const MANNERS = {
   standLean: { on: 'idle', at: (u) => ({ k: 1, lean: 0.02, turn: 0.3 * wave(u, 1), nod: 0.08, sway: 0.05, l: HAND.hip }) },
 };
 
+const GRIP = { tip: [-0.35, 0.15, 0.9], thumb: [0.1, 1, 0.1] }, YARD = { tip: [-0.25, -0.35, 0.9], thumb: [-0.95, 0.1, 0.1] };
+const climb = (S) => (u) => { // each hand goes with the other foot, up the shrouds while the feet use the ratlines
+  const h = S.gather ? S.rise / 2 : 0, foot = (v, up) => { const w = v - Math.floor(v); return [0.13, tread(v, S.rise) + up, 0.33 - (w > 0.6 ? 0.13 * Math.sin((w - 0.6) / 0.4 * Math.PI) : 0)]; };
+  const hand = (v) => { const w = v - Math.floor(v); return { at: [0.2, 1.36 + tread(v, S.rise), 0.27 - (w > 0.6 ? 0.07 * Math.sin((w - 0.6) / 0.4 * Math.PI) : 0)], ...GRIP }; };
+  return { hips: [0.9, 0.03], tilt: 0.06, lean: 0.06, turn: 0, nod: -0.22, fr: foot(u, h), fl: foot(u - 0.5, 0), l: hand(u), r: hand(u - 0.5) };
+};
+/** Postures for work aloft, over a body at rest, legs and all: hips [up, forward] and feet are where the balls of them go, from the soles' own ground. Hands are closed. */
+export const ALOFT = {
+  ...Object.fromEntries(STRIDES.map((S, i) => [`climb${i}`, { frames: 20, at: climb(S) }])),
+  yardShift: { frames: 16, at: (u) => { // to his own right as u rises: planted feet and hands stay where they are on the rope and the spar
+    const go = (v) => tread(v, 0.36) - 0.11, lift = (v) => { const w = v - Math.floor(v); return w > 0.6 ? 0.07 * Math.sin((w - 0.6) / 0.4 * Math.PI) : 0; };
+    return { hips: [0.93, -0.02], tilt: 0.34, lean: 0.42, turn: 0, nod: -0.35, fr: [0.17 + go(u), lift(u), 0.07], fl: [0.17 - go(u - 0.5), lift(u - 0.5), 0.07], l: { at: [0.27 - go(u), 1.08, 0.24], ...YARD }, r: { at: [0.27 + go(u - 0.5), 1.08, 0.24], ...YARD } };
+  } },
+  yardHaul: { frames: 66, at: (u) => { const k = 0.5 - 0.5 * Math.cos(u * TAU * 2), q = 0.5 - 0.5 * Math.cos(u * TAU * 2 + 0.7), h = (v, o) => ({ at: [0.2 + 0.03 * v, mix(0.66, 1.05, v), mix(0.6, 0.4, v) + o], ...YARD }); return { hips: [0.93, -0.05], tilt: 0.5, lean: mix(0.72, 0.42, k), turn: 0, nod: -0.1, fr: [0.17, 0, 0.05], fl: [0.17, 0, 0.05], l: h(k, 0), r: h(q, 0.02) }; } },
+  yardTie: { frames: 80, at: (u) => { const a = u * TAU * 2; return { hips: [0.93, -0.05], tilt: 0.48, lean: 0.5 + 0.05 * Math.sin(u * TAU), turn: 0.12 * Math.sin(u * TAU), nod: 0.05, fr: [0.2, 0, 0.05], fl: [0.13, 0, 0.03], l: { at: [0.3, 1.09, 0.25], ...YARD }, r: { at: [0.12 + 0.05 * Math.sin(a), 0.88 + 0.2 * Math.sin(a), 0.47 + 0.09 * Math.cos(a)], ...YARD } }; } },
+  topWatch: { frames: 150, at: (u) => ({ hips: [0.955, 0], tilt: 0, lean: -0.04, turn: 0.55 * wave(u, 1), nod: -0.03, fr: [0.12, 0, 0.12], fl: [0.13, 0, 0.1], l: { at: [0.34, 1.3, 0.16], ...GRIP }, r: { at: [0.03, 1.7, 0.2], tip: [-0.85, 0.25, 0.3], thumb: [0.1, -0.35, -0.9] } }) },
+};
+
 const along = (v) => { const a = [v.x, v.y, v.z], i = a.reduce((m, x, k) => (Math.abs(x) > Math.abs(a[m]) ? k : m), 0); return Vector3.FromArray([0, 1, 2].map((k) => (k === i ? Math.sign(a[i]) : 0))); }; // the rig's own axis nearest to a direction
 const turnTo = (a, b) => { const x = a.normalizeToNew(), y = b.normalizeToNew(), d = Vector3.Dot(x, y); if (d > 0.99999) return Quaternion.Identity(); if (d < -0.9999) return Quaternion.RotationAxis(Vector3.Up(), Math.PI); const c = Vector3.Cross(x, y), q = new Quaternion(c.x, c.y, c.z, 1 + d); return q.normalize(); };
 
@@ -68,12 +87,13 @@ export function solveStrokes(sitting, gripping, fps, bodies = {}) {
     const g = bodies[b.on]; return { name, g, b, N: Math.max(2, Math.round((g.to - g.from) / g.targetedAnimations[0].animation.framePerSecond * fps)) };
   }), whole = (g) => Math.max(2, Math.round((g.to - g.from) / g.targetedAnimations[0].animation.framePerSecond * fps));
   const said = [...Object.entries(GESTURES), ...Object.entries(MANNERS)].filter(([, m]) => bodies[m.on || 'idle']).map(([name, say]) => { const g = bodies[say.on || 'idle']; return { name, g, b: say, say, N: say.secs ? Math.round(say.secs * fps) : whole(g) }; });
+  const aloft = bodies.idle ? Object.entries(ALOFT).map(([name, say]) => ({ name, g: bodies.idle, b: say, say, N: say.frames, still: true })) : [];
   let axes = null, square = null, level = null;
-  for (const { name, stroke, N, g, b, say } of [...seated, ...borne, ...said]) {
+  for (const { name, stroke, N, g, b, say, still } of [...seated, ...borne, ...said, ...aloft]) {
     const frames = []; level = null;
     for (let i = 0; i <= N; i++) {
       const pose = new Map([...base].map(([k, e]) => [k, { ...e, rotationQuaternion: e.rotationQuaternion.clone() }]));
-      if (g) for (const [n, e] of at(g, g.from + (say?.secs ? (i / fps * g.targetedAnimations[0].animation.framePerSecond) % (g.to - g.from) : (g.to - g.from) * (i / N)))) { const o = pose.get(n); if (!o || (!say && /thumb|index|middle|ring|pinky/.test(n))) continue; if (e.rotationQuaternion) o.rotationQuaternion = e.rotationQuaternion; if (e.position && /^(root|pelvis)$/i.test(n)) o.position = e.position; }
+      if (g) for (const [n, e] of at(g, still ? g.from : g.from + (say?.secs ? (i / fps * g.targetedAnimations[0].animation.framePerSecond) % (g.to - g.from) : (g.to - g.from) * (i / N)))) { const o = pose.get(n); if (!o || ((!say || still) && /thumb|index|middle|ring|pinky/.test(n))) continue; if (e.rotationQuaternion) o.rotationQuaternion = e.rotationQuaternion; if (e.position && /^(root|pelvis)$/i.test(n)) o.position = e.position; }
       const world = (n) => { const node = nodes.get(n), e = pose.get(n), l = Matrix.Compose(Vector3.One(), e?.rotationQuaternion || node.rotationQuaternion, e?.position || node.position); return node.parent && inside(node.parent.name) ? l.multiply(world(node.parent.name)) : l; };
       const pos = (n) => world(n).getTranslation(), rot = (n) => { const q = new Quaternion(); world(n).decompose(undefined, q); return q; };
       const spin = (n, R) => { const p = nodes.get(n).parent, P = p && inside(p.name) ? rot(p.name) : Quaternion.Identity(), W = R.multiply(rot(n)); pose.get(n).rotationQuaternion = Quaternion.Inverse(P).multiply(W).normalize(); };
@@ -85,9 +105,18 @@ export function solveStrokes(sitting, gripping, fps, bodies = {}) {
         const sole = Math.min(Vector3.Dot(pos('ball_l'), up), Vector3.Dot(pos('ball_r'), up)); level = level === null ? sole : Math.min(level, sole);
         hips.copyFrom(pos('root')); hips.addInPlace(up.scale(level - Vector3.Dot(hips, up)));
       }
-      const plain = say && new Map([...pose].map(([n, e]) => [n, e.rotationQuaternion.clone()])), told = say?.at(i / N);
+      const plain = say && !still && new Map([...pose].map(([n, e]) => [n, e.rotationQuaternion.clone()])), told = say?.at(i / N);
       const { lean, l, r } = say ? { lean: told.lean, l: told.l?.at, r: told.r?.at } : b ? { lean: b.lean, l: b.hands, r: b.hands } : stroke(i / N), sense = Vector3.Dot(Vector3.Cross(up, fwd), side) > 0 ? 1 : -1;
       const tip = (n, a) => { const q = Quaternion.RotationAxis(side.scale(sense), a); spin(n, q); };
+      if (still) { // the whole body is laid out: hips first, then each foot to its rung or rope
+        const flat = { l: rot('foot_l'), r: rot('foot_r') }, P = rot(nodes.get('pelvis').parent.name), now = pos('pelvis'), to = hips.add(up.scale(told.hips[0])).add(fwd.scale(told.hips[1])).subtract(now); to.subtractInPlace(side.scale(Vector3.Dot(to, side)));
+        const e = pose.get('pelvis'); e.position = (e.position || nodes.get('pelvis').position).add(to.applyRotationQuaternion(Quaternion.Inverse(P))); tip('pelvis', told.tilt); tip('spine_01', told.tilt * -0.1);
+        for (const [s, f, sg] of [['r', told.fr, 1], ['l', told.fl, -1]]) {
+          const ball = pos(`ball_${s}`).subtract(pos(`foot_${s}`)).length() * 0.85, A = pos(`thigh_${s}`), a = pos(`calf_${s}`).subtract(A).length(), c = pos(`foot_${s}`).subtract(pos(`calf_${s}`)).length(), T = hips.add(side.scale(sg * f[0])).add(up.scale(f[1] + 0.09)).add(fwd.scale(f[2] - ball)), v = T.subtract(A), d = Math.min(a + c - 0.004, Math.max(0.2, v.length())), dir = v.normalizeToNew();
+          const pole = fwd.add(side.scale(sg * 0.3)), perp = pole.subtract(dir.scale(Vector3.Dot(pole, dir))).normalize(), h = (a * a + d * d - c * c) / (2 * d), knee = A.add(dir.scale(h)).add(perp.scale(Math.sqrt(Math.max(0, a * a - h * h))));
+          spin(`thigh_${s}`, turnTo(pos(`calf_${s}`).subtract(A), knee.subtract(A))); spin(`calf_${s}`, turnTo(pos(`foot_${s}`).subtract(pos(`calf_${s}`)), A.add(dir.scale(d)).subtract(pos(`calf_${s}`)))); spin(`foot_${s}`, flat[s].multiply(Quaternion.Inverse(rot(`foot_${s}`))));
+        }
+      }
       tip('spine_01', lean * 0.55); tip('spine_02', lean * 0.45); tip('neck_01', -lean * 0.6);
       if (say) { if (told.sway) { const roll = (n, a) => spin(n, Quaternion.RotationAxis(fwd, a)); roll('spine_01', told.sway); roll('spine_03', told.sway * 0.5); roll('neck_01', -told.sway * 1.3); } const q = Quaternion.RotationAxis(up, told.turn * 0.35 * sense); spin('neck_01', q); spin('Head', Quaternion.RotationAxis(up, told.turn * 0.65 * sense)); tip('Head', told.nod); }
       for (const [s, h, sg] of [['r', r, 1], ['l', l, -1]]) {
@@ -105,7 +134,7 @@ export function solveStrokes(sitting, gripping, fps, bodies = {}) {
         spin(`hand_${s}`, turnTo(knuckle('middle').subtract(pos(`hand_${s}`)), fwd.subtract(up.scale(0.25))));
         spin(`hand_${s}`, turnTo(knuckle('index').subtract(knuckle('pinky')), want));
       }
-      if (say) for (const [n, q] of plain) { const e = pose.get(n); Quaternion.SlerpToRef(q, e.rotationQuaternion.clone(), told.k, e.rotationQuaternion); }
+      if (plain) for (const [n, q] of plain) { const e = pose.get(n); Quaternion.SlerpToRef(q, e.rotationQuaternion.clone(), told.k, e.rotationQuaternion); }
       frames.push(pose);
     }
     out[name] = frames;

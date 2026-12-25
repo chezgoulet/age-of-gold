@@ -98,6 +98,20 @@ void main() {
       trans = clamp(trans - w * edge * (0.25 + 2.6 * was * (1.0 - was)), 0.0, 1.0); trans = mix(was, trans, 0.9);
       sum *= (1.0 - trans) / max(1.0 - was, 0.02) * (1.0 + w * 0.42); }
     sum += flash * vec3(1.6, 1.8, 2.4) * (1.0 - trans);
+    // A storm shuts the sky with one low ceiling: rolls and pouches lit from the pale edge of the world, trailing rain.
+    if (storm > 0.12) {
+      vec2 b = dir.xz / max(dir.y, 0.03) * 0.95 + vec2(time * 0.010, time * 0.006), side = vec2(0.6, 0.8);
+      b += (vec2(n3(vec3(b * 0.9, 3.0 + time * 0.008)), n3(vec3(b * 0.9 + 9.0, 7.0))) - 0.5) * 0.7;
+      float body = 0.0, relief = 0.0, amp = 0.52, fq = 0.75, reach = 1.0 / max(dir.y, 0.03);
+      for (int i = 0; i < 6; i++) { // each octave bows out before it would shimmer
+        float k = amp * (1.0 - smoothstep(26.0, 60.0, fq * reach)), a = n3(vec3(b * fq, float(i) * 5.0 + time * 0.012)), c = n3(vec3(b * fq + side * 0.30, float(i) * 5.0 + time * 0.012));
+        body += (a - 0.5) * k; relief += (a - c) * k; amp *= 0.56; fq *= 2.13; b = vec2(0.8 * b.x - 0.6 * b.y, 0.6 * b.x + 0.8 * b.y);
+      }
+      float zl = dot(zenith, vec3(0.3, 0.5, 0.2)), hl = dot(horizon, vec3(0.3, 0.5, 0.2));
+      float shade = clamp(0.44 + relief * 1.5 + body * 1.5, 0.0, 1.2);
+      vec3 deck = mix(vec3(0.84, 0.99, 1.17) * zl * 0.62, vec3(0.94, 1.01, 1.06) * mix(hl, zl, 0.35) * 0.95, shade); deck += flash * vec3(1.2, 1.4, 1.9) * (0.6 + body);
+      float shut = smoothstep(0.12, 0.62, storm); sum = mix(sum, deck, shut); trans *= 1.0 - shut;
+    }
     // High cirrus.
     vec2 cu = dir.xz / (dir.y + 0.12) * 0.012 + time * 0.00002;
     float ci = texture2DLodEXT(noiseTex, cu * vec2(0.4, 1.4), 0.0).r * 0.5 + texture2DLodEXT(noiseTex, cu * vec2(1.1, 3.4) + 0.3, 0.0).r * 0.32 + texture2DLodEXT(noiseTex, cu * 7.0, 0.0).g * 0.18;
@@ -105,6 +119,10 @@ void main() {
     trans = mix(1.0, trans, far); sum *= far;
     col = (col + disc) * trans + sum;
   } else col += disc;
+  if (storm > 0.12) { // curtains of rain under the far cloud
+    float az = atan(dir.z, dir.x) * 7.0, veil = smoothstep(0.42, 0.75, n3(vec3(az, dir.y * 1.5 + az * 0.05, time * 0.01))) * smoothstep(0.24, 0.03, dir.y) * smoothstep(-0.02, 0.03, dir.y);
+    col = mix(col, col * vec3(0.60, 0.64, 0.68), veil * smoothstep(0.12, 0.7, storm) * (0.75 + 0.25 * n3(vec3(az * 9.0, 0.0, 2.0))));
+  }
   col += vec3(0.8, 0.85, 1.0) * flash * 0.25;
   gl_FragColor = vec4(finishColor(col), 1.0);
 }
@@ -300,6 +318,10 @@ export class SkySystem {
       this.scene.fogDensity = fogDensity;
     }
     // infiniteDistance already keeps the dome centred on the camera.
+
+    // The ground soaks in half a minute and takes two or three to dry.
+    this.damp = Math.max(0, Math.min(1, (this.damp || 0) + (w.rain > 0.15 ? dt * (0.012 + 0.03 * w.rain) : -dt / 150)));
+    this.scene.__gaSky = { low: horizon, high: zenith }; this.scene.__gaWet = this.indoors ? 0 : this.damp; this.scene.__gaRain = this.indoors || w.rain <= 0.15 ? 0 : Math.floor((this.time % 600) * 100) + Math.min(0.99, 0.3 + w.rain * 0.7);
 
     // Rain.
     const wet = w.rain > 0.15 && !this.indoors && camera.position.y > 0.2 ? Math.min(1, (w.rain - 0.15) * 1.6) : 0;

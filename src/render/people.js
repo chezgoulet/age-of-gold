@@ -676,6 +676,7 @@ export class Crowd {
         const px = root.position.x, pz = root.position.z, stride = STRIDE[a.state];
         if (dt > 1e-4) { const v = Math.hypot(px - a.px, pz - a.pz) / dt; if (v < 12) a.pace += (v - a.pace) * Math.min(1, dt * 10); a.px = px; a.pz = pz; }
         a.t += dt * (stride ? (a.pace > 0.15 ? Math.max(0.5, Math.min(2, a.pace / (stride * size))) : 0.75 + moving * 0.5) : a.speed);
+        if (a.key != null && a.clip.loop) a.t = a.key * a.clip.n / FPS; // feet on rungs: the body's place says where in the clip he is
         if (!a.clip.loop && a.state !== 'death' && a.t * FPS >= a.clip.n - 1) a._go(a.baseState); // the dead stay down
         if (a.state === 'talk' && a.t * FPS >= a.clip.n) { a.from = a.frame; a.fade = 1; a.t = 0; a.clip = a._say(); }
         if (a.fade > 0) a.fade = Math.max(0, a.fade - dt / FADE);
