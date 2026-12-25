@@ -20,8 +20,9 @@ export const STROKES = {
 /** Grips of a handcart, from the feet of whoever wheels it: [out, up, forward]. */
 export const HANDLE = [0.27, 0.9, 0.4];
 const WRIST = [HANDLE[0] * 1.17, HANDLE[1] + 0.075, HANDLE[2] - 0.005]; // palm over the grip, allowing for the townsfolk's shorter arms
+const OVERHEAD = [0.2, 1.74, 0.16]; // a sack held up against the rain
 /** Arms and back laid over a standing or walking clip; the legs keep their own time. Hands are measured from the ground between the feet. */
-export const BEARING = { wheel: { on: 'walk', lean: 0.1, hands: WRIST }, workCarry: { on: 'walk', lean: -0.05, hands: [0.23, 1.02, 0.36] }, wheelStand: { on: 'idle', lean: 0.03, hands: WRIST } };
+export const BEARING = { hoodWalk: { on: 'walk', lean: 0.1, hands: OVERHEAD }, hoodRun: { on: 'run', lean: 0.04, hands: OVERHEAD }, wheel: { on: 'walk', lean: 0.1, hands: WRIST }, workCarry: { on: 'walk', lean: -0.05, hands: [0.23, 1.02, 0.36] }, wheelStand: { on: 'idle', lean: 0.03, hands: WRIST } };
 const SECONDS = { row: 2.8, paddle: 2.2, angle: 7 };
 const wave = (u, n) => Math.sin(u * TAU * n), swell = (u, a, b, c, d) => ease(Math.max(0, Math.min(1, (u - a) / (b - a)))) * (1 - ease(Math.max(0, Math.min(1, (u - c) / (d - c)))));
 /** What people do with their hands while they talk. Each begins and ends as the standing clip has it, so any can follow any. For a hand: `at` as
