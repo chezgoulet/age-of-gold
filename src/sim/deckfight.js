@@ -13,6 +13,17 @@ export const nerveWord = (n) => (n > 70 ? 'roaring' : n > 48 ? 'steady' : n > 26
 const METTLE = { navy: { skill: 1.1, nerve: 66 }, pirate: { skill: 1.05, nerve: 60 }, nemesis: { skill: 1.2, nerve: 74 }, legend: { skill: 1.2, nerve: 74 }, merchant: { skill: 0.75, nerve: 40 }, smuggler: { skill: 0.9, nerve: 48 }, settlers: { skill: 0.6, nerve: 34 }, immigrant: { skill: 0.6, nerve: 34 } };
 export function mettleOf(enemy) { const m = METTLE[enemy?.kind] || { skill: 0.95, nerve: 54 }, hurt = 1 - clamp((enemy?.hull ?? 1) / Math.max(1, enemy?.hullMax || enemy?.hull || 1), 0, 1); return { skill: m.skill, nerve: m.nerve - hurt * 14 }; }
 
+/** Where a man who is cut down comes to rest: within a stagger of where he stood, on level deck, clear of the others and of the captains. */
+export function restingPlace(from, { rnd = Math.random, floorAt = () => 0, bodies = [], keep = [], reach = 1.35 }) {
+  let best = null; const y0 = floorAt(from.x, from.z);
+  for (let i = 0; i < 18; i++) {
+    const a = rnd() * Math.PI * 2, d = 0.25 + (reach - 0.25) * (i / 17) ** 0.7, x = from.x + Math.cos(a) * d, z = from.z + Math.sin(a) * d, y = floorAt(x, z);
+    const bad = Math.abs(y - y0) * 12 + d * 0.5 + bodies.reduce((s, b) => s + Math.max(0, 0.95 - Math.hypot(b.x - x, b.z - z)) * 5, 0) + keep.reduce((s, k) => s + Math.max(0, 1.1 - Math.hypot(k.x - x, k.z - z)) * 7, 0);
+    if (!best || bad < best.bad) best = { x, y, z, bad };
+  }
+  return best;
+}
+
 export class DeckFight {
   /** `mine`/`theirs`: { crew, skill, nerve (0-100), vigour, hands: [{name, trade, skill}] } */
   constructor({ mine, theirs, front = 8, rng, data = null }) {
