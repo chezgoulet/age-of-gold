@@ -1,3 +1,5 @@
+import { marry } from '../src/sim/dance.js';
+import { DAUGHTERS } from '../src/sim/content.js';
 import { describe, it, expect } from 'vitest';
 import { World } from '../src/sim/world.js';
 import { DuelState } from '../src/sim/duel.js';
@@ -42,6 +44,8 @@ describe('a flag of truce', () => {
 });
 
 it('the last page calls a wife by her name', () => { const w = make(); w.player.marriedTo = 'isabella'; expect(JSON.stringify(retirementSummary(w))).toContain('You married Isabella'); });
+
+it('a wedding remembers whom the captain married', () => { const w = make(); w.relations.isabella = { ...(w.relations.isabella || {}), affection: 100 }; const r = marry(w, 'isabella'); expect(r.ok).toBe(true); expect(w.player.marriedTo).toBe(DAUGHTERS.find((d) => d.id === 'isabella').name); });
 
 describe('honours', () => {
   it('are earned by service, given one at a time to a man the crown likes, and worth having', () => {

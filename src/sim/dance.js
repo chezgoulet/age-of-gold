@@ -1,7 +1,6 @@
 // Courtship: three dances with a conversation between them. The steps are the
 // notes of the tune being played; what you say, what you bring and how you deal
 // with a rival matter as much as your feet. Pure state, driven by the ballroom.
-import { DAUGHTER_BY_ID } from './content.js';
 import { clamp } from '../core/rng.js';
 import { DAUGHTERS } from './content.js';
 import { TUNES } from '../core/score.js';
@@ -344,7 +343,7 @@ export function applyDanceResult(world, daughterId, outcome) {
     rel.marriageReady = true;
   }
   // A ballroom is a small place, and the governor is watching.
-  const d = world.daughterById?.(daughterId) || DAUGHTERS.find((q) => q.id === daughterId), nation = d && (homeOfDaughter(world, d.id) || world.ports?.[d.port])?.owner;
+  const d = DAUGHTERS.find((q) => q.id === daughterId), nation = d && (homeOfDaughter(world, d.id) || world.ports?.[d.port])?.owner;
   const tongues = Object.entries(world.relations).filter(([id, r]) => id !== daughterId && !r.married && r.affection >= 45);
   outcome.reputation = (outcome.success ? 5 : outcome.grace < 35 ? -3 : 0) + (outcome.courtesy || 0) - (outcome.duel ? 4 : 0); outcome.scandal = [];
   if (world.player.marriedTo && outcome.success) { outcome.reputation -= 9; outcome.scandal.push('a married captain'); }
@@ -359,7 +358,6 @@ export function marryThreshold(world) { return world.modifiers?.marry ? 40 : 70;
 
 export function canMarry(world, daughterId) {
   const rel = world.relations[daughterId];
-  const d = world.daughterById?.(daughterId);
   if (!rel) return { ok: false, reason: 'You have not met her' };
   if (world.player.marriedTo) return { ok: false, reason: 'You are already married' };
   const threshold = marryThreshold(world);
@@ -370,11 +368,11 @@ export function canMarry(world, daughterId) {
 export function marry(world, daughterId) {
   const check = canMarry(world, daughterId);
   if (!check.ok) return check;
-  const daughter = world.portDaughters?.(daughterId) || null;
+  const daughter = DAUGHTERS.find((d) => d.id === daughterId);
   world.player.marriedTo = daughter?.name || 'the governor\u2019s daughter';
   world.relations[daughterId].married = true;
   world.awardFame(6, 'Married into the colonial gentry');
-  world.log(`You married ${DAUGHTER_BY_ID.get(world.player.marriedTo)?.name || world.player.marriedTo}.`, 'romance');
+  world.log(`You married ${world.player.marriedTo}.`, 'romance');
   world.events?.emit?.('married', { daughterId });
   return { ok: true, name: world.player.marriedTo };
 }
