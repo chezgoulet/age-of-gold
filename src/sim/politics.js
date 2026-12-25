@@ -205,7 +205,7 @@ export function capturePort(world, portId, newOwner, { player = false, note = ''
     if (world.ship) { const stay = Math.min(Math.round(8 + port.defense * 4), Math.max(0, world.ship.crew - 8)); world.ship.crew -= stay; if (stay) world.log(`${stay} hands stay behind to hold ${port.name}.`, 'crew'); }
     port.recruits = 0;
     for (const q of Object.values(world.ports)) if (q.isPort && q.owner !== newOwner && q !== port) q.garrison = Math.min(420, Math.round(q.garrison * (q.owner === old ? 1.16 : 1.07)) + 2);
-    world.awardFame((world.difficulty === 'hard' ? 11 : 8) * (0.6 + port.defense * 0.2), `Captured ${port.name}`, 'port');
+    world.awardFame(8 * (0.6 + port.defense * 0.2), `Captured ${port.name}`, 'port');
     if (EMPIRES.includes(old)) { world.addReputation(old, -25); for (const n of EMPIRES) if (n !== old && n !== newOwner && factionsAtWar(world, n, old)) world.addReputation(n, 6); }
     if (world.player.nation === newOwner) {
       world.addReputation(newOwner, 10);

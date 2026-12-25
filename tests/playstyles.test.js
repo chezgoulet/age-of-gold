@@ -34,6 +34,10 @@ describe('what keeps a career honest', () => {
   });
   it('tires of the same story, and never of a new one', () => { const w = make(); w.player.fame = 0; const d = []; for (let i = 0; i < 12; i++) { const f = w.player.fame; w.awardFame(3, 'x', 'prize'); d.push(w.player.fame - f); } expect(d[0]).toBe(3); expect(d[11]).toBeLessThan(1); const f = w.player.fame; w.awardFame(8, 'rival'); expect(w.player.fame - f).toBeCloseTo(8); });
   it('has only so many seamen on a quay', () => { const w = make(); w.ship.crewMax = 400; w.ship.crew = 5; w.ports.port_royale.recruits = 12; expect(hireCrew(w, 20, 'port_royale').hired).toBe(12); expect(hireCrew(w, 5, 'port_royale').ok).toBe(false); });
+  it('makes a famous name hard to make louder, harder still on the hard setting, and spares the great deeds', () => {
+    const worth = (difficulty, fame, kind) => { const w = new World({ seed: 1, difficulty, player: { name: 'T', nation: 'England' } }); w.player.fame = fame; w.awardFame(4, 'x', kind); return w.player.fame - fame; };
+    expect(worth('normal', 40, 'prize')).toBe(4); expect(worth('normal', 100, 'prize')).toBeLessThan(2); expect(worth('hard', 100, 'prize')).toBeLessThan(worth('easy', 100, 'prize')); expect(worth('hard', 100)).toBe(4);
+  });
   it('leaves men in a taken town, and warns the others', () => { const w = make(); w.ship.crew = 70; const g = w.ports.cartagena.garrison; capturePort(w, 'santa_marta', 'England', { player: true }); expect(w.ship.crew).toBeLessThan(70); expect(w.ports.cartagena.garrison).toBeGreaterThan(g); });
 });
 

@@ -117,11 +117,11 @@ export function shiftFlag(world) {
   world.fleet = world.fleet.filter((p) => p !== ship); if (ship.master) { (ship.hands ||= []).push(ship.master); delete ship.master; } ship.crew = Math.max(1, (ship.crew || 0) + saved); ship.morale = Math.max(20, Math.min(ship.morale ?? 55, lost.morale ?? 55) - 8);
   ship.specialists = { ...(ship.specialists || {}), ...(lost.specialists || {}) }; ship.hands = [...(ship.hands || []), ...(lost.hands || [])].slice(0, ship.crew);
   ship.food = Math.max(ship.food || 0, 6); ship.mastDown = false; ship.flooding = 0; ship.sails ??= 1; world.ship = ship;
-  world.awardFame(-2, `Lost ${lost.name}`); world.log(`${lost.name} is lost. You shift your flag to ${ship.name}.`, 'navy');
+  world.awardFame(-2, `Lost ${lost.name}`, 'loss'); world.log(`${lost.name} is lost. You shift your flag to ${ship.name}.`, 'navy');
   return { ship, lost, saved };
 }
 /** No ship left to go to: towed in, poorer and short-handed. */
 export function shipwreck(world, port) {
   const s = world.ship; s.hull = s.hullMax * 0.3; s.crew = Math.max(3, Math.floor(s.crew * 0.5)); s.flooding = 0; s.burning = 0; s.sails = Math.max(0.4, s.sails ?? 1);
-  world.player.gold = Math.floor(world.player.gold * 0.7); world.awardFame(-2, 'Lost a battle with the sea or the enemy'); world.log(`Beaten and towed into ${port?.name || 'harbour'}.`, 'navy');
+  world.player.gold = Math.floor(world.player.gold * 0.7); world.awardFame(-2, 'Lost a battle with the sea or the enemy', 'loss'); world.log(`Beaten and towed into ${port?.name || 'harbour'}.`, 'navy');
 }

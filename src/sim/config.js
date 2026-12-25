@@ -73,7 +73,10 @@ export const FAME = {
 // fiftieth is Tuesday. Each kind of routine deed is worth half as much once it has
 // been done this many times, a third at twice that, and so on. Deeds that can be
 // done only once (a rival beaten, a city found, a kinsman freed) are always news.
-export const RENOWN = { boarded: 3, prize: 3, sunk: 4, port: 3, governor: 1, quest: 8, prisoner: 3, escape: 3, blockade: 4, fate: 3 };
+// And a name already on every tongue is hard to make louder: past `from`, each `ease` of fame
+// again halves, thirds and quarters what a routine deed adds. Single great deeds are spared.
+export const LUSTRE = { from: 50, ease: { easy: 60, normal: 36, hard: 36 } };
+export const RENOWN = { boarded: 3, prize: 3, sunk: 4, port: 3, governor: 1, quest: 8, prisoner: 3, escape: 3, blockade: 4, fate: 3, loss: 4 }; // a beating is old news too, in time
 
 export const SHIP = {
   knotsToUnits: 0.9,       // data speed * this = units/second at full sail
