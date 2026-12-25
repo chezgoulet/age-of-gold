@@ -4,6 +4,8 @@
 // pursues the best. Ships physically traverse the world and change port stats.
 import { clamp } from '../core/rng.js';
 import { AI, NATIONS } from './config.js';
+import { course } from './hunters.js';
+import { legendAfloat } from './legends.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
 import { portPosition, islandReach, avoidIslands, toOpenWater } from './geography.js';
 import { factionsAtWar } from './politics.js';
@@ -98,7 +100,7 @@ export class AIDirector {
     const angle = r.float(0, Math.PI * 2);
     const dist = r.float(450, 1100);
     const { x, z } = toOpenWater({ x: player.x + Math.cos(angle) * dist, z: player.z + Math.sin(angle) * dist });
-    return this.spawnShip({ kind, nation, x, z });
+    return legendAfloat(w, (o) => this.spawnShip(o), { kind, x, z }) || this.spawnShip({ kind, nation, x, z });
   }
 
   spawnShip({ kind = 'merchant', nation = 'Spain', x, z, classId = null, name = null, goalPort = null, valuable = null }) {
@@ -289,7 +291,7 @@ export class AIDirector {
       const n = NEMESIS_BY_ID.get(id);
       if (!n) continue;
       const active = w.entities.find((e) => e.alive && e.kind === 'nemesis' && e.nemesisId === id);
-      if (st.hunting && !active && w.playerPos) {
+      if (st.hunting && !active && w.playerPos && !(st.lostUntil > w.time.totalDays)) {
         const angle = w.rng.float(0, Math.PI * 2);
         const dist = 700 + w.rng.float(0, 200);
         const cls = SHIP_BY_ID.get(n.flagship), might = n.strength * (1 + 0.12 * (st.grudge || 0)); // a man with a grudge refits
@@ -310,7 +312,9 @@ export class AIDirector {
   moveHunter(e, dt) {
     const w = this.world;
     const pos = w.playerPos || { x: 0, z: 0 };
-    const dx = pos.x - e.x, dz = pos.z - e.z;
+    const to = course(w, e, pos); e.waiting = to.waiting; if (to.gone) { e.alive = false; const st = w.nemesisState[e.nemesisId]; if (st) st.lostUntil = w.time.totalDays + 3; return; }
+    if (e.pounced) { e.pounced = false; w.log(`${NEMESIS_BY_ID.get(e.nemesisId).name} has seen enough, and is coming down on you.`, 'danger'); w.events.emit('nemesisPounces', { nemesis: NEMESIS_BY_ID.get(e.nemesisId) }); }
+    const dx = to.x - e.x, dz = to.z - e.z;
     const d = Math.hypot(dx, dz) || 1;
     const desired = Math.atan2(dx, dz);
     let diff = desired - e.heading;
@@ -318,7 +322,7 @@ export class AIDirector {
     while (diff < -Math.PI) diff += Math.PI * 2;
     e.heading += clamp(diff, -0.5 * dt, 0.5 * dt);
     const speed = (SHIP_BY_ID.get(e.shipClass)?.speed || 8) * 0.85 * rigFactor(e);
-    if (d > 70) {
+    if (d > (e.waiting ? 20 : 70)) {
       e.x += Math.sin(e.heading) * speed * dt;
       e.z += Math.cos(e.heading) * speed * dt;
       toOpenWater(e, 25);

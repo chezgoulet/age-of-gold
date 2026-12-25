@@ -613,3 +613,5 @@ html[data-reduce-motion=true] #overlay.inroom{animation:none}
 .clues{margin:8px 0 14px;padding-left:20px;font-family:var(--serif);font-size:18px;line-height:1.5;color:#f3e6c8}
 .sides .bar{height:10px;border-radius:5px;background:rgba(207,91,91,.45);overflow:hidden}.sides .bar i{display:block;height:100%;background:#7fc78c}.sides .with{color:#8fce9b}.sides .wavers{color:#e8c26a}.sides .against{color:#e08d7c}.sides span{margin-right:10px;white-space:nowrap}
 @media(max-width:900px){.posts{grid-template-columns:1fr}}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.legend-card .says{font-style:italic;margin:.25em 0}.legend-card .btn{margin:.2em .4em .2em 0}

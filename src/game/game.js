@@ -70,7 +70,7 @@ import { World } from '../sim/world.js';
 import { portPosition, islandReach, toOpenWater } from '../sim/geography.js';
 import { PLAYER, WORLD, TIME, SHIP, CREW, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
 import { GOOD_BY_ID,
-  SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS,
+  SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID,
   ITEM_BY_ID, GOODS, CITIES, TREASURES,
 } from '../sim/content.js';
 import { addFame, derivedStats, learnSkill, retirementSummary, createHeir, pushLog } from '../sim/player.js';
@@ -90,7 +90,14 @@ import { KeyCaps, listenForKey, nameOf } from '../ui/keys.js';
 import { PadNav } from '../ui/padnav.js';
 import { Lessons } from './lessons.js';
 import { face, answer } from './ruin.js';
-import { hail } from './hail.js';
+import { fortGuns } from './fortress.js';
+import { Watchmen } from './watchmen.js';
+import { keeps, sceneOf, warnOf, resume } from './resume.js';
+import { signOn, legendBeaten } from '../sim/legends.js';
+import { applyMod } from '../sim/mods.js';
+import { pickMod, dropMod, takeMod } from '../ui/mods.js';
+import { setReader } from '../ui/reader.js';
+import { hail, hailed } from './hail.js';
 import * as jailbreak from './jailbreak.js';
 import { sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
@@ -148,11 +155,15 @@ function stealthGoal(st) {
   return { text: 'Back to the boat', at: st.exit };
 }
 
+/** John Smith, John Smith II, John Smith III: the family keeps its name. */
+const heirName = (name) => { const N = ['', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'], m = String(name).match(/^(.*?) (II|III|IV|V|VI|VII|VIII|IX)$/); return (m ? `${m[1]} ${N[N.indexOf(m[2]) + 1]}` : `${name} II`).slice(0, 24); };
+
 export class Game {
   constructor(canvas, { autoStart = true } = {}) {
     this.canvas = canvas;
     this.autoStart = autoStart;
-    this.settings = new Settings(); if (this.settings.data.locale !== 'en') setLocale(this.settings.data.locale);
+    this.settings = new Settings(); for (const m of this.settings.data.mods || []) try { applyMod(m); } catch (err) { console.warn('[mods]', m?.name, err); }
+    if (this.settings.data.locale !== 'en') setLocale(this.settings.data.locale);
     this.saves = new SaveManager();
     this.audio = new AudioEngine();
     this.soundscape = new Soundscape(this);
@@ -228,7 +239,7 @@ export class Game {
     this.input = new Input(this.canvas);
     this.input.sensitivity = this.settings.data.sensitivity;
     this.input.load({ bindings: this.settings.data.bindings, sensitivity: this.settings.data.sensitivity });
-    this.ui = new UI(this); this.keyCaps = new KeyCaps(this.input); this.padNav = new PadNav(this.ui);
+    this.ui = new UI(this); this.keyCaps = new KeyCaps(this.input); this.watchmen = new Watchmen(this); this.padNav = new PadNav(this.ui);
     this.settings.applyAccessibility();
     this.audio.setVolumes({
       music: this.settings.data.musicVolume,
@@ -294,7 +305,8 @@ export class Game {
     bus.on('calm', () => this.ui?.toast('The wind dies. The sails hang like washing.', 'info', 6000));
     bus.on('seaVolley', ({ from, to, res, type }) => { const a = this.aiVisuals.get(from), b = this.aiVisuals.get(to); if (a && b && this.mode !== 'port') this.showBroadside(a, b, res, { type, ally: true }); });
     bus.on('seaAffair', (n) => this.seaAffair(n));
-    bus.on('nemesisNear', ({ nemesis }) => this.ui?.toast(`Strange sail! ${nemesis.name} has found you.`, 'bad', 7000));
+    bus.on('nemesisNear', ({ nemesis }) => this.ui?.toast(nemesis.behavior === 'hunter' ? `Strange sail! ${nemesis.name} has found you.` : nemesis.behavior === 'raider' ? `Strange sail! ${nemesis.name} is keeping you in sight, and no closer.` : `Strange sail! ${nemesis.name} holds the water ahead.`, 'bad', 7000));
+    bus.on('nemesisPounces', ({ nemesis }) => this.ui?.toast(`${nemesis.name} has seen enough, and is coming down on you.`, 'bad', 7000));
     bus.on('aged', ({ age }) => { if (age === 36) this.ui?.toast('You are 36. Your sword arm is not what it was.', 'info', 7000); if (age >= PLAYER.retirementAge && !this.world.player.retired) this._ageCall = age >= PLAYER.maxAge ? 'forced' : (age - PLAYER.retirementAge) % 4 === 0 ? 'offer' : this._ageCall; });
     bus.on('nemesisEscaped', ({ nemesis }) => this.ui?.toast(`${nemesis.name} has slipped his irons and gone over the side.`, 'bad', 8000));
     bus.on('hurricane', ({ phase, name, portId }) => {
@@ -665,7 +677,7 @@ export class Game {
       if (e) this.ui.updateBattleUI(this.world, e, Math.hypot(e.x - this.body.x, e.z - this.body.z), this.guns, strikeAngle(Math.atan2(e.x - this.body.x, e.z - this.body.z), e.heading));
     }
     this._autosaveClock += dt;
-    if (this._autosaveClock > 90 && !uiOpen) { this._autosaveClock = 0; this.autosave(); }
+    if (this._autosaveClock > 90 && !uiOpen && keeps(this.mode)) { this._autosaveClock = 0; this.autosave(); }
     this.input.endFrame();
     if (!this.crossing) this.qualityController.update(dt); // a town going up is no reason to drop the settings
   }
@@ -847,7 +859,7 @@ export class Game {
 
     // Combat.
     const enemies = nearbyShips(w, 900);
-    this.nearbyEnemy = enemies.find((e) => this.isEnemyEntity(e) && !this.leftAstern(e)) || null;
+    this.nearbyEnemy = enemies.find((e) => !e.waiting && this.isEnemyEntity(e) && !this.leftAstern(e)) || null; fortGuns(this, dt); if (this.mode !== 'sail') return;
     if (this.nearbyEnemy) {
       const d = Math.hypot(this.nearbyEnemy.x - this.body.x, this.nearbyEnemy.z - this.body.z);
       if (d < 780 && this.mode === 'sail' && !(w.ai.encounterCooldown > 0)) {
@@ -1077,7 +1089,7 @@ export class Game {
     this.combatTarget = entity.id;
     (this.guns ||= new SeaGuns(this)).reset(); entity.runOut = 0;
     this.world.flags.inBattle = true;
-    this.ui.banner(`Engaging ${entity.name}`, 2200);
+    this.ui.banner(`Engaging ${entity.name}`, 2200); hailed(this, entity);
     this.audio.setMode('combat', 0.7);
     this.ui.battleUI(this, this.world, entity);
     this.ui.setControls(this.controlsHint());
@@ -1270,7 +1282,7 @@ export class Game {
   }
 
   /** A ship of state that never arrives changes what happens next. */
-  stopped(enemy) { shipTaken(this.world, enemy).forEach((t, i) => setTimeout(() => this.ui.toast(t, /pays|broken/.test(t) ? 'gold' : 'bad', 7000), 1600 * (i + 1))); const t = intercepted(this.world, enemy); if (t) this.ui.toast(t, 'info', 7000); const saved = rescued(this.world, enemy); if (saved) setTimeout(() => this.ui.toast(saved, 'gold', 8000), 3200); }
+  stopped(enemy) { const talk = legendBeaten(this.world, enemy); if (talk) setTimeout(() => this.ui.toast(talk, 'gold', 8000), 2500); shipTaken(this.world, enemy).forEach((t, i) => setTimeout(() => this.ui.toast(t, /pays|broken/.test(t) ? 'gold' : 'bad', 7000), 1600 * (i + 1))); const t = intercepted(this.world, enemy); if (t) this.ui.toast(t, 'info', 7000); const saved = rescued(this.world, enemy); if (saved) setTimeout(() => this.ui.toast(saved, 'gold', 8000), 3200); }
 
   /** Other people's fights, as the masthead reports them. */
   seaAffair({ what, x, z, text }) {
@@ -1619,12 +1631,13 @@ export class Game {
     if (!this.portSeen) { this.portSeen = true; }
     this.ui.toast(`${port.governor}: ${w.shunned(port.owner) ? 'You are not welcome here, captain. Say your business and be gone.' : `Welcome to ${port.name}. Mind the law, the prices and the governor's daughter.`}`, 'info', 6000);
     this.ui.hideDialogue();
-    const stop = customsStop(w, port); if (stop) this.openCustoms(port, stop);
+    const stop = customsStop(w, port); if (stop) this.openCustoms(port, stop); this.watchmen.enter();
     this.enterTimings = { ...(this.enterTimings || {}), syncMs: +(performance.now() - _t0).toFixed(1) };
     setTimeout(() => this.autosave(), 6000);
   }
 
   leavePort() {
+    this.watchmen.stop();
     this.roads?.dispose(); this.roads = null; this.ocean.setShipPose(null);
     const port = this.world.ports[this.world.flags.atPort];
     this.ui.hideScreen();
@@ -1788,7 +1801,7 @@ export class Game {
     const target = this.findPortStrikeTarget(2.5 * (lo.sword.reach || 1.05));
     if (target) {
       target.character.playAction?.('hit');
-      target.pause = Math.max(target.pause || 0, 1.25);
+      target.pause = Math.max(target.pause || 0, 1.25); this.watchmen.outrage(target);
       this.ui.toast(`Your ${lo.sword.name} connects — ${target.role} staggers!`, 'good', 1500);
     }
     c.log.push({ type: 'sword', weapon: lo.sword.id, combo: c.combo, hit: target?.role || null, t: +(performance.now() / 1000).toFixed(3) });
@@ -1819,7 +1832,7 @@ export class Game {
     const target = this.findPortStrikeTarget(lo.firearm.range, 0.32);
     if (target) {
       target.character.playAction?.('hit');
-      target.pause = Math.max(target.pause || 0, 1.6);
+      target.pause = Math.max(target.pause || 0, 1.6); this.watchmen.outrage(target, true);
       if (target.guard) target.stationary = false;
       this.ui.toast(`${lo.firearm.name} barks — ${target.role} is staggered by the shot!`, 'good', 1800);
     }
@@ -1846,7 +1859,7 @@ export class Game {
 
   updatePortCombat(dt) {
     const c = this.portCombat;
-    if (!c) return;
+    this.watchmen.update(dt); if (!c) return;
     c.cooldown = Math.max(0, c.cooldown - dt);
     if (c.reload > 0) {
       c.reload = Math.max(0, c.reload - dt);
@@ -3732,6 +3745,7 @@ export class Game {
   _saveState() {
     const state = this.world.serialize();
     state.mode = this.mode;
+    state.scene = sceneOf(this);
     state.replay = this.lastReplay?.serialize?.() || null;
     if (this.mode === 'duel' && this.duel) {
       state.duel = {
@@ -3767,7 +3781,7 @@ export class Game {
     const mode = this.mode, row = (await this.saves.list()).find((r) => r.id === slot);
     if (row && row.career !== (this.world.flags.career || null) && !this.sureOf(`over:${slot}`, 'That is another captain\u2019s career. Press again to write over it.')) return;
     await this.saves.save(this._saveState(), { slot, name: `${this.world.player.name} — ${this.world.time.year}` });
-    this.ui.toast('Game saved', 'good');
+    this.ui.toast(warnOf(mode), warnOf(mode) === 'Game saved' ? 'good' : 'info', 5000);
     if (mode === 'title') return;
     this._panelReturn = null;
     this.ui.hideScreen();
@@ -3787,7 +3801,7 @@ export class Game {
       this.applyLoadedState(data);
       this.ui.hideScreen();
       await this.raiseShores(); this.ui.showLoading(false);
-      this.ui.toast('Game loaded', 'good');
+      this.ui.toast('Game loaded', 'good'); resume(this, data.scene);
       this.audio.start().then(() => this.audio.setMode('sail', 0.4));
     } catch (err) {
       this.ui.showLoading(false);
@@ -3829,6 +3843,7 @@ export class Game {
     this.lastReplay = data.replay ? BattleReplay.deserialize(data.replay) : null;
     if (data.mode === 'duel' && data.duel?.snapshot) this.restoreDuel(data.duel);
   }
+  heirScreen() { const w = this.world; this.createDraft.name = heirName(w.player.name); this.ui.createScreen(ERAS, NATIONS_DATA, this.createDraft, `${w.player.name} is done with the sea. Somebody in the family is not.`); }
 
   restoreDuel(saved) {
     const w = this.world;
@@ -3865,11 +3880,12 @@ export class Game {
     }
     if (name === 'locale') { this.settings.set('locale', value); setLocale(value); return; }
     if (name === 'colorblind') { this.settings.set(name, value); return; }
-    if (name === 'reduceMotion' || name === 'screenReader' || name === 'showFps' || name === 'showTutorial' || name === 'invertY') {
+    if (name === 'reduceMotion' || name === 'showFps' || name === 'showTutorial' || name === 'invertY') {
       this.settings.set(name, value === 'on' ? true : value === 'off' ? false : value);
       return;
     }
     if (name === 'subtitles') { this.settings.set(name, value === 'on' || value === true); return; }
+    if (name === 'screenReader') { this.settings.set(name, value === 'on' || value === true); setReader(this.ui); return; }
     if (name === 'quality') {
       this.settings.set(name, value);
       const level = value === 'auto' ? this.renderer.autoQuality() : value;
@@ -3884,7 +3900,11 @@ export class Game {
     this.audio.sfx('ui');
     const w = this.world;
     switch (action) {
-      case 'new-game': this.ui.createScreen(ERAS, NATIONS); break;
+      case 'new-game': this.ui.createScreen(ERAS, NATIONS, this.createDraft); break;
+      case 'heir-sails': this.beginHeir(); break;
+      case 'mod-add': pickMod(this); break;
+      case 'mod-remove': dropMod(this, value); break;
+      case 'watch': this.watchmen.answer(value); break;
       case 'continue': this.continueGame(); break;
       case 'to-title': if (this.mode === 'sail' || this.mode === 'port') this.autosave(); this.toTitle(); break;
       case 'open-settings': this.openSettings(); break;
@@ -3908,11 +3928,11 @@ export class Game {
         const [k, v] = String(value).split(':');
         this.createDraft[k] = v;
         if (k === 'specialty') this.ui.toast(v, 'info', 1500);
-        this.ui.createScreen(ERAS, NATIONS_DATA);
+        if (this.mode === 'retire') this.ui.createScreen(ERAS, NATIONS_DATA, this.createDraft, this.ui.overlay.querySelector('.panel-head p')?.textContent || ''); else this.ui.createScreen(ERAS, NATIONS_DATA, this.createDraft);
         break;
       }
       case 'start-career': this.startNewGame(this.createDraft); break;
-      case 'start-heir': this.beginHeir(); break;
+      case 'start-heir': this.heirScreen(); break;
       case 'retire-confirm':
         this.ui.showScreen(`${this.ui.panelHeader('Retire?', 'Your fame is written down. The sea keeps the rest.')}
           <p class="flavor">${this.world.player.family && Object.values(this.world.player.family).filter((f) => f.rescued).length ? 'Your rescued family will be at the quay.' : 'No one will be at the quay.'} Retiring ends this captain's career and opens the hall of fame. You may continue as your heir.</p>
@@ -4004,16 +4024,8 @@ export class Game {
         break;
       }
       case 'recruit-legend': {
-        const legend = LEGENDS.find((l) => l.id === value);
-        if (legend) {
-          if (w.player.gold < legend.recruitCost) { this.ui.toast('Not enough gold.', 'bad'); break; }
-          w.player.gold -= legend.recruitCost;
-          w.flags[`recruited_${legend.id}`] = true;
-          w.awardFame(legend.fame / 4, `Recruited ${legend.name}`);
-          this.ui.toast(`${legend.name} joins your crew.`, 'gold', 6000);
-          if (legend.sword > 8) w.ship.crew += 10;
-          this.openTavern(w.flags.atPort);
-        }
+        const [who, as] = String(value).split(':'), r = signOn(w, who, as); if (!r.ok) { this.ui.toast(r.reason, 'bad'); break; }
+        this.audio.sfx('discover'); this.ui.toast(as === 'consort' ? `${r.legend.name} will sail in company with you.` : `${r.legend.name} joins your crew.`, 'gold', 6000); this.openTavern(w.flags.atPort);
         break;
       }
       case 'repair-ship': {
@@ -4095,7 +4107,7 @@ export class Game {
         this.closePanel();
         break;
       }
-      case 'church-gossip': this.ui.toast(this.getGossip(w.ports[value])[1], 'info', 7000); break;
+      case 'church-gossip': { const talk = this.getGossip(w.ports[value]), n = (this._gossipAt ||= {})[value] = ((this._gossipAt[value] ?? -1) + 1) % talk.length; this.ui.toast(talk[n], 'info', 7000); break; }
       case 'start-stealth': this.cross(w.ports[value]?.name, 'You wait for dark.', () => { if (this.mode === 'port') this.leavePort(); this.startStealth(value); }); break;
       case 'bribe-jailer': {
         const fee = Math.round(500 * (1 - (w.modifiers.bribe || 0))), freed = (w.flags.debtors ||= {});
@@ -4293,8 +4305,8 @@ export class Game {
 
   beginHeir() {
     const w = this.world;
-    const specialty = this.createDraft.specialty;
-    createHeir(w, { name: `${w.player.name.split(' ')[0]} II`, specialty, nation: w.player.nation });
+    const specialty = this.createDraft.specialty, typed = String(this.createDraft.name || '').trim();
+    createHeir(w, { name: this.mode === 'retire' && typed && typed !== w.player.name ? typed : heirName(w.player.name), specialty, nation: w.player.nation });
     w.giveStartingShip('sloop');
     this._prepareScene();
     this.prewarmDuel(); this.prewarmShips();

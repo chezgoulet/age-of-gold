@@ -14,7 +14,7 @@ import { Vector3, Matrix } from '@babylonjs/core';
 import { LOCALES } from '../core/i18n.js';
 import { fmt } from '../core/rng.js';
 import { WORLD, FAME, dateParts, fameTitle } from '../sim/config.js';
-import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, LEGENDS, CODEX, CITIES, TREASURES } from '../sim/content.js';
+import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, CODEX, CITIES, TREASURES } from '../sim/content.js';
 import { musterHands } from '../sim/hands.js';
 import { bestKnown, runOffers } from '../sim/smuggle.js';
 import { contrabandAt, quoteFor, victualOffer, loanOffer, cargoFree, bestSellPorts, sundriesStock, availabilityForShipyard } from '../sim/economy.js';
@@ -26,6 +26,9 @@ import { knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { KIN, KIN_IDS, reunionOf, kinRows, kinNotes, kinDesc, kinKnown, isHome } from '../sim/kin.js';
 import { fragmentsAt, termsFor, chartForSale, knownLeads, doorNotes, hoardDirections, cityDirections } from '../sim/clues.js';
 import { portPosition, cityPosition } from '../sim/geography.js';
+import { pageOpened, promptRead } from './reader.js';
+import { modsHTML } from './mods.js';
+import { legendsHTML } from './legends.js';
 import { weaponStockFor, weaponSummaryText, weaponLoadout, RARITY_LABEL, slotForItem, allWeapons } from '../sim/weapons.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -153,20 +156,23 @@ export class UI {
     if (f.textContent !== facing) f.textContent = facing; if (s.textContent !== text) { s.textContent = text; s.classList.toggle('on', !!sight); }
   }
 
+  get subtitles() { return this.game?.settings?.data?.subtitles !== false; }
   /** Talk on deck, set like a subtitle: who, and what they said. */
   overhear(name, text, ms) {
+    if (!this.subtitles) return;
     const n = this._overheard ||= (document.getElementById('hud') || document.body).appendChild(el('p')); n.id = 'overheard'; n.setAttribute('aria-live', 'polite');
     n.innerHTML = `<b>${esc(name)}</b> ${esc(text)}`; n.classList.add('show'); clearTimeout(this._overheardT); this._overheardT = setTimeout(() => n.classList.remove('show'), ms);
   }
 
   /** What the person facing you is saying, set along the foot of the picture. A dialogue box carries its own words. */
   caption(s) {
-    if (s && !this.dialogueEl.classList.contains('hidden')) s = null; if (s === this._captioned) return; this._captioned = s;
+    if (s && (!this.subtitles || !this.dialogueEl.classList.contains('hidden'))) s = null; if (s === this._captioned) return; this._captioned = s;
     if (!this._caption) { this._caption = document.createElement('div'); this._caption.id = 'caption'; this._caption.setAttribute('aria-live', 'polite'); (document.getElementById('hud') || document.body).appendChild(this._caption); }
     this._caption.classList.toggle('show', !!s); if (s) this._caption.innerHTML = `<b>${esc(s.agent.name || '')}</b><span>${esc(s.text)}</span>`;
   }
 
   speech(list, origin, scene, camera) {
+    if (!this.subtitles) list = [];
     if (!this._speech) { this._speech = document.createElement('div'); this._speech.id = 'speech'; this._speech.setAttribute('aria-live', 'polite'); (document.getElementById('hud') || document.body).appendChild(this._speech); this._speechNodes = new Map(); }
     const live = new Set(), eng = scene.getEngine(), W = eng.getRenderWidth(), H = eng.getRenderHeight(), vp = camera.viewport.toGlobal(W, H);
     for (const s of list) {
@@ -184,7 +190,7 @@ export class UI {
   prompt(text) {
     if (!text) { this.promptEl.classList.remove('show'); this._promptText = null; return; }
     if (this._promptText !== text) {
-      this.promptEl.innerHTML = text;
+      this.promptEl.innerHTML = text; promptRead(this, text);
       this._promptText = text;
       this.promptEl.classList.add('show');
     }
@@ -364,7 +370,7 @@ export class UI {
     const same = before && before.tab === page(this.overlay.firstElementChild); this.overlay.scrollTop = same ? before.o : 0; if (same) this.overlay.firstElementChild.scrollTop = before.y;
     this.currentPanel = id;
     this._escapeAction = escapeAction || (closeable ? closeAction : null);
-    this.game.setUIPaused(true);
+    this.game.setUIPaused(true); pageOpened(this, this.overlay.firstElementChild, !!was);
     return this.overlay.firstElementChild;
   }
   hideScreen() {
@@ -410,7 +416,7 @@ export class UI {
       </div>`, { id: 'title', className: 'title-screen' });
   }
 
-  createScreen(eras, nations) {
+  createScreen(eras, nations, draft = {}, heir = null) {
     const specialties = [
       ['Swordfighting', 'Duel advantage, faster stamina recovery.'],
       ['Navigation', 'Faster ship, tighter turns, better windward sailing.'],
@@ -420,21 +426,21 @@ export class UI {
     ];
     return this.showScreen(`
       <div class="create-wrap">
-        ${this.panelHeader('A Career Begins', 'Your family is gone. Your name is not. Take it back.')}
+        ${heir ? this.panelHeader('The Next in Line', heir) : this.panelHeader('A Career Begins', 'Your family is gone. Your name is not. Take it back.')}
         <div class="create-grid">
-          <label class="field"><span>Captain's name</span><input data-input="name" maxlength="24" value="Diego Valdez" aria-label="Captain name" /></label>
+          <label class="field"><span>Captain's name</span><input data-input="name" maxlength="24" value="${esc(draft.name ?? 'Diego Valdez')}" aria-label="Captain name" /></label>
           <div class="field"><span>Specialty</span><div class="choice-row" data-choice="specialty">
-            ${specialties.map(([id, d], i) => `<button class="choice ${i === 0 ? 'active' : ''}" data-action="choose-create" data-value="specialty:${id}" title="${esc(d)}">${id}</button>`).join('')}
-          </div><p class="hint" id="specialty-hint">${specialties[0][1]}</p></div>
-          <div class="field"><span>Allegiance</span><div class="choice-row" data-choice="nation">
-            ${['England', 'France', 'Spain', 'Netherlands'].map((n, i) => `<button class="choice ${i === 0 ? 'active' : ''}" data-action="choose-create" data-value="nation:${n}" style="--c:${nations[n].color}">${nations[n].flag} ${n}</button>`).join('')}
+            ${specialties.map(([id, d], i) => `<button class="choice ${id === (specialties.find(([s]) => s === draft.specialty) || specialties[0])[0] ? 'active' : ''}" data-action="choose-create" data-value="specialty:${id}" title="${esc(d)}">${id}</button>`).join('')}
+          </div><p class="hint" id="specialty-hint">${(specialties.find(([s]) => s === draft.specialty) || specialties[0])[1]}</p></div>
+          ${heir ? '' : `<div class="field"><span>Allegiance</span><div class="choice-row" data-choice="nation">
+            ${['England', 'France', 'Spain', 'Netherlands'].map((n, i) => `<button class="choice ${n === (draft.nation || 'England') ? 'active' : ''}" data-action="choose-create" data-value="nation:${n}" style="--c:${nations[n].color}">${nations[n].flag} ${n}</button>`).join('')}
           </div></div>
           <div class="field"><span>Era</span><div class="era-list" data-choice="era">
-            ${eras.map((e, i) => `<button class="era ${e.id === '1680' ? 'active' : ''}" data-action="choose-create" data-value="era:${e.id}">
+            ${eras.map((e, i) => `<button class="era ${e.id === (draft.era || '1680') ? 'active' : ''}" data-action="choose-create" data-value="era:${e.id}">
               <strong>${esc(e.label)}</strong><span>${esc(e.desc)}</span><em>${esc(e.politics)}</em></button>`).join('')}
-          </div></div>
+          </div></div>`}
         </div>
-        <div class="actions"><button class="btn primary" data-action="start-career">Set Sail</button><button class="btn ghost" data-action="to-title">Back</button></div>
+        <div class="actions"><button class="btn primary" data-action="${heir ? 'heir-sails' : 'start-career'}">Set Sail</button>${heir ? '' : '<button class="btn ghost" data-action="to-title">Back</button>'}</div>
       </div>`, { id: 'create', className: 'create-screen', escapeAction: 'to-title' });
   }
 
@@ -601,7 +607,7 @@ export class UI {
 
   tavernPanel(game, world, port) {
     const crew = crewReport(world.ship, world.modifiers);
-    const legends = LEGENDS.filter((l) => l.port === port.id && !world.flags[`recruited_${l.id}`]);
+
     const gossip = game.getGossip(port);
     return this.showScreen(`
       ${this.panelHeader(port.tavern || 'The Tavern', `${port.name} · Morale ${crew.morale} · ${crew.mutinyRisk === 'high' ? 'Mutiny is close!' : crew.mutinyRisk === 'brewing' ? 'The crew is grumbling.' : 'The crew is content.'}`, !!port.tavern)}
@@ -628,7 +634,7 @@ export class UI {
           ${taleOf(port.id) ? this.actions([{ action: 'hear-tale', label: hasHeard(world, port.id) ? `Hear “${esc(taleOf(port.id).title)}” again` : `Ask for a story of ${esc(port.name)}` }]) : ''}
           ${this.askHTML(world, port, 'tavern')}
           ${((c) => (c ? `<div class="list-row"><div><strong>A chart to ${esc(c.treasure.name)}</strong><span>The man selling it has a cough, one eye and no doubts. “${esc(c.treasure.clue)}”</span></div><button class="btn small" data-action="buy-chart" ${world.player.gold < c.price ? 'disabled' : ''}>${fmt(c.price)}g</button></div>` : ''))(chartForSale(world, port.id))}
-          ${legends.length ? `<h3>Legends Ashore</h3>${legends.map((l) => `<div class="legend-card"><strong>${esc(l.name)}</strong><p>${esc(l.desc)}</p><button class="btn small" data-action="recruit-legend" data-value="${l.id}">Recruit · ${fmt(l.recruitCost)}g</button></div>`).join('')}` : ''}
+          ${legendsHTML(world, port)}
           ${this.loanHTML(world, port)}
           <h3>Commissions</h3>
           ${world.quests.available.slice(0, 5).map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Take</button></div>`).join('')}
@@ -1095,6 +1101,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
           <p class="muted">Every key can be changed under View all controls. A gamepad works at sea, in a fight, ashore and in menus.</p>
           <button class="btn small" data-action="open-controls">View all controls</button>
           <button class="btn small" data-action="reset-bindings">Reset bindings</button>
+          ${modsHTML(s.mods)}
         </div>
       </div>
       <div class="actions"><button class="btn primary" data-action="close-settings">Done</button></div>`, { id: 'settings', className: 'settings-screen', closeable: true });

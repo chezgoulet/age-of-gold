@@ -27,6 +27,7 @@ export function release(world, q) { for (const e of world.entities) { if (e.conv
 export function commissioned(world, e) {
   const to = portPosition(world.ports[e.goalPort]), p = world.playerPos, at = world.flags.atPort, out = { x: to.x, z: to.z, k: 1, port: e.goalPort };
   if (!p) return out;
+  if (e.round && world.time.totalDays < e.round.until) { const d = gap(e, to) || 1, s = e.round.side * 700; out.x = e.x + (to.z - e.z) / d * s; out.z = e.z - (to.x - e.x) / d * s; }
   if (e.courier) { out.k = at ? 0 : 0.7; return out; } // nobody sails before you have had a chance to follow
   if (at === e.goalPort) return out; if (at) { out.k = 0; return out; }
   const d = gap(e, p), astern = gap(p, to) > gap(e, to); // you are behind her
@@ -42,6 +43,7 @@ export function convoyTick(world, q) {
   if (escort && e.robbed) return { failed: `${e.name} was stripped to the ballast in your care.` };
   if (e.ai && !e.struck && e.ai.mode !== 'convoy') { e.ai.mode = 'convoy'; e.ai.foe = null; } if (e.goalPort !== q.dest) e.goalPort = q.dest;
   const port = world.ports[q.dest], to = portPosition(port), left = gap(e, to);
+  const now = world.time.totalDays; if (left < (e.best ?? Infinity) - 30) { e.best = left; e.bestDay = now; } else if (now - e.bestDay > 0.25) { e.round = { side: -(e.round?.side || -1), until: now + 0.22 }; e.bestDay = now; } // two islands can turn her back and forth for ever: stand well out and try again
   if (left < islandReach(port) + 130 && !e.engaged) return escort ? { done: true } : { failed: 'The letter was delivered.' };
   if (!escort || world.flags.atPort || !world.playerPos) return null;
   const d = gap(e, world.playerPos), stray = d > CONVOY.lost; if (stray !== !!q.stray) { q.stray = stray; if (stray) world.events.emit('convoy', { text: `${e.name} has lost sight of you.`, bad: true }); }
