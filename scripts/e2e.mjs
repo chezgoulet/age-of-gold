@@ -153,7 +153,7 @@ try {
   await calm(); console.log('• the harbour');
   const quayside = await page.evaluate(async () => {
     const G = window.__GAME__, g = G.game, W = (ms) => new Promise((r) => setTimeout(r, ms)), was = g.renderer.quality; g.renderer.quality = 'medium'; await G.sailTo('barbados'); await G.step(1 / 30, 5); await G.dock(); g.renderer.quality = was; await W(2500); g.ui.hideScreen(); g.ui.hideDialogue(); g.world.time.hour = 10;
-    const L = g.portVisual.life, heard = new Set(); for (let i = 0; i < 60 && heard.size < 2; i++) { await W(400); g.world.time.hour = 10; for (const s of L.speech) if (s.agent.role === 'clerk') heard.add(s.text); }
+    const L = g.portVisual.life, heard = new Set(); for (let i = 0; i < 120 && heard.size < 2; i++) { await W(400); /* he may start from the far end of the quay */ g.world.time.hour = 10; for (const s of L.speech) if (s.agent.role === 'clerk') heard.add(s.text); }
     const boats = g.portVisual.boats?.boats || [], a = boats.map((b) => [b.x, b.z]); await W(1500); const moved = boats.filter((b, i) => !b.still && Math.hypot(b.x - a[i][0], b.z - a[i][1]) > 0.5).length, sunk = boats.filter((b) => b.meshes.some((m) => Math.abs(m.getAbsolutePosition().x - g.portOrigin.x - b.x) > 1)).length;
     return { heard: [...heard], officer: L.agents.filter((q) => q.role === 'clerk').length, boats: boats.length, moved, sunk };
   });
