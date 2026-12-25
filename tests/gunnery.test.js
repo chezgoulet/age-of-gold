@@ -1,3 +1,4 @@
+import { applyDamage } from '../src/sim/combat.js';
 import { describe, it, expect } from 'vitest';
 import { RNG } from '../src/core/rng.js';
 import { Volley, lay, scatter, hullOf, battery, elevationFor, carry, trace } from '../src/sim/gunnery.js';
@@ -43,5 +44,12 @@ describe('gunnery', () => {
     expect(battery({ x: 0, z: 0, heading: 0 }, { x: 50, z: 0 })).toMatchObject({ side: 1, bears: true }); expect(battery({ x: 0, z: 0, heading: 0 }, { x: -50, z: 5 }).side).toBe(-1); expect(battery({ x: 0, z: 0, heading: 0 }, { x: 3, z: 50 }).bears).toBe(false);
     const foe = { x: 120, z: 0, heading: 0, way: 9 }, from = { x: 0, y: 2, z: 0 }; expect(trace(from, lay(from, foe, 'round', { y0: 2, hull: HULL }), 'round', { x: 0, z: 0 }, foe, HULL).hit).toBeTruthy();
     const l = lay(from, foe, 'round', { y0: 2, hull: HULL }); expect(trace(from, { ...l, elev: l.elev - 0.06 }, 'round', { x: 0, z: 0 }, foe, HULL).hit).toBeNull();
+  });
+});
+
+describe('armour', () => {
+  it('counts for other captains, whichever name their class goes by', () => {
+    const w = { events: { emit() {} } }, hurt = (key, id) => { const t = { [key]: id, hull: 1000, hullMax: 1000, crew: 50, sails: 1 }; return applyDamage(w, t, 100, 'round', { rng: { next: () => 0.9 } }).hull; };
+    expect(hurt('shipClass', 'ship_of_the_line')).toBe(hurt('classId', 'ship_of_the_line')); expect(hurt('shipClass', 'ship_of_the_line')).toBeLessThan(hurt('shipClass', 'sloop') * 0.8);
   });
 });

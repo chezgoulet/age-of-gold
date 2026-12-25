@@ -16,7 +16,7 @@ export const SHOT_TYPES = {
 /** What her rig can still do: torn canvas and lost masts cost way. */
 export function rigFactor(ship) { return (0.3 + 0.7 * clamp(ship?.sails ?? 1, 0, 1)) * (ship?.mastDown ? 0.55 : 1); }
 
-export function shipClassOf(ship) { return SHIP_BY_ID.get(ship?.classId) || SHIP_BY_ID.get('sloop'); }
+export function shipClassOf(ship) { return SHIP_BY_ID.get(ship?.classId || ship?.shipClass) || SHIP_BY_ID.get('sloop'); }
 
 export function effectiveStats(ship, modifiers = {}, wind = null) {
   const cls = shipClassOf(ship);
