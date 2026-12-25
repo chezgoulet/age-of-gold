@@ -24,6 +24,22 @@ describe('lips', () => {
     }
   });
 });
+describe('eyebrows and caps', () => {
+  const open = (name) => { const b = readFileSync(`${DIR}${name}.glb`), j = gltf(name), m = j.meshes.find((q) => q.name.startsWith('lod0')), a = j.accessors[m.primitives[0].attributes.POSITION], v = j.bufferViews[a.bufferView], at = 28 + b.readUInt32LE(12) + (v.byteOffset || 0) + (a.byteOffset || 0); return { m, n: a.count, pos: (i, k) => b.readFloatLE(at + i * 12 + k * 4) }; };
+  it('are combed into strands that lie along the arch, on both sides alike', () => {
+    let combed = 0;
+    for (const [name, f] of Object.entries(faces.people)) {
+      const { m, n, pos } = open(name); expect(m.extras.finish, name).toBe(1); const flag = (row, i) => shapes.readInt8(f.offset + (n * row + i) * 4 + 3), eye = f.eyes; let left = 0, right = 0, flat = 0, all = 0, last = 0;
+      for (let i = f.bare; i < n; i++) if (flag(1, i) >= 94) last = i;
+      for (let i = last - 7; i >= f.bare && i > last - 3360; i -= 8) {
+        const x = pos(i, 0), y = pos(i, 1) - eye[1]; if (flag(1, i) < 94 || flag(3, i) !== 0 || y < 0 || y > 0.04 || Math.abs(x) > 0.07) break; // four rows of two: root, middle, middle, tip
+        all++; if (x < 0) left++; else right++; const out = (pos(i + 6, 0) - x) * Math.sign(x), up = Math.abs(pos(i + 6, 1) - pos(i, 1)); if (out > up * 0.7) flat++;
+      }
+      if (all < 60) continue; combed++; expect(all, name).toBe(420); expect(Math.min(left, right) / all, name).toBeGreaterThan(0.3); expect(flat / all, `${name} on end`).toBeGreaterThan(0.75);
+    }
+    expect(combed).toBeGreaterThanOrEqual(20);
+  });
+});
 describe('relief far from the middle of the map', () => {
   it('is worked out from the camera, not from neighbouring positions, in both languages', () => {
     for (const s of [ShaderStore.IncludesShadersStore, ShaderStore.IncludesShadersStoreWGSL]) { const c = s.bumpFragmentMainFunctions; expect(c).toContain('normalize(p-'); expect(c).not.toMatch(/(dFdx|dpdx)\(p\)/); }
