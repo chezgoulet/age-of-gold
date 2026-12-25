@@ -67,11 +67,11 @@ function* blockSteps(scene, I, J) {
 export class Mainland {
   constructor(scene, quality = 'high') { this.scene = scene; this.tiles = new Map(); this.job = null; this.sight = { low: 1900, medium: 2600, high: SIGHT }[quality] ?? SIGHT; this.near = quality === 'low' ? 0 : NEAR; this.far = quality === 'low' ? 3600 : FAR; this.blocks = new Map(); this.due = 0; }
   /** Raise what is near, a few milliseconds at a time; hurry when the sea is behind a title card. */
-  update(x, z, { budget = 2, hurry = false } = {}) {
-    if (!terrainReady()) return; const want = [], keep = new Set(), R = Math.ceil(this.sight / TILE), i0 = Math.floor(x / TILE), j0 = Math.floor(z / TILE);
+  update(x, z, { budget = 2, hurry = false, sight = this.sight } = {}) { // `sight`: how far off the country is raised tree by tree
+    if (!terrainReady()) return; const want = [], keep = new Set(), R = Math.ceil(sight / TILE), i0 = Math.floor(x / TILE), j0 = Math.floor(z / TILE);
     for (let j = j0 - R; j <= j0 + R; j++) for (let i = i0 - R; i <= i0 + R; i++) {
-      if (i < -1 || j < -1 || i * TILE > WORLD.xMax || j * TILE > WORLD.zMax) continue; const d = Math.hypot((i + 0.5) * TILE - x, (j + 0.5) * TILE - z); if (d > this.sight + TILE) continue;
-      const key = `${i}:${j}`, had = this.tiles.get(key); if (had) keep.add(key); if (d > this.sight || (!had && !worthRaising(i, j))) continue;
+      if (i < -1 || j < -1 || i * TILE > WORLD.xMax || j * TILE > WORLD.zMax) continue; const d = Math.hypot((i + 0.5) * TILE - x, (j + 0.5) * TILE - z); if (d > sight + TILE) continue;
+      const key = `${i}:${j}`, had = this.tiles.get(key); if (had) keep.add(key); if (d > sight || (!had && !worthRaising(i, j))) continue;
       const fine = d < this.near + (had?.fine ? 260 : 0); if (!had || had.fine !== fine) want.push({ key, i, j, fine, d: had ? d + 1200 : d }); // something standing can wait
     }
     for (const [key, t] of this.tiles) if (!keep.has(key)) { t.dispose(); this.tiles.delete(key); }
@@ -83,6 +83,10 @@ export class Mainland {
       if (b) { let bits = 0; for (let n = 0; n < BLOCK * BLOCK; n++) { const u = I * BLOCK + n % BLOCK, v = J * BLOCK + (n / BLOCK | 0); if (this.tiles.has(`${u}:${v}`) || Math.hypot((u + 0.5) * TILE - x, (v + 0.5) * TILE - z) < 1000) bits |= 1 << n; } b.show(bits); }
     }
     for (const [key, b] of this.blocks) if (!near.has(key)) { b.dispose(); this.blocks.delete(key); }
+    for (const t of this.tiles.values()) { // a few palms on a shore a mile off are nobody's business
+      t.stray ||= t.root.getChildMeshes().filter((q) => q.name.startsWith('flora_') && q.thinInstanceCount < 14); if (!t.stray.length) continue;
+      const c = t.root.absolutePosition, on = Math.hypot(c.x - x, c.z - z) < 1400; if (t.strayOn !== on) { t.strayOn = on; for (const q of t.stray) q.setEnabled(on); }
+    }
     want.sort((a, b) => a.d - b.d); this.due = want.filter((q) => q.block || !this.tiles.has(q.key)).length;
     const until = performance.now() + (hurry ? 60 : budget);
     do {

@@ -463,11 +463,12 @@ export function* distantIslandSteps(scene, port) {
   const shore = buildShore(scene, layout, root, { detail: 0 }); yield;
   const flora = yield* foliageSteps(scene, yield* plantSteps(layout, { distant: true }), root, { distant: true });
   yield;
-  if (rocksReady()) scatterRocks(scene, { ...layout, rocks: [] }, root); // a pilot must see what the surf is breaking on
+  const stacks = new TransformNode(`farStacks_${port.id}`, scene); stacks.parent = root;
+  if (rocksReady()) scatterRocks(scene, { ...layout, rocks: [] }, stacks); // a pilot must see what the surf is breaking on
   return {
     root, layout, flora,
     // Houses are a pixel or two beyond this; the painted ground carries the town.
-    setDistance(d) { const near = d < 1700; if (town.isEnabled(false) !== near) town.setEnabled(near); if (near) shore.update(scene.getEngine().getDeltaTime() / 1000); },
+    setDistance(d) { const near = d < 1700; if (town.isEnabled(false) !== near) town.setEnabled(near); if (stacks.isEnabled(false) !== d < 1300) stacks.setEnabled(d < 1300); if (near) shore.update(scene.getEngine().getDeltaTime() / 1000); },
     position: port,
     /** The state of the fort's walls, for those who pass by sea. */
     breachFort(level) { for (const f of arch?.forts || []) if (f.breach !== level) for (const m of f.set(level)) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); } },

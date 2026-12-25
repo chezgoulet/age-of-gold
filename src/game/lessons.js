@@ -2,6 +2,8 @@
 // turn of the trade: make sail, trade, passage, hire, fight, board. Each step
 // waits for the deed, however long it takes. Afterwards they speak up once, the
 // first time something new happens. All of it can be read again in the log.
+import { ROUND } from '../sim/kin.js';
+import { acceptQuest, localErrand } from '../sim/quests.js';
 import { portPosition, roadstead, avoidIslands, clearCourse } from '../sim/geography.js';
 import { GOODS } from '../sim/content.js';
 import { cargoFree } from '../sim/economy.js';
@@ -120,9 +122,16 @@ export class Lessons {
     if (v.ending) return; v.ending = true; const g = this.g;
     g.whenQuiet(() => {
       if (v.done || g.world?.flags.voyage !== v) return; v.done = true; v.over = g.world.time.totalDays;
-      g._choose = (i) => { if (i === 0) { g.uiState.logTab = 'family'; g.openLog(); } else if (i === 1) { g.uiState.logTab = 'quests'; g.openLog(); } else g.keepsake?.(this.name); };
+      g._choose = (i) => { if (i === 2) g.keepsake?.(this.name); else setTimeout(() => this.counsel(i, v), 60); };
       g.ui.dialogue({ speaker: `${this.name}, quartermaster`, text: v.won ? 'That is the whole trade, Captain: buy, carry, sell, and take what is owed. You have the way of it. The rest is only bigger ships. What are we after?' : 'She got the better of us, and we are still afloat, which is most of the trade. There will be others. What are we after?', choices: [{ text: 'My family. Where do we start?' }, { text: 'Paid work. Who is hiring?' }, { text: 'Buried gold. You must know of some.' }] });
     }, 6000);
+  }
+  /** What he says to a captain who wants kin, or wages. Either way there is somewhere to go next. */
+  counsel(i, v) {
+    const g = this.g, w = g.world, near = w.ports[v.dest]; if (!near) return; const say = (text, ok) => { g._choose = null; g.ui.dialogue({ speaker: `${this.name}, quartermaster`, text, choices: [{ text: ok }] }); };
+    if (i === 0) return say(`Taverns hear everything. Begin at ${near.name}: go in, and pay ${ROUND} gold to ask after your family. Then ask in the next town. What you hear is kept in your log, under Family.`, 'Then we begin there.');
+    const q = localErrand(w, near.id), took = q && (w.quests.active.includes(q) || acceptQuest(w, q.id).ok);
+    say(took ? `I signed for something while you were counting, and it is already aboard: ${q.objective}. It pays ${q.reward.gold} gold, and I have ringed ${w.ports[q.dest].name} on your chart. When that is done, any tavern will have more.` : `Any tavern will have work on the wall. Begin at ${near.name}, and take what pays.`, took ? 'Good. Lay a course.' : 'Then we begin there.');
   }
   tips(dt) {
     const g = this.g; if (this.tip) { this.left -= g.uiPaused ? 0 : dt; if (this.left > 0) { this.now = this.tip; return; } this.tip = null; }

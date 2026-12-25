@@ -29,6 +29,7 @@ import { createCharacter, prewarmCharacters } from '../render/character.js';
 import { loadTerrainTextures, groundAt } from '../render/terrain.js';
 import { landfall } from '../sim/ranges.js';
 import { Mainland } from '../render/mainland.js';
+import { behindHills } from '../render/horizon.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
 import { loadPeople, personFor, hashSeed, kinOf, wardrobeDye, dyeColor } from '../render/people.js';
@@ -533,6 +534,21 @@ export class Game {
     // Ashore, only the island underfoot is swapped out: neighbours stay on the horizon.
     const here = this.world?.flags?.atPort || this.portVisual?.layout?.portId;
     for (const [id, vis] of this.islandVisuals) vis.root.setEnabled(visible || id !== here);
+  }
+
+  /** Ashore: islands behind the hills, or too far to make out their rocks, are not worth drawing. */
+  lookOut(dt) {
+    if ((this._lookOut = (this._lookOut ?? 0) - dt) > 0) return; this._lookOut = 0.4;
+    const here = this.world.flags.atPort, L = this.portVisual?.layout, o = this.portOrigin, at = this.camera?.globalPosition; if (!L || !at) return; const eye = { x: at.x - o.x, y: at.y, z: at.z - o.z };
+    for (const [id, v] of this.islandVisuals) {
+      if (id === here) continue; const p = v.root.position, d = Math.hypot(p.x - at.x, p.z - at.z); v.setDistance?.(d);
+      if (v.top == null) { v.top = 0; for (const m of v.root.getChildMeshes()) v.top = Math.max(v.top, m.getBoundingInfo().boundingBox.maximumWorld.y); }
+      const show = !behindHills(L.heightAt, eye, { x: p.x - o.x, z: p.z - o.z, r: v.layout.terra.islandRadius * 1.2, top: v.top }); if (v.root.isEnabled(false) !== show) v.root.setEnabled(show);
+    }
+    for (const t of this.mainland?.tiles.values() || []) {
+      const p = t.root.position; if (t.top == null) { t.top = 0; for (const m of t.root.getChildMeshes()) t.top = Math.max(t.top, m.getBoundingInfo().boundingBox.maximumWorld.y); }
+      const show = !behindHills(L.heightAt, eye, { x: p.x - o.x, z: p.z - o.z, r: 370, top: t.top }); if (t.root.isEnabled(false) !== show) t.root.setEnabled(show);
+    }
   }
 
   layoutFor(portId) {
@@ -1642,7 +1658,7 @@ export class Game {
     this.ui.clearModeHud();
     if (this.portVisual) this.portVisual.root.setEnabled(false);
     this.portVisual = null;
-    this.setAllDistantIslandsVisible(true);
+    this.setAllDistantIslandsVisible(true); this.mainland?.show(true); // what the hills hid comes back
     this.playerChar?.root.setEnabled(false);
     this.playerChar?.holsterWeapon?.();
     this.fpRig?.setEnabled(false);
@@ -1679,7 +1695,8 @@ export class Game {
     const w = this.world;
     const port = w.ports[w.flags.atPort];
     if (!port) { this.mode = 'sail'; return; }
-    if (!this.danceScene) (this.mainland ||= new Mainland(this.scene, this.renderer.quality)).update(this.portOrigin.x, this.portOrigin.z, { budget: 1 }); // the country behind the town goes on being raised
+    if (!this.danceScene) this.lookOut(dt);
+    if (!this.danceScene) (this.mainland ||= new Mainland(this.scene, this.renderer.quality)).update(this.portOrigin.x, this.portOrigin.z, { budget: 1, sight: 1500 }); // the country behind the town goes on being raised
     if (this.input.consume('pause')) { this.openPause(); return; }
     if (this.input.consume('map')) { this.openMap(); return; }
     if (this.input.consume('log')) { this.openLog(); return; }
