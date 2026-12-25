@@ -14,7 +14,7 @@ import {
 import '@babylonjs/core/ShadersWGSL/ShadersInclude/bakedVertexAnimation.js';
 import '@babylonjs/core/Shaders/ShadersInclude/bakedVertexAnimation.js';
 import { getAssetLib } from './assets.js';
-import { Face, Drape, breeze } from './faces.js';
+import { GAZE, Face, Drape, breeze } from './faces.js';
 
 // The CPU picks frames, so the stock time-driven include is replaced by one
 // that interpolates frame x and crossfades to frame y by z.
@@ -58,7 +58,7 @@ const lib = { scene: null, index: null, people: new Map(), loading: null };
 export const KIN = [10, 73.1, 317.3, 97.9, 211.7, 463.9];
 // The same number settles who goes bareheaded and who is shaven, bearded or moustached.
 // Parts nobody wears are folded to a point (tags come from build-world-people.py).
-const LOOK = ['577.3', '739.1'], BARE = '0.36';
+const LOOK = ['577.3', '739.1', '853.7'], BARE = '0.36';
 const KIN_MULT = KIN.map((k) => k.toFixed(1)).join(',');
 export const kinOf = (person, seed) => (person === 'captain' ? 1 : 0.9 + ((Math.imul(seed ^ (seed >>> 13), 1540483477) >>> 8) % 9973) / 99800);
 const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
@@ -66,7 +66,7 @@ const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
 export const portraitLight = [0, 0, 0, 0];
 // Albedo alpha is a dye mask: 1 undyed .. 0.55 fully dyed (0 is cut away).
 class DyePlugin extends MaterialPluginBase {
-  constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; this.sway = breeze; this.kin = 1; }
+  constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; this.sway = breeze; this.kin = 1; this.gaze = [0, 0]; this.tone = 1; }
   getClassName() { return 'DyePlugin'; }
   isCompatible() { return true; }
   prepareDefines(d) { d.GADYE = true; d.GAFACE = !!this.face; }
@@ -75,13 +75,14 @@ class DyePlugin extends MaterialPluginBase {
     return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }, { name: 'gaFace', size: 4, type: 'vec4' }, { name: 'gaSway', size: 4, type: 'vec4' }, { name: 'gaKin', size: 4, type: 'vec4' }, { name: 'gaTalk', size: 4, type: 'vec4' }], vertex: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;uniform vec4 gaKin;uniform vec4 gaTalk;', fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;uniform vec4 gaKin;uniform vec4 gaTalk;' };
   }
   bindForSubMesh(ubo) {
-    ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, this.face?.count || 0); const w = this.weights; ubo.updateFloat4('gaFace', w[0], w[1], w[2], w[3]); const v = this.sway; ubo.updateFloat4('gaSway', v[0], v[1], v[2], v[3]); ubo.updateFloat4('gaKin', this.kin, 0, 0, 0); ubo.updateFloat4('gaTalk', portraitLight[0], portraitLight[1], portraitLight[2], portraitLight[3]);
+    ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, this.face?.count || 0); const w = this.weights; ubo.updateFloat4('gaFace', w[0], w[1], w[2], w[3]); const v = this.sway; ubo.updateFloat4('gaSway', v[0], v[1], v[2], v[3]); ubo.updateFloat4('gaKin', this.kin, this.gaze[0], this.gaze[1], this.tone); ubo.updateFloat4('gaTalk', portraitLight[0], portraitLight[1], portraitLight[2], portraitLight[3]);
     if (this.face) ubo.setTexture('gaFaceTex', this.face.tex);
   }
   getCustomCode(type, lang) {
     if (type === 'vertex') return lang === ShaderLanguage.WGSL ? { CUSTOM_VERTEX_DEFINITIONS: `
 #ifdef GAFACE
 var gaFaceTex: texture_2d<f32>;
+varying vGaEye: vec3f;
 #endif
 `, CUSTOM_VERTEX_UPDATE_POSITION: `
 #ifdef GAFACE
@@ -102,6 +103,20 @@ if (vertexInputs.bakedVertexAnimationSettingsInstanced.w<8388607.0) {ks=1.0;}
 if (ks<0.9999) {let kc: i32=i32(uniforms.gaDye.w+0.5);var km: array<f32,6>=array<f32,6>(${KIN_MULT});
 for (var k: i32=0;k<6;k++) {let ki: i32=i32(vertexInputs.vertexIndex)+(k+4)*kc;
 positionUpdated+=(textureLoad(gaFaceTex,vec2i(ki&255,ki>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*(fract((ks-0.9)*km[k])*3.0-1.5);}}}
+{var gz: vec2f=uniforms.gaKin.yz;var near: bool=true;vertexOutputs.vGaEye=vec3f(0.0);
+#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+let gq: i32=i32(fract(vertexInputs.bakedVertexAnimationSettingsInstanced.y)*2048.0+0.5);
+gz=select(vec2f(0.0),vec2f(f32(gq&63)/31.0-1.0,f32(gq>>6u)/15.0-1.0)*vec2f(${GAZE.join(',')}),vertexInputs.bakedVertexAnimationSettingsInstanced.w>8388607.0);near=vertexInputs.bakedVertexAnimationSettingsInstanced.w>8388607.0;
+#endif
+if (near) {var ea: vec3f;let ec: i32=i32(uniforms.gaDye.w+0.5);
+for (var k: i32=0;k<3;k++) {let ei: i32=i32(vertexInputs.vertexIndex)+(k+1)*ec;ea[k]=(textureLoad(gaFaceTex,vec2i(ei&255,ei>>8u),0).w*255.0-128.0)*(0.024/127.0);}
+if (dot(ea,ea)>0.00003) {vertexOutputs.vGaEye=ea*70.0;let gs: vec2f=sin(gz);let gc: vec2f=cos(gz);
+let up: vec3f=vec3f(ea.x,ea.y*gc.y+ea.z*gs.y,ea.z*gc.y-ea.y*gs.y);
+positionUpdated+=vec3f(up.x*gc.x+up.z*gs.x,up.y,up.z*gc.x-up.x*gs.x)-ea;
+#ifdef NORMAL
+let un: vec3f=vec3f(normalUpdated.x,normalUpdated.y*gc.y+normalUpdated.z*gs.y,normalUpdated.z*gc.y-normalUpdated.y*gs.y);normalUpdated=vec3f(un.x*gc.x+un.z*gs.x,un.y,un.z*gc.x-un.x*gs.x);
+#endif
+}}}
 {var pk: f32=uniforms.gaKin.x;var pr: i32=4;
 #if defined(INSTANCES) && defined(INSTANCESCOLOR)
 pk=vertexInputs.instanceColor.a;
@@ -127,6 +142,7 @@ worldPos=vec4f(worldPos.x+uniforms.gaSway.x*cw+sin(ph)*fl,worldPos.y+length(unif
 ` } : { CUSTOM_VERTEX_DEFINITIONS: `
 #ifdef GAFACE
 uniform highp sampler2D gaFaceTex;
+varying vec3 vGaEye;
 #endif
 `, CUSTOM_VERTEX_UPDATE_POSITION: `
 #ifdef GAFACE
@@ -147,6 +163,20 @@ if (bakedVertexAnimationSettingsInstanced.w<8388607.0) ks=1.0;
 if (ks<0.9999) {int kc=int(gaDye.w+0.5);float km[6]=float[6](${KIN_MULT});
 for (int k=0;k<6;k++) {int ki=gl_VertexID+(k+4)*kc;
 positionUpdated+=(texelFetch(gaFaceTex,ivec2(ki&255,ki>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*(fract((ks-0.9)*km[k])*3.0-1.5);}}}
+{vec2 gz=gaKin.yz;bool near=true;vGaEye=vec3(0.0);
+#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+int gq=int(fract(bakedVertexAnimationSettingsInstanced.y)*2048.0+0.5);
+gz=bakedVertexAnimationSettingsInstanced.w>8388607.0?vec2(float(gq&63)/31.0-1.0,float(gq>>6)/15.0-1.0)*vec2(${GAZE.join(',')}):vec2(0.0);near=bakedVertexAnimationSettingsInstanced.w>8388607.0;
+#endif
+if (near) {vec3 ea;int ec=int(gaDye.w+0.5);
+for (int k=0;k<3;k++) {int ei=gl_VertexID+(k+1)*ec;ea[k]=(texelFetch(gaFaceTex,ivec2(ei&255,ei>>8),0).w*255.0-128.0)*(0.024/127.0);}
+if (dot(ea,ea)>0.00003) {vGaEye=ea*70.0;vec2 gs=sin(gz),gc=cos(gz);
+vec3 up=vec3(ea.x,ea.y*gc.y+ea.z*gs.y,ea.z*gc.y-ea.y*gs.y);
+positionUpdated+=vec3(up.x*gc.x+up.z*gs.x,up.y,up.z*gc.x-up.x*gs.x)-ea;
+#ifdef NORMAL
+vec3 un=vec3(normalUpdated.x,normalUpdated.y*gc.y+normalUpdated.z*gs.y,normalUpdated.z*gc.y-normalUpdated.y*gs.y);normalUpdated=vec3(un.x*gc.x+un.z*gs.x,un.y,un.z*gc.x-un.x*gs.x);
+#endif
+}}}
 {float pk=gaKin.x;int pr=4;
 #if defined(INSTANCES) && defined(INSTANCESCOLOR)
 pk=instanceColor.a;
@@ -171,18 +201,18 @@ worldPos.xyz+=vec3(gaSway.x*cw+sin(ph)*fl,length(gaSway.xy)*cw*0.3,gaSway.y*cw+c
 #endif
 ` };
     if (type !== 'fragment') return null;
-    return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(true), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(true), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+    return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_DEFINITIONS: '\n#ifdef GAFACE\nvarying vGaEye: vec3f;\n#endif\n', CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(true), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(true), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
       let dm: f32=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);var dc: vec3f=uniforms.gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=fragmentInputs.vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3f(0.01));
       #endif
-      surfaceAlbedo=surfaceAlbedo*mix(vec3f(1.0),dc,dm);surfaceAlbedo+=vec3f(0.003)*exp(-dot(surfaceAlbedo,vec3f(14.0)));}` }
-      : { CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(false), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(false), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+      surfaceAlbedo=surfaceAlbedo*mix(vec3f(1.0),dc,dm);surfaceAlbedo+=vec3f(0.003)*exp(-dot(surfaceAlbedo,vec3f(14.0)));}${IRIS(true)}` }
+      : { CUSTOM_FRAGMENT_DEFINITIONS: '\n#ifdef GAFACE\nvarying vec3 vGaEye;\n#endif\n', CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(false), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(false), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
       float dm=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);vec3 dc=gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3(0.01));
       #endif
-      surfaceAlbedo=surfaceAlbedo*mix(vec3(1.0),dc,dm);surfaceAlbedo+=vec3(0.003)*exp(-dot(surfaceAlbedo,vec3(14.0)));}` };
+      surfaceAlbedo=surfaceAlbedo*mix(vec3(1.0),dc,dm);surfaceAlbedo+=vec3(0.003)*exp(-dot(surfaceAlbedo,vec3(14.0)));}${IRIS(false)}` };
   }
 }
 
@@ -198,6 +228,23 @@ ${w ? 'let' : 'float'} hide${w ? ': f32' : ''}=smoothstep(0.87,0.96,surfaceMetal
 metallicRoughness.g=clamp(metallicRoughness.g+hide*(0.09*sin(e.x*0.83+sin(e.y*0.37)*2.0)*sin(e.y*0.71+sin(e.x*0.29)*2.0)*(1.0-smoothstep(0.7,2.2,length(fwidth(e))))+0.10*sin(e.x*0.043+sin(e.y*0.031)*2.0)*sin(e.y*0.037+1.3)),0.05,1.0);}
 #endif
 `;
+/** An eye, drawn from where on the ball we are looking: white, dark-rimmed iris with its fibres, pupil. Dark skins have brown eyes; others may have hazel, blue, green or grey. */
+const IRIS = (w) => { const f = (n) => (w ? `let ${n}: f32` : `float ${n}`), v = w ? 'vec3f' : 'vec3', v3 = (n) => (w ? `let ${n}: vec3f` : `vec3 ${n}`), pick = (a, b, c) => (w ? `select(${b},${a},${c})` : `((${c})?${a}:${b})`); return `
+#ifdef GAFACE
+{${v3('ge')}=${w ? 'fragmentInputs.' : ''}vGaEye;${v3('ed')}=ge/max(length(ge),0.001);${f('er')}=length(ed.xy)+step(ed.z,0.0);${f('soft')}=fwidth(er)+0.012;if (dot(ge,ge)>0.3) {
+${w ? 'var ek: f32=uniforms.gaKin.x' : 'float ek=gaKin.x'};
+#if defined(INSTANCESCOLOR) && defined(INSTANCES)
+ek=${w ? 'fragmentInputs.' : ''}vColor.a;
+#endif
+${f('eh')}=fract((ek-0.9)*${LOOK[2]});${w ? 'var hue: vec3f' : 'vec3 hue'}=${v}(0.12,0.050,0.018);
+if (${w ? 'uniforms.' : ''}gaKin.w>0.46) {hue=${pick(`${v}(0.13,0.055,0.02)`, pick(`${v}(0.15,0.088,0.034)`, pick(`${v}(0.125,0.185,0.255)`, pick(`${v}(0.12,0.145,0.088)`, `${v}(0.19,0.22,0.235)`, 'eh<0.88'), 'eh<0.76'), 'eh<0.50'), 'eh<0.32')};}
+${f('ea')}=${w ? 'atan2' : 'atan'}(ed.y,ed.x);${f('fib')}=sin(ea*23.0+sin(ea*7.0)*2.2)*0.5+sin(ea*41.0+er*30.0)*0.3;
+${f('inner')}=smoothstep(0.15,0.21,er)*(1.0-smoothstep(0.21,0.30,er));
+${v3('ir')}=hue*(0.95+fib*0.38)*(1.0-0.78*smoothstep(0.32,0.41,er))+hue.r*${v}(0.40,0.20,0.05)*inner;
+${v3('sc')}=mix(${v}(0.40,0.365,0.335),${v}(0.34,0.19,0.16),smoothstep(0.62,0.98,er));
+surfaceAlbedo=mix(mix(ir,sc,smoothstep(0.405-soft,0.405+soft,er)),${v}(0.004),1.0-smoothstep(0.15-soft,0.15+soft,er));}}
+#endif
+`; };
 const FLESH = (w) => {
   const V3 = w ? 'vec3f' : 'vec3', f = (n) => (w ? `let ${n}: f32` : `float ${n}`), v3 = (n) => (w ? `let ${n}: vec3f` : `vec3 ${n}`), v2 = (n) => (w ? `let ${n}: vec2f` : `vec2 ${n}`), uv = w ? 'fragmentInputs.vReflectivityUV' : 'vReflectivityUV';
   return `
@@ -226,7 +273,7 @@ ${v3('fair')}=${V3}(1.0,hot/hot2,hot*tan/(hot2*tan2));${f('even')}=dot(surfaceAl
 ${v3('flesh')}=mix(${V3}(1.0),fair*even,sk);finalDiffuse*=flesh;finalAmbient*=flesh;}
 {${f('sky')}=dot(finalAmbient,${V3}(0.333))/(dot(surfaceAlbedo,${V3}(0.333))+0.004);${f('graze')}=1.0-clamp(dot(normalW,viewDirectionW),0.0,1.0);
 ${f('deep')}=1.0+sk*1.1*(1.0-smoothstep(0.03,0.20,dot(surfaceAlbedo,${V3}(0.333))));finalDiffuse*=deep;finalAmbient*=deep*(1.0+sk*(0.14+0.30*clamp(0.5-0.5*normalW.y,0.0,1.0)));finalAmbient+=sk*min(sky,3.0)*(0.020+0.085*graze*graze*graze)*${V3}(0.94,0.97,1.0)*(0.75+0.25*normalW.y);}
-${f('iris')}=wet*(1.0-smoothstep(0.10,0.38,dot(surfaceAlbedo,${V3}(0.33,0.34,0.33))));finalDiffuse=mix(finalDiffuse,${V3}(1.7,1.15,0.72)*finalDiffuse.r,iris);finalAmbient=mix(finalAmbient,${V3}(2.0,1.4,0.9)*finalAmbient.r,iris)*(1.0+wet*0.25);
+finalAmbient*=1.0+wet*0.35;
 // Hair: dark between the locks, and a band of light that lies across the strands, not a wet spot.
 ${f('strand')}=sin(q.x*0.31+sin(q.y*0.05)*1.5)*0.5+sin(q.x*0.87+q.y*0.03)*0.3+sin(q.y*0.29+sin(q.x*0.05)*1.5)*0.2;
 finalDiffuse*=1.0+hairy*strand*0.24;finalAmbient*=1.0+hairy*strand*0.24;finalDiffuse=mix(finalDiffuse,finalDiffuse/(${V3}(1.0)+finalDiffuse*1.3),hairy);
@@ -250,7 +297,7 @@ ${f('got')}=dot(finalDiffuse+finalAmbient,${V3}(0.333))/(dot(surfaceAlbedo,${V3}
 ${f('want')}=max(dot(light1.vLightDiffuse.rgb,${V3}(0.333))*0.17,0.34)*(0.62+0.38*dot(normalW,normalize(viewDirectionW+${V3}(0.0,0.7,0.0))));
 ${f('gain')}=1.0+talk.w*(1.0-smoothstep(0.22,0.6,distance(at,talk.xyz)))*0.8*max(0.0,want-got)/max(got,0.01);finalDiffuse*=gain;finalAmbient*=gain;}}
 #endif
-{${v3('h')}=normalize(viewDirectionW*1.15+${V3}(0.22,0.9,0.12));finalDiffuse+=${V3}(0.9,0.95,1.0)*wet*pow(max(dot(normalW,h),0.0),420.0)*(dot(finalDiffuse+finalAmbient,${V3}(0.6))+0.05)*5.0;}}
+{${v3('h')}=normalize(viewDirectionW*2.1+${V3}(0.22,0.9,0.12));finalDiffuse+=${V3}(0.9,0.95,1.0)*wet*pow(max(dot(normalW,h),0.0),300.0)*(dot(finalDiffuse+finalAmbient,${V3}(0.6))+0.05)*5.0;}}
 #endif
 `;
 };
@@ -296,11 +343,11 @@ export async function loadPeople(scene) {
         const rows = Math.ceil((fc.count * 10 + (fc.far || 0)) / 256), px = new Uint8Array(rows * 1024).fill(128), src = new Int8Array(shapes, fc.offset, fc.count * 16);
         for (let i = 0; i < src.length; i++) px[i] = src[i] + 128;
         if (kin) { const own = new Int8Array(kin, fc.kin, fc.count * 24 + fc.far * 4); for (let i = 0; i < own.length; i++) px[src.length + i] = own[i] + 128; }
-        const tex = RawTexture.CreateRGBATexture(px, 256, rows, scene, false, false, Texture.NEAREST_NEAREST); tex.name = `face_${name}`; mat.dyePlugin.face = { tex, count: fc.count };
+        const tex = RawTexture.CreateRGBATexture(px, 256, rows, scene, false, false, Texture.NEAREST_NEAREST); tex.name = `face_${name}`; mat.dyePlugin.face = { tex, count: fc.count }; mat.dyePlugin.tone = fc.tone ?? 1;
         mat.dyePlugin.markAllDefinesAsDirty?.(); mat.markDirty?.(true);
       }
       for (const t of c.textures) t.anisotropicFilteringLevel = 4;
-      lib.people.set(name, { name, info, container: c, material: mat, vat: null });
+      lib.people.set(name, { name, info, container: c, material: mat, vat: null, eyes: fc?.eyes || null });
     }));
     return lib;
   })();
@@ -346,7 +393,7 @@ export function instantiatePerson(scene, name, { id = name, dye = null, kin = id
   for (const k of ['albedoTexture', 'bumpTexture', 'metallicTexture', 'emissiveTexture', 'ambientTexture', 'opacityTexture']) if (material[k] && material[k] !== p.material[k]) { material[k].dispose(); material[k] = p.material[k]; } // one set of maps for all
   material = dress(material); material.dyePlugin.face = p.material.dyePlugin.face; if (dye) material.dyePlugin.dye = dyeColor(dye); material.dyePlugin.kin = kinOf(name, hashSeed(kin));
   root.onDisposeObservable.addOnce(() => { material.dispose(false, false); for (const s of inst.skeletons) s.dispose(); for (const g of inst.animationGroups || []) g.dispose(); });
-  mesh.material = material; const face = new Face(hashSeed(id)); material.dyePlugin.weights = face.w; const drape = new Drape(); material.dyePlugin.sway = drape.v;
+  mesh.material = material; const face = new Face(hashSeed(id)); material.dyePlugin.weights = face.w; material.dyePlugin.gaze = face.eye; const drape = new Drape(); material.dyePlugin.sway = drape.v;
   return { face, drape, root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
 }
 
@@ -408,13 +455,13 @@ function bakePerson(scene, p) {
   };
   solve(null); for (const w of world) inv.push(w.clone().invert());
   const { frames, table } = sampled, data = new Float32Array(nb * 16 * frames.length), hand = { l: rest.findIndex((r) => r.name === 'hand_l'), r: rest.findIndex((r) => r.name === 'hand_r') };
-  const hands = { l: new Float32Array(16 * frames.length), r: new Float32Array(16 * frames.length), head: new Float32Array(16 * frames.length) }, skull = nodes.findIndex((n) => n.name === 'Head');
+  const hands = { l: new Float32Array(16 * frames.length), r: new Float32Array(16 * frames.length), head: new Float32Array(16 * frames.length), skull: new Float32Array(16 * frames.length) }, skull = nodes.findIndex((n) => n.name === 'Head');
   // Bone texture index follows the skeleton's own matrix order.
   const slot = bones.map((b, i) => (b._index ?? i) < 0 ? i : (b._index ?? i));
   frames.forEach((pose, f) => {
     solve(pose);
     for (let i = 0; i < nb; i++) { inv[i].multiplyToRef(world[i], skin); skin.copyToArray(data, (f * nb + slot[i]) * 16); }
-    world[hand.l].copyToArray(hands.l, f * 16); world[hand.r].copyToArray(hands.r, f * 16); if (skull >= 0) world[skull].copyToArray(hands.head, f * 16);
+    world[hand.l].copyToArray(hands.l, f * 16); world[hand.r].copyToArray(hands.r, f * 16); if (skull >= 0) { world[skull].copyToArray(hands.head, f * 16); inv[skull].multiplyToRef(world[skull], skin); skin.copyToArray(hands.skull, f * 16); }
   });
   const tex = RawTexture.CreateRGBATexture(data, nb * 4, frames.length, scene, false, false, Texture.NEAREST_NEAREST, Engine.TEXTURETYPE_FLOAT);
   tex.name = `vat_${p.name}`;
@@ -436,7 +483,7 @@ function gripRest(g, kind) {
 export const inLens = (m, c) => Math.hypot(m[12] - c.x, m[14] - c.z) < 0.6 && c.y > m[13] - 0.2 && c.y < m[13] + 2.1;
 const CLOSE = 16; // close-up bodies on screen at once
 const NEAR = 15, FADE = 0.22;
-const tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
+const gazeM = new Matrix(), gazeP = new Vector3(), tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
 
 export class Crowd {
   constructor(scene) { this.scene = scene; this.groups = new Map(); this.actors = new Set(); this.planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0)); this.stats = { drawn: 0 }; }
@@ -542,7 +589,7 @@ export class Crowd {
       const g = a.group, l = g.lods[d < this.near && g.close ? 0 : 1];
       if (l.n >= l.cap) this._grow(l, l.cap * 2);
       g.fix.multiplyToRef(w, w).multiplyToRef(g.unfix, w); w.copyToArray(l.mats, l.n * 16);
-      const o = l.n * 4; l.anim[o] = a.frame; l.anim[o + 1] = a.from; l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = l === g.lods[0] ? a.face.pack() : 0;
+      const o = l.n * 4, near = l === g.lods[0]; if (near) this._gaze(a, c); l.anim[o] = a.frame; l.anim[o + 1] = Math.floor(a.from) + (near ? a.face.packGaze() : 0); l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = l === g.lods[0] ? a.face.pack() : 0;
       l.dyes[o] = a.dye.r; l.dyes[o + 1] = a.dye.g; l.dyes[o + 2] = a.dye.b; l.dyes[o + 3] = a.kin;
       l.n++; drawn++;
     }
@@ -552,6 +599,15 @@ export class Crowd {
       if (n) for (const k of ['matrix', 'bakedVertexAnimationSettingsInstanced', 'color']) mesh.thinInstanceBufferUpdated(k);
     }
     this.stats.drawn = drawn; this.stats.close = 0; for (const g of this.groups.values()) this.stats.close += g.lods[0].n; this._budget(this.stats.close);
+  }
+
+  /** Where the eyes go. People look at whoever is by them: the captain, who stands where `eye` is or just before it. */
+  _gaze(a, eye) {
+    const now = performance.now(), dt = Math.min(0.1, (now - (a.looked ?? now)) / 1000); a.looked = now; const at = a.group.p.eyes; if (!at) return;
+    let x = null, y = 0; if (a.distance < 7) { // the watcher, as seen from inside the head
+      const m = a.handMatrix('skull', gazeM).invertToRef(gazeM), p = Vector3.TransformCoordinatesToRef(eye, m, gazeP); p.x -= at[0]; p.y -= at[1]; p.z -= at[2]; x = Math.atan2(p.x, p.z); y = Math.atan2(p.y, Math.hypot(p.x, p.z));
+    }
+    a.face.look(dt, x, y, a.state === 'talk');
   }
 
   casters() { const out = []; for (const g of this.groups.values()) for (const l of g.lods) if (l.n) out.push(l.mesh); return out; }

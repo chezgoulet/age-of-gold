@@ -6,12 +6,27 @@ const VISEME = { a: 0.62, e: 0.42, i: 0.3, o: 0.55, u: 0.32, y: 0.3, m: 0, b: 0,
 /** Jaw opening for a character of speech, 0 (lips together) to about 0.6. */
 export const viseme = (ch) => VISEME[ch.toLowerCase()] ?? 0.18;
 
+/** How far eyes turn in their sockets, radians across and up. */
+export const GAZE = [0.34, 0.22];
+
 export class Face {
-  constructor(seed = 0) { this.w = new Float32Array(4); this.t = (seed % 97) / 10; this.next = 0.6 + (seed % 41) / 10; this.shut = 0; this.line = null; this.mood = 0; this.off = false; this.r = seed || 1; }
+  constructor(seed = 0) { this.w = new Float32Array(4); this.t = (seed % 97) / 10; this.next = 0.6 + (seed % 41) / 10; this.shut = 0; this.line = null; this.mood = 0; this.off = false; this.r = seed || 1; this.eye = new Float32Array(2); this.aim = [0, 0]; this.hold = this.next * 0.5; this.meet = false; }
   _rnd() { this.r = Math.imul(this.r ^ (this.r >>> 15), 2246822519) + 374761393 | 0; return ((this.r ^ (this.r >>> 13)) >>> 0) / 4294967296; }
   /** Speak a line over `dur` seconds. */
   say(text, dur = 1 + text.length * 0.062) { this.line = { text, at: 0, dur: Math.min(dur, 1 + text.length * 0.075) }; }
   hush() { this.line = null; }
+  /** Turn the eyes. `x` and `y` are how far round and up from straight ahead somebody worth looking at stands, or null. Eyes jump and then rest: longer on the listener, and away for a moment while the speaker finds a word. */
+  look(dt, x = null, y = 0, talking = false) {
+    const seen = x !== null && Math.abs(x) < 0.75 && Math.abs(y) < 0.6 && !this.off;
+    if ((this.hold -= dt) <= 0 || (this.meet && !seen)) {
+      const was = this.meet; this.meet = seen && (!was || this._rnd() < 0.35); this.hold = this.meet ? 1.6 + this._rnd() * (talking ? 2 : 3.5) : seen ? 0.5 + this._rnd() * 0.8 : 1 + this._rnd() * 2.6;
+      if (!this.meet) { this.aim[0] = (this._rnd() * 2 - 1) * GAZE[0] * 0.8; this.aim[1] = this._rnd() * 0.2 - 0.14; if (this._rnd() < 0.3) this.next = Math.min(this.next, 0.02); }
+    }
+    if (this.meet) { this.aim[0] = x; this.aim[1] = y; }
+    for (let i = 0; i < 2; i++) this.eye[i] += (Math.max(-GAZE[i], Math.min(GAZE[i], this.aim[i])) - this.eye[i]) * Math.min(1, dt * 32);
+  }
+  /** The gaze as a fraction below one, to ride on a whole number: 6 bits across, 5 up. */
+  packGaze() { const q = (i, n) => Math.max(0, Math.min(n * 2, Math.round((this.eye[i] / GAZE[i] + 1) * n))); return (q(0, 31) + q(1, 15) * 64) / 2048; }
   /** `talking` murmurs without words; `state` is the body clip being played. */
   update(dt, talking = false, state = '') {
     if (this.off) { this.w.fill(0); return this.w; }
@@ -34,6 +49,7 @@ export class Face {
     if ((this.next -= dt) <= 0) { this.shut = 0.17; this.next = this._rnd() < 0.15 ? 0.25 : 1.8 + this._rnd() * 4; }
     if (this.shut > 0) { this.shut -= dt; lid = Math.max(lid, Math.sin(Math.max(0, this.shut) / 0.17 * Math.PI)); }
     if (/^(death|dead)/.test(state)) { lid = 1; jaw = 0.22; smile = brow = 0; }
+    lid = Math.min(1, lid + Math.max(0, -this.eye[1]) * 0.9); // the lid follows the eye down
     const to = [jaw, lid, smile, brow], q = [22, 40, 6, 7];
     for (let i = 0; i < 4; i++) this.w[i] += (Math.min(1, to[i]) - this.w[i]) * Math.min(1, dt * q[i]);
     return this.w;

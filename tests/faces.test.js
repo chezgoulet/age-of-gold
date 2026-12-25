@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
-import { Face, Drape, viseme, setBreeze, breeze } from '../src/render/faces.js';
+import { Face, GAZE, Drape, viseme, setBreeze, breeze } from '../src/render/faces.js';
 import zlib from 'node:zlib';
 import { Crowd, inLens, KIN, kinOf, hashSeed } from '../src/render/people.js';
 import { DuelState } from '../src/sim/duel.js';
@@ -42,6 +42,20 @@ describe('faces', () => {
     const f = new Face(5); let most = 0, shut = 0; for (let i = 0; i < 1200; i++) { f.update(1 / 60); most = Math.max(most, f.w[1]); shut += f.w[1] > 0.5; }
     expect(most).toBeGreaterThan(0.7); expect(shut / 1200).toBeLessThan(0.12);
     for (let i = 0; i < 60; i++) f.update(1 / 60, false, 'death'); expect(f.w[1]).toBeGreaterThan(0.95);
+  });
+  it('meets the eye of whoever is near, looks away now and then, and never rolls', () => {
+    const f = new Face(9); let met = 0, away = 0; for (let i = 0; i < 3600; i++) { f.look(1 / 60, 0.2, 0.05, true); for (const k of [0, 1]) expect(Math.abs(f.eye[k])).toBeLessThanOrEqual(GAZE[k] + 1e-6); if (Math.abs(f.eye[0] - 0.2) < 0.02) met++; else away++; }
+    expect(met).toBeGreaterThan(away * 1.5); expect(away).toBeGreaterThan(180);
+    f.look(1 / 60, 2.6, 0); expect(f.meet).toBe(false); // nobody sees behind his own back
+  });
+  it('carries the gaze below the whole number of the oldest frame', () => {
+    const f = new Face(1); for (const [x, y] of [[0, 0], [1, 1], [-1, -1], [0.5, -0.4]]) {
+      f.eye.set([x * GAZE[0], y * GAZE[1]]); const v = Math.fround(4095 + f.packGaze()), q = Math.floor((v - Math.floor(v)) * 2048 + 0.5); expect(Math.floor(v)).toBe(4095);
+      expect(Math.abs((q & 63) / 31 - 1 - x)).toBeLessThan(0.02); expect(Math.abs((q >> 6) / 15 - 1 - y)).toBeLessThan(0.04);
+    }
+  });
+  it('knows where the middle of everybody\u2019s eyes is', () => {
+    const { people } = JSON.parse(fs.readFileSync(`${DIR}faces.json`)); for (const [n, p] of Object.entries(people)) { expect(Math.abs(p.eyes?.[0]), n).toBeLessThan(0.002); expect(p.eyes[1]).toBeGreaterThan(1.6); expect(p.eyes[2]).toBeGreaterThan(0.1); }
   });
   it('packs into a float32 without loss', () => {
     const f = new Face(1); f.w.set([1, 0.5, 0.25, 1]); const p = f.pack(); expect(Math.fround(p)).toBe(p); expect(unpack(p)).toEqual([63, 32, 16, 31]); expect(p).toBeGreaterThan(8388607);
