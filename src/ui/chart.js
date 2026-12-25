@@ -3,17 +3,18 @@ import { KIN, KIN_IDS, isHome, kinKnown, kinPlace, bearing } from '../sim/kin.js
 import { markedSail } from '../sim/landmarks.js';
 import { WORLD } from '../sim/config.js';
 import { CITIES } from '../sim/content.js';
-import { portPosition, cityPosition } from '../sim/geography.js';
+import { portPosition, cityPosition, landDistance, isIsle, projectLonLat } from '../sim/geography.js';
 import { knownMaps, treasureWorldPos } from '../sim/treasure.js';
 import { HURRICANE } from '../sim/hurricane.js';
-import { terrainParams, coastDistance } from '../render/terrain.js';
+import { terrainParams, coastDistance, countryAt } from '../render/terrain.js';
+import { landMask, tinted } from './landmask.js';
 import { STREAMS } from '../sim/currents.js';
 import { RNG } from '../core/rng.js';
 import { say } from '../core/i18n.js';
 
 const INK = '#4a3320', FLAG = { England: '#a8342c', France: '#2f5597', Spain: '#c08a1e', Netherlands: '#c4641c', Pirate: '#2b2522', Native: '#4f7a3c' }, TAU = Math.PI * 2;
 const coasts = new Map();
-function coastline(port) {
+export function coastline(port) {
   if (coasts.has(port.id)) return coasts.get(port.id);
   // The surveyed outline, drawn as an engraver draws it: every cape a little bolder than it is.
   const t = terrainParams(port), out = [], r = new RNG(port.id, 'engraver'), f = () => r.float(0, TAU), wave = [[2, r.float(0.1, 0.24), f()], [3, r.float(0.05, 0.15), f()], [5, r.float(0.03, 0.08), f()], [9, r.float(0.02, 0.045), f()], [17, 0.02, f()], [31, 0.012, f()]];
@@ -38,7 +39,7 @@ export function drawChart(canvas, world) {
   for (let i = 0; i < 160; i++) { const s = r.float(2, 46); c.fillStyle = `rgba(120,78,36,${r.float(0.01, 0.045)})`; c.beginPath(); c.arc(r.float(0, W), r.float(0, H), s, 0, TAU); c.fill(); }
   for (const f of [1 / 3, 2 / 3]) { c.fillStyle = 'rgba(90,58,26,.10)'; c.fillRect(W * f, 0, 3, H); c.fillStyle = 'rgba(255,244,214,.22)'; c.fillRect(W * f + 3, 0, 3, H); }
   // Rhumb lines from the rose.
-  const rx = W * 0.115, ry = H * 0.25; c.save(); c.beginPath(); c.rect(M, M, W - M * 2, H - M * 2); c.clip(); c.lineWidth = 1;
+  const rx = W * 0.105, ry = H * 0.74; c.save(); c.beginPath(); c.rect(M, M, W - M * 2, H - M * 2); c.clip(); c.lineWidth = 1;
   for (let i = 0; i < 32; i++) { const a = i / 32 * TAU; c.strokeStyle = i % 4 ? 'rgba(74,51,32,.10)' : 'rgba(146,52,34,.20)'; c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx + Math.cos(a) * W * 1.2, ry + Math.sin(a) * W * 1.2); c.stroke(); }
   // The great currents, feathered along their run and named.
   c.strokeStyle = c.fillStyle = 'rgba(52,84,104,.62)'; c.lineWidth = 2; c.lineCap = 'round'; c.textAlign = 'center';
@@ -48,21 +49,30 @@ export function drawChart(canvas, world) {
     if (i === s.pts.length - 2) { c.save(); c.translate(X((a.x + b.x) / 2), Y((a.z + b.z) / 2)); let q = t; if (Math.abs(q) > Math.PI / 2) q += Math.PI; c.rotate(q); c.font = 'italic 17px Georgia'; c.fillText(s.name, 0, -15); c.restore(); }
   }
   c.textAlign = 'left';
-  const ports = Object.values(world.ports), trace = (p, grow) => { const at = portPosition(p), x = X(at.x), y = Y(at.z); c.beginPath(); for (const [u, v] of coastline(p)) c.lineTo(x + u * k * grow, y - v * k * grow); c.closePath(); };
-  // Shoal lines all round, then land over every line, so neighbours don't overlap.
-  for (const [grow, a] of [[1.5, 0.12], [1.32, 0.2], [1.16, 0.34]]) for (const p of ports) { trace(p, grow); c.strokeStyle = `rgba(74,51,32,${a})`; c.lineWidth = 1; c.stroke(); }
-  for (const p of ports) {
-    trace(p, 1); c.fillStyle = '#d3bb82'; c.fill(); c.save(); c.clip(); const at = portPosition(p), x = X(at.x), y = Y(at.z), h = new RNG(p.id, 'hills');
-    trace(p, 1); c.strokeStyle = 'rgba(96,110,58,.38)'; c.lineWidth = 12; c.stroke(); c.restore();
-    c.strokeStyle = 'rgba(74,51,32,.65)'; c.lineWidth = 1.3; for (let i = 0; i < 4; i++) { const hx = x + h.float(-17, 15), hy = y - h.float(4, 20), s = h.float(4, 8); c.beginPath(); c.moveTo(hx - s, hy + s * 0.6); c.quadraticCurveTo(hx - s * 0.2, hy - s * 0.9, hx + s, hy + s * 0.6); c.stroke(); c.beginPath(); c.moveTo(hx + s * 0.2, hy - s * 0.1); c.lineTo(hx + s * 0.4, hy + s * 0.5); c.stroke(); }
-    trace(p, 1); c.strokeStyle = INK; c.lineWidth = 2.2; c.stroke();
-    { const at = portPosition(p); c.fillStyle = '#d3bb82'; c.lineWidth = 1.6; for (const q of coastline(p).islets) { c.beginPath(); c.ellipse(X(at.x) + q.x * k, Y(at.z) - q.y * k, q.r * k * q.s, q.r * k, q.t, 0, TAU); c.fill(); c.stroke(); } }
+  const ports = Object.values(world.ports), land = landMask(coastline), LW = X(WORLD.xMax) - X(0), LH = Y(0) - Y(WORLD.zMax), stamp = (colour, dx, dy) => c.drawImage(tinted(land, colour), M + dx, M + dy, LW, LH);
+  // Shoal lines all round the coasts, the ink of the shore itself, then the land.
+  for (const [d, a] of [[13, 0.045], [8.5, 0.07], [4.5, 0.11]]) { c.globalAlpha = a; for (let i = 0; i < 14; i++) stamp('#4a3320', Math.cos(i / 14 * TAU) * d, Math.sin(i / 14 * TAU) * d); }
+  c.globalAlpha = 1; for (let i = 0; i < 8; i++) stamp(INK, Math.cos(i / 8 * TAU) * 1.7, Math.sin(i / 8 * TAU) * 1.7); stamp('#d3bb82', 0, 0);
+  // The country behind: hills where it is high, trees where it is not.
+  const hills = new RNG('chart', 'hills'); c.lineWidth = 1.2;
+  for (let z = 200; z < WORLD.zMax; z += 330) for (let x = 200; x < WORLD.xMax; x += 330) {
+    const px = x + hills.float(-130, 130), pz = z + hills.float(-130, 130), roll = hills.next(), s0 = hills.float(0.8, 1.25); if (landDistance(px, pz) < 130) continue;
+    const q = countryAt(px, pz), hx = X(px), hy = Y(pz);
+    if (q.h > 26 && roll < 0.8) { const s = s0 * (4 + q.h * 0.055); c.strokeStyle = 'rgba(74,51,32,.62)'; c.beginPath(); c.moveTo(hx - s, hy + s * 0.6); c.quadraticCurveTo(hx - s * 0.2, hy - s * 0.95, hx + s, hy + s * 0.6); c.moveTo(hx + s * 0.15, hy - s * 0.15); c.lineTo(hx + s * 0.42, hy + s * 0.5); c.moveTo(hx + s * 0.35, hy); c.lineTo(hx + s * 0.62, hy + s * 0.52); c.stroke(); }
+    else if (roll < 0.62) { c.strokeStyle = 'rgba(84,98,48,.6)'; c.beginPath(); c.arc(hx, hy - 2.4, 2.6 * s0, Math.PI * 0.85, Math.PI * 2.15); c.moveTo(hx, hy - 1); c.lineTo(hx, hy + 3.4); c.stroke(); }
   }
+  c.lineWidth = 1.5; for (const p of ports) if (isIsle(p.id)) { const at = portPosition(p); c.fillStyle = '#d3bb82'; c.strokeStyle = INK; for (const q of coastline(p).islets) { c.beginPath(); c.ellipse(X(at.x) + q.x * k, Y(at.z) - q.y * k, q.r * k * q.s, q.r * k, q.t, 0, TAU); c.fill(); c.stroke(); } }
+  // Lands and seas, spaced out as an engraver spaces them.
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const [name, lon, lat, size, turn, sea] of [['Gulf of Mexico', -91.3, 25.2, 34, 0, 1], ['Caribbean Sea', -73.2, 13.6, 34, 0, 1], ['The Western Ocean', -68.6, 27.4, 36, 0, 1], ['The South Sea', -88.6, 10.4, 24, 0, 1], ['New Spain', -94.6, 17.0, 23, 0, 0], ['Florida', -84.6, 31.7, 26, 0, 0], ['Cuba', -78.7, 21.75, 24, 0.33, 0], ['Hispaniola', -70.35, 19.05, 14, 0, 0], ['Yucatan', -89.1, 18.45, 18, 0, 0], ['Honduras', -86.2, 14.2, 22, 0, 0], ['Tierra Firme', -73.4, 7.5, 24, 0, 0], ['Venezuela', -65.6, 7.5, 26, 0, 0]]) {
+    const o = projectLonLat(lon, lat); c.save(); c.translate(X(o.x), Y(o.z)); c.rotate(turn); c.font = `${sea ? 'italic ' : '600 '}${size}px Georgia`; c.letterSpacing = sea ? '3px' : '5px'; c.fillStyle = sea ? 'rgba(52,84,104,.72)' : 'rgba(92,62,34,.62)'; const t = say(name); c.fillText(sea ? t : t.toUpperCase(), 0, 0); c.restore();
+  }
+  c.textAlign = 'left';
   // Names, pushed clear of one another.
   const boxes = []; c.textBaseline = 'middle';
   for (const p of [...ports].sort((a, b) => (b.size || 1) - (a.size || 1))) {
-    const at = portPosition(p), x = X(at.x), y = Y(at.z) + 6, big = p.type === 'port'; c.font = big ? '600 19px Georgia' : 'italic 16px Georgia'; const w = c.measureText(p.name).width;
-    c.fillStyle = FLAG[p.owner] || INK; c.beginPath(); c.arc(x, y, big ? 6 : 4.5, 0, TAU); c.fill(); c.strokeStyle = '#f4e8c8'; c.lineWidth = 1.5; c.stroke();
+    const at = portPosition(p), x = X(at.x), y = Y(at.z), big = p.type === 'port'; c.font = big ? '600 19px Georgia' : 'italic 16px Georgia'; const w = c.measureText(p.name).width;
+    c.fillStyle = FLAG[p.owner] || INK; c.beginPath(); c.arc(x, y, big ? 5.5 : 4, 0, TAU); c.fill(); c.strokeStyle = '#f4e8c8'; c.lineWidth = 1.5; c.stroke();
     let best = null; for (const [dx, dy] of [[12, 0], [-w - 12, 0], [-w / 2, 21], [-w / 2, -21], [12, 19], [-w - 12, 19], [12, -19], [-w - 12, -19], [-w / 2, 40], [-w / 2, -40]]) {
       const b = [x + dx, y + dy - 10, w, 20], out = b[0] < M || b[0] + w > W - M || b[1] < M || b[1] > H - M - 20, hits = boxes.filter((q) => b[0] < q[0] + q[2] && q[0] < b[0] + b[2] && b[1] < q[1] + q[3] && q[1] < b[1] + b[3]).length + (out ? 5 : 0);
       if (!best || hits < best.hits) best = { b, hits }; if (!hits) break;
@@ -103,5 +113,5 @@ export function drawChart(canvas, world) {
   // Border with degree ticks, and the title.
   c.strokeStyle = INK; c.lineWidth = 3; c.strokeRect(M, M, W - M * 2, H - M * 2); c.lineWidth = 1; c.strokeRect(M - 9, M - 9, W - M * 2 + 18, H - M * 2 + 18); c.fillStyle = INK;
   for (let i = 0; i < 42; i += 2) { const w = (W - M * 2) / 42; c.fillRect(M + i * w, M - 9, w, 9); c.fillRect(M + (i + 1) * w, H - M, w, 9); } for (let i = 0; i < 28; i += 2) { const w = (H - M * 2) / 28; c.fillRect(M - 9, M + i * w, 9, w); c.fillRect(W - M, M + (i + 1) * w, 9, w); }
-  c.textAlign = 'left'; c.fillStyle = '#33210f'; c.font = 'italic 34px Georgia'; c.fillText(say('A New Chart'), M + 26, H - M - 150); c.fillText(say('of the Spanish Main'), M + 26, H - M - 112); c.font = 'italic 18px Georgia'; c.fillText(say(`as it stood in the year ${world.time.year}`), M + 26, H - M - 82); c.textAlign = 'left';
+  c.textAlign = 'left'; c.fillStyle = '#33210f'; c.font = 'italic 34px Georgia'; c.fillText(say('A New Chart'), M + 26, H - M - 104); c.fillText(say('of the Spanish Main'), M + 26, H - M - 68); c.font = 'italic 18px Georgia'; c.fillText(say(`as it stood in the year ${world.time.year}`), M + 26, H - M - 40); c.textAlign = 'left';
 }

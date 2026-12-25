@@ -121,6 +121,6 @@ export function settle(ports, gap) {
     const line = [from, { x: o.x, z: o.z + 190 }, ...pts.filter((_, i, a) => i % 3 === 2 || i === a.length - 1)];
     channels.push({ id: p.id, pts: line, open: end >= 0 }); o.channel = line;
   }
-  return { base, at, channels, coast, sea };
+  return { base, at, channels, coast, lands: rings.filter((_, k) => !gone.has(k)) };
 }
 export { sample as sampleField, C as CELL, NX, NZ, rings, segGap };
