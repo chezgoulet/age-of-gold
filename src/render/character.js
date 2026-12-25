@@ -531,6 +531,7 @@ function createRiggedCharacter(scene, opts, cfg) {
     reach(side, point) { const r = (reaching ||= { l: { w: 0, p: null, on: false }, r: { w: 0, p: null, on: false } })[side]; r.on = !!point; if (point) r.p = point.clone(); reachHook ||= scene.onAfterAnimationsObservable.add(applyReach); },
     update(dt, moving = 0, talking = 0) {
       if (reaching) for (const r of [reaching.l, reaching.r]) r.w += ((r.on ? 1 : 0) - r.w) * Math.min(1, dt * 7);
+      inst.hang?.();
       if (inst.drape && !inst.face.off) { const m = root.computeWorldMatrix().m; inst.drape.update(dt, m[12], m[14], Math.atan2(m[8], m[10])); }
       if (inst.face) { inst.face.look(dt); inst.face.update(dt, talking > 0.5 || state === 'talk', state); }
       if (animPaused) return;

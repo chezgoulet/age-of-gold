@@ -18,37 +18,33 @@ import { GAZE, Face, Drape, breeze } from './faces.js';
 
 // The CPU picks frames, so the stock time-driven include is replaced by one
 // that interpolates frame x and crossfades to frame y by z.
-const influences = (idx, w) => [0, 1, 2, 3].map((i) => `${idx}[${i}]|${w}[${i}]`);
-ShaderStore.IncludesShadersStoreWGSL.bakedVertexAnimation = `#ifdef BAKED_VERTEX_ANIMATION_TEXTURE
+// Most points hang on one bone or two, so empty influences are never looked up, nor is a second frame for those far enough off to do without.
+const READ = 'readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,', LIMBS = [0, 1, 2, 3], THIN = '0.004';
+const VAT = (w) => {
+  const I = w ? 'vertexInputs.' : '', f = (n) => (w ? `let ${n}: f32` : `float ${n}`), vf = w ? 'var ws: f32' : 'float ws', mat = (n) => (w ? `var ${n}: mat4x4<f32>` : `mat4 ${n}=mat4(0.0)`);
+  const each = (m, body) => LIMBS.map((i) => `if (${I}matricesWeights[${i}]>${THIN}) {${m}=${m}+${body(`${I}matricesIndices[${i}]`)}*${I}matricesWeights[${i}];}`).join('\n');
+  return `#ifdef BAKED_VERTEX_ANIMATION_TEXTURE
 {
 #ifdef INSTANCES
-let vs: vec4f=vertexInputs.bakedVertexAnimationSettingsInstanced;
+${w ? 'let vs: vec4f' : 'vec4 vs'}=${I}bakedVertexAnimationSettingsInstanced;
 #else
-let vs: vec4f=uniforms.bakedVertexAnimationSettings;
+${w ? 'let vs: vec4f=uniforms.' : 'vec4 vs='}bakedVertexAnimationSettings;
 #endif
-let f0: f32=floor(vs.x);let ft: f32=vs.x-f0;var vm: mat4x4<f32>;
-${influences('vertexInputs.matricesIndices', 'vertexInputs.matricesWeights').map((s, i) => { const [a, b] = s.split('|'); return `vm=${i ? 'vm+' : ''}(readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},f0)*(1.0-ft)+readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},f0+1.0)*ft)*${b};`; }).join('\n')}
-if (vs.z>0.001) {var vb: mat4x4<f32>;
-${influences('vertexInputs.matricesIndices', 'vertexInputs.matricesWeights').map((s, i) => { const [a, b] = s.split('|'); return `vb=${i ? 'vb+' : ''}readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},floor(vs.y))*${b};`; }).join('\n')}
+${f('f0')}=floor(vs.x);${f('ft')}=vs.x-f0;${mat('vm')};${vf}=0.0;
+${LIMBS.map((i) => `if (${I}matricesWeights[${i}]>${THIN}) {ws=ws+${I}matricesWeights[${i}];}`).join('')}
+if (ft>0.001) {
+${each('vm', (b) => `(${READ}${b},f0)*(1.0-ft)+${READ}${b},f0+1.0)*ft)`)}
+} else {
+${each('vm', (b) => `${READ}${b},f0)`)}
+}
+if (vs.z>0.001) {${mat('vb')};
+${each('vb', (b) => `${READ}${b},floor(vs.y))`)}
 vm=vm*(1.0-vs.z)+vb*vs.z;}
-finalWorld=finalWorld*vm;}
+finalWorld=finalWorld*(vm*(1.0/max(ws,0.001)));}
 #endif
 `;
-ShaderStore.IncludesShadersStore.bakedVertexAnimation = `#ifdef BAKED_VERTEX_ANIMATION_TEXTURE
-{
-#ifdef INSTANCES
-vec4 vs=bakedVertexAnimationSettingsInstanced;
-#else
-vec4 vs=bakedVertexAnimationSettings;
-#endif
-float f0=floor(vs.x);float ft=vs.x-f0;mat4 vm=mat4(0.0);
-${influences('matricesIndices', 'matricesWeights').map((s) => { const [a, b] = s.split('|'); return `vm+=(readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},f0)*(1.0-ft)+readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},f0+1.0)*ft)*${b};`; }).join('\n')}
-if (vs.z>0.001) {mat4 vb=mat4(0.0);
-${influences('matricesIndices', 'matricesWeights').map((s) => { const [a, b] = s.split('|'); return `vb+=readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,${a},floor(vs.y))*${b};`; }).join('\n')}
-vm=vm*(1.0-vs.z)+vb*vs.z;}
-finalWorld=finalWorld*vm;}
-#endif
-`;
+};
+ShaderStore.IncludesShadersStoreWGSL.bakedVertexAnimation = VAT(true); ShaderStore.IncludesShadersStore.bakedVertexAnimation = VAT(false);
 
 const BASE = `${import.meta.env?.BASE_URL || '/'}assets/world/people/`;
 const lib = { scene: null, index: null, people: new Map(), loading: null };
@@ -61,6 +57,7 @@ export const KIN = [10, 73.1, 317.3, 97.9, 211.7, 463.9];
 const LOOK = ['577.3', '739.1', '853.7'], BARE = '0.36';
 const KIN_MULT = KIN.map((k) => k.toFixed(1)).join(',');
 export const kinOf = (person, seed) => (person === 'captain' ? 1 : 0.9 + ((Math.imul(seed ^ (seed >>> 13), 1540483477) >>> 8) % 9973) / 99800);
+const BROW = '1.44'; // metres up the unposed body; nothing lower belongs to a face (tests/faces.test.js)
 const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
 /** Where the face in conversation is, and how much light is held up to it: x, y, z, strength. */
 export const portraitLight = [0, 0, 0, 0];
@@ -90,7 +87,7 @@ varying vGaEye: vec3f;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
 let fp: u32=u32(vertexInputs.bakedVertexAnimationSettingsInstanced.w+0.5);fw=vec4f(f32(fp&63u),f32((fp>>6u)&63u),f32((fp>>12u)&63u),f32((fp>>18u)&31u)*2.0323)/63.0;
 #endif
-if (fw.x+fw.y+fw.z+fw.w>0.004) {let fc: i32=i32(uniforms.gaDye.w+0.5);
+if (positionUpdated.y>${BROW} && fw.x+fw.y+fw.z+fw.w>0.004) {let fc: i32=i32(uniforms.gaDye.w+0.5);
 for (var k: i32=0;k<4;k++) {let fi: i32=i32(vertexInputs.vertexIndex)+k*fc;
 positionUpdated+=(textureLoad(gaFaceTex,vec2i(fi&255,fi>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*fw[k];}}
 var ks: f32=uniforms.gaKin.x;
@@ -100,7 +97,7 @@ ks=vertexInputs.instanceColor.a;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
 if (vertexInputs.bakedVertexAnimationSettingsInstanced.w<8388607.0) {ks=1.0;}
 #endif
-if (ks<0.9999) {let kc: i32=i32(uniforms.gaDye.w+0.5);var km: array<f32,6>=array<f32,6>(${KIN_MULT});
+if (ks<0.9999 && positionUpdated.y>${BROW}) {let kc: i32=i32(uniforms.gaDye.w+0.5);var km: array<f32,6>=array<f32,6>(${KIN_MULT});
 for (var k: i32=0;k<6;k++) {let ki: i32=i32(vertexInputs.vertexIndex)+(k+4)*kc;
 positionUpdated+=(textureLoad(gaFaceTex,vec2i(ki&255,ki>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*(fract((ks-0.9)*km[k])*3.0-1.5);}}}
 {var gz: vec2f=uniforms.gaKin.yz;var near: bool=true;vertexOutputs.vGaEye=vec3f(0.0);
@@ -152,7 +149,7 @@ varying vec3 vGaEye;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
 int fp=int(bakedVertexAnimationSettingsInstanced.w+0.5);fw=vec4(float(fp&63),float((fp>>6)&63),float((fp>>12)&63),float((fp>>18)&31)*2.0323)/63.0;
 #endif
-if (fw.x+fw.y+fw.z+fw.w>0.004) {int fc=int(gaDye.w+0.5);
+if (positionUpdated.y>${BROW} && fw.x+fw.y+fw.z+fw.w>0.004) {int fc=int(gaDye.w+0.5);
 for (int k=0;k<4;k++) {int fi=gl_VertexID+k*fc;
 positionUpdated+=(texelFetch(gaFaceTex,ivec2(fi&255,fi>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*fw[k];}}
 float ks=gaKin.x;
@@ -162,7 +159,7 @@ ks=instanceColor.a;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
 if (bakedVertexAnimationSettingsInstanced.w<8388607.0) ks=1.0;
 #endif
-if (ks<0.9999) {int kc=int(gaDye.w+0.5);float km[6]=float[6](${KIN_MULT});
+if (ks<0.9999 && positionUpdated.y>${BROW}) {int kc=int(gaDye.w+0.5);float km[6]=float[6](${KIN_MULT});
 for (int k=0;k<6;k++) {int ki=gl_VertexID+(k+4)*kc;
 positionUpdated+=(texelFetch(gaFaceTex,ivec2(ki&255,ki>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*(fract((ks-0.9)*km[k])*3.0-1.5);}}}
 {vec2 gz=gaKin.yz;bool near=true;vGaEye=vec3(0.0);
@@ -403,7 +400,7 @@ export function instantiatePerson(scene, name, { id = name, dye = null, kin = id
   material = dress(material); material.dyePlugin.face = p.material.dyePlugin.face; if (dye) material.dyePlugin.dye = dyeColor(dye); material.dyePlugin.kin = kinOf(name, hashSeed(kin));
   root.onDisposeObservable.addOnce(() => { material.dispose(false, false); for (const s of inst.skeletons) s.dispose(); for (const g of inst.animationGroups || []) g.dispose(); });
   mesh.material = material; const face = new Face(hashSeed(id)); material.dyePlugin.weights = face.w; material.dyePlugin.gaze = face.eye; const drape = new Drape(); material.dyePlugin.sway = drape.v;
-  return { face, drape, root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
+  return { face, drape, hang: hemsOf(root), root, meshes: [mesh], materials: new Set([material]), skeleton: mesh.skeleton || inst.skeletons[0], inst, scale: p.info.scale };
 }
 
 // Metres a second each clip covers with the foot planted, on a body of scale 1.
@@ -457,6 +454,22 @@ function sampleClips() {
   return { table, frames };
 }
 
+/** How a hem hangs from the knee: afoot it barely stirs until the shin has used up the slack
+ *  and pushes it, and over a raised lap it goes wholly with the shin. */
+const HEM = 0.2, SLACK = 0.17, legNow = new Vector3(), legRest = new Vector3();
+export function hemTurn(thigh, thighRest, shin, calf, calfRest, out = new Quaternion()) {
+  shin.rotateByQuaternionToRef(thigh, legNow); shin.rotateByQuaternionToRef(thighRest, legRest);
+  const lift = Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(legNow, legRest) / (shin.lengthSquared() || 1)))), t = Math.max(0, Math.min(1, (lift - 0.8) / 0.5));
+  const bend = 2 * Math.acos(Math.min(1, Math.abs(Quaternion.Dot(calfRest, calf)))), k = Math.max(HEM, 1 - SLACK / (bend || 1));
+  Quaternion.SlerpToRef(calfRest, calf, k + (1 - k) * t * t * (3 - 2 * t), out); return out;
+}
+/** The same for a figure with a skeleton of its own; null for anyone in breeches. */
+function hemsOf(root) {
+  const node = new Map(root.getDescendants(false).map((n) => [n.name.replace(/^.*_(?=(?:thigh|calf|hem)_[lr]$)/, ''), n])), legs = [];
+  for (const s of 'lr') { const [thigh, calf, hem] = ['thigh', 'calf', 'hem'].map((b) => node.get(`${b}_${s}`)); if (hem) legs.push({ thigh, calf, hem, tr: thigh.rotationQuaternion.clone(), cr: calf.rotationQuaternion.clone() }); }
+  return legs.length ? () => { for (const l of legs) hemTurn(l.thigh.rotationQuaternion, l.tr, l.calf.position, l.calf.rotationQuaternion, l.cr, l.hem.rotationQuaternion); } : null;
+}
+
 function bakePerson(scene, p) {
   if (p.vat) return p.vat;
   sampled ||= sampleClips();
@@ -465,10 +478,12 @@ function bakePerson(scene, p) {
   const rest = nodes.map((n) => ({ q: n.rotationQuaternion.clone(), t: n.position.clone(), parent: index.get(n.parent) ?? -1, name: n.name }));
   const order = rest.map((_, i) => i); // glTF writes parents first
   const world = rest.map(() => new Matrix()), inv = [], one = Vector3.One(), local = new Matrix(), skin = new Matrix();
+  const named = (n) => rest.find((r) => r.name === n), hems = ['l', 'r'].map((s) => ({ hem: named(`hem_${s}`), thigh: named(`thigh_${s}`), calf: named(`calf_${s}`), q: new Quaternion() })).filter((h) => h.hem);
   const solve = (pose) => {
+    for (const h of hems) hemTurn(pose?.get(h.thigh.name)?.rotationQuaternion || h.thigh.q, h.thigh.q, h.calf.t, pose?.get(h.calf.name)?.rotationQuaternion || h.calf.q, h.calf.q, h.q);
     for (const i of order) {
       const r = rest[i], a = pose?.get(r.name);
-      Matrix.ComposeToRef(one, a?.rotationQuaternion || r.q, a?.position || r.t, local);
+      Matrix.ComposeToRef(one, a?.rotationQuaternion || hems.find((h) => h.hem === r)?.q || r.q, a?.position || r.t, local);
       if (r.parent < 0) world[i].copyFrom(local); else local.multiplyToRef(world[r.parent], world[i]);
     }
   };
@@ -598,7 +613,7 @@ export class Crowd {
 
   _put(l, a, w, near) {
     if (l.n >= l.cap) this._grow(l, l.cap * 2);
-    const o = l.n * 4; w.copyToArray(l.mats, l.n * 16); l.anim[o] = a.frame; l.anim[o + 1] = Math.floor(a.from) + (near ? a.face.packGaze() : 0); l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = near ? a.face.pack() : 0;
+    const o = l.n * 4; w.copyToArray(l.mats, l.n * 16); l.anim[o] = near || a.distance < 24 ? a.frame : Math.floor(a.frame); l.anim[o + 1] = Math.floor(a.from) + (near ? a.face.packGaze() : 0); l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = near ? a.face.pack() : 0;
     l.dyes[o] = a.dye.r; l.dyes[o + 1] = a.dye.g; l.dyes[o + 2] = a.dye.b; l.dyes[o + 3] = a.kin; l.n++;
   }
 

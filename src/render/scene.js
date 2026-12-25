@@ -7,6 +7,16 @@ import {
   ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves,
 } from '@babylonjs/core';
 
+/** Meshes worth the engine's attention this frame: all that are enabled, and `warm` of the rest by rotation. */
+export function candidates(scene, warm = 24) {
+  const live = { data: [], length: 0 }; let next = 0;
+  return () => {
+    const all = scene.meshes, n = all.length, d = live.data; let k = 0; const from = next < n ? next : 0, to = from + warm; next = to;
+    for (let i = 0; i < n; i++) { const m = all[i]; if ((i >= from && i < to) || m.isEnabled()) d[k++] = m; }
+    d.length = live.length = k; return live;
+  };
+}
+
 export function autoQualityFor(backend) {
   return backend === 'webgpu' ? 'high' : 'medium';
 }
@@ -163,6 +173,9 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   // drawn: it would compile for four lights and again for six, a fifth of a second each time.
   const fresh = [], enrol = scene.addMaterial; scene.addMaterial = function (m) { enrol.call(this, m); fresh.push(m); };
   scene.onBeforeRenderObservable.add(() => { while (fresh.length) { const m = fresh.pop(); if (m.maxSimultaneousLights === 4) m.maxSimultaneousLights = 6; } });
+  // A town holds six thousand meshes with some seven hundred showing. The engine would ask every one whether it is ready
+  // before asking whether it is on, so it is given the ones that are on, and a few of the others in turn to keep them warm.
+  scene.getActiveMeshCandidates = candidates(scene);
   scene.__gaSun = sun; // foliage translucency reads the live sun
   // Scenery materials never change from frame to frame, so their uniforms are
   // left alone; one is thawed each frame to pick up lamps, fog and window glow.

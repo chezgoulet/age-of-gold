@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GESTURES, MANNERS } from '../src/render/poses.js';
-import { TALK, gaitOf } from '../src/render/people.js';
+import { TALK, gaitOf, hemTurn } from '../src/render/people.js';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 
 describe('talking with the hands', () => {
   it('begins and ends as people stand, so any gesture can follow any', () => {
@@ -23,4 +24,12 @@ describe('carriage', () => {
     const seen = new Set(); for (let s = 1; s < 4000; s += 37) for (const [k, f] of [['merchant', false], ['vendor', true], ['sailor', false]]) for (const g of gaitOf(k, f, s)) seen.add(g);
     for (const name of Object.keys(MANNERS)) expect(seen.has(name), name).toBe(true); expect(gaitOf('soldier', false, 99)).toEqual(['walk', 'idle']); expect(gaitOf('sailor', false, 77)).toEqual(gaitOf('sailor', false, 77));
   });
+});
+
+describe('the hang of a gown', () => {
+  const bent = (a) => Quaternion.RotationAxis(new Vector3(1, 0, 0), a), rest = Quaternion.Identity(), shin = new Vector3(0, -0.45, 0), turn = (thigh, knee) => 2 * Math.acos(Math.min(1, Math.abs(hemTurn(bent(thigh), rest, shin, bent(knee), rest).w)));
+  it('hardly stirs at a slow step, is pushed by a high heel, and drapes whole over a lap', () => {
+    expect(turn(0.3, 0.2)).toBeLessThan(0.1); const high = turn(-0.2, 1.1); expect(high).toBeGreaterThan(0.7); expect(high).toBeLessThan(1); expect(turn(1.5, 1.5)).toBeCloseTo(1.5, 3);
+  });
+  it('never jumps as the knee bends', () => { let was = 0; for (let a = 0; a < 2; a += 0.01) { const t = turn(-0.1, a); expect(t - was).toBeLessThan(0.02); expect(t).toBeGreaterThanOrEqual(was - 1e-6); was = t; } });
 });

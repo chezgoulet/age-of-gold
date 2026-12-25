@@ -66,6 +66,14 @@ describe('faces', () => {
       expect(eye, `${n} eyes`).toBeGreaterThan(60); expect(hair % 10, n).toBe(0); if (['sailor', 'merchant', 'docker', 'lady'].includes(n)) expect(hair, n).toBeGreaterThan(2000);
     }
   });
+  it('moves nothing below the neck, which the shader does not look at', () => {
+    const { people } = JSON.parse(fs.readFileSync(`${DIR}faces.json`)), bin = fs.readFileSync(`${DIR}faces.bin`), own = zlib.gunzipSync(fs.readFileSync(`${DIR}kin.bin`));
+    for (const n of ['captain', 'gentleman', 'maid', 'boy', 'girl', 'docker']) {
+      const b = fs.readFileSync(`${DIR}${n}.glb`), len = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + len)), m = j.meshes.find((x) => x.name.startsWith('lod0')).primitives[0], v = j.bufferViews[j.accessors[m.attributes.POSITION].bufferView], f = people[n];
+      let low = 9; for (let i = 0; i < f.count; i++) { let moved = false; for (let k = 0; k < 10 && !moved; k++) for (let c = 0; c < 3; c++) if (k < 4 ? bin.readInt8(f.offset + (f.count * k + i) * 4 + c) : own.readInt8(f.kin + (f.count * (k - 4) + i) * 4 + c)) moved = true; if (moved) low = Math.min(low, b.readFloatLE(28 + len + (v.byteOffset || 0) + i * 12 + 4)); }
+      expect(low, n).toBeGreaterThan(1.44);
+    }
+  });
   it('packs into a float32 without loss', () => {
     const f = new Face(1); f.w.set([1, 0.5, 0.25, 1]); const p = f.pack(); expect(Math.fround(p)).toBe(p); expect(unpack(p)).toEqual([63, 32, 16, 31]); expect(p).toBeGreaterThan(8388607);
   });
