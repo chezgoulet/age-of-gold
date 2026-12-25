@@ -186,7 +186,7 @@ export class AIDirector {
 
   isHostileToPlayer(e) {
     const w = this.world;
-    if (e.kind === 'pirate') return true;
+    if (e.kind === 'pirate' || e.wronged) return true; // she has been fired on
     if (!e.nation || e.nation === 'Pirate') return false;
     return shunned(w, e.nation);
   }

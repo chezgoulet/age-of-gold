@@ -85,6 +85,7 @@ import { SeaGuns } from './seaguns.js';
 import { DeckFight, mettleOf } from '../sim/deckfight.js';
 import { battery } from '../sim/gunnery.js';
 import { lightWindows } from '../render/architecture.js';
+import { hail } from './hail.js';
 import { sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
 import { resolveBroadside, deedWorth, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
@@ -834,7 +835,7 @@ export class Game {
     } else if (this.cityCandidate) {
       this.ui.prompt(`<b>${this.cityCandidate.name}</b> — the ruins wait. <kbd>E</kbd> enter`);
       if (this.input.consume('interact')) { const c = this.cityCandidate; this.cross(c.name, 'Nobody has walked here in a hundred years.', () => this.startCity(c.id)); }
-    } else this.ui.prompt(null);
+    } else { this.ui.prompt(hail(this)); if (this.mode !== 'sail') return; }
 
     // Combat.
     const enemies = nearbyShips(w, 900);
@@ -1480,7 +1481,7 @@ export class Game {
     const w = this.world;
     if (!e.alive) return false;
     if (e.kind === 'nemesis' || e.kind === 'pirate') return true;
-    if (e.nation === 'Pirate') return true;
+    if (e.nation === 'Pirate' || e.wronged) return true;
     return w.shunned(e.nation);
   }
 
