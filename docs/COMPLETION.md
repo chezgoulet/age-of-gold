@@ -184,6 +184,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Town frame cost | ✅ | The engine is offered only the meshes that are switched on, a person's empty bone influences are never looked up, and stowed sails rest when seen from afar. Crowd skeletons are solved once, and new materials are introduced to the scene in one pass, so a ship coming over the horizon no longer stops the frame. |
 | Faces at rest | ✅ | Inner brows and the corners of the mouth are raised a few millimetres, most on women and children, so townsfolk look calm and not angry. |
 | Rounded faces | ✅ | Facial skin is split into a finer mesh that follows its own curve, with fresh normals, so light no longer breaks along large triangles. Heads ignore the shadow of their own hat, which used to smear the cheek, and still darken under awnings and trees. |
+| Fine skin | ✅ | Each of the 25 people has a chart of their own face, unrolled from the full-size source skin (2.3 MB in all): creases, lids and lip lines too small for the body atlas, plus pores and lip folds laid by rule, which catch the light. The raw red paint inside the lips no longer shows when a mouth opens wide. |
 
 ## §6.9 Final gate
 
