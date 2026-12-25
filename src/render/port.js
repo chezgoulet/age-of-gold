@@ -30,6 +30,8 @@ import { planTown, planCommons, frontOf, localSize } from './townplan.js';
 import { townName } from '../sim/gossip.js';
 import { rocksReady, scatterRocks } from './rocks.js';
 import { HarbourBoats, planHarbour } from './harbourlife.js';
+import { overhead, shelters } from './cover.js';
+import { giveWay, steer } from '../sim/steer.js';
 import { planShore, buildShore, shoreDeck, shoreHands, shoreBlocks } from './shoreline.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
@@ -739,6 +741,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const richScale = clamp(prof.ambientCount / 26, 0.3, 1);
   const visibleCrowdCap = Math.max(3, Math.round(crowdCap * richScale));
   const visibleGuardCap = Math.max(1, Math.round(guardCap * clamp(prof.guards / 9, 0.25, 1)));
+  // The town's notables stand at their doors as they always have, but they are not made of stone: rain sends them under the eaves and a storm indoors.
+  const residence = (n, yaw) => life?.add({ character: n.character, role: n.kind, kind: n.kind, name: n.label, x: n.x, z: n.z, fixed: true, awake: true, basket: false, posts: [{ x: n.x, z: n.z, yaw, state: n.state, long: true }] });
   // Fixed NPCs first so interactions exist as soon as the town appears.
   let fixedBatch = [];
   const pushFixedTask = (def) => {
@@ -755,16 +759,21 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
           c.root.parent = root;
           c.setBaseState?.(state || 'idle');
           npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind }));
-          npcs[kind] = c;
+          npcs[kind] = c; residence(npcDefs.at(-1), point.yaw || 0);
         }
       });
     }
   };
   for (const def of fixedList) pushFixedTask(def);
-  if (fixedBatch.length) { const batch = fixedBatch; fixedBatch = []; peopleTasks.push(() => { for (const [kind, label, point, female, state] of batch) { if (!point) continue; const x = point.x + Math.cos(point.yaw || 0) * 1.3, z = point.z - Math.sin(point.yaw || 0) * 1.3; const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' }); c.setPosition(x, yAt(x, z), z); c.setRotation(point.yaw || 0); c.root.parent = root; c.setBaseState?.(state || 'idle'); npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind })); npcs[kind] = c; } }); }
+  if (fixedBatch.length) { const batch = fixedBatch; fixedBatch = []; peopleTasks.push(() => { for (const [kind, label, point, female, state] of batch) { if (!point) continue; const x = point.x + Math.cos(point.yaw || 0) * 1.3, z = point.z - Math.sin(point.yaw || 0) * 1.3; const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' }); c.setPosition(x, yAt(x, z), z); c.setRotation(point.yaw || 0); c.root.parent = root; c.setBaseState?.(state || 'idle'); npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind })); npcs[kind] = c; residence(npcDefs.at(-1), point.yaw || 0); } }); }
 
   const harbour = throng ? planHarbour(layout, { rich: prof.wealth }) : null; if (harbour) layout.clutter.push(...harbour.clutter);
-  const life = throng ? createTownLife({ pieces: harbour.pieces,  scene, root, layout, prof, port, seats: dressing.seats, heightAt: (x, z) => walkHeightAt(layout, x, z), hits: hitsBuilding }) : null;
+  const cover = throng ? shelters(layout, overhead(arch.meshes, TOWN_Y), {
+    stalls: prof.stalls, rng: new RNG(port.id, 'cover'),
+    clear: (x, z) => Math.abs(walkHeightAt(layout, x, z) - TOWN_Y) < 0.5 && !layout.buildings.some((b) => !b.open && !(b.kind === 'native' || (layout.isVillage && b.house)) && Math.abs(x - b.x) < b.w / 2 + 0.3 && Math.abs(z - b.z) < b.d / 2 + 0.3) && !layout.clutter.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.18),
+  }) : [];
+  const life = throng ? createTownLife({ cover, pieces: harbour.pieces,  scene, root, layout, prof, port, seats: dressing.seats, heightAt: (x, z) => walkHeightAt(layout, x, z), hits: hitsBuilding }) : null;
+  if (life) life.ctx.others = guards;
   // Zones where ambient townsfolk gather.
   const mkB = layout.buildings.find((b) => b.type === 'market');
   const zones = {
@@ -1051,24 +1060,24 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
           if (d < (guards.some((o) => o !== g && Math.hypot(o.x - target.x - g.abreast, o.z - target.z - g.abreast) < 1) ? 1.5 : 0.4)) { g.pointIndex = (g.pointIndex + 1) % post.length; g.pause = 1.1 + (g.pointIndex % 3) * 0.4; }
           else {
             const step = Math.min(d, g.speed * dt);
-            // Step round a sentry or a comrade on the way.
-            let sx = 0, sz = 0;
-            for (const o of guards) { if (o === g) continue; const ex = g.x - o.x, ez = g.z - o.z, e = Math.hypot(ex, ez); if (e < 1.1 && e > 0.01) { const k = (1.1 - e) * Math.min(1, dt * 4); sx += (ex / e - dz / d * 0.8) * k; sz += (ez / e + dx / d * 0.8) * k; } }
-            const nx = g.x + (dx / d) * step + sx, nz = g.z + (dz / d) * step + sz;
+            // Round anybody on the way: a comrade, a porter, the captain.
+            const hx = dx / d, hz = dz / d; g.look = (g.look || 0) - dt; if (g.look <= 0 || !g.near) { g.look = 0.2; const you = life?.ctx.player && life.ctx.self; g.near = [...guards, ...(life?.agents || []), ...(you ? [you] : [])].filter((o) => o !== g && !o.inside && Math.abs(o.x - g.x) < 4.5 && Math.abs(o.z - g.z) < 4.5); }
+            const w = steer(g, hx, hz, g.speed, g.near), give = giveWay(g, g.near, dt), nx = g.x + w.x * step * w.slow + give.x, nz = g.z + w.z * step * w.slow + give.z;
+            g.vx = w.x * g.speed * w.slow; g.vz = w.z * g.speed * w.slow;
             if (!hitsBuilding(nx, nz, 0.7)) { g.x = nx; g.z = nz; }
             else { g.pointIndex = (g.pointIndex + 1) % post.length; }
-            c.setRotation(Math.atan2(dx, dz));
+            c.setRotation(Math.atan2(w.x, w.z));
             c.setPosition(g.x, 2.26, g.z);
             if (g._animActive !== false) c.update(dt, 0.62, 0);
             g.moving = true;
             continue;
           }
         }
-        c.setPosition(g.x, 2.26, g.z);
+        g.vx = g.vz = 0; c.setPosition(g.x, 2.26, g.z);
         if (g._animActive !== false) c.update(dt, 0, 0);
       }
       // Key NPCs.
-      for (const n of npcDefs) if (n._animActive !== false) n.character.update(dt, 0, 0);
+      if (!life || curfew) for (const n of npcDefs) if (n._animActive !== false) n.character.update(dt, 0, 0);
       if (throng && camera) throng.render(camera, quality === 'low' ? 90 : 170);
       // Ambient life: fauna, pennants and banners.
       fauna?.update(dt, t, life?.ctx, camera);

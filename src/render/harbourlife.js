@@ -97,10 +97,15 @@ export class HarbourBoats {
   /** Hulls for the sea to break round. */
   get traffic() { const o = this.root.getAbsolutePosition(); return this.boats.filter((b) => b.meshes[0]?.isEnabled()).map((b) => ({ x: o.x + b.x, z: o.z + b.z, heading: b.yaw, length: this.village ? 5.6 : b.still ? 4.2 : 4.9, beam: this.village ? 0.9 : 1.65, wake: b.still ? 0 : (b.way || 0) * 0.62 })); }
   /** The two at the pier head, and the casks that pass through their hands. */
-  handle(dt, idle, o) {
+  handle(dt, idle, o, player) {
     const half = this.lap / 2, phase = this.time % this.lap, landing = phase < half, since = landing ? phase : phase - half, boat = this.boats.find((b) => b.at === (landing ? 0 : 0.5));
     this.porters.forEach((q, j) => {
-      const c = q.c, w = porter(j, since, landing); c.setEnabled(!idle);
+      const c = q.c, w = { ...porter(j, since, landing) }; c.setEnabled(!idle);
+      // They keep their time and give up their line: a step to the side for the captain, or for each other, and back again.
+      const off = q.off ||= { x: 0, z: 0 }, other = this.porters[1 - j], s = Math.sin(w.yaw), k = Math.cos(w.yaw), carry = w.state === 'workCarry'; let ax = 0, az = 0;
+      for (const [p, r] of [[player, carry ? 1.7 : 1.0], [carry && other?.at, 1.1]]) { if (!p) continue; const ex = p.x - w.x, ez = p.z - w.z, on = ex * s + ez * k, by = ex * k - ez * s; if (on < -0.8 || on > r + 0.5 || Math.abs(by) > r * 0.62) continue; const go = (by > 0 ? -1 : 1) * (r * 0.62 - Math.abs(by)) * Math.min(1, (r + 0.5 - on) * 1.4); ax += k * go; az -= s * go; }
+      const h0 = this.heightAt(w.x, w.z); if (Math.abs(this.heightAt(w.x + ax, w.z + az) - h0) > 0.3) { ax = -ax; az = -az; if (Math.abs(this.heightAt(w.x + ax, w.z + az) - h0) > 0.3) ax = az = 0; }
+      const ease = Math.min(1, dt * 4); off.x += (ax - off.x) * ease; off.z += (az - off.z) * ease; w.x += off.x; w.z += off.z; q.at = { x: w.x, z: w.z };
       let d = (w.yaw - q.yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; q.yaw += d * Math.min(1, dt * 6);
       if (c.state !== w.state) { c.setBaseState?.(w.state); c.setState?.(w.state); } c.setPosition(w.x, this.heightAt(w.x, w.z) + 0.02, w.z); c.setRotation(q.yaw); c.update(dt, w.state === 'workCarry' ? 0.3 : 0, 0);
       const ground = this.heightAt(STORE[j][0], STORE[j][1]), store = V.set(o.x + STORE[j][0], o.y + ground, o.z + STORE[j][1]).clone(), aboard = boat && this.berth(boat, j, o), from = landing ? aboard : store, to = landing ? store : aboard;
@@ -115,7 +120,7 @@ export class HarbourBoats {
     const s = Math.sin(b.yaw), k = Math.cos(b.yaw), ends = this.village ? [0.9, -1.9] : [1.25, -1.3], e = ends[(s * ends[0] < s * ends[1]) === (j === 0) ? 0 : 1];
     return new Vector3(o.x + b.x + s * e, o.y + (b.y || 0) + (this.village ? 0.12 : 0.16), o.z + b.z + k * e);
   }
-  update(dt, { night = false, storm = 0 } = {}, camera = null) {
+  update(dt, { night = false, storm = 0, player = null } = {}, camera = null) {
     const o = this.root.getAbsolutePosition(), idle = night || storm > 0.55; if (!idle) this.time += dt; this.clock = (this.clock || 0) + dt; this.held.begin();
     for (const b of this.boats) {
       const c = b.who, t = this.clock, away = idle && (b.still || this.place(b, this.time).way > 0); // laid up for the night, out of sight
@@ -138,7 +143,7 @@ export class HarbourBoats {
       else if (c.state === 'paddle') { c.handMatrix('l', mB); const top = mB.getTranslation(); c.handMatrix('r', mB); aim(this.held, 'paddle', top, mB.getTranslation()); }
       else if (!this.village) for (const e of [-1, 1]) aim(this.held, 'oar', at(e * 0.45, 0.6, -1.5), at(e * 0.45, 0.62, 1)); // shipped
     }
-    if (this.porters.length) this.handle(dt, idle, o);
+    if (this.porters.length) this.handle(dt, idle, o, player);
     this.held.end();
   }
   dispose() { this.held.dispose(); for (const q of this.porters) q.c.dispose?.(); for (const b of this.boats) { b.who.dispose?.(); for (const m of b.meshes) m.dispose(); } this.boats.length = 0; }

@@ -14,7 +14,7 @@ describe('mothers and young', () => {
     for (const kind of ['deer', 'pig', 'goat', 'cow']) { const seen = new Set(); for (let i = 0; i < 40; i++) { const p = party(kind, 4, new RNG(`p${i}`, kind)); p.forEach((q) => seen.add(q.kind)); expect(p[0].kind).toBe(kind); for (const q of p) if (q.dam != null) { expect(q.dam).toBeGreaterThan(0); expect(p[q.dam].kind).toBe(KIN[kind].dam || kind); expect(q.kind).toBe(KIN[kind].young); } } expect(seen.has(KIN[kind].young)).toBe(true); }
     expect(party('crab', 3, new RNG('c', 'c')).length).toBe(3);
   });
-  it('has a body for every one of them, and none is game', () => { const f = fs.readdirSync('public/assets/world/fauna'); for (const k of Object.values(KIN)) { expect(f).toContain(`${k.young}.glb`); if (k.dam) expect(f).toContain(`${k.dam}.glb`); expect(GAME[k.young]).toBeUndefined(); } });
+  it('has a body for every one of them, and none is game', () => { const f = fs.readdirSync('public/assets/world/fauna'); for (const k of Object.values(KIN)) { expect(f).toContain(`${k.body || k.young}.glb`); if (k.dam) expect(f).toContain(`${k.dam}.glb`); expect(GAME[k.young]).toBeUndefined(); } });
   it('spends a day at foot: sucks, plays, sleeps, and never strays', () => {
     for (const [y, d] of [['kid', 'goat'], ['calf', 'cow'], ['fawn', 'doe']]) { const did = new Set(); let far = 0; day(y, d, 400, (b, m, t, q) => { did.add(q.clip); far = Math.max(far, Math.hypot(b.x - m.x, b.z - m.z)); }); for (const c of ['suck', 'gambol', 'lie', 'walk']) expect(did.has(c), `${y} ${c}`).toBe(true); expect(far).toBeLessThan(6.5); }
   });

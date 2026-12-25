@@ -141,6 +141,16 @@ function stealthGoal(st) {
   return { text: 'Back to the boat', at: st.exit };
 }
 
+// Mothers at bay, by kind: what the captain is told when she faces him, and when she has had enough.
+const WARNED = {
+  pig: 'The sow has put herself between you and her litter. Back away.', cow: 'The cow lowers her head. There is a calf behind her. Go round.', tapir: 'The tapir has young with her, and is showing you her teeth. Back away.',
+  donkey: 'The jenny lays her ears flat. That is her foal you are walking towards.', dog: 'The bitch stands over her puppies with her lip curled. Leave them be.', crocodile: 'Small eyes at the waterline, and then the large ones. She has hatchlings. Back away.',
+};
+const GORED = {
+  pig: 'The sow opens your thigh and goes back to her litter. You will not be running for a while.', cow: 'The cow puts you in the dust and stands over the place. You will not be running for a while.', tapir: 'The tapir goes over you like a cask down a ramp. You will not be running for a while.',
+  donkey: 'She turns round and lets you have both heels. You will not be running for a while.', dog: 'The bitch takes a piece out of your calf and keeps it. You will not be running for a while.',
+};
+
 export class Game {
   constructor(canvas, { autoStart = true } = {}) {
     this.canvas = canvas;
@@ -1664,7 +1674,8 @@ export class Game {
     if (this.input.consume('reloadWeapon')) this.reloadPortFirearm();
     if (this.input.consume('fireWeapon')) this.firePortFirearm();
     if (this.input.consume('fire')) this.primaryPortAction();
-    this.updateCharacterWalk(dt, { bounds: true });
+    this._limp = Math.max(0, (this._limp || 0) - dt); this.updateCharacterWalk(dt, { bounds: true, speed: this._limp ? 3 : 5.2 });
+    for (const e of this.portVisual?.fauna?.drain() || []) this.beastTemper(e, { x: this.portOrigin.x + e.x, y: 3, z: this.portOrigin.z + e.z }, this.charPos, (q) => this.resolveWalkCollision(q));
     this.updatePortCombat(dt);
     this.roads?.update(dt, performance.now() / 1000, w.weather); this.roads?.attend(this.portVisual?.boats);
     this.settleSquare(); this.updateInteractions(port);
@@ -1973,7 +1984,7 @@ export class Game {
     const sprint = !crouch && !!input.isDown('sprint');
     this._portSprint = sprint;
     const weaponSlow = this.portCombat?.drawn === 'firearm' ? 0.86 : this.portCombat?.drawn === 'sword' ? 0.94 : 1;
-    const spd = speed * (sprint ? 1.65 : 1) * weaponSlow;
+    const spd = speed * (sprint && !this._limp ? 1.65 : 1) * weaponSlow;
     const len = Math.hypot(mx, mz);
     let moving = 0;
     // Weight: he gathers way and he pulls up, and half a stick is a stroll.
@@ -2091,7 +2102,7 @@ export class Game {
   feedTownLife() {
     const life = this.portVisual?.life; if (!life) return;
     const w = this.world, ashore = this.mode === 'port' && this.charPos, c = life.ctx;
-    c.world = w; c.hour = w.time.hour; c.storm = Math.max(w.weather.storm || 0, (w.weather.rain || 0) > 0.7 ? 0.6 : 0); c.night = w.isNight();
+    c.world = w; c.hour = w.time.hour; c.storm = w.weather.storm || 0; c.rain = w.weather.rain || 0; c.lame = this._limp > 0; c.night = w.isNight();
     c.player = ashore ? this.charPos : null; c.armed = !!(ashore && this.portCombat.drawn !== 'none');
     const face = this.converse.soul; this.ui.caption(ashore && face ? life.speech.find((s) => s.agent === face) : null);
     this.ui.speech(ashore ? life.speech.filter((s) => s.agent !== face) : [], this.portVisual.root.position, this.scene, this.camera);
@@ -3465,6 +3476,17 @@ export class Game {
     this.cross(this.world.ship.name, 'You wake on your own deck, bandaged and empty-handed.', () => { adjustMorale(this.world, -6, 'The captain was carried out of the ruins.'); this.finishCity(false); }); return true;
   }
 
+  /** What a beast with its blood up does to a captain: a warning, a rush, and teeth or horns if he is still there. */
+  beastTemper(e, at, pos, resolve) {
+    const kind = e.beast?.kind, told = this._told ||= new Set();
+    if (e.kind === 'threat') { if (e.call) this.audio.sfx(e.call, { pos: at, rate: 0.85 }); if (WARNED[kind] && !told.has(kind)) { told.add(kind); this.ui.toast(WARNED[kind], 'bad', 6000); } }
+    if (e.kind === 'brace' && e.call) this.audio.sfx(e.call, { pos: at, rate: 0.7 });
+    if (e.kind === 'charge') this.audio.sfx(kind === 'dog' ? 'bark' : 'snarl', { pos: at, rate: kind === 'dog' ? 1.1 : 0.75 });
+    if ((e.kind !== 'bite' && e.kind !== 'gore') || !pos) return;
+    this.audio.sfx('hit'); this.naval.shake = 1; this._limp = { gore: 14 }[e.kind] || 25; const d = Math.hypot(pos.x - e.x, pos.z - e.z) || 1; Object.assign(pos, resolve({ x: pos.x + (pos.x - e.x) / d * 1.8, z: pos.z + (pos.z - e.z) / d * 1.8 }));
+    this.ui.toast((e.kind === 'gore' && GORED[kind]) || 'It has your boot, and most of the calf inside it. You will not be running for a while.', 'bad', 6500); if (this.cityRun) this.ruinHurt(12);
+  }
+
   /** The animals of a wild place, and a captain with a pistol among them. True while they have the captain's hands full. */
   updateWilds(dt, site, pos, base) {
     const W = site.wilds; this._fadeMuzzle(dt); if (!W) return false; const w = this.world, at = (e) => ({ x: base.x + e.x, y: 1.5, z: base.z + e.z });
@@ -3475,18 +3497,18 @@ export class Game {
       if (e.kind === 'fawn' && !this._fawn) { this._fawn = true; this.ui.toast('A fawn, flat in the grass and not breathing. Its mother is somewhere behind you, making a show of herself.', 'info', 6000); }
       if (e.kind === 'cry') this.audio.sfx(e.call, { pos: at(e), rate: e.rate });
       if (e.kind === 'lunge') this.audio.sfx('snarl', { pos: at(e), rate: 0.6 });
-      if (e.kind === 'bite' && pos) { this.audio.sfx('hit'); this.naval.shake = 1; this._limp = 25; const d = Math.hypot(pos.x - e.x, pos.z - e.z) || 1; Object.assign(pos, site.resolve({ x: pos.x + (pos.x - e.x) / d * 1.8, z: pos.z + (pos.z - e.z) / d * 1.8 })); this.ui.toast('It has your boot, and most of the calf inside it. You will not be running for a while.', 'bad', 6500); if (this.cityRun) this.ruinHurt(12); }
+      this.beastTemper(e, at(e), pos, (q) => site.resolve(q));
     }
     if (!pos || this.crossing) return false;
     const lo = effectiveLoadout(w.player, w.modifiers).firearm, gun = this.wildGun ||= { ammo: lo.shots, reload: 0, out: 0 }, p = this.playerChar;
     if (gun.reload > 0 && (gun.reload -= dt) <= 0) gun.ammo = lo.shots; if (gun.out > 0 && (gun.out -= dt) <= 0) { p.holsterWeapon?.(); p.setIdleMode?.(); this._ruinPose = null; }
-    const cat = this.mode === 'city' && this.jaguar && !this.jaguar.gone && ['stalk', 'charge'].includes(this.jaguar.state) && this.jaguar.seen, seen = inSights(pos, this.cameraYaw, W.beasts, 42, W.clearTo), heavy = (b) => b.brood?.some((q) => !q.gone);
+    const cat = this.mode === 'city' && this.jaguar && !this.jaguar.gone && ['stalk', 'charge'].includes(this.jaguar.state) && this.jaguar.seen, seen = inSights(pos, this.cameraYaw, W.beasts, 42, W.clearTo), hid = seen ? W.cover(pos, seen.beast) : 0, heavy = (b) => b.brood?.some((q) => !q.gone);
     if (this.input.consume('fireWeapon')) {
       if (gun.reload > 0) { this.ui.toast('Still ramming the ball home.', 'bad', 1200); return false; }
       gun.ammo--; if (gun.ammo <= 0) { gun.reload = Math.max(3.5, lo.reload); gun.ammo = 0; } gun.out = 3.5; p.equipWeapon?.('firearm', lo.id); p.drawWeapon?.('firearm'); p.setRotation(this.cameraYaw); p.setCombatStance?.('firearm'); p.playAction?.('pistolFire'); this.audio.sfx('musket');
       const dir = new Vector3(Math.sin(this.cameraYaw), 0, Math.cos(this.cameraYaw)), from = p.root.position.add(new Vector3(0, 1.45, 0)).add(dir.scale(0.8)); this.spawnMuzzleFlash(from, lo, dir);
       if (cat) { this.jaguar.flee(); this.audio.sfx('snarl', { pos: at(this.jaguar) }); this.ui.toast('It goes over the wall in one bound. It will not try you again.', 'good', 5000); }
-      else if (seen) { const b = seen.beast, name = GAME[b.kind].name; if (w.rng.next() < shotChance(b.kind, seen.dist, { range: lo.range, running: b.state === 'bolt' })) { W.drop(b); this.ui.toast(`Down goes the ${name}.`, 'good', 2600); } else this.ui.toast(`Bark flies off a tree behind the ${name}.`, 'bad', 2200); }
+      else if (seen) { const b = seen.beast, name = GAME[b.kind].name; if (w.rng.next() < shotChance(b.kind, seen.dist, { range: lo.range, running: b.state === 'bolt' || b.ward?.do === 'charge', bushes: hid })) { W.drop(b); this.ui.toast(`Down goes the ${name}.`, 'good', 2600); } else this.ui.toast(hid ? `Leaves fly off a bush in front of the ${name}.` : `Bark flies off a tree behind the ${name}.`, 'bad', 2200); }
       W.alarm(pos.x, pos.z); return true;
     }
     const by = W.beasts.find((b) => !b.gone && !b.over && GAME[b.kind] && (b.dead || GAME[b.kind].hands) && Math.hypot(b.x - pos.x, b.z - pos.z) < 2.4), days = (t) => Math.max(1, Math.round(t / ((w.ship.crew || 1) * CREW.foodPerCrewPerDay)));
@@ -3496,7 +3518,7 @@ export class Game {
       if (this.input.consume('interact')) { if (live) { by.over = true; W.drop(by); setTimeout(() => { if (site.wilds === W && !by.gone) W.take(by); }, 2600); } else W.take(by); w.ship.food = (w.ship.food || 0) + g.food; w.ship.shortWarned = false; const orphan = !live && heavy(by); if (!orphan) adjustMorale(w, 1.5, 'Fresh meat from the shore.'); w.advanceClock(TIME.secondsPerDay / 48); this.audio.sfx('ding'); this.ui.toast(live ? 'It takes two men and a great deal of language. Turtle for the whole ship.' : `The men sling the ${g.name} on an oar and carry it down to the boat. ${full} day${full === 1 ? '' : 's'}\u2019 meat.`, 'good', 5000); if (orphan) this.ui.toast('There was young with her. Nobody says much on the way down.', 'info', 5000); by.dead = true; return true; }
       return true;
     }
-    if (this.mode === 'treasure' && seen && seen.dist < lo.range * 1.4) { this.ui.prompt(gun.reload > 0 ? 'Reloading\u2026' : `<kbd>F</kbd> shoot the ${GAME[seen.beast.kind].name} \u00b7 ${Math.round(seen.dist / 0.75)} paces${heavy(seen.beast) ? ' \u00b7 young at heel' : ''} \u00b7 <kbd>E</kbd> try the ground here`); return !this.input.isDown('interact'); }
+    if (this.mode === 'treasure' && seen && seen.dist < lo.range * 1.4) { this.ui.prompt(gun.reload > 0 ? 'Reloading\u2026' : `<kbd>F</kbd> shoot the ${GAME[seen.beast.kind].name} \u00b7 ${Math.round(seen.dist / 0.75)} paces${hid ? ' \u00b7 half hidden by bushes' : ''}${heavy(seen.beast) ? ' \u00b7 young at heel' : ''} \u00b7 <kbd>E</kbd> try the ground here`); return !this.input.isDown('interact'); }
     return false;
   }
 

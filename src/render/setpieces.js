@@ -35,9 +35,9 @@ function wildIsland(scene, id, origin, { plateau, plan, buildings = [], rocks = 
   const layout = { portId: id, terra, islandRadius: terra.islandRadius, plateau, buildings, rocks, seaStacks: [], paths: [], plan: { squares: [], streets: [], trees: [], dirt: true, ...plan } };
   const mask = paintTownMask(scene, layout), terrain = buildTerrain(scene, layout, { mask }); terrain.parent = root;
   layout.heightAt = (x, z) => gridHeight(layout.grid, x, z);
-  const planted = plantIsland(layout, { density }).filter(keep), flora = buildFoliage(scene, planted.concat(extra(planted, layout.heightAt)), root), trees = planted.filter((p) => WOOD.test(p.sp)).map((p) => ({ x: p.x, z: p.z })); flora.freeze?.();
+  const planted = plantIsland(layout, { density }).filter(keep), flora = buildFoliage(scene, planted.concat(extra(planted, layout.heightAt)), root), trees = planted.filter((p) => WOOD.test(p.sp)).map((p) => ({ x: p.x, z: p.z })), bushes = planted.filter((p) => /shrub|scrub|sapling/.test(p.sp) && p.s > 0.45).map((p) => ({ x: p.x, z: p.z, r: 0.75 * p.s })); flora.freeze?.();
   if (rocksReady()) scatterRocks(scene, layout, root);
-  return { root, layout, flora, trees, heightAt: layout.heightAt };
+  return { root, layout, flora, trees, bushes, heightAt: layout.heightAt };
 }
 
 // A material hears six lights at most, so a set piece sends every other lamp away while it is up.
@@ -284,7 +284,7 @@ export function buildRuinScene(scene, city, { quality = 'high', relicTaken = fal
   const light = new PointLight('ruinLight', new Vector3(0, Y + 2.6, 1), scene); light.parent = root; light.intensity = 40; light.range = 26; light.diffuse = new Color3(1, 0.55, 0.22);
   const guardian = createCharacter(scene, { kind: 'guardian', name: 'guardian', scale: 1.35, color: '#3a4a3a' }); guardian.root.parent = root; guardian.setPosition(0, Y, 1.6); guardian.setRotation(0); guardian.setBaseState?.('swordIdle');
   const walled = (x, z, pad) => walls.some((o) => Math.abs(x - o.x) < o.w / 2 + pad && Math.abs(z - o.z) < o.d / 2 + pad);
-  const wilds = new Wilds(scene, root, { id: `city_${city.id}`, life: 'ruin', heightAt, quality, trees: isle.trees, about: { x: 0, z: 26, r: 34 }, clear: [{ x: 0, z: 41, r: 8 }], open: (x, z) => !walled(x, z, 0.5) && (Math.abs(x) > 4.4 || z > 38) });
+  const wilds = new Wilds(scene, root, { id: `city_${city.id}`, life: 'ruin', heightAt, quality, trees: isle.trees, bushes: isle.bushes, about: { x: 0, z: 26, r: 34 }, clear: [{ x: 0, z: 41, r: 8 }], open: (x, z) => !walled(x, z, 0.5) && (Math.abs(x) > 4.4 || z > 38) });
   /** Whether a body could run straight from one place to the other. */
   const clearRun = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5); for (let i = 0; i <= n; i++) if (walled(ax + (bx - ax) * i / n, az + (bz - az) * i / n, 0.35)) return false; return true; };
   const ascent = new Ascent(city, { relicTaken }), climb = dressAscent(scene, root, { ascent, y: Y - 0.3, z: PZ, stone: S, r });
@@ -369,7 +369,7 @@ export function buildDigSite(scene, treasure, { quality = 'high' } = {}) {
     dugout(b, 3.4); for (const z of [-0.8, 0, 0.8]) b.box('planks', 0, 0.42, z, 0.72, 0.03, 0.16, [0.9, 0.75, 0.55]); for (const e of [-1, 1]) { b.beam('timber', [e * 0.16, 0.47, -1.2], [e * 0.2, 0.47, 1.25], 0.028, [1.1, 0.92, 0.68]); b.box('timber', e * 0.21, 0.47, 1.4, 0.09, 0.015, 0.34, [1.1, 0.92, 0.68]); }
     b.build(scene, boat, 'longboat'); for (const e of [-2, 0, 2]) blocks.push({ x: bx + e * 0.34, z: bz + e * 0.94, r: 1 }); boat.rotation.set(Math.atan2(heightAt(bx, bz - 2) - heightAt(bx, bz + 2), 4), 0.35, 0.09);
   }
-  const wilds = new Wilds(scene, root, { id, life: country(treasure.lat, treasure.lon), heightAt, quality, trees: isle.trees, about: { x: SX, z: SZ, r: 46 }, clear: [{ ...landing, r: 15 }, { ...hunt.spot, r: 9 }], open: (x, z) => !blocks.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 0.45) });
+  const wilds = new Wilds(scene, root, { id, life: country(treasure.lat, treasure.lon), heightAt, quality, trees: isle.trees, bushes: isle.bushes, about: { x: SX, z: SZ, r: 46 }, clear: [{ ...landing, r: 15 }, { ...hunt.spot, r: 9 }], open: (x, z) => !blocks.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 0.45) });
   let shown = 0;
   return {
     root, origin, base, hunt, mound, wilds,

@@ -2,11 +2,13 @@
 // it keeps to heel, sucks, sleeps, tears about in circles, and when there is
 // trouble does what its kind does, which is run with her or lie still in the grass.
 
+import { roused } from './mothers.js';
+
 /** dam: what the female is called when she looks different. `chance` of young at foot, `litter` how many. */
 export const KIN = {
   deer: { dam: 'doe', young: 'fawn', chance: 0.75, litter: [1, 1] }, tapir: { young: 'tapirling', chance: 0.8, litter: [1, 1] }, pig: { young: 'piglet', chance: 0.45, litter: [2, 4] },
   goat: { young: 'kid', chance: 0.5, litter: [1, 2] }, cow: { young: 'calf', chance: 0.55, litter: [1, 1] }, donkey: { young: 'foal', chance: 0.5, litter: [1, 1] },
-  dog: { young: 'puppy', chance: 0.3, litter: [2, 4] }, hen: { young: 'chick', chance: 0.4, litter: [4, 7] },
+  crocodile: { young: 'hatchling', body: 'crocodile', chance: 0.55, litter: [3, 5] }, dog: { young: 'puppy', chance: 0.3, litter: [2, 4] }, hen: { young: 'chick', chance: 0.4, litter: [4, 7] },
 };
 
 /** A party of `n` grown animals and whatever they have with them: [{ kind, dam? }], `dam` an index into the list. One male leads. */
@@ -28,6 +30,7 @@ const off = (yaw, side, fore) => ({ x: Math.cos(yaw) * side + Math.sin(yaw) * fo
  */
 export function childhood(b, dt, rng, { trouble = null, night = false } = {}) {
   const m = b.dam, w = b.way, L = m.c.length, l = b.c.length, y = b.mind ||= { do: 'heel', t: rng.float(1, 5), side: rng.next() < 0.5 ? -1 : 1 }, n = b.nth || 0, stay = (clip, head = b.yaw) => ({ clip, v: 0, head });
+  if (roused(m)) { y.do = 'heel'; y.t = 2; return stay(w.milk ? 'alert' : 'idle', trouble ? Math.atan2(trouble.x - b.x, trouble.z - b.z) : b.yaw); } // behind her, and watching
   y.t -= dt; const from = trouble ? Math.hypot(b.x - trouble.x, b.z - trouble.z) : 99, dm = Math.hypot(m.x - b.x, m.z - b.z);
   if (y.do === 'flee') { if (y.t > 0) return { clip: 'run', v: w.run, head: from < 7 ? Math.atan2(b.x - trouble.x, b.z - trouble.z) : Math.atan2(m.x - b.x, m.z - b.z) }; y.do = 'heel'; y.t = 2; }
   if (w.hides) { // a fawn has no scent and knows it: it drops where it is until it is trodden on

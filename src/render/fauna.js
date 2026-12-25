@@ -7,6 +7,7 @@ import { Herd, animalsReady } from './herd.js';
 import { RNG, clamp } from '../core/rng.js';
 import { deckAt } from './quays.js';
 import { KIN, childhood } from '../sim/young.js';
+import { MOTHERS, defend, roused } from '../sim/mothers.js';
 
 const TAU = Math.PI * 2;
 // What each kind of coast keeps and what lives wild on it: goats and iguanas on
@@ -63,7 +64,7 @@ export function createTownFauna(scene, root, layout, profile, { quality = 'high'
   // Young at foot: the first of a flock always has some, so that there is something to see.
   const brood = (a, i, n) => {
     const k = KIN[a.kind]; if (!k || (n > 2 && i === 0 && k.litter[1] < 3) || !(i === (n > 2 ? 1 : 0) ? a.kind !== 'dog' || rng.next() < 0.5 : rng.next() < k.chance * 0.5)) return; if (a.kind === 'hen' && i > 1) return;
-    for (let q = Math.ceil(rng.int(...k.litter) * cap), nth = 0; nth < q; nth++) { const s = spot(0, 1.4, { near: a, open: 0.4 }) || a, y = add(k.young, s.x, s.z); if (y) { y.dam = a; y.nth = nth; } }
+    for (let q = Math.ceil(rng.int(...k.litter) * cap), nth = 0; nth < q; nth++) { const s = spot(0, 1.4, { near: a, open: 0.4 }) || a, y = add(k.young, s.x, s.z); if (y) { y.dam = a; y.nth = nth; (a.brood ||= []).push(y); } }
   };
   const N = (n) => Math.ceil((n || 0) * cap);
 
@@ -116,8 +117,10 @@ export function createTownFauna(scene, root, layout, profile, { quality = 'high'
   };
   for (const a of animals) a.y0 = a.y;
 
-  let t = 0;
+  let t = 0; const events = [];
   const api = {
+    /** What the beasts have done to be noticed since this was last asked. */
+    drain: () => events.splice(0),
     root: base, animals, seaLife, profile, herd,
     info: { land: animals.filter((a) => !a.fly).length, air: animals.filter((a) => a.fly).length, sea: seaLife.length, kinds: [...new Set([...animals, ...seaLife].map((a) => a.kind))], counts },
     casters: () => herd?.casters() || [],
@@ -134,13 +137,18 @@ export function createTownFauna(scene, root, layout, profile, { quality = 'high'
         if (a.night) { const on = !!night; a.c.setEnabled(on); if (!on) continue; }
         const w = a.way, dx = p ? a.x - p.x : 99, dz = p ? a.z - p.z : 99, pd = Math.hypot(dx, dz); a.timer -= dt;
         if (a.dam) { // chicks behind a hen, a calf at the flank
-          const m = a.dam, y = childhood(a, dt, rng, { night }); a.skirt = (a.skirt || 0) - dt; const go = y.head + (a.skirt > 0 ? (a.side ||= rng.next() < 0.5 ? -1 : 1) * 1.1 : 0); a.yaw = turn(a.yaw, go, dt * (y.v ? 8 : 3)); a.state = y.clip === 'run' ? 'bolt' : 'child';
+          const m = a.dam, y = childhood(a, dt, rng, { night, trouble: roused(m) ? p : null }); a.skirt = (a.skirt || 0) - dt; const go = y.head + (a.skirt > 0 ? (a.side ||= rng.next() < 0.5 ? -1 : 1) * 1.1 : 0); a.yaw = turn(a.yaw, go, dt * (y.v ? 8 : 3)); a.state = y.clip === 'run' ? 'bolt' : 'child';
           if (y.v) { const at = y.v < 0.45 ? go : a.yaw, nx = a.x + Math.sin(at) * y.v * dt, nz = a.z + Math.cos(at) * y.v * dt, h = ground(nx, nz); if (h < 0.3 || inside(nx, nz, 0.15) || Math.abs(h - a.y) > 0.6) a.skirt = 0.7; else { a.x = nx; a.z = nz; a.y = h; } }
           for (const o of animals) { if (o === a || (o.dam !== m && o !== m) || a.mind.do === 'suck') continue; const ex = a.x - o.x, ez = a.z - o.z, e = Math.hypot(ex, ez), room = (a.c.length + o.c.length) * 0.34; if (e < room && e > 1e-3) { const k = Math.min(room - e, dt * 0.7) / e; a.x += ex * k; a.z += ez * k; } }
           const c = a.c, n = c.length * 0.3, s = Math.sin(a.yaw), q = Math.cos(a.yaw); c.play(y.clip); if (c.state !== y.clip) c.play(y.clip === 'lie' ? 'idle' : 'walk'); c.setPosition(a.x, a.y, a.z); c.root.rotation.set(clamp(Math.atan2(ground(a.x - s * n, a.z - q * n) - ground(a.x + s * n, a.z + q * n), n * 2), -0.5, 0.5), a.yaw, 0); if (c.distance < 90) c.update(dt); continue;
         }
+        const ward = a.brood && ctx?.sky !== 'storm' ? defend(a, dt, p, { scale: 0.62, spare: ctx?.lame }) : null; // town beasts are used to people, up to a point
+        if (ward) {
+          if (ward.say) events.push({ kind: ward.say, beast: a, x: a.x, z: a.z, call: MOTHERS[a.kind].call }); a.state = 'ward'; a.timer = 1; a.yaw = ward.yaw;
+          const nx = a.x + Math.sin(a.yaw) * ward.v * dt, nz = a.z + Math.cos(a.yaw) * ward.v * dt, y = ground(nx, nz); if (ward.v && (y < 0.3 || inside(nx, nz, 0.35) || Math.abs(y - a.y) > 0.6)) a.ward.t += 0.1; else { a.x = nx; a.z = nz; a.y = y; }
+        } else if (a.state === 'ward') { a.state = 'idle'; a.timer = 1.5; }
         const scare = w.shy * (a.tame ? 0.5 : 1) * (ctx?.armed ? 1.8 : 1);
-        if (pd < scare && a.state !== 'bolt') {
+        if (ward) ; else if (pd < scare && a.state !== 'bolt') {
           if (w.wing) { takeOff(a, p.x, p.z); continue; }
           const ang = Math.atan2(dx, dz) + rng.float(-0.5, 0.5), d = scare + 2.5; a.tx = a.x + Math.sin(ang) * d; a.tz = a.z + Math.cos(ang) * d; a.state = 'bolt'; a.timer = 2.4;
         } else if (a.timer <= 0) {
@@ -159,7 +167,7 @@ export function createTownFauna(scene, root, layout, profile, { quality = 'high'
             if (y < floor || inside(nx, nz, 0.35) || Math.abs(y - a.y) > 0.6) { a.state = 'idle'; a.timer = rng.float(0.3, 1.5); } else { a.x = nx; a.z = nz; a.y = y; }
           }
         }
-        const c = a.c; c.play(a.state === 'bolt' ? 'run' : a.state === 'walk' ? 'walk' : a.state === 'feed' ? 'feed' : a.state === 'lie' ? 'lie' : 'idle'); if (a.state === 'bolt' && c.state !== 'run') c.play('walk');
+        const c = a.c; if (ward) { c.play(ward.clip); if (c.state !== ward.clip) c.play(ward.clip === 'run' ? 'walk' : ward.clip === 'walk' ? 'walk' : 'idle'); } else c.play(a.state === 'bolt' ? 'run' : a.state === 'walk' ? 'walk' : a.state === 'feed' ? 'feed' : a.state === 'lie' ? 'lie' : 'idle'); if (a.state === 'bolt' && c.state !== 'run') c.play('walk');
         // Feet keep to the slope.
         const n = c.length * 0.3, s = Math.sin(a.yaw), q = Math.cos(a.yaw), pitch = a.perch || a.wet ? 0 : clamp(Math.atan2(ground(a.x - s * n, a.z - q * n) - ground(a.x + s * n, a.z + q * n), n * 2), -0.5, 0.5);
         c.setPosition(a.x, Math.max(a.y, a.wet ? -0.35 : a.y), a.z); c.root.rotation.set(c.root.rotation.x + (pitch - c.root.rotation.x) * Math.min(1, dt * 6), a.yaw, 0); if (c.distance < 90) c.update(dt * (a.state === 'bolt' ? 1.4 : 1));

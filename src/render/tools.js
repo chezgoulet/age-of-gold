@@ -22,7 +22,30 @@ function fish(k, x, y, z, a, L, tint) {
   const fin = tint.map((t) => t * 0.6), up = [0, 1, 0]; for (const e of [-1, 1]) k.poly('cloth', [at(-0.48, 0, 0.06), at(-0.68, e * 0.13, 0.04), at(-0.7, e * 0.09, 0.04), at(-0.6, 0, 0.055)], up, fin);
   k.poly('cloth', [at(0.16, 0.12, 0.06), at(0.0, 0.19, 0.055), at(-0.16, 0.16, 0.05), at(-0.14, 0.09, 0.06)], up, fin); k.box('iron', ...(() => { const e = at(0.39, 0.02, T(0.14) * 0.9 + T(0.075)); return e; })(), 0.022 * L, 0.012 * L, 0.022 * L, [0.05, 0.05, 0.05]);
 }
+/** A cloth thrown over things: `at(u, v)` gives the point, u across and v along, both 0 to 1. Seen from either side. */
+function throwOver(k, N, M, at, tint, thick = 0.012) {
+  const g = k.part('cloth'), P = (i, j) => at(i / N, j / M), sub = (a, b) => a.map((v, q) => v - b[q]);
+  for (const side of [1, -1]) {
+    const base = g.p.length / 3;
+    for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) {
+      const p = P(i, j), a = sub(P(Math.min(N, i + 1), j), P(Math.max(0, i - 1), j)), b = sub(P(i, Math.min(M, j + 1)), P(i, Math.max(0, j - 1))), n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], l = Math.hypot(...n) || 1, m = n.map((v) => v / l * side), s = side < 0 ? 0.45 : 0.9 + 0.14 * Math.sin(i * 2.3 + j * 1.7);
+      g.p.push(...p.map((v, q) => v + m[q] * thick / 2)); g.n.push(...m); g.uv.push(i / N * 0.8, j / M * 0.8); g.c.push(...tint.map((v) => v * s), 1);
+      if (i < N && j < M) { const o = base + j * (N + 1) + i, q = o + N + 1; g.i.push(...(side < 0 ? [o, q, o + 1, o + 1, q, q + 1] : [o, o + 1, q, o + 1, q + 1, q])); }
+    }
+  }
+}
+const SACKING = [0.17, 0.125, 0.075];
 const MAKE = {
+  oversack(k) { // an old sack held up by its corners, hanging down behind; the hands are at the origin, a forearm apart
+    const way = [[0.12, 0.015], [0.03, 0.06], [-0.09, 0.07], [-0.2, 0.03], [-0.28, -0.08], [-0.32, -0.22], [-0.335, -0.37]];
+    throwOver(k, 10, 6, (u, v) => { const [z, y] = way[Math.round(v * 6)], x = (u - 0.5) * 2, e = Math.abs(x); return [x * (0.3 - 0.06 * v), y - 0.1 * e ** 3 - 0.035 * (1 - x * x) * (1 - v) + 0.014 * Math.sin(u * 14 + v * 6), z + 0.03 * Math.sin(u * 11) * v]; }, SACKING);
+  },
+  cowl(k) { // a sack with one corner pushed into the other, worn as a hood; the origin is the head bone
+    throwOver(k, 14, 8, (u, v) => { // u round from cheek to cheek by the back, v from the crown down to the shoulders
+      const a = (u - 0.5) * 2 * 2.05, low = Math.max(0, v - 0.5) * 2, r = v < 0.5 ? Math.sin(v * Math.PI) * 0.118 : 0.118 + low ** 1.7 * 0.075, y = v < 0.5 ? 0.1 + 0.125 * Math.cos(v * Math.PI) : 0.1 - low * 0.3, s = Math.sin(a), c = Math.cos(a), f = 1 + low * 0.08 * Math.sin(u * 22);
+      return [s * r * f * (1 + low * 0.12), y, -c * r * 1.18 * f + 0.015 + low * 0.03 * Math.abs(u - 0.5) * 2];
+    }, SACKING.map((q) => q * 0.85));
+  },
   rod(k) { let a = [0, 0, -0.45]; for (let i = 1; i <= 9; i++) { const u = i / 9, b = [0, -0.16 * u ** 3, -0.45 + 3.6 * u]; k.beam('timber', a, b, 0.032 - 0.024 * u, [1.35, 1.1, 0.72]); a = b; } },
   line(k) { k.beam('thatch', [0, 0, 0], [0, -1, 0], 0.006, [0.8, 0.8, 0.75]); }, // one metre; stretched to reach the water
   creel(k) { // a catch in a wicker basket

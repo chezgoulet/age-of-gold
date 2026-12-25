@@ -494,8 +494,8 @@ export function instantiatePerson(scene, name, { id = name, dye = null, kin = id
 
 // Metres a second each clip covers with the foot planted, on a body of scale 1.
 // Where in each looping clip the feet come down (0 to 1).
-export const FOOTFALL = { walk: [0.47, 0.97], stroll: [0.47, 0.97], wheel: [0.47, 0.97], workCarry: [0.47, 0.97], crouchWalk: [0.3, 0.65], run: [0.02, 0.52], sprint: [0.98, 0.6] };
-export const STRIDE = { walk: 0.97, stroll: 0.97, workCarry: 0.97, workPush: 0.95, wheel: 0.97, crouchWalk: 0.72, run: 5.6, sprint: 9.0 };
+export const FOOTFALL = { walk: [0.47, 0.97], stroll: [0.47, 0.97], wheel: [0.47, 0.97], workCarry: [0.47, 0.97], crouchWalk: [0.3, 0.65], run: [0.02, 0.52], hoodRun: [0.02, 0.52], hoodWalk: [0.47, 0.97], sprint: [0.98, 0.6] };
+export const STRIDE = { walk: 0.97, stroll: 0.97, workCarry: 0.97, workPush: 0.95, wheel: 0.97, crouchWalk: 0.72, run: 5.6, hoodRun: 5.6, hoodWalk: 0.97, sprint: 9.0 };
 
 // ------------------------------------------------------------------ baking
 const FPS = 30;
@@ -539,7 +539,7 @@ function sampleClips() {
     }
   }
   const sitting = clips.get(CROWD_CLIPS.sit), grip = clips.get(CROWD_CLIPS.guardUp);
-  if (sitting) for (const [state, drawn] of Object.entries(solveStrokes(sitting, grip, FPS, { walk: clips.get(CROWD_CLIPS.walk), idle: clips.get(CROWD_CLIPS.idle) }))) { table[state] = { start: frames.length, n: drawn.length - 1, loop: true }; frames.push(...drawn); }
+  if (sitting) for (const [state, drawn] of Object.entries(solveStrokes(sitting, grip, FPS, { walk: clips.get(CROWD_CLIPS.walk), idle: clips.get(CROWD_CLIPS.idle), run: clips.get(CROWD_CLIPS.run) }))) { table[state] = { start: frames.length, n: drawn.length - 1, loop: true }; frames.push(...drawn); }
   return { table, frames };
 }
 
