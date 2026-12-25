@@ -37,6 +37,10 @@ describe('an envoy', () => {
   });
 });
 
+describe('a flag of truce', () => {
+  it('does not cover piracy', () => { const w = make(), home = town(w, 'England'); declareWar(w, 'England', 'Spain'); w.player.gold = 9000; w.addReputation('England', 50); w.addReputation('Spain', -80); expect(carryEnvoy(w, home, 'Spain').ok).toBe(true); const said = shipTaken(w, { nation: 'Spain', kind: 'merchant', classId: 'sloop', name: 'the San Juan' }); expect(said.join(' ')).toContain('flag of truce'); expect(w.quests.active.some((q) => q.envoy)).toBe(false); expect(shunned(w, 'Spain')).toBe(true); });
+});
+
 describe('honours', () => {
   it('are earned by service, given one at a time to a man the crown likes, and worth having', () => {
     const w = make(), home = town(w, 'England'), before = petitionTerms(w, home, 'raid').gold; serve(w, 'England', 400); w.politics.reputations.England = 0; expect(confer(w, 'England')).toBeNull(); w.addReputation('England', 90); const got = []; for (let c; (c = confer(w, 'England'));) got.push(c.id); expect(got).toEqual(HONOURS.map((h) => h.id)); expect(nextHonour(w, 'England')).toBeNull();

@@ -11,7 +11,7 @@ export default async ({ p, shot, wait, hold }) => {
   await wait(1500); const pick = Number(process.env.PICK || 1);
   await p.evaluate(async (o) => { const G = window.__GAME__; window.g = G.game || window.__GAME_INSTANCE__; await G.newGame(o); g.ui.hideDialogue(); g._introChoices = false; g.lessons.begin(true); }, { era: process.env.ERA || '1680', nation: process.env.NATION || 'England' }); await wait(2500);
   await p.evaluate(() => { const v = g.world.flags.voyage; v.won = true; g.lessons.finish(v); }); await wait(8500); await p.locator('[data-action="dialogue-choice"]').nth(pick).click(); await wait(900); await p.locator('[data-action="dialogue-choice"]').first().click(); await wait(500); await p.keyboard.press('KeyR'); await wait(300); await p.keyboard.press('KeyR');
-  let laid = 0; const snapped = new Set(); const limit = Date.now() + Number(process.env.PLAY || 200) * 1000; let lastK = '', n = 0, asked = 0; const T = () => ((Date.now() - t0) / 1000).toFixed(0) + 's';
+  let laid = 0, held = null; const snapped = new Set(); const limit = Date.now() + Number(process.env.PLAY || 200) * 1000; let lastK = '', n = 0, asked = 0; const T = () => ((Date.now() - t0) / 1000).toFixed(0) + 's';
   while (Date.now() < limit) {
     const s = await S(), x = await extra(), k = [s.mode, s.panel, x.to, x.q, x.done, x.tip, x.toast.slice(0, 160)].join(' / '); if (k !== lastK) { lastK = k; console.log(T(), k, 'gold', s.gold, 'd', s.d | 0, x.ents); }
     if (++n % 60 === 0) await shot('t' + n); if (s.crossing) { await wait(400); continue; }
@@ -23,7 +23,12 @@ export default async ({ p, shot, wait, hold }) => {
     else if (s.mode === 'port' && s.dlg) { await shot('dlg' + n); await p.locator('[data-action="dialogue-choice"]').first().click().catch(() => {}); await wait(400); }
     else if (s.mode === 'port') { const to = x.q ? free.dock : free.tavern, ok = x.q ? /return to your ship/i : /tavern|enter /i; if (!to) { console.log('points', free.points); await wait(500); } else if (ok.test(s.prompt || '') && to.d < 14) { await stopWalk(); await p.keyboard.press('KeyE'); await wait(1200); } else await walk({ ...s, d: to.d, b: to.b }, 1); }
     else if (s.mode === 'battle') { const beam = s.eb + (wrap(s.eb - s.h) > 0 ? -1 : 1) * Math.PI / 2; if (s.step === 'board' || s.eh < 0.6 || s.ec < 0.45) { if (s.ed < 42) await p.keyboard.press('KeyE'); await steer(s, s.eb); } else if (s.ed > 170) await steer(s, s.eb); else { if (Math.abs(wrap(beam - s.h)) > 0.3) await steer(s, beam); else await hold('Space', 1300); } if (++laid % 12 === 0) console.log('fight d', s.ed | 0, 'hull', s.eh?.toFixed(2), 'crew', s.ec?.toFixed(2), 'mine', s.hull | 0); }
-    else if (s.mode === 'duel') { if (++laid % 9 === 0) console.log('duel', JSON.stringify(s.hp)); await p.keyboard.press(['KeyI', 'KeyJ', 'KeyK', 'KeyU', 'KeyO'][laid % 5]); await wait(350); if (laid % 3 === 0) await hold('KeyH', 300); }
+    else if (s.mode === 'duel') { // read the rose as a player does: cover the red, meet it on the flash, cut where he is open
+      const r = await p.evaluate(() => { const g = window.__GAME__.game || window.__GAME_INSTANCE__, c = (n) => document.querySelector(`#guard-rose g.${n}`); return { id: g.duel?.coach?.step.id || 'fight', heavy: !!c('g-heavy'), red: c('g-blow')?.dataset.s, now: !!c('g-now'), his: c('g-his')?.dataset.s, open: document.getElementById('guard-rose')?.classList.contains('open') }; }), K = { high: 'KeyW', low: 'KeyS', left: 'KeyA', right: 'KeyD' };
+      const guard = async (k) => { if (held === k) return; if (held) await p.keyboard.up(held); held = k; if (k) await p.keyboard.down(k); }, free = ['high', 'left', 'right', 'low'].find((q) => q !== r.his);
+      if (r.red) { await guard(K[r.red]); if (r.now) await p.keyboard.press(r.heavy ? 'KeyV' : r.id === 'cover' ? 'F13' : 'KeyH').catch(() => {}); } else if (r.open) await p.keyboard.press('Space'); else if (r.id === 'feint') await p.keyboard.press('KeyN'); else if (['cut', 'bout', 'fight'].includes(r.id)) { await guard(K[free]); await wait(70); await p.keyboard.press('Space'); await wait(200); }
+      if (++laid % 40 === 0) console.log('duel', r.id, JSON.stringify(s.hp)); await wait(30); if (await p.evaluate(() => (window.__GAME__.game || window.__GAME_INSTANCE__).mode !== 'duel')) await guard(null);
+    }
     else await wait(400);
   }
   await stopWalk(); await shot('end'); console.log('END', T(), JSON.stringify(await extra()));

@@ -3,6 +3,8 @@
 // waits for the deed, however long it takes. Afterwards they speak up once, the
 // first time something new happens. All of it can be read again in the log.
 import { practiceCard } from './practice.js';
+import { FENCING } from '../sim/fencing.js';
+import { Drill, DRILLS } from './drill.js';
 import { ROUND, KIN_IDS } from '../sim/kin.js';
 import { acceptQuest, localErrand } from '../sim/quests.js';
 import { portPosition, roadstead, avoidIslands, clearCourse } from '../sim/geography.js';
@@ -78,7 +80,7 @@ export const TIPS = [
 const SHOW = 16;
 
 export class Lessons {
-  constructor(game) { this.g = game; this.seen = {}; this.tip = null; }
+  constructor(game) { this.g = game; this.drill = new Drill(); this.seen = {}; this.tip = null; }
   get v() { const v = this.g.world?.flags?.voyage; return v && !v.done ? v : null; }
   get told() { const f = this.g.world?.flags; return f ? (f.tutorial ||= {}) : {}; }
   /** News from across the sea can wait while the captain is learning to steer. */
@@ -105,6 +107,7 @@ export class Lessons {
   update(dt = 1 / 60) {
     const g = this.g; this.now = null; if (!g.world || g.mode === 'title' || g.mode === 'retire' || g.crossing || g._introChoices || g._choose) return;
     const card = practiceCard(g); if (card) { this.now = card; this.told.duel = true; return; }
+    const drill = this.drill.card(g, dt); if (drill) { this.now = drill; this.told[g.mode] = true; return; }
     const v = this.v; if (v) this.voyage(v, dt); if (!this.now) this.tips(dt); else this.tip = null;
     const at = this.now?.point && panel(g) ? this.now.point(g, v) : null; if ((this._pt = (this._pt || 0) - dt) <= 0 || at !== this._at) { this._pt = 0.2; this._at = at; g.ui.lightUp?.(at); }
   }
@@ -164,13 +167,13 @@ export class Lessons {
   }
   html() {
     const g = this.g, l = this.now; if (!l || (panel(g) && !['tavern', 'market', 'map'].includes(panel(g)))) return null; const v = this.v, i = v ? STEPS.findIndex((s) => s.id === v.step) : -1;
-    return `<div class="qm-head"><b translate="no">${this.name}</b><span>${l.title}</span></div>${l.say ? `<p class="qm-say">${l.say(g, v)}</p>` : ''}<p class="qm-how">${l.how(g, v)}</p>${l.pips ? `<div class="qm-pips">${Array.from({ length: l.pips[1] }, (_, k) => `<i class="${k < l.pips[0] ? 'did' : ''}"></i>`).join('')}</div>` : l.say && v ? `<div class="qm-way">${STEPS.map((_, k) => `<i class="${k < i ? 'did' : k === i ? 'now' : ''}"></i>`).join('')}</div>` : ''}`;
+    return `<div class="qm-head"><b translate="no">${this.name}</b><span>${l.title}</span></div>${l.say ? `<p class="qm-say">${l.say(g, v)}</p>` : ''}<p class="qm-how">${l.how(g, v)}</p>${l.pips ? `<div class="qm-pips">${Array.from({ length: l.pips[1] }, (_, k) => `<i class="${k < l.pips[0] ? 'did' : ''}"></i>`).join('')}</div>` : l.part ? `<div class="qm-way">${Array.from({ length: l.part[1] }, (_, k) => `<i class="${k < l.part[0] ? 'did' : k === l.part[0] ? 'now' : ''}"></i>`).join('')}</div>` : l.say && v ? `<div class="qm-way">${STEPS.map((_, k) => `<i class="${k < i ? 'did' : k === i ? 'now' : ''}"></i>`).join('')}</div>` : ''}`;
   }
 }
 
 /** The lessons as a page of the log. */
 export function lessonsHTML(world) {
-  const told = world.flags.tutorial || {}, how = (l) => { try { return l.how({ dockCandidate: true, world, ui: { currentPanel: { market: 'market', sell: 'market', hands: 'tavern' }[l.id] } }, { rogue: 1 }); } catch { return ''; } };
-  const seen = new Set(), rows = [...STEPS, ...TIPS].filter((l) => !seen.has(l.title) && seen.add(l.title));
+  const told = world.flags.tutorial || {}, how = (l) => { try { return typeof l.how === 'string' ? l.how : l.how({ dockCandidate: true, world, ui: { currentPanel: { market: 'market', sell: 'market', hands: 'tavern' }[l.id] } }, { rogue: 1 }); } catch { return ''; } };
+  const seen = new Set(), rows = [...STEPS, ...TIPS, ...FENCING, ...DRILLS.stealth, ...DRILLS.land].filter((l) => !seen.has(l.title) && seen.add(l.title));
   return `<div class="lessons">${rows.map((l) => `<div class="lesson ${told[l.id] ? 'did' : ''}"><strong>${l.title}</strong><p>${how(l)}</p></div>`).join('')}</div>`;
 }

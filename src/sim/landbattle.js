@@ -99,7 +99,7 @@ export class LandBattle {
     if (this.bombardCooldown > 0) return { ok: false, reason: 'The guns are reloading' };
     const guns = this.world?.ship ? Math.max(4, SHIP_BY_ID.get(this.world.ship.classId)?.maxGuns || 0) : 0;
     if (!guns) return { ok: false, reason: 'No ship in range' };
-    this.bombardCooldown = 20; this.salvos--;
+    this.bombardCooldown = 20; this.salvos--; this.mustering = false;
     const keep = this.keep || { x: 0, z: -40 }, p = at || keep, onFort = !at || Math.hypot(p.x - keep.x, p.z - keep.z) < 16;
     this.incoming.push({ x: p.x, z: p.z, t: 1.8, guns, onFort }); this.events.push({ type: 'bombard', at: { x: p.x, z: p.z }, onFort });
     return { ok: true, onFort, left: this.salvos };
@@ -128,7 +128,7 @@ export class LandBattle {
     this.bombardCooldown = Math.max(0, this.bombardCooldown - dt);
     for (const q of this.incoming) q.t -= dt; for (const q of this.incoming.filter((e) => e.t <= 0)) this.land(q); this.incoming = this.incoming.filter((e) => e.t > 0);
     for (const s of this.squads()) {
-      if (s.status !== 'active') continue;
+      if (s.status !== 'active' || (this.mustering && s.side === 'enemy')) continue;
       s.cover = this.coverAt(s.x, s.z); const px = s.x, pz = s.z;
       this.updateSquad(s, dt);
       s.still = Math.hypot(s.x - px, s.z - pz) > 0.2 * dt ? 0 : (s.still || 0) + dt;
@@ -137,6 +137,7 @@ export class LandBattle {
       if (this.time > (s.hitAt || -9) + 4 || led) s.morale = Math.max(s.morale, Math.min(s.nerve * (0.4 + 0.6 * s.soldiers / s.maxSoldiers), s.morale + (led ? 1.8 : 0.9) * dt)); // but never as bold as before the losses
     }
     // Fort guns.
+    if (this.mustering) { this.time -= dt; return this.events.splice(0); }
     this.fort.fireTimer -= dt;
     if (this.fort.fireTimer <= 0 && this.fort.hp > 0) {
       this.fort.fireTimer = 6 + this.rng.float(0, 3);
@@ -220,6 +221,7 @@ export class LandBattle {
   flanked(s, target) { let d = Math.abs(Math.atan2(s.x - target.x, s.z - target.z) - target.heading) % (Math.PI * 2); if (d > Math.PI) d = Math.PI * 2 - d; return d > 1.25; }
 
   exchangeFire(s, target, dt) {
+    if (this.mustering) return; // nobody opens fire until the first order is given
     s.fireTimer = (s.fireTimer || 0) - dt;
     if (s.fireTimer > 0 || s.gun || !this.sees(s, target)) return;
     s.fireTimer = 3.4 + this.rng.next() * 0.6;
@@ -235,6 +237,7 @@ export class LandBattle {
 
   /** The field piece: nothing on the move, grape at close quarters, round shot at a distance or at the wall. */
   workGun(s, dt) {
+    if (this.mustering) return;
     s.gunTimer = Math.max(0, (s.gunTimer ?? 2) - dt); s.ready = (s.still || 0) > 2 && s.gunTimer <= 0; if (!s.ready) return;
     const far = 62, k = this.keep, foes = this.alive('enemy').filter((f) => dist(f, s) < far && this.sees(s, f)).sort((a, b) => dist(a, s) - dist(b, s)), foe = foes[0];
     if (foe) {

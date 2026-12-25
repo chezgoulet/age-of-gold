@@ -7,6 +7,7 @@ import { factionsAtWar, dated, makePeace } from './politics.js';
 import { portPosition } from './geography.js';
 import { TheNation, theNation, ADJECTIVE } from './nations.js';
 import { serve, honourOf, nextHonour } from './honours.js';
+import { failQuest } from './quests.js';
 
 export const CROWNS = ['England', 'France', 'Spain', 'Netherlands'];
 const key = (a, b) => [a, b].sort().join('|');
@@ -69,6 +70,11 @@ export function carryEnvoy(world, port, foe) {
 }
 /** Is there a flag of truce at the masthead that this crown must respect? */
 export const underTruce = (world, nation) => !!world.quests?.active?.some((q) => q.envoy && q.envoy.to === nation);
+/** Her ship has been taken from under the flag of truce. The errand is over, and so is a good deal of trust. */
+export function breakTruce(world, nation) {
+  const q = world.quests?.active?.find((e) => e.envoy?.to === nation); if (!q) return null; failQuest(world, q.id, 'You fired on her under a flag of truce.');
+  world.addReputation(q.envoy.from, -12); grieve(world, q.envoy.from, nation, 10, 'a broken flag of truce', true); return 'You fired on her under a flag of truce. The envoy asks to be put ashore, anywhere at all.';
+}
 /** The envoy is ashore, and the paper is signed. */
 export function envoyLanded(world, q) {
   const { from: a, to: b } = q.envoy, port = world.ports[q.dest]; if (!factionsAtWar(world, a, b)) return `The war was over before you got here. The envoy unpacks anyway.`;

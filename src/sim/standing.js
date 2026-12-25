@@ -3,7 +3,7 @@
 import { SHIP_BY_ID } from './content.js';
 import { factionsAtWar, randomPort } from './politics.js';
 import { portPosition, islandReach, toOpenWater } from './geography.js';
-import { grieve, underTruce } from './affairs.js';
+import { grieve, breakTruce, underTruce } from './affairs.js';
 import { serve, favour } from './honours.js';
 
 export const CROWNS = ['England', 'France', 'Spain', 'Netherlands'];
@@ -33,6 +33,7 @@ export function shipTaken(world, e) {
   world.addReputation(n, -(navy ? 9 : e.special ? 8 : 6) * (lawful ? 0.5 : 1));
   for (const c of CROWNS) if (c !== n && factionsAtWar(world, c, n)) world.addReputation(c, (navy ? 5 : 3) + (c === letter ? 2 : 0));
   for (const c of CROWNS) if (c !== n && factionsAtWar(world, c, n) && (c === letter || c === world.player.nation)) serve(world, c, (navy ? 4 : 2) * (c === letter ? 1.25 : 1), 'took her enemies\u2019 ships');
+  const broken = breakTruce(world, n); if (broken) out.push(broken);
   const flag = letter && letter !== n ? letter : world.player.nation !== n ? world.player.nation : null; if (flag) grieve(world, n, flag, navy ? 9 : 5, `the taking of ${e.name || 'a ship'}`, true); // whoever's paper he carries will be blamed for it
   if (lawful) { const pay = Math.round((cls?.price ?? 2000) * (navy ? 0.12 : 0.07) * (1 + favour(world, letter).prize) / 10) * 10; world.player.gold += pay; out.push(`Prize court: ${say(letter)} pays ${pay} gold for a lawful capture.`); }
   else if (world.reputation(n) < OUTLAW && !world.flags[`outlaw_${n}`]) { world.flags[`outlaw_${n}`] = true; out.push(`${say(n)} has put a price on your head. Her ports are closed to you.`); }
