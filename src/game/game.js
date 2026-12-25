@@ -85,6 +85,11 @@ import { SeaGuns } from './seaguns.js';
 import { DeckFight, mettleOf } from '../sim/deckfight.js';
 import { battery } from '../sim/gunnery.js';
 import { lightWindows } from '../render/architecture.js';
+import { CONTEXTS, label } from '../core/keymap.js';
+import { KeyCaps, listenForKey, nameOf } from '../ui/keys.js';
+import { PadNav } from '../ui/padnav.js';
+import { Lessons } from './lessons.js';
+import { face, answer } from './ruin.js';
 import { hail } from './hail.js';
 import * as jailbreak from './jailbreak.js';
 import { sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
@@ -1339,7 +1344,10 @@ export class Game {
       this.body = new ShipBody({ x: there ? at.x : this.body.x, z: there ? at.z : this.body.z, heading: there ? at.heading || 0 : this.body.heading, classId: at.classId, ocean: this.ocean });
       this.ensurePlayerVisual(); this._shipLost = false; this.audio.setMode('tense', 0.3); return;
     }
-    const nearest = w.nearestPort(this.body.x, this.body.z, 1e9), port = nearest?.port;
+    face(this, 'wreck', () => this.towedIn(reason));
+  }
+  towedIn(reason) {
+    const w = this.world, nearest = w.nearestPort(this.body.x, this.body.z, 1e9), port = nearest?.port;
     shipwreck(w, port);
     if (!port) { this._shipLost = false; return; }
     this.cross(port.name, reason === 'battle' ? 'They fish you out with a boathook. What is left of your ship is towed in behind.' : 'The sea gives you back, and most of your ship.', () => {
@@ -1438,7 +1446,7 @@ export class Game {
       enemy.engaged = false; enemy.inFight = false;
       this.mode = 'sail';
       this.ui.clearModeHud();
-      this.audio.setMode('tense', 0.3);
+      this.audio.setMode('tense', 0.3); face(this, 'duel', () => {});
     }
     this.boardContext = null;
   }
@@ -3914,6 +3922,7 @@ export class Game {
           <div class="actions"><button class="btn primary" data-action="retire">Retire now</button><button class="btn ghost" data-action="close-panel">Not yet</button></div>`, { id: 'retire-confirm', className: 'retire-screen', closeable: true });
         break;
       case 'retire': this.retire(); break;
+      case 'ruin': answer(this, value); break;
       case 'market-tab': this.uiState.marketTab = value; this.openMarket(w.flags.atPort); break;
       case 'trade': {
         const [side, goodId, qtyRaw] = String(value).split(':');

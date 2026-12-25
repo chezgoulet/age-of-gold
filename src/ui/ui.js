@@ -1118,7 +1118,8 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
   retirementScreen(summary, world) {
     return this.showScreen(`
       <div class="retire-wrap">
-        <div class="retire-head"><div class="crest">⚓</div><h1>The Sun Sets</h1><p>${esc(summary.title)}</p></div>
+        <div class="retire-head"><div class="crest">⚓</div><h1>${esc(summary.heading || 'The Sun Sets')}</h1><p>${esc(summary.title)}</p></div>
+        ${summary.epilogue ? `<p class="retire-narrative epilogue">${esc(summary.epilogue)}</p>` : ''}
         <p class="retire-narrative">${esc(summary.narrative)}</p>
         <div class="retire-stats">
           <div><span>Final fame</span><strong>${Math.round(summary.fame)} / ${FAME.max}</strong></div>
