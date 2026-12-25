@@ -5,7 +5,7 @@ import { World } from '../src/sim/world.js';
 import { ERAS, HISTORY, SETTLEMENTS, PORTS, GOODS, QUEST_TEMPLATES, validateContent } from '../src/sim/content.js';
 import { settlementAt, courseAt, homePort, factorAt, unwelcome, unsettled, sendSettlers, homeOfDaughter, yearOf, placeKey, storied } from '../src/sim/settlements.js';
 import { HISTORY as _H } from '../src/sim/content.js';
-import { forecast, happen, strike, forestall, tavernWord, warningFor, warn, chronicle, plateYear, plateWord, shockOn, historyTick, planters } from '../src/sim/history.js';
+import { forecast, happen, strike, forestall, tavernWord, warningFor, warn, chronicle, plateYear, galleonYear, plateWord, shockOn, historyTick, planters } from '../src/sim/history.js';
 import { declareWar, makePeace, factionsAtWar, capturePort, POLITICS_NIGHT, politicsTick } from '../src/sim/politics.js';
 import { passNight } from '../src/sim/layup.js';
 import { petition, intercepted } from '../src/sim/fates.js';
@@ -78,7 +78,7 @@ describe('and need not', () => {
 });
 
 describe('the silver', () => {
-  it('sails every year, then every other, then when it can', () => { expect([1600, 1635, 1639].every(plateYear)).toBe(true); expect(plateYear(1643)).toBe(false); expect([1660, 1661, 1662, 1663].map(plateYear)).toEqual([true, false, false, true]); });
+  it('sails every year, then every other, then when it can', () => { expect([1600, 1635, 1639].every(plateYear)).toBe(true); expect(plateYear(1643)).toBe(false); const n = (a, b) => Array.from({ length: b - a }, (_, i) => galleonYear(a + i)).filter(Boolean).length; expect(n(1600, 1650)).toBeGreaterThan(24); expect(n(1600, 1650)).toBeLessThan(36); expect(n(1650, 1700)).toBeLessThan(23); expect([1660, 1661, 1662, 1663].map(plateYear)).toEqual([true, false, false, true]); });
   it('goes by Cartagena and Puerto Bello to Havana and home, and the fair makes the prices', () => {
     const w = make('1600', 'Spain'), legs = new Set(); let fair = null, before = 0; for (let i = 0; i < 45; i++) { before ||= priceFor(w.ports.puerto_bello, 'cloth', 'sell'); passNight(w); for (const e of w.entities) if (e.special === 'treasure') legs.add(e.leg); if (!fair && w.ports.puerto_bello.fair > w.time.totalDays) fair = [plateWord(w), shockOn(w, w.ports.puerto_bello, 'cloth')]; }
     expect(legs.size).toBeGreaterThanOrEqual(4); expect(fair[0]).toMatch(/fair is open/); expect(fair[1]).toBeGreaterThan(1.3);

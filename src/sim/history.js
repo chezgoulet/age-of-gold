@@ -104,6 +104,9 @@ export function strike(world, ev, e) {
 // ---- The silver ----
 /** Every year while Seville can manage it, then every second, then when it can. */
 export const plateYear = (y) => (y <= 1640 ? true : y <= 1660 ? y % 2 === 0 : y <= 1705 && (y - 1660) % 3 === 0);
+/** The silver of Peru needs a fleet of its own, and there is not always one to be had: some twenty-nine sailed for the Main between 1600 and 1650, and nineteen in the fifty years after. */
+export const galleonYear = (y) => plateYear(y) && !(y <= 1640 && y % 3 === 2);
+const GALLEONS = new Set(['out', 'fair', 'main']);
 const LEGS = [
   { d: 34, id: 'out', to: 'cartagena', gold: 2500, cargo: { cloth: 40, guns: 8 }, text: 'The galleons are out from Spain, bound for Cartagena with a year\u2019s cloth.' },
   { d: 98, id: 'fair', from: 'cartagena', to: 'puerto_bello', gold: 5000, cargo: { silver: 14, pearls: 10, cloth: 20 }, text: 'The galleons have left Cartagena for the fair at Puerto Bello.' },
@@ -115,6 +118,7 @@ const LEGS = [
 export function plateTick(world) {
   const y = world.time.year, d = world.time.day, c = chronicle(world), from = c.from; if (!plateYear(y)) return;
   for (const [i, L] of LEGS.entries()) {
+    if (GALLEONS.has(L.id) && !galleonYear(y)) continue;
     const key = y * 10 + i; if (d < L.d || d > L.d + 24 || (c.plate ||= {})[L.id] === key || y + (L.d - 1) / 360 < from) continue; c.plate[L.id] = key;
     const a = L.from && world.ports[L.from], b = L.to && world.ports[L.to]; if ((a && a.owner !== 'Spain') || (b && b.owner !== 'Spain') || (c.robbed === y && !['out', 'spain'].includes(L.id))) continue; // the road is broken
     const e = launch(world, { kind: 'treasure', nation: 'Spain', from: a || null, goal: b || null, name: ['Nuestra Señora de la Concepción', 'San José', 'Santísima Trinidad', 'Nuestra Señora de las Maravillas'][(y + i) % 4], cls: 'treasure_galleon', message: L.text, crew: 130, gold: L.gold, cargo: { ...L.cargo }, pace: 11 }); if (e) { e.leg = L.id; }
@@ -131,8 +135,8 @@ export function convoy(world, ai, at) {
 export function plateWord(world) {
   const y = world.time.year, d = world.time.day, day = world.time.totalDays; if (world.ports.puerto_bello?.fair > day) return 'The fair is open at Puerto Bello. Silver is stacked in the street like firewood, and a room costs more than a horse. They will buy cloth and flour at any price.';
   if (chronicle(world).robbed === y) return null; if (!plateYear(y)) return plateYear(y + 1) && d > 240 ? 'They say Seville has found the money for a fleet, and that it will be out by the new year.' : null;
-  const L = LEGS.find((l) => l.d > d && l.d - d < 45 && l.id !== 'out' && l.id !== 'spain'); if (!L) return null;
-  return { fair: 'The galleons are at Cartagena, and go on to Puerto Bello for the fair within the month. Anybody with cloth or flour to sell should be there first.', flota: 'At Vera Cruz they are loading the flota. It will be off for Havana before the month is out.', main: 'The fair at Puerto Bello is nearly done. The galleons will be away to Havana any week, and they will not be sailing light.', home: 'Both fleets are at Havana, and the captain-general wants them gone before the hurricanes. They will come out by the Florida strait, all together.' }[L.id];
+  const L = LEGS.find((l) => l.d > d && l.d - d < 45 && l.id !== 'out' && l.id !== 'spain' && (galleonYear(y) || !GALLEONS.has(l.id))); if (!L) return null;
+  return { fair: 'The galleons are at Cartagena, and go on to Puerto Bello for the fair within the month. Anybody with cloth or flour to sell should be there first.', flota: 'At Vera Cruz they are loading the flota. It will be off for Havana before the month is out.', main: 'The fair at Puerto Bello is nearly done. The galleons will be away to Havana any week, and they will not be sailing light.', home: 'The silver is all at Havana, and the captain-general wants it gone before the hurricanes. It will come out by the Florida strait, all together.' }[L.id];
 }
 
 // ---- Arrivals and interceptions ----
