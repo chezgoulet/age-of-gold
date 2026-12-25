@@ -10,6 +10,7 @@ import { factionsAtWar } from './politics.js';
 import { rigFactor } from './combat.js';
 import { shunned, stationSquadrons } from './standing.js';
 import { classFor } from './fleets.js';
+import { commissioned } from './convoy.js';
 import { prospects, errand, engage, chaseTick, underWind, way } from './chases.js';
 
 const NAMES = ['Sea Sprite', 'Morning Star', 'Gilded Drake', 'Le Soleil', 'Santa Ana', 'De Vergulde Draeck',
@@ -56,7 +57,7 @@ export class AIDirector {
     if (this.thinkClock > AI.thinkInterval) {
       this.thinkClock = 0;
       for (const e of w.entities) {
-        if (e.alive && !e.special && e.kind !== 'nemesis') this.decide(e);
+        if (e.alive && !e.special && e.kind !== 'nemesis' && !e.convoy && !e.courier) this.decide(e);
       }
       this.updateNemeses();
     }
@@ -74,7 +75,7 @@ export class AIDirector {
     // Cull far ships.
     if (player) {
       w.entities = w.entities.filter((e) => e.alive && (!e.special && e.kind !== 'nemesis'
-        ? Math.hypot(e.x - player.x, e.z - player.z) < AI.despawnRadius || e.engaged
+        ? Math.hypot(e.x - player.x, e.z - player.z) < AI.despawnRadius || e.engaged || e.convoy || e.courier
         : true));
     }
   }
@@ -206,7 +207,7 @@ export class AIDirector {
     let tx, tz, speedMult = 1;
     if (e.ai.mode === 'struck') { e.speed = 0; return; }
     if (engage(w, e, dt)) return;
-    const job = ['chase', 'evade', 'escort', 'shelter'].includes(e.ai.mode) ? errand(w, e, dt) : null; e.ai.mode ||= e.kind === 'navy' ? 'patrol' : e.kind === 'pirate' ? 'raid' : 'trade';
+    const job = e.convoy || e.courier ? commissioned(w, e) : ['chase', 'evade', 'escort', 'shelter'].includes(e.ai.mode) ? errand(w, e, dt) : null; e.ai.mode ||= e.kind === 'navy' ? 'patrol' : e.kind === 'pirate' ? 'raid' : 'trade';
     if (job) { tx = job.x; tz = job.z; speedMult = job.k; }
     else if (e.ai.mode === 'hunt' || e.ai.mode === 'flee') {
       const dx = e.x - pos.x, dz = e.z - pos.z;

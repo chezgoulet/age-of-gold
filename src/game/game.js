@@ -86,6 +86,7 @@ import { DeckFight, mettleOf } from '../sim/deckfight.js';
 import { battery } from '../sim/gunnery.js';
 import { lightWindows } from '../render/architecture.js';
 import { hail } from './hail.js';
+import * as jailbreak from './jailbreak.js';
 import { sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
 import { resolveBroadside, deedWorth, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
@@ -283,7 +284,8 @@ export class Game {
     bus.on('worldEvent', ({ text, kind }) => ['sail', 'port'].includes(this.mode) && this.ui?.toast(text, kind === 'war' ? 'bad' : 'info', 6000));
     // Ships of state are news in the waters they cross, or when the captain paid for them.
     bus.on('specialShip', ({ id, message }) => queueMicrotask(() => { const e = this.world?.entities.find((x) => x.id === id), p = this.world?.playerPos, to = e && this.world.ports[e.goalPort]; if (!e || e.sponsored) return; const q = to && portPosition(to); if (p && (Math.hypot(p.x - e.x, p.z - e.z) < 900 || (q && Math.hypot(p.x - q.x, p.z - q.z) < 700))) this.ui?.toast(message, 'info', 7000); }));
-    bus.on('questFailed', ({ quest }) => this.ui?.toast(`Commission lost: ${quest.title}.`, 'bad', 6000));
+    bus.on('questFailed', ({ quest }) => this.ui?.toast(`Commission lost: ${quest.title}. ${quest.failReason || ''}`.trim(), 'bad', 6000));
+    bus.on('convoy', ({ text, bad }) => this.ui?.toast(text, bad ? 'bad' : 'info', 6500));
     bus.on('calm', () => this.ui?.toast('The wind dies. The sails hang like washing.', 'info', 6000));
     bus.on('seaVolley', ({ from, to, res, type }) => { const a = this.aiVisuals.get(from), b = this.aiVisuals.get(to); if (a && b && this.mode !== 'port') this.showBroadside(a, b, res, { type, ally: true }); });
     bus.on('seaAffair', (n) => this.seaAffair(n));
@@ -2303,7 +2305,7 @@ export class Game {
       <p class="flavor">${hostile ? 'The jailer counts his keys and does not look up. Somewhere below, a prisoner is singing an old Spanish song.' : 'The jailer is bored, the cells are half empty, and the prisoners are mostly debtors.'}</p>
       ${hostile ? '' : this.ui.kinHTML(w, port, 'prison')}
       <div class="actions">
-        ${hostile ? `<button class="btn" data-action="start-stealth" data-value="${portId}">Sneak in after dark and free a prisoner</button>` : `<button class="btn" data-action="bribe-jailer" data-value="${portId}">Bribe the jailer (${Math.round(500 * (1 - (w.modifiers.bribe || 0)))}g)</button>`}
+        ${hostile ? `<button class="btn" data-action="start-stealth" data-value="${portId}">Sneak in after dark and free a prisoner</button>` : `<button class="btn" data-action="bribe-jailer" data-value="${portId}">Bribe the jailer (${Math.round(500 * (1 - (w.modifiers.bribe || 0)))}g)</button>${jailbreak.offer(port)}`}
         <button class="btn ghost" data-action="close-panel">Leave</button>
       </div>`, { id: 'prison', className: 'prison-screen', closeable: true });
   }
@@ -2929,7 +2931,7 @@ export class Game {
     if (ev.type === 'lost') { this.ui.toast('They have lost you. The lanterns go back to their beats, slowly.', 'good', 4000); }
     if (ev.type === 'prisonerFreed') {
       const kin = stealth.prisoner?.kin; this.audio.sfx('discover'); this.ui.banner(kin ? `${stealth.prisoner.name}!` : 'The prisoner is free'); w.awardFame(4, 'Freed a prisoner', 'prisoner');
-      notifyQuest(w, 'prisonerFreed', { portId: this.stealthPortId }); w.player.stats.stealthRuns++;
+      jailbreak.offence(w, w.ports[this.stealthPortId]).forEach((t) => this.ui.toast(t, 'bad', 7000)); notifyQuest(w, 'prisonerFreed', { portId: this.stealthPortId }); w.player.stats.stealthRuns++;
       this.ui.toast(`${stealth.prisoner?.name || 'The prisoner'} keeps at your heels. Make for the boat.`, 'gold', 6000);
     }
     if (ev.type === 'papers') { const r = readPapers(w, this.stealthPortId); if (r) { this.audio.sfx('discover'); stealth.haul.push(...r.lines); this.ui.toast(r.lines.join(' '), 'gold', 14000); } }
@@ -4078,10 +4080,11 @@ export class Game {
         break;
       }
       case 'church-gossip': this.ui.toast(this.getGossip(w.ports[value])[1], 'info', 7000); break;
-      case 'start-stealth': this.cross(w.ports[value]?.name, 'You wait for dark.', () => this.startStealth(value)); break;
+      case 'start-stealth': this.cross(w.ports[value]?.name, 'You wait for dark.', () => { if (this.mode === 'port') this.leavePort(); this.startStealth(value); }); break;
       case 'bribe-jailer': {
         const fee = Math.round(500 * (1 - (w.modifiers.bribe || 0))), freed = (w.flags.debtors ||= {});
-        if (freed[w.flags.atPort] === w.time.year) { this.ui.toast('He has let one go this year already. Any more and somebody will count.', 'bad'); break; }
+        const wanted = jailbreak.wanted(w, w.flags.atPort); // the man you were sent for is always for sale
+        if (freed[w.flags.atPort] === w.time.year && !wanted) { this.ui.toast('He has let one go this year already. Any more and somebody will count.', 'bad'); break; }
         if (w.player.gold < fee) { this.ui.toast('Not enough gold.', 'bad'); break; }
         w.player.gold -= fee;
         freed[w.flags.atPort] = w.time.year; w.awardFame(Object.keys(freed).length <= 6 ? 1 : 0, 'Freed a debtor');
