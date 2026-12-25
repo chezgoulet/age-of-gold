@@ -2,7 +2,7 @@
 // turn of the trade: make sail, trade, passage, hire, fight, board. Each step
 // waits for the deed, however long it takes. Afterwards they speak up once, the
 // first time something new happens. All of it can be read again in the log.
-import { ROUND } from '../sim/kin.js';
+import { ROUND, KIN_IDS } from '../sim/kin.js';
 import { acceptQuest, localErrand } from '../sim/quests.js';
 import { portPosition, roadstead, avoidIslands, clearCourse } from '../sim/geography.js';
 import { GOODS } from '../sim/content.js';
@@ -129,8 +129,9 @@ export class Lessons {
   /** What he says to a captain who wants kin, or wages. Either way there is somewhere to go next. */
   counsel(i, v) {
     const g = this.g, w = g.world, near = w.ports[v.dest]; if (!near) return; const say = (text, ok) => { g._choose = null; g.ui.dialogue({ speaker: `${this.name}, quartermaster`, text, choices: [{ text: ok }] }); };
+    if (i === 0) v.seek = near.id;
     if (i === 0) return say(`Taverns hear everything. Begin at ${near.name}: go in, and pay ${ROUND} gold to ask after your family. Then ask in the next town. What you hear is kept in your log, under Family.`, 'Then we begin there.');
-    const q = localErrand(w, near.id), took = q && (w.quests.active.includes(q) || acceptQuest(w, q.id).ok);
+    const q = localErrand(w, near.id, { nearest: true }), took = q && (w.quests.active.includes(q) || acceptQuest(w, q.id).ok);
     say(took ? `I signed for something while you were counting, and it is already aboard: ${q.objective}. It pays ${q.reward.gold} gold, and I have ringed ${w.ports[q.dest].name} on your chart. When that is done, any tavern will have more.` : `Any tavern will have work on the wall. Begin at ${near.name}, and take what pays.`, took ? 'Good. Lay a course.' : 'Then we begin there.');
   }
   tips(dt) {
@@ -139,7 +140,14 @@ export class Lessons {
     const t = TIPS.find((q) => !this.told[q.id] && q.when(g, (this.seen[q.id] ||= {}), dt)); if (t) { this.told[t.id] = true; this.tip = this.now = t; this.left = SHOW; g.audio?.sfx('ding'); }
   }
 
-  goal() { return this.now?.goal && !this.g.uiPaused ? this.now.goal(this.g, this.v) : null; }
+  goal() { return this.g.uiPaused ? null : this.now?.goal ? this.now.goal(this.g, this.v) : this.errand(); }
+  /** The mark stays with a captain he has taught through the first few errands: the way there, or the tavern where the asking begins. */
+  errand() {
+    const g = this.g, w = g.world, v = w?.flags?.voyage; if (!v?.done || v.left || !['sail', 'port'].includes(g.mode)) return null;
+    if (v.seek && KIN_IDS.some((id) => w.player.family[id]?.notes?.length || w.player.family[id]?.letters?.length)) v.seek = null; // asked, and answered
+    if (v.seek) return g.mode === 'sail' ? seaway(g, v.seek) : w.flags.atPort === v.seek ? door(g, 'tavern', 'The tavern') : null;
+    const q = g.mode === 'sail' && w.player.stats.questsDone < 3 && w.quests.active.find((e) => ['delivery', 'escort', 'smuggle'].includes(e.type) && w.ports[e.dest]); return q ? seaway(g, q.dest) : null;
+  }
   html() {
     const g = this.g, l = this.now; if (!l || (panel(g) && !['tavern', 'market', 'map'].includes(panel(g)))) return null; const v = this.v, i = v ? STEPS.findIndex((s) => s.id === v.step) : -1;
     return `<div class="qm-head"><b translate="no">${this.name}</b><span>${l.title}</span></div>${l.say ? `<p class="qm-say">${l.say(g, v)}</p>` : ''}<p class="qm-how">${l.how(g, v)}</p>${l.say && v ? `<div class="qm-way">${STEPS.map((_, k) => `<i class="${k < i ? 'did' : k === i ? 'now' : ''}"></i>`).join('')}</div>` : ''}`;

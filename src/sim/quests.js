@@ -263,14 +263,14 @@ export function notifyQuest(world, type, data = {}) {
 }
 
 /** There is always somebody in a harbour with a letter or a cousin to send. */
-export function localErrand(world, portId) {
+export function localErrand(world, portId, { nearest = false } = {}) {
   const log = world.quests, port = world.ports[portId], open = (p) => p && p.id !== portId && !world.unwelcome(p), mine = (q) => q.type === 'delivery' && q.origin === portId && open(world.ports[q.dest]); if (!port || !['port', 'haven'].includes(port.type)) return null;
-  const had = [...log.available, ...log.active].find(mine); if (had) { const i = log.available.indexOf(had); if (i > 4) log.available.unshift(...log.available.splice(i, 1)); return had; }
+  const had = [...log.available, ...log.active].find(mine); if (had && !nearest) { const i = log.available.indexOf(had); if (i > 4) log.available.unshift(...log.available.splice(i, 1)); return had; }
   const here = portPosition(port), far = (p) => Math.hypot(portPosition(p).x - here.x, portPosition(p).z - here.z), by = (l) => l.filter(open).sort((a, b) => far(a) - far(b)).slice(0, 5), all = Object.values(world.ports);
   let near = by(all.filter((p) => p.type === 'port')); const wild = !near.length; if (wild) near = by(all.filter((p) => p.type === 'haven' || p.population >= 20)); // before there were colonies, somebody still wanted hatchets
   if (!near.length) return null;
   near = near.filter((p) => far(p) <= Math.max(4500, far(near[0])));
-  const q = generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: port, dest: world.rng.pick(near) }), to = world.ports[q.dest].name; q.reward.gold = Math.round(q.reward.gold * 0.6);
+  const q = generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: port, dest: nearest ? near[0] : world.rng.pick(near) }), to = world.ports[q.dest].name; q.reward.gold = Math.round(q.reward.gold * 0.6 * Math.max(0.4, Math.min(1, far(world.ports[q.dest]) / 3200))); // paid by the mile
   if (wild) Object.assign(q, { title: 'Hatchets and Needles', brief: `They have hides and smoke at ${to}, and nothing to cut or sew with. Carry a chest of trade goods there from ${port.name}.`, objective: `Carry trade goods to ${to}` });
   log.available.unshift(q); return q;
 }

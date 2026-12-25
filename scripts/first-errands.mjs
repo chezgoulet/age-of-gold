@@ -1,0 +1,27 @@
+// What follows the first voyage, by key and mouse: PICK=0 looks for the family, PICK=1 takes paid work.  node scripts/play.mjs <outdir> scripts/first-errands.mjs
+export default async ({ p, shot, wait, hold }) => {
+  const S = () => p.evaluate(() => { const g = window.__GAME__.game || window.__GAME_INSTANCE__, L = g.lessons, q = L?.goal?.(), v = g.world?.flags.voyage; const me = g.mode === 'port' ? { x: g.portOrigin.x + g.charPos.x, z: g.portOrigin.z + g.charPos.z } : g.body; const e = g.world?.entities.find((x) => x.id === g.combatTarget);
+    return { mode: g.mode, step: v?.step, done: v?.done, won: v?.won, now: L?.now?.id, title: L?.now?.title, panel: g.ui.currentPanel, crossing: !!g.crossing, dlg: !g.ui.dialogueEl.classList.contains('hidden'), h: g.mode === 'port' ? g.cameraYaw : g.body?.heading, d: q && Math.hypot(q.x - me.x, q.z - me.z), b: q && Math.atan2(q.x - me.x, q.z - me.z), sail: g.body?.sailState, spd: g.body?.speed, dock: g.dockCandidate?.id, dest: v?.[v.step === 'passage' ? 'dest' : 'home'], gold: g.world?.player.gold, crew: g.world?.ship.crew, prompt: document.querySelector('#hud-prompt,#prompt')?.innerText, wind: g.world?.weather.windDir, eh: e && e.hull / e.hullMax, ec: e && e.crew / e.crewMax, ed: e && Math.hypot(e.x - g.body.x, e.z - g.body.z), eb: e && Math.atan2(e.x - g.body.x, e.z - g.body.z), load: g.guns && [g.guns.load[1], g.guns.load[-1]], hull: g.world?.ship.hull, hp: g.duel && [g.duel.player?.hp, g.duel.enemy?.hp], tm: window.__t0 ? 0 : 0 }; });
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)); const t0 = Date.now(); let last = ''; const note = (s) => { const k = `${s.step}/${s.now}/${s.mode}`; if (k !== last) { last = k; console.log(`${((Date.now() - t0) / 1000).toFixed(0)}s`, k, 'gold', s.gold, 'crew', s.crew, 'd', s.d | 0); return true; } };
+  const steer = async (s, to) => { const e = wrap(to - s.h); if (Math.abs(e) > 0.09) await hold(e > 0 ? 'KeyD' : 'KeyA', Math.min(900, Math.abs(e) * 700)); else await wait(300); };
+  const walk = async (s, stop) => { if (s.d < stop) return; const e = wrap(s.b - s.h); await p.keyboard.down('KeyW'); await p.keyboard.down('ShiftLeft'); await p.evaluate((e) => { const g = window.__GAME__.game || window.__GAME_INSTANCE__; g.input.mouse.dx += e / 0.0022 * (window.__turn || 1); }, e * 0.5); await wait(250); };
+  const stopWalk = async () => { await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft'); };
+  const g0 = () => p.evaluate(() => { window.g = window.__GAME__.game || window.__GAME_INSTANCE__; return 1; });
+  const extra = () => p.evaluate(() => ({ dock: g.dockCandidate?.id, to: g.lessons.goal()?.label, q: g.world.quests.active.length, done: g.world.player.stats.questsDone, seek: g.world.flags.voyage?.seek, toast: [...document.querySelectorAll('.toast')].map((e) => e.textContent).join(' | '), tip: g.lessons.now?.id, ents: g.world.entities.filter((e) => e.alive && Math.hypot(e.x - g.body.x, e.z - g.body.z) < 900).map((e) => e.kind + ':' + e.ai?.mode).join(',') }));
+  await wait(1500); const pick = Number(process.env.PICK || 1);
+  await p.evaluate(async () => { const G = window.__GAME__; window.g = G.game || window.__GAME_INSTANCE__; await G.newGame({ era: '1680', nation: 'England' }); g.ui.hideDialogue(); g._introChoices = false; g.lessons.begin(true); }); await wait(2500);
+  await p.evaluate(() => { const v = g.world.flags.voyage; v.won = true; g.lessons.finish(v); }); await wait(8500); await p.locator('[data-action="dialogue-choice"]').nth(pick).click(); await wait(900); await p.locator('[data-action="dialogue-choice"]').first().click(); await wait(500); await p.keyboard.press('KeyR'); await wait(300); await p.keyboard.press('KeyR');
+  const limit = Date.now() + Number(process.env.PLAY || 200) * 1000; let lastK = '', n = 0, asked = 0; const T = () => ((Date.now() - t0) / 1000).toFixed(0) + 's';
+  while (Date.now() < limit) {
+    const s = await S(), x = await extra(), k = [s.mode, s.panel, x.to, x.q, x.done, x.tip, x.toast.slice(0, 160)].join(' / '); if (k !== lastK) { lastK = k; console.log(T(), k, 'gold', s.gold, 'd', s.d | 0, x.ents); }
+    if (++n % 60 === 0) await shot('t' + n); if (s.crossing) { await wait(400); continue; }
+    if (pick === 1 && x.done >= 1) { await wait(2500); await shot('paid'); break; } if (pick === 0 && !x.seek) { await wait(1500); await shot('asked'); break; }
+    if (s.mode === 'sail' && s.b != null) { if (x.dock && s.d < 420 && /ashore/i.test(s.prompt || '') && s.prompt.includes(x.to)) { await p.keyboard.press('KeyE'); await wait(1500); } else await steer(s, s.b); }
+    else if (s.mode === 'port' && s.panel === 'tavern') { if (!asked++) { await wait(900); await shot('tavern'); } await p.locator('[data-action*="kin"]').first().click({ timeout: 3000 }).catch((e) => console.log('click', e.message.slice(0, 120))); await wait(900); }
+    else if (s.mode === 'port' && s.panel) { await p.keyboard.press('Escape'); await wait(500); }
+    else if (s.mode === 'port' && s.dlg) { await shot('dlg' + n); await p.locator('[data-action="dialogue-choice"]').first().click().catch(() => {}); await wait(400); }
+    else if (s.mode === 'port' && s.d != null) { if (/enter /i.test(s.prompt || '') && s.d < 11) { await stopWalk(); await p.keyboard.press('KeyE'); await wait(1200); } else await walk(s, 2); }
+    else if (s.mode === 'battle') { console.log(T(), 'BATTLE', s.ed | 0); await steer(s, s.eb + Math.PI); } else await wait(400);
+  }
+  await stopWalk(); await shot('end'); console.log('END', T(), JSON.stringify(await extra()));
+};

@@ -601,6 +601,7 @@ export class Game {
   }
 
   /** Run this once nothing else has the player's attention. */
+  get dialogueOpen() { const d = this.ui?.dialogueEl; return !!d && !d.classList.contains('hidden'); }
   whenQuiet(fn, tries = 240) { if (!this.crossing && this.mode === 'sail' && !this.ui.currentPanel && !this.uiPaused && !this.dialogueOpen) fn(); else if (tries > 0) setTimeout(() => this.whenQuiet(fn, tries - 1), 500); }
 
   /** Resolves once frames run smooth and nothing is left to compile, or after `limit` ms whatever happens. */
@@ -624,7 +625,7 @@ export class Game {
     // Behind the card everything runs as it will be seen, camera and all, with time all but stopped.
     if (this.crossing) { this.input.pressedSet.clear(); dt = Math.min(dt, 0.001); }
     const uiOpen = !this.ui.overlay.classList.contains('hidden');
-    const dialogueOpen = !!this.ui.dialogueEl && !this.ui.dialogueEl.classList.contains('hidden');
+    const dialogueOpen = this.dialogueOpen;
     this.uiPaused = uiOpen || dialogueOpen; const place = CONTEXTS[this.mode] ? this.mode : 'sail'; if (this.input.context !== place) { this.input.context = place; this.keyCaps?.refresh(); }
     this.padNav?.update(dt); if (this.world) this.lessons.update(dt);
     // The mouse steers the eye on foot and nowhere else, and is handed back the moment there is something to click.
@@ -740,7 +741,7 @@ export class Game {
     if (this._ageCall && ['sail', 'port'].includes(this.mode) && !this.ui.currentPanel && !this.uiPaused) { const forced = this._ageCall === 'forced'; this._ageCall = null; this.ui.agePanel(this.world, forced); }
     if (this._mercyFor && performance.now() > this._mercyAt && this.mode === 'sail' && !this.ui.currentPanel) { const id = this._mercyFor; this._mercyFor = null; this.openMercy(id); }
     const panel = this.ui.currentPanel, aft = panel === 'mercy' || (panel === 'kin' || panel === 'customs') || panel === 'trouble' || panel === 'rising' || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${panel === 'trouble' || panel === 'rising' ? `${panel}${this._guest?.female ? 1 : 0}` : panel === 'customs' ? `officer${this._customs?.stop.look.length}` : panel === 'kin' ? this._home?.id : this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
-    const kind = aft ? 'cabin' : port ? roomFor(panel, port) : null;
+    const kind = !panel && this.room && this.dialogueOpen ? this.room.kind : aft ? 'cabin' : port ? roomFor(panel, port) : null; // nobody is put out of doors in the middle of a sentence
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
       if (kind) {
@@ -1326,7 +1327,7 @@ export class Game {
   kinDo(id) {
     const w = this.world, at = w.flags.atPort, r = kinAct(w, at, id); if (!r.ok) { this.ui.toast(r.reason, 'bad'); return; }
     if (r.home) { this.reunion(r.home); return; }
-    this.audio.sfx(r.miss ? 'click' : 'discover'); this.ui.hideScreen(); this.leaveRoom();
+    this.audio.sfx(r.miss ? 'click' : 'discover'); this.ui.hideScreen(); this.room?.folk?.find((f) => f.host)?.c.face?.say(r.text);
     this.ui.dialogue({ speaker: { ask: 'The Tavern', letter: 'The Priest', sister: 'The Friar' }[id] || 'A Stranger', text: r.text, choices: [{ text: r.miss ? 'Somewhere else, then.' : 'Put it in the log.' }] }); this.autosave?.();
   }
   /** One of the family is aboard: see them in the cabin before anything else. */

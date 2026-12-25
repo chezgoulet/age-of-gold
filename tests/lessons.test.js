@@ -1,3 +1,4 @@
+import { askAfter } from '../src/sim/kin.js';
 import { questMarkers } from '../src/sim/quests.js';
 import { describe, it, expect } from 'vitest';
 import { World } from '../src/sim/world.js';
@@ -43,8 +44,8 @@ describe('the first voyage', () => {
   });
   it('ends with somewhere to go: a tavern to ask in, or a paid errand already ringed on the chart', () => {
     const w = start(), g = gameOf(w), L = new Lessons(g); L.begin(true); const v = w.flags.voyage; v.done = true;
-    L.counsel(0, v); expect(g.asked.text).toContain(w.ports[v.dest].name); expect(w.quests.active.length).toBe(0);
-    L.counsel(1, v); expect(w.quests.active.length).toBe(1); const q = w.quests.active[0]; expect(g.asked.text).toContain(w.ports[q.dest].name); expect(q.reward.gold).toBeGreaterThan(0); expect(questMarkers(w).some((m) => m.quest === q)).toBe(true);
+    L.counsel(0, v); expect(g.asked.text).toContain(w.ports[v.dest].name); expect(w.quests.active.length).toBe(0); L.now = null; expect(L.goal().label).toBe(w.ports[v.dest].name); askAfter(w, v.dest); expect(L.goal()).toBeNull();
+    L.counsel(1, v); expect(w.quests.active.length).toBe(1); const q = w.quests.active[0]; expect(g.asked.text).toContain(w.ports[q.dest].name); expect(q.reward.gold).toBeGreaterThan(0); expect(questMarkers(w).some((m) => m.quest === q)).toBe(true); expect(L.goal().label).toBe(w.ports[q.dest].name); w.player.stats.questsDone = 3; expect(L.goal()).toBeNull();
   });
   it('shelters the captain, but not for ever, and can be declined or left', () => {
     const w = start(), L = new Lessons(gameOf(w)); L.begin(true); expect(sheltered(w)).toBe(true); w.flags.voyage.day -= SHELTER_DAYS; expect(sheltered(w)).toBe(false); w.flags.voyage.day += SHELTER_DAYS; L.dismiss(); expect(sheltered(w)).toBe(false); L.update(); expect(L.now).toBeNull();
