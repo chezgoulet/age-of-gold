@@ -7,11 +7,11 @@ import { quoteFor, recomputePrices, cargoFree } from './economy.js';
 export const SHELTER_DAYS = 12;
 export const QUARTERMASTERS = { England: 'Tobias Wren', France: 'Mathurin Le Goff', Spain: 'Lope Arriaga', Netherlands: 'Joost Kuyper' };
 /** While the quartermaster is teaching, nobody hunts the captain and no gale is brewed for them, nor for two days after. */
-export const sheltered = (world) => { const v = world.flags?.voyage; return !!v && !v.done && world.time.totalDays - v.day < SHELTER_DAYS; };
+export const sheltered = (world) => { const v = world.flags?.voyage; if (!v || v.left) return false; const now = world.time.totalDays; return v.done ? now - (v.over ?? -9) < 2 : now - v.day < SHELTER_DAYS; };
 
 /** The afternoon waits for a beginner: a first fight in the dark teaches nobody anything. A quarter of an hour of it, at most. */
 export const LINGER = 900;
-export function lingers(world, dt) { const v = world.flags?.voyage; if (!sheltered(world) || world.time.hour < 15 || world.time.hour > 17 || (v.held || 0) >= LINGER) return false; v.held = (v.held || 0) + dt; return true; }
+export function lingers(world, dt) { const v = world.flags?.voyage; if (!sheltered(world) || v.done || world.time.hour < 15 || world.time.hour > 17 || (v.held || 0) >= LINGER) return false; v.held = (v.held || 0) + dt; return true; }
 
 const far = (a, b) => { const p = portPosition(a), q = portPosition(b); return Math.hypot(p.x - q.x, p.z - q.z); };
 const open = (world, p) => p.isPort && p.owner !== 'Native' && !world.shunned(p.owner);
