@@ -1,6 +1,7 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { lessonsHTML } from '../game/lessons.js';
 import { companyHTML, hireHTML, fleetRows } from '../game/companyDesk.js';
 import { bears } from '../sim/hunt.js';
 import { SHIP, ECONOMY } from '../sim/config.js';
@@ -82,7 +83,10 @@ export class UI {
       this.game.onUIAction(btn.dataset.action, btn.dataset.value, btn);
     });
     document.addEventListener('keydown', (e) => {
-      if (e.code !== 'Escape' || this.overlay.classList.contains('hidden')) return;
+      if (this.overlay.classList.contains('hidden')) return;
+      // The key that opened a book shuts it. The rest of the keys sleep while a page is open.
+      if (!e.repeat && ['map', 'log'].includes(this.currentPanel) && this.game.input?.bindings?.[this.currentPanel]?.includes(e.code)) { e.stopImmediatePropagation(); this.game.onUIAction('close-panel'); return; }
+      if (e.code !== 'Escape') return;
       if (!this.game.allowEscapeClose || !this._escapeAction) return;
       e.stopPropagation(); // or the same press would shut this panel and open the pause menu
       this.game.onUIAction(this._escapeAction);
@@ -354,14 +358,16 @@ export class UI {
     if (!box) {
       box = el('div', 'panel');
       box.id = 'tutorial-box';
-      this.hud.appendChild(box);
+      document.body.appendChild(box);
     }
-    const tut = `<div class="obj-title">First voyage</div>${html}`;
+    box.classList.toggle('over', !this.overlay.classList.contains('hidden')); box.classList.toggle('chart', this.currentPanel === 'map'); const tut = html;
     if (box._lastHtml === tut) return;
     box._lastHtml = tut;
     box.innerHTML = tut;
   }
   hideTutorial() { document.getElementById('tutorial-box')?.remove(); }
+  /** Light up the button being talked about. Panels redraw themselves, so this is asked again and again. */
+  lightUp(sel) { for (const n of this.overlay.querySelectorAll('.teach')) if (!sel || !n.matches(sel)) n.classList.remove('teach'); if (sel) { const n = this.overlay.querySelector(sel); if (n && !n.classList.contains('teach')) { n.classList.add('teach'); n.scrollIntoView?.({ block: 'nearest' }); } } }
 
   // ---- Screens ----
   showScreen(html, { id = 'screen', className = '', closeable = false, escapeAction = null, closeAction = 'close-panel' } = {}) {
@@ -460,6 +466,7 @@ export class UI {
         <button class="btn" data-action="open-map">Chart Table</button>
         <button class="btn" data-action="open-theatre">Battle Theatre</button>
         <button class="btn" data-action="photo">Photo mode</button>
+        ${world.flags.voyage && !world.flags.voyage.done ? '<button class="btn" data-action="dismiss-quartermaster">Dismiss the quartermaster</button>' : ''}
         <button class="btn" data-action="retire-confirm">Retire</button>
         <button class="btn ghost" data-action="to-title">Abandon to Title</button>
       </div>`, { id: 'pause', className: 'pause-screen', escapeAction: 'close-panel' });
@@ -619,7 +626,7 @@ export class UI {
           <p class="muted">${crew.crew}/${crew.max} hands${world.ship.wounded >= 1 ? ` · ${Math.round(world.ship.wounded)} in the sick berth` : ''} · wage ${crew.wages}g/month · food ${crew.food}t (${crew.foodDays} days)</p>
           <p class="muted">${port.recruits == null || port.recruits >= 1 ? `${Math.floor(port.recruits ?? 20)} seamen in the room want a berth.` : 'Every seaman in the room has a berth already. Come back in a week or two.'}</p>
           ${this.actions([
-            { action: 'hire-crew', value: '5', label: 'Hire 5 hands (150g)' },
+            { action: 'hire-crew', value: '5', label: `Hire 5 hands (${5 * (30 + (port.wealth ?? 2) * 12)}g)` },
             { action: 'hire-crew', value: '20', label: 'Hire 20 hands' },
             { action: 'buy-round', label: 'Buy a round (120g) · +10 morale' },
             ...(shareDue(world.ship) > 0 ? [{ action: 'share-plunder', label: `Share out the plunder (${fmt(shareDue(world.ship))}g)` }] : []),
@@ -961,7 +968,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
 
   logbook(world, tab = 'journal') {
     const p = world.player;
-    const tabs = ['journal', 'family', 'quests', 'trails', 'crew', 'skills', 'hold', 'relations', 'tales', 'legacy'];
+    const tabs = ['journal', 'family', 'quests', 'trails', 'crew', 'skills', 'hold', 'relations', 'tales', 'legacy', 'lessons'];
     const content = {
       journal: `<div class="journal">${[...p.log].reverse().slice(0, 40).map((l) => `<p><span class="date">${l.day}/${l.year}</span> ${esc(l.text)}</p>`).join('') || '<p class="muted">Nothing yet worth writing down.</p>'}</div>`,
       quests: `<div class="quest-list">${world.quests.active.map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g · ${Math.max(0, Math.ceil(q.deadlineDay - world.time.totalDays))} weeks left</span></div>`).join('') || '<p class="muted">No active commissions.</p>'}
@@ -972,13 +979,14 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       skills: this.skillTreeHTML(world),
       hold: this.holdHTML(world),
       relations: this.relationsHTML(world),
+      lessons: lessonsHTML(world),
       tales: `<div class="journal"><p class="muted">${heardTales(world).length} of ${TALE_COUNT} tales of the Main gathered. Every settlement has one. Ask in the street or the tavern.</p>${heardTales(world).reverse().map((t) => `<p><strong>${esc(t.title)}</strong> <span class="date">${esc(world.ports[t.id]?.name || '')}</span><br>${esc(t.text)}</p>`).join('')}</div>`,
       legacy: `<div class="legacy">${HALL_OF_FAME.map((h) => `<div class="hall-row ${h.name === p.name ? 'you' : ''}"><span>${esc(h.name)}</span><span>${h.fame}</span><em>${esc(h.note)}</em></div>`).join('')}
         <div class="hall-row you"><span>${esc(p.name)}</span><span>${Math.round(p.fame)}</span><em>${fameTitle(p.fame)} · age ${p.age}</em></div></div>`,
     }[tab] || '';
     return this.showScreen(`
       ${this.panelHeader(`Captain's Log`, `${esc(p.name)} · ${fameTitle(p.fame)} · ${world.time.year}`)}
-      <div class="tabs">${tabs.map((x) => `<button class="tab ${x === tab ? 'active' : ''}" data-action="log-tab" data-value="${x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div>
+      <div class="tabs">${tabs.map((x) => `<button class="tab ${x === tab ? 'active' : ''}" data-action="log-tab" data-value="${x}">${x === 'lessons' ? 'Lessons' : x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div>
       <div class="log-body">${content}</div>
       <div class="actions"><button class="btn" data-action="open-map">Chart Table</button>
         <button class="btn" data-action="open-theatre">Battle Theatre</button>

@@ -448,7 +448,20 @@ em{font-style:normal;opacity:.7}
 .dig-swing b{position:absolute;top:-4px;width:6px;height:22px;margin-left:-3px;border-radius:3px;background:#fff6dc;box-shadow:0 0 6px #000}
 
 /* Tutorial */
-#tutorial-box{position:absolute;left:16px;bottom:180px;width:280px;font-size:11px;line-height:1.55;color:#d7cdb8;padding:10px 12px}
+#tutorial-box{position:absolute;left:16px;bottom:182px;width:330px;font-size:12.5px;line-height:1.5;color:#e4dac4;padding:11px 14px 12px;z-index:60;pointer-events:none;
+  background:linear-gradient(180deg,rgba(13,26,37,.93),rgba(8,16,24,.9));border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+#tutorial-box p{margin:0 0 6px} .qm-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px} .qm-head b{font-family:var(--serif);color:var(--gold);font-size:13px;letter-spacing:.04em} .qm-head span{font-size:10.5px;color:#a99f88}
+.qm-say{font-family:Georgia,'Palatino Linotype',serif;font-size:14px;line-height:1.42;color:#f3ead6} #tutorial-box .qm-how{margin:0;color:#cfc4ab} #tutorial-box kbd{font-size:11.5px;padding:1px 5px}
+.qm-way{display:flex;gap:3px;margin-top:9px} .qm-way i{flex:1;height:2px;background:rgba(232,194,106,.18)} .qm-way i.did{background:rgba(232,194,106,.55)} .qm-way i.now{background:var(--gold)}
+#tutorial-box.over{left:50%;bottom:10px;width:min(720px,92vw);transform:translateX(-50%)} #tutorial-box.over .qm-way{display:none} #tutorial-box.over.chart{left:auto;right:calc(50vw - 520px);transform:none;bottom:auto;top:26px;width:440px}
+body.inroom #tutorial-box.over{left:18px;bottom:auto;top:18px;transform:none;width:min(430px,38vw)}
+body.conversing #tutorial-box,body.photo #tutorial-box{opacity:0}
+#waymark{position:absolute;left:0;top:0;text-align:center;font-size:12px;color:var(--parchment);text-shadow:0 1px 4px #000,0 0 10px rgba(0,0,0,.7);transition:opacity .3s;will-change:transform} #waymark.off{opacity:0}
+#waymark b{display:block;font-family:var(--serif);font-size:14px;color:var(--gold);font-weight:600} #waymark span{font-variant-numeric:tabular-nums;font-size:11px}
+#waymark i{display:block;width:11px;height:11px;margin:0 auto 5px;border:solid var(--gold);border-width:0 2.5px 2.5px 0;rotate:45deg;filter:drop-shadow(0 1px 3px #000)}
+.teach{outline:2px solid var(--gold);outline-offset:3px;animation:teach 1.3s ease-in-out infinite} @keyframes teach{50%{outline-color:rgba(232,194,106,.25);outline-offset:6px}}
+.lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px 22px;max-height:52vh;overflow:auto} .lesson p{margin:3px 0 0;font-size:12.5px;line-height:1.5;color:#cfc4ab} .lesson strong{color:var(--gold);font-weight:600} .lesson:not(.did){opacity:.72}
+@media (prefers-reduced-motion:reduce){.teach{animation:none}}
 
 /* Photo mode / HUD hidden */
 body.photo #hud,body.photo #overlay{opacity:0!important;pointer-events:none!important}

@@ -1,34 +1,142 @@
-// The first voyage. Each lesson waits for the captain to do the thing, and is
-// given only where it can be done; nobody hears about parrying in a harbour.
-import { portPosition } from '../sim/geography.js';
+// The quartermaster. On a first voyage they talk the captain through one whole
+// turn of the trade: make sail, trade, passage, hire, fight, board. Each step
+// waits for the deed, however long it takes. Afterwards they speak up once, the
+// first time something new happens. All of it can be read again in the log.
+import { portPosition, roadstead, avoidIslands, clearCourse } from '../sim/geography.js';
+import { GOODS } from '../sim/content.js';
+import { cargoFree } from '../sim/economy.js';
+import { QUARTERMASTERS, planVoyage, spawnRogue, sheltered } from '../sim/firstvoyage.js';
 
 const WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-const towards = (g, port) => { const p = portPosition(port); return WINDS[((Math.round(Math.atan2(p.x - g.body.x, p.z - g.body.z) / (Math.PI / 4)) % 8) + 8) % 8]; };
-const nearest = (g) => g.world?.nearestPort?.(g.body.x, g.body.z, 1e9)?.port;
+const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const goodName = (id) => (GOODS.find((g) => g.id === id)?.name || id).toLowerCase();
+const portName = (g, id) => g.world.ports[id]?.name || '';
+const towards = (g, id) => { const p = portPosition(g.world.ports[id]); return WINDS[((Math.round(Math.atan2(p.x - g.body.x, p.z - g.body.z) / (Math.PI / 4)) % 8) + 8) % 8]; };
+const harbour = (g, id) => { const p = g.world.ports[id], at = portPosition(p); return { x: at.x, y: 26, z: at.z, label: p.name }; };
+/** The way there by water: the harbour itself when it can be reached in a straight line, or else the next corner to turn. */
+const seaway = (g, id) => {
+  const h = harbour(g, id), b = g.body, q = roadstead(g.world.ports[id]), d = Math.hypot(h.x - b.x, h.z - b.z); if (d < 420 || clearCourse(b.x, b.z, q.x, q.z)) return h;
+  const v = avoidIslands(b.x, b.z, q.x, q.z, id); return { x: v.x, y: 12, z: v.z, label: h.label, d };
+};
+const door = (g, id, label) => { const p = g.portVisual?.layout?.points?.[id], o = g.portOrigin; return p && o ? { x: o.x + p.x, y: 4.2, z: o.z + p.z, label } : null; };
+const rogue = (g, v) => g.world.entities.find((e) => e.id === v.rogue && e.alive && !e.sunk);
+const panel = (g) => g.ui?.currentPanel;
+const held = (g, v) => g.world.ship.cargo[v.good] || 0;
+const bears = (g, id) => { const p = portPosition(g.world.ports[id]); return Math.abs(angle(Math.atan2(p.x - g.body.x, p.z - g.body.z) - g.body.heading)); };
 
-export const LESSONS = [
-  { id: 'helm', at: ['sail'], text: () => 'Sail with <kbd>A</kbd>/<kbd>D</kbd>. <kbd>R</kbd>/<kbd>F</kbd> raise/lower sails. Watch the point-of-sail gauge: green is fast. Try both.', done: (g, s) => { if (g.body?.rudder) s.steered = true; if (s.trim == null) s.trim = g.body?.sailState; else if (g.body?.sailState !== s.trim) s.trimmed = true; return s.steered && s.trimmed; } },
-  { id: 'chart', at: ['sail'], text: () => 'Press <kbd>M</kbd> for the chart. Your own ship is on it, and every harbour you may make for.', done: (g) => g.ui?.currentPanel === 'map' },
-  { id: 'shore', at: ['sail'], text: (g) => { const p = g.body && nearest(g); return `${p ? `${p.name} lies to the ${towards(g, p)}. ` : ''}Come close under a harbour and press <kbd>E</kbd> to go ashore.`; }, done: (g) => g.mode === 'port' },
-  { id: 'town', at: ['port'], text: () => 'Walk with <kbd>WASD</kbd>, look round with the mouse, and press <kbd>E</kbd> at a door. Find the tavern and take a commission.', done: (g) => g.world?.quests?.active.length > 0 },
-  { id: 'aboard', at: ['port'], text: () => 'Go back to your boat at the quay and press <kbd>E</kbd> to put to sea.', done: (g) => g.mode === 'sail' },
-  { id: 'errand', at: ['sail'], text: (g) => { const q = g.world?.quests?.active[0]; return q ? `Your commission: ${q.objective}. It is marked on the chart, and <kbd>L</kbd> opens your log.` : null; }, done: (g) => g.world?.quests?.completed.length > 0 },
-  { id: 'guns', at: ['battle'], text: () => 'Put her on your beam. Hold <kbd>Space</kbd> to lay the guns and let go when the marks turn gold: that <kbd>Space</kbd> fires the broadside.', done: (g) => !!g.guns && (g.guns.load[1] > 0 || g.guns.load[-1] > 0) },
-  { id: 'fight', at: ['battle'], text: () => '<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> choose round, chain or grape. When she is shattered, come alongside and press <kbd>E</kbd> to board. To break off, outrun her.', done: (g) => g.mode !== 'battle' },
-  { id: 'duel', at: ['duel'], text: () => 'Hold a direction to set your guard. <kbd>Space</kbd> strikes on that line, <kbd>H</kbd> parries it. Pistol <kbd>P</kbd>, kick <kbd>B</kbd>, feint <kbd>N</kbd>.', done: (g) => g.mode !== 'duel' },
+/** `at`: where the step can be done. `port`: which town it belongs to. `point`: what to light up in an open panel. */
+export const STEPS = [
+  { id: 'sails', title: 'Making sail', at: 'sail', say: () => 'Fair wind, Captain, and nobody has touched a halyard. Give the word.', how: () => '<kbd>R</kbd> makes more sail. <kbd>F</kbd> takes it in.', done: (g) => g.body.sailState > 0 },
+  { id: 'helm', title: 'The helm and the wind', at: 'sail', goal: (g, v) => harbour(g, v.home), say: (g, v) => `Now lay her head on ${portName(g, v.home)}. We are going in to buy.`, how: () => '<kbd>A</kbd> <kbd>D</kbd> put the helm over. The fan below shows the wind: green is fast, red is a ship standing still.', done: (g, v) => { if (g.body.rudder) v.steered = true; return !!v.steered && bears(g, v.home) < 0.3; } },
+  { id: 'shore', title: 'Going ashore', at: 'sail', goal: (g, v) => harbour(g, v.home), say: () => 'Stand in until the harbour master sees us. They will send a boat.', how: (g) => (g.dockCandidate ? '<kbd>E</kbd> goes ashore.' : 'Hold your course for the harbour.'), done: (g, v) => g.mode === 'port' && g.world.flags.atPort === v.home },
+  { id: 'tavern', title: 'The tavern', at: 'port', port: 'home', goal: (g) => door(g, 'tavern', 'The tavern'), say: () => 'The tavern first. Somebody there always knows what is dear, and where.', how: () => '<kbd>WASD</kbd> walks, the mouse looks round, <kbd>Shift</kbd> lets you run. <kbd>E</kbd> at the door.', done: (g) => panel(g) === 'tavern' },
+  { id: 'market', title: 'Buying cheap', at: 'port', port: 'home', goal: (g) => door(g, 'market', 'The market'), point: (g, v) => (g.uiState?.marketTab === 'sell' || g.uiState?.marketTab === 'sundries' ? '[data-action="market-tab"][data-value="buy"]' : `[data-value="buy:${v.good}:10"]`), say: (g, v) => `Did you hear? ${portName(g, v.dest)} is crying out for ${goodName(v.good)}, and it is cheap here. We want ten or so.`, how: (g) => (panel(g) === 'market' ? 'Press 10 on the marked row. The last column is what others are said to pay.' : 'Close this with <kbd>Esc</kbd>, then <kbd>E</kbd> at the market.'), done: (g, v) => held(g, v) > 0 || g.world.player.gold < 20 || cargoFree(g.world.ship) < 1 },
+  { id: 'chart', title: 'The chart', at: 'sail', say: (g, v) => `Now the chart. ${portName(g, v.dest)} is marked on it.`, how: () => '<kbd>M</kbd> opens the chart and closes it again.', done: (g, v) => !!v.charted && panel(g) !== 'map' },
+  { id: 'passage', title: 'A passage', at: 'sail', goal: (g, v) => seaway(g, v.dest), say: (g, v) => `${portName(g, v.dest)} lies to the ${towards(g, v.dest)}. Take her there. The mark keeps to deep water.`, how: () => 'If the wind is against you, sail to one side of it and then the other. <kbd>Q</kbd> <kbd>Z</kbd> brace the yards when the fan asks.', done: (g, v) => g.mode === 'port' && g.world.flags.atPort === v.dest },
+  { id: 'sell', title: 'Selling dear', at: 'port', port: 'dest', goal: (g) => door(g, 'market', 'The market'), point: (g, v) => (g.uiState?.marketTab !== 'sell' ? '[data-action="market-tab"][data-value="sell"]' : `[data-value="sell:${v.good}:max"]`), say: (g, v) => `Now let us see what ${goodName(v.good)} is worth to people who have none.`, how: (g) => (panel(g) === 'market' ? 'Choose Sell, then Max on the marked row.' : '<kbd>E</kbd> at the market.'), done: (g, v) => held(g, v) <= 0 },
+  { id: 'hands', title: 'Hands', at: 'port', port: 'dest', goal: (g) => door(g, 'tavern', 'The tavern'), point: () => '[data-action="hire-crew"][data-value="5"]', say: (g, v) => `${v.profit > 0 ? `${v.profit} gold to the good. ` : ''}Spend some of it on hands. Guns load as fast as there are people to load them.`, how: (g) => (panel(g) === 'tavern' ? 'Hire five hands.' : '<kbd>E</kbd> at the tavern.'), done: (g, v) => { const s = g.world.ship; v.crew ??= s.crew; if (s.crew < v.crew) v.crew = s.crew; return s.crew > v.crew || s.crew >= s.crewMax || g.world.player.gold < 5 * (30 + (g.world.ports[v.dest].wealth ?? 2) * 12); } },
+  { id: 'rogue', title: 'A strange sail', at: 'sail', goal: (g, v) => { const e = rogue(g, v); return e ? { x: e.x, y: 16, z: e.z, label: e.name } : null; }, say: (g, v) => (v.rogue ? 'Sail! That is the Magpie, a pinnace full of thieves, and nobody will weep for her.' : 'There are pinnaces about that rob fishermen. Let us stand out and look for one.'), how: (g, v) => (v.rogue ? 'Come close, within 250 yards, and press <kbd>X</kbd> to attack her.' : 'Make sail and stand clear of the harbour.'), done: (g) => g.mode === 'battle' },
+  { id: 'guns', title: 'The guns', at: 'battle', say: () => 'The guns look out of her sides, so show her your side, not your bow.', how: () => 'Hold down <kbd>Space</kbd> to lay the guns. Let go when the marks turn gold.', done: (g) => !!g.guns && (g.guns.load[1] > 0 || g.guns.load[-1] > 0) },
+  { id: 'shatter', title: 'Three kinds of shot', at: 'battle', say: () => 'Again, before she thinks of something. We want her beaten, not sunk.', how: () => '<kbd>1</kbd> round shot breaks the hull. <kbd>2</kbd> chain takes the sails. <kbd>3</kbd> grape clears the deck.', done: (g, v) => { const e = rogue(g, v); return !!e && (e.hull / e.hullMax < 0.65 || e.crew < e.crewMax * 0.5); } },
+  { id: 'board', title: 'Boarding', at: 'battle', goal: (g, v) => { const e = rogue(g, v); return e ? { x: e.x, y: 12, z: e.z, label: e.name } : null; }, say: () => 'She has had enough. Lay us alongside, and mind the paint.', how: () => 'Come right up to her and press <kbd>E</kbd>.', done: (g) => g.mode === 'duel' },
+  { id: 'duel', title: 'Swords', at: 'duel', say: () => 'Watch their blade, not their face.', how: () => 'Hold a direction to set your guard. <kbd>Space</kbd> strikes on that line, <kbd>H</kbd> parries it. <kbd>P</kbd> fires a pistol, <kbd>B</kbd> lands a kick, <kbd>N</kbd> makes a feint.', done: () => false },
 ];
+const FIGHT = new Set(['guns', 'shatter', 'board', 'duel']);
+
+/** Said once, the first time it matters. */
+export const TIPS = [
+  { id: 'irons', title: 'Sailing too near the wind', when: (g, s, dt) => { s.t = g.mode === 'sail' && g.body.sailState > 0 && Math.abs(g.body.speed) < 2 && !g.dockCandidate ? (s.t || 0) + dt : 0; return s.t > 7; }, how: () => 'No ship sails straight into the wind. Turn until the needle leaves the red, then work your way there in slants.' },
+  { id: 'guns', title: 'The guns', when: (g) => g.mode === 'battle', how: () => 'Show her your side. Hold down <kbd>Space</kbd> to lay the guns and let go when the marks turn gold. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> choose the shot. To break off, outrun her.' },
+  { id: 'duel', title: 'Swords', when: (g) => g.mode === 'duel', how: () => 'Hold a direction to set your guard. <kbd>Space</kbd> strikes on that line, <kbd>H</kbd> parries it. <kbd>P</kbd> fires a pistol, <kbd>B</kbd> lands a kick, <kbd>N</kbd> makes a feint.' },
+  { id: 'errand', title: 'Commissions', when: (g) => g.world.quests.active.length > 0 && !panel(g), how: () => 'A commission is marked on the chart. <kbd>L</kbd> opens your log, with the terms and the days left.' },
+  { id: 'hostile', title: 'Unfriendly harbours', when: (g) => g.mode === 'sail' && !!g.dockCandidate && g.world.shunned(g.dockCandidate.owner), how: () => 'This town would hang you. Go in quietly by night with <kbd>E</kbd>, or land your people and take it with <kbd>X</kbd>.' },
+  { id: 'stores', title: 'Stores', when: (g) => g.mode === 'sail' && g.world.ship.food < g.world.ship.crew * 0.12, how: () => 'The bread is low. Any market or tavern will victual the ship. Hungry crews grumble, then worse.' },
+  { id: 'hurt', title: 'A damaged ship', when: (g) => g.mode === 'sail' && g.world.ship.hull < g.world.ship.hullMax * 0.55, how: () => 'She is badly knocked about, and slow with it. A shipwright in any friendly port will put her right.' },
+  { id: 'morale', title: 'A sour crew', when: (g) => g.mode === 'sail' && g.world.ship.morale < 38, how: () => 'The crew is sour. Share out the plunder in a tavern, or stand them a round, before they choose another captain.' },
+  { id: 'prize', title: 'Prizes', when: (g) => g.mode === 'sail' && g.world.fleet?.length > 0 && !panel(g), how: () => 'A prize needs a master and hands of yours. Then she can sail with you, cruise alone, or be sold at a shipwright.' },
+  { id: 'dance', title: 'Dancing', when: (g) => g.mode === 'dance', how: () => 'Step as the marks reach the line, in time with the music. A partner forgives one mistake and remembers three.' },
+  { id: 'stealth', title: 'Going in quietly', when: (g) => g.mode === 'stealth', how: () => 'Keep out of the lantern light and behind their backs. <kbd>C</kbd> keeps you low, <kbd>E</kbd> takes a guard from behind.' },
+  { id: 'land', title: 'A landing', when: (g) => g.mode === 'land', how: () => 'Choose a company with <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> and click where it should go. High ground and flanks win. <kbd>E</kbd> calls the ship\u2019s guns.' },
+  { id: 'dig', title: 'Buried gold', when: (g) => g.mode === 'treasure', how: () => 'Read the clue against what you can see. <kbd>E</kbd> tries the ground, and <kbd>Space</kbd> sinks the spade.' },
+  { id: 'city', title: 'Lost cities', when: (g) => g.mode === 'city', how: () => 'The builders left the answer in the walls. Look before you press a glyph, and tread lightly.' },
+];
+const SHOW = 16;
 
 export class Lessons {
-  constructor(game) { this.g = game; this.seen = {}; }
+  constructor(game) { this.g = game; this.seen = {}; this.tip = null; }
+  get v() { const v = this.g.world?.flags?.voyage; return v && !v.done ? v : null; }
   get told() { const f = this.g.world?.flags; return f ? (f.tutorial ||= {}) : {}; }
-  /** A captain who was at sea before this book was written does not want it read to him. */
-  skipFor(world) { if (world.time.totalDays > 1 || world.player.stats?.questsDone) for (const l of LESSONS) (world.flags.tutorial ||= {})[l.id] = true; }
-  current() { const g = this.g; return LESSONS.find((l) => !this.told[l.id] && l.at.includes(g.mode)) || null; }
-  /** Once a frame, menus and all. */
-  update() {
-    const g = this.g, was = this.now; this.now = this.current();
-    for (const l of new Set([was, this.now])) if (l && !this.told[l.id] && l.done(g, (this.seen[l.id] ||= {}))) { this.told[l.id] = true; g.audio?.sfx('ding'); if (l === this.now) this.now = this.current(); }
-    if (g.mode === 'port' && !this.told.shore) { this.told.shore = true; } // he found his own way
+  /** News from across the sea can wait while the captain is learning to steer. */
+  get teaching() { return !!this.g.world && sheltered(this.g.world); }
+  get name() { return QUARTERMASTERS[this.g.world?.player.nation] || QUARTERMASTERS.England; }
+
+  /** The offer, straight after the vow. */
+  offer() {
+    const g = this.g, w = g.world; if (g.settings?.data.showTutorial === false) { this.begin(false); return; }
+    g._choose = (i) => { this.begin(i === 0); };
+    g.ui.dialogue({ speaker: `${this.name}, quartermaster`, text: `I sailed with your father, Captain, so I will ask once. Is this your first command? I can stand by you as far as the next harbour and say what I see. ${w.ports[w.homePort].name} is ahead.`, choices: [{ text: 'Stand by me. Show me the trade.' }, { text: 'I know the sea. Leave me to it.' }] });
   }
-  html() { const t = this.now?.text(this.g); return t ? `<p>${t}</p>` : null; }
+  begin(yes) {
+    const g = this.g, w = g.world, v = yes ? planVoyage(w, w.homePort) : null; this.seen = {}; this.tip = null;
+    if (v) { w.flags.voyage = v; return; }
+    if (g.body) g.body.sailState = 1; w.flags.voyage = null;
+  }
+  /** Leave to the captain, at any time. */
+  dismiss() { const v = this.v; if (!v) return; v.done = true; v.left = true; this.now = null; this.g.ui.toast(`${this.name}: As you like. Everything I would have said is in your log, under Lessons.`, 'info', 7000); }
+  /** A captain who was at sea before this book was written does not want it read to them. */
+  skipFor(world) { if (!world.flags.voyage && (world.time.totalDays > 1 || world.player.stats?.questsDone)) for (const t of TIPS) if (['irons', 'guns', 'duel', 'errand'].includes(t.id)) (world.flags.tutorial ||= {})[t.id] = true; }
+
+  /** Once a frame, menus and all. */
+  update(dt = 1 / 60) {
+    const g = this.g; this.now = null; if (!g.world || g.mode === 'title' || g.mode === 'retire' || g.crossing || g._introChoices || g._choose) return;
+    const v = this.v; if (v) this.voyage(v, dt); if (!this.now) this.tips(dt); else this.tip = null;
+    const at = this.now?.point && panel(g) ? this.now.point(g, v) : null; if ((this._pt = (this._pt || 0) - dt) <= 0 || at !== this._at) { this._pt = 0.2; this._at = at; g.ui.lightUp?.(at); }
+  }
+  step(v) { return STEPS.find((s) => s.id === v.step); }
+  voyage(v) {
+    const g = this.g; if (panel(g) === 'map') v.charted ||= v.step === 'chart';
+    for (let n = 0; n < STEPS.length; n++) {
+      const s = this.step(v); if (!s) { this.finish(v); return; }
+      if (FIGHT.has(s.id) && g.mode === 'sail') { // it is over, one way or another
+        if (!rogue(g, v)) { v.won = true; this.finish(v); return; }
+        if ((v.tries = (v.tries || 0) + 1) > 2) { this.finish(v); return; } v.step = 'rogue'; continue;
+      }
+      if (FIGHT.has(s.id) && g.mode === 'duel' && s.id !== 'duel') { v.step = 'duel'; continue; }
+      if (s.id === 'rogue' && g.mode === 'sail' && !rogue(g, v)) { v.rogue = null; if (g.dockCandidate) break; const e = spawnRogue(g.world, g.body, g.body.heading); if (!e) { this.finish(v); return; } v.rogue = e.id; }
+      if (s.id === 'rogue') { const e = rogue(g, v); if (e && g.mode === 'sail' && Math.hypot(e.x - g.body.x, e.z - g.body.z) > 1500) { g.world.entities = g.world.entities.filter((o) => o !== e); continue; } }
+      const here = g.mode === s.at && (s.at !== 'port' || g.world.flags.atPort === v[s.port]);
+      if (!(here || ['shore', 'passage', 'rogue', 'board'].includes(s.id)) || !s.done(g, v)) break;
+      this.told[s.id] = true; g.audio?.sfx('ding'); if (s.id === 'sell') v.profit = Math.round(g.world.player.stats.tradeProfit || 0); v.step = STEPS[STEPS.indexOf(s) + 1]?.id;
+    }
+    const s = this.step(v); if (!s) return;
+    if (g.mode === s.at && (s.at !== 'port' || g.world.flags.atPort === v[s.port])) this.now = s;
+    else if (g.mode === 'port') this.now = { title: s.title, id: 'aboard', goal: (q) => door(q, 'dock', 'Your boat'), say: () => 'Nothing more for us here. Back to the boat.', how: () => '<kbd>E</kbd> on the quay puts to sea.' };
+    else if (g.mode === 'sail') this.now = { title: s.title, id: 'back', goal: (q) => seaway(q, v[s.port]), say: () => `We still have business ashore at ${portName(g, v[s.port])}.`, how: () => 'Stand in, and press <kbd>E</kbd>.' };
+  }
+  finish(v) {
+    if (v.ending) return; v.ending = true; const g = this.g;
+    g.whenQuiet(() => {
+      if (v.done || g.world?.flags.voyage !== v) return; v.done = true; v.over = g.world.time.totalDays;
+      g._choose = (i) => { if (i === 0) { g.uiState.logTab = 'family'; g.openLog(); } else if (i === 1) { g.uiState.logTab = 'quests'; g.openLog(); } else g.keepsake?.(this.name); };
+      g.ui.dialogue({ speaker: `${this.name}, quartermaster`, text: v.won ? 'That is the whole trade, Captain: buy, carry, sell, and take what is owed. You have the way of it. The rest is only bigger ships. What are we after?' : 'She got the better of us, and we are still afloat, which is most of the trade. There will be others. What are we after?', choices: [{ text: 'My family. Where do we start?' }, { text: 'Paid work. Who is hiring?' }, { text: 'Buried gold. You must know of some.' }] });
+    }, 6000);
+  }
+  tips(dt) {
+    const g = this.g; if (this.tip) { this.left -= g.uiPaused ? 0 : dt; if (this.left > 0) { this.now = this.tip; return; } this.tip = null; }
+    if (g.uiPaused && !['duel', 'battle'].includes(g.mode)) return;
+    const t = TIPS.find((q) => !this.told[q.id] && q.when(g, (this.seen[q.id] ||= {}), dt)); if (t) { this.told[t.id] = true; this.tip = this.now = t; this.left = SHOW; g.audio?.sfx('ding'); }
+  }
+
+  goal() { return this.now?.goal && !this.g.uiPaused ? this.now.goal(this.g, this.v) : null; }
+  html() {
+    const g = this.g, l = this.now; if (!l || (panel(g) && !['tavern', 'market', 'map'].includes(panel(g)))) return null; const v = this.v, i = v ? STEPS.findIndex((s) => s.id === v.step) : -1;
+    return `<div class="qm-head"><b translate="no">${this.name}</b><span>${l.title}</span></div>${l.say ? `<p class="qm-say">${l.say(g, v)}</p>` : ''}<p class="qm-how">${l.how(g, v)}</p>${l.say && v ? `<div class="qm-way">${STEPS.map((_, k) => `<i class="${k < i ? 'did' : k === i ? 'now' : ''}"></i>`).join('')}</div>` : ''}`;
+  }
+}
+
+/** The lessons as a page of the log. */
+export function lessonsHTML(world) {
+  const told = world.flags.tutorial || {}, how = (l) => { try { return l.how({ dockCandidate: true, world, ui: { currentPanel: { market: 'market', sell: 'market', hands: 'tavern' }[l.id] } }, { rogue: 1 }); } catch { return ''; } };
+  const seen = new Set(), rows = [...STEPS, ...TIPS].filter((l) => !seen.has(l.title) && seen.add(l.title));
+  return `<div class="lessons">${rows.map((l) => `<div class="lesson ${told[l.id] ? 'did' : ''}"><strong>${l.title}</strong><p>${how(l)}</p></div>`).join('')}</div>`;
 }

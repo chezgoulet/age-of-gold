@@ -3,6 +3,7 @@
 // renderer never mutates simulation state directly.
 import { fleetTick, troubleTick } from './company.js';
 import { RNG, clamp, lerp } from '../core/rng.js';
+import { sheltered, lingers } from './firstvoyage.js';
 import { hurricaneTick, hurricaneForce, hurricaneWind, stormWind } from './hurricane.js';
 import { governorTick } from './governors.js';
 import { EventBus } from '../core/events.js';
@@ -101,7 +102,7 @@ export class World {
     this.stats.ticks++;
     this._simClock += dt * speed;
     const prevDay = this.time.totalDays;
-    this.advanceClock(dt * speed);
+    if (!lingers(this, dt * speed)) this.advanceClock(dt * speed);
     this.advanceWeather(dt * speed);
     if (this._simClock - (this._lastPoliticsDay || 0) > 4) {
       this._lastPoliticsDay = this._simClock;
@@ -163,7 +164,7 @@ export class World {
     if (w.frontTimer <= 0) {
       const roll = r.next();
       w.frontTimer = r.float(900, 2400);
-      if (roll < 0.22) {
+      if (roll < 0.22 && !sheltered(this)) {
         w.rising = Math.max(w.storm, r.float(0.55, 1)); w.cloud = Math.max(w.cloud, 0.6);
         this.events.emit('storm', { intensity: w.rising });
         pushLog(this, 'A storm front gathers on the horizon.', 'weather');

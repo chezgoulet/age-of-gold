@@ -1,17 +1,62 @@
 import { describe, it, expect } from 'vitest';
-import { Lessons, LESSONS } from '../src/game/lessons.js';
+import { World } from '../src/sim/world.js';
+import { Lessons, STEPS, TIPS, lessonsHTML } from '../src/game/lessons.js';
+import { planVoyage, firstHarbour, spawnRogue, sheltered, neighbours, SHELTER_DAYS, LINGER } from '../src/sim/firstvoyage.js';
+import { trade, quoteFor } from '../src/sim/economy.js';
+import { hireCrew } from '../src/sim/crew.js';
+import { portPosition } from '../src/sim/geography.js';
+import ERAS from '../src/data/eras.json';
 
-const game = () => ({ mode: 'sail', body: { x: 0, z: 0, rudder: 0, sailState: 2 }, ui: { currentPanel: null }, audio: { sfx() {} }, world: { flags: {}, time: { totalDays: 0 }, player: { stats: {} }, quests: { active: [], completed: [] } } });
+const eras = Object.values(ERAS.eras || ERAS).filter((e) => e && e.id);
+const start = (nation = 'England', eraId = '1680', seed = 7) => { const w = new World({ seed, eraId, player: { name: 'A', specialty: 'Navigation', nation }, difficulty: 'normal' }); w.giveStartingShip(w.era.ship || 'sloop'); w.homePort = firstHarbour(w, nation).id; return w; };
+const gameOf = (w) => { const p = portPosition(w.ports[w.homePort]); const g = { mode: 'sail', world: w, body: { x: p.x, z: p.z + 900, heading: 0, rudder: 0, sailState: 0, speed: 0 }, ui: { currentPanel: null, toast() {}, dialogue(d) { g.asked = d; } }, audio: { sfx() {} }, uiState: {}, settings: { data: {} }, whenQuiet: (f) => f(), guns: { load: { 1: 0, '-1': 0 } } }; return g; };
 
 describe('the first voyage', () => {
-  it('waits for the captain, however long he takes', () => {
-    const g = game(), L = new Lessons(g); for (let i = 0; i < 5000; i++) L.update(); expect(L.now.id).toBe('helm');
-    g.body.rudder = 1; L.update(); g.body.rudder = 0; L.update(); expect(L.now.id).toBe('helm'); g.body.sailState = 1; L.update(); expect(L.now.id).toBe('chart');
-    g.ui.currentPanel = 'map'; L.update(); expect(L.now.id).toBe('shore'); g.mode = 'port'; L.update(); L.update(); expect(L.now.id).toBe('town');
-    g.world.quests.active.push({ objective: 'Go' }); L.update(); expect(L.now.id).toBe('aboard'); g.mode = 'sail'; L.update(); L.update(); expect(L.html()).toContain('Go'); g.world.quests.completed.push({}); L.update(); L.update(); expect(L.html()).toBeNull();
+  it('has a harbour, a short passage and an honest profit for every flag in every era', () => {
+    const poor = [];
+    for (const e of eras) for (const n of ['England', 'France', 'Spain', 'Netherlands']) {
+      const w = start(n, e.id), v = planVoyage(w, w.homePort); if (!v) { poor.push(`${e.id} ${n} none (${neighbours(w, w.ports[w.homePort]).length})`); continue; }
+      w.flags.atPort = v.home; const b = trade(w, v.home, v.good, v.qty, 'buy'); w.flags.atPort = v.dest; let got = 0; for (let i = 0; i < 6; i++) { const s = trade(w, v.dest, v.good, 999, 'sell'); if (!s.ok) break; got += s.gold; }
+      if (!b.ok || got < b.gold * 1.15) poor.push(`${e.id} ${n} ${v.good} ${v.home}>${v.dest} ${b.gold} ${got}`);
+    }
+    expect(poor).toEqual([]);
+  }, 60000);
+  it('waits for each deed, however long it takes, and goes right through', () => {
+    const w = start(), g = gameOf(w), L = new Lessons(g); L.offer(); expect(g.asked.choices.length).toBe(2); g._choose(0); g._choose = null; const v = w.flags.voyage, at = () => (L.update(), v.step);
+    for (let i = 0; i < 900; i++) L.update(); expect(v.step).toBe('sails');
+    g.body.sailState = 1; expect(at()).toBe('helm'); g.body.rudder = 1; g.body.heading = Math.PI; expect(at()).toBe('shore'); expect(L.goal().label).toBe(w.ports[v.home].name);
+    g.mode = 'port'; w.flags.atPort = v.home; expect(at()).toBe('tavern'); g.ui.currentPanel = 'tavern'; expect(at()).toBe('market'); expect(L.html()).toContain(w.ports[v.dest].name);
+    trade(w, v.home, v.good, v.qty, 'buy'); expect(at()).toBe('chart'); expect(L.now.id).toBe('aboard'); g.ui.currentPanel = null; g.mode = 'sail'; w.flags.atPort = null; expect(at()).toBe('chart'); g.ui.currentPanel = 'map'; expect(at()).toBe('chart'); g.ui.currentPanel = null; expect(at()).toBe('passage');
+    g.mode = 'port'; w.flags.atPort = v.dest; expect(at()).toBe('sell'); while (trade(w, v.dest, v.good, 999, 'sell').ok); expect(at()).toBe('hands'); expect(v.profit).toBeGreaterThan(0); hireCrew(w, 5, v.dest); expect(at()).toBe('rogue');
+    g.mode = 'sail'; w.flags.atPort = null; L.update(); const e = w.entities.find((x) => x.id === v.rogue); expect(e.green).toBe(true); g.mode = 'battle'; expect(at()).toBe('guns'); g.guns.load[1] = 4; expect(at()).toBe('shatter'); e.crew = 6; expect(at()).toBe('board'); g.mode = 'duel'; expect(at()).toBe('duel');
+    g.mode = 'sail'; w.entities = w.entities.filter((x) => x !== e); L.update(); expect(v.done).toBe(true); expect(g.asked.choices.length).toBe(3); expect(sheltered(w)).toBe(true); w.time.totalDays += 2; expect(sheltered(w)).toBe(false);
   });
-  it('talks of guns only in a fight and swords only in a duel', () => {
-    const g = game(), L = new Lessons(g); g.mode = 'battle'; g.guns = { load: { 1: 0, '-1': 0 } }; L.update(); expect(L.now.id).toBe('guns'); g.guns.load[1] = 5; L.update(); expect(L.now.id).toBe('fight'); g.mode = 'duel'; L.update(); L.update(); expect(L.now.id).toBe('duel'); g.mode = 'sail'; L.update(); L.update(); expect(L.told.duel).toBe(true); expect(L.now.id).toBe('helm');
+  it('sends the captain after her again if she gets away, and lets it go after that', () => {
+    const w = start(), g = gameOf(w), L = new Lessons(g); L.begin(true); const v = w.flags.voyage; v.step = 'rogue'; L.update(); expect(v.rogue).toBeTruthy();
+    for (let i = 0; i < 2; i++) { g.mode = 'battle'; L.update(); expect(v.step).toBe('guns'); g.mode = 'sail'; L.update(); expect(v.step).toBe('rogue'); expect(v.done).toBeFalsy(); }
+    g.mode = 'battle'; L.update(); g.mode = 'sail'; L.update(); expect(v.done).toBe(true); expect(v.won).toBeFalsy();
   });
-  it('is not read to an old hand', () => { const g = game(); g.world.time.totalDays = 9; const L = new Lessons(g); L.skipFor(g.world); L.update(); expect(L.now).toBeNull(); expect(LESSONS.length).toBe(9); });
+  it('shelters the captain, but not for ever, and can be declined or left', () => {
+    const w = start(), L = new Lessons(gameOf(w)); L.begin(true); expect(sheltered(w)).toBe(true); w.flags.voyage.day -= SHELTER_DAYS; expect(sheltered(w)).toBe(false); w.flags.voyage.day += SHELTER_DAYS; L.dismiss(); expect(sheltered(w)).toBe(false); L.update(); expect(L.now).toBeNull();
+    const w2 = start(), g2 = gameOf(w2), D = new Lessons(g2); D.begin(false); D.update(); expect(D.now).toBeNull(); expect(g2.body.sailState).toBe(1);
+  });
+  it('holds the afternoon for a beginner, and not for ever', () => {
+    const w = start(), L = new Lessons(gameOf(w)); L.begin(true); w.time.hour = 15.2; const day = w.time.totalDays; for (let i = 0; i < 400; i++) w.advance(0.25); expect(w.time.hour).toBeCloseTo(15.2); expect(w.time.totalDays).toBe(day);
+    w.flags.voyage.held = LINGER; for (let i = 0; i < 80; i++) w.advance(0.25); expect(w.time.hour).toBeGreaterThan(15.5);
+  });
+  it('speaks once of a new thing, then holds its tongue', () => {
+    const w = start(), g = gameOf(w), L = new Lessons(g); L.begin(false); g.mode = 'duel'; L.update(); expect(L.now.id).toBe('duel'); for (let i = 0; i < 60 * 17; i++) L.update(); expect(L.now).toBeNull(); g.mode = 'sail'; L.update(); g.mode = 'duel'; L.update(); expect(L.now).toBeNull();
+    const old = start(), O = new Lessons(gameOf(old)); old.time.totalDays = 9; O.skipFor(old); expect(old.flags.tutorial.guns).toBe(true);
+  });
+  it('can all be read again in the log, and survives a save', () => {
+    const w = start(), L = new Lessons(gameOf(w)); L.begin(true); const html = lessonsHTML(w); for (const l of [...STEPS, ...TIPS]) expect(html).toContain(l.title); expect(JSON.parse(JSON.stringify(w.flags.voyage))).toEqual(w.flags.voyage);
+    const e = spawnRogue(w, { x: 9000, z: 9000 }); expect(e.crew).toBe(24); expect(quoteFor(w, w.ports[w.homePort], 'sugar')).toBeGreaterThan(0);
+  });
+});
+
+describe('the Magpie', () => {
+  it('comes to the captain instead of running, and is the ship the prompt names', () => {
+    const w = start(), at = portPosition(w.ports[w.homePort]); w.playerPos = { x: at.x, z: at.z + 700 }; const e = spawnRogue(w, w.playerPos); w.ai.think?.(e); w.ai.decide?.(e);
+    const d0 = Math.hypot(e.x - w.playerPos.x, e.z - w.playerPos.z); for (let i = 0; i < 160; i++) w.advance(0.25); expect(e.ai.mode).toBe('hunt'); expect(Math.hypot(e.x - w.playerPos.x, e.z - w.playerPos.z)).toBeLessThan(d0 * 0.7);
+  });
 });

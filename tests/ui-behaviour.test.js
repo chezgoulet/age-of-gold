@@ -3,7 +3,7 @@ import { UI } from '../src/ui/ui.js';
 import { portPosition } from '../src/sim/geography.js';
 import { Game } from '../src/game/game.js';
 import { DEFAULT_BINDINGS } from '../src/core/input.js';
-import { LESSONS } from '../src/game/lessons.js';
+import { STEPS, TIPS } from '../src/game/lessons.js';
 import { World } from '../src/sim/world.js';
 import { ERAS, NATIONS } from '../src/sim/content.js';
 
@@ -93,7 +93,7 @@ afterEach(() => {
   delete globalThis.document;
 });
 
-const tutorialHtml = () => LESSONS.map((l) => l.text({})).join('\n');
+const tutorialHtml = () => [...STEPS, ...TIPS].map((l) => l.how({ ui: {} }, {})).join('\n');
 
 function sailPrompt({ hostile = true } = {}) {
   const prompts = [], at = portPosition({ id: 'havana' });
@@ -164,10 +164,10 @@ describe('controls help tells the truth', () => {
     expect(ui.modeHud.innerHTML).not.toContain('<kbd>B</kbd> bombard');
 
     const tutorial = tutorialHtml();
-    expect(tutorial).toContain('<kbd>R</kbd>/<kbd>F</kbd> raise/lower sails');
+    expect(tutorial).toContain('<kbd>R</kbd> makes more sail. <kbd>F</kbd> takes it in.');
     expect(tutorial).not.toContain('<kbd>W</kbd>/<kbd>S</kbd>');
     expect(tutorial).not.toContain('more or less sail');
-    expect(tutorial).toContain('<kbd>Space</kbd> fires the broadside');
+    expect(tutorial).toContain('Hold down <kbd>Space</kbd> to lay the guns');
 
     const hostile = sailPrompt({ hostile: true });
     expect(hostile).toContain('<kbd>X</kbd> attack the town');

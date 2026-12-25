@@ -33,7 +33,7 @@ const TIMID = new Set(['merchant', 'smuggler', 'settlers', 'immigrant', 'treasur
 
 /** 0 = a grocer with a compass, 1 = a master. */
 export function captainSkill(e, difficulty = {}) {
-  const base = e.kind === 'nemesis' ? 0.9 : e.kind === 'navy' ? 0.62 : e.kind === 'pirate' ? 0.55 : TIMID.has(e.kind) ? 0.2 : 0.45;
+  const base = e.green ? 0.15 : e.kind === 'nemesis' ? 0.9 : e.kind === 'navy' ? 0.62 : e.kind === 'pirate' ? 0.55 : TIMID.has(e.kind) ? 0.2 : 0.45;
   return clamp(base * (0.55 + 0.45 * (difficulty.aiAggression ?? 1)), 0.05, 1);
 }
 /** Is the day lost? A trader thinks so long before a man-of-war does; a sworn enemy never does. */

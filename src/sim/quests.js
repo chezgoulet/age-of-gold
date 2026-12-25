@@ -290,5 +290,6 @@ export function questMarkers(world) {
     const p = world.ports[q.dest], ship = ['bounty', 'intercept'].includes(q.type) && world.entities.find((e) => e.id === q.targetEntityId && e.alive); // a ship is where she is, not where she is bound
     return { quest: q, pos: ship ? { x: ship.x, z: ship.z } : p ? portPosition(p) : null, kind: q.type };
   });
+  const v = world.flags?.voyage, to = v && !v.done && world.ports[v.dest]; if (to && ['market', 'chart', 'passage', 'sell', 'hands'].includes(v.step)) active.push({ quest: null, pos: portPosition(to), kind: 'voyage' }); // where the quartermaster is taking us
   return active.filter((m) => m.pos);
 }

@@ -7,7 +7,7 @@ const TRADE = { navy: 'man-of-war', merchant: 'merchantman', smuggler: 'smuggler
 export const describe = (e) => (e.legendId ? `<b translate="no">${LEGEND_BY_ID.get(e.legendId)?.name}</b>` : e.nation === 'Native' ? 'war canoe' : e.kind === 'pirate' ? 'pirate' : `${TRADE[e.kind] || 'ship'} \u00b7 ${e.nation}`);
 
 /** The nearest ship close enough to speak to. Dispatches and barges go by fast, so they are seen from further off. */
-export const inHail = (world) => nearbyShips(world, HAIL_RANGE * 1.8).find((e) => !e.sunk && Math.hypot(e.x - world.playerPos.x, e.z - world.playerPos.z) < HAIL_RANGE * (e.special ? 1.8 : 1)) || null;
+export const inHail = (world) => nearbyShips(world, HAIL_RANGE * 1.8).sort((a, b) => !!b.green - !!a.green).find((e) => !e.sunk && Math.hypot(e.x - world.playerPos.x, e.z - world.playerPos.z) < HAIL_RANGE * (e.special ? 1.8 : 1)) || null;
 
 /** The famous do not pass in silence. */
 export function hailed(game, e) { const g = e?.legendId ? greeting(game.world, e) : null; if (g) setTimeout(() => game.ui.toast(`${g.name}: \u201c${g.text}\u201d`, 'gold', 9000), 900); }

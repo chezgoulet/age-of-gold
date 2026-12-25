@@ -424,5 +424,5 @@ export function duelSkill(player, modifiers = {}) {
 
 export function captainSkillFor(entity) {
   const base = { pirate: 6, navy: 6.5, nemesis: 9, legend: 9.5, merchant: 3.5, smuggler: 4.5 }[entity?.kind] || 5;
-  return clamp(base + (entity?.tier || 0), 1, 10);
+  return clamp(entity?.green ? 2.5 : base + (entity?.tier || 0), 1, 10);
 }

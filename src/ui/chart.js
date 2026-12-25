@@ -5,6 +5,7 @@ import { WORLD } from '../sim/config.js';
 import { CITIES } from '../sim/content.js';
 import { portPosition, cityPosition, landDistance, isIsle, projectLonLat } from '../sim/geography.js';
 import { knownMaps, treasureWorldPos } from '../sim/treasure.js';
+import { questMarkers } from '../sim/quests.js';
 import { HURRICANE } from '../sim/hurricane.js';
 import { terrainParams, coastDistance, countryAt } from '../render/terrain.js';
 import { landMask, tinted } from './landmask.js';
@@ -92,6 +93,11 @@ export function drawChart(canvas, world) {
     c.restore();
   }
   // What this captain can see and reckon: sails in sight, and hoards with a map in hand.
+  // Where the captain is bound: a red ring in fresh ink, and a dashed course to it.
+  for (const m of questMarkers(world)) {
+    const x = X(m.pos.x), y = Y(m.pos.z), o = world.playerPos; c.save(); c.strokeStyle = '#a01c14'; c.lineWidth = 3.5; c.beginPath(); c.ellipse(x, y, 19, 17, 0.2, 0, TAU); c.stroke(); c.lineWidth = 1.5; c.beginPath(); c.ellipse(x, y, 25, 22, -0.3, 0.4, TAU); c.stroke();
+    if (m.kind === 'voyage' && o) { const ox = X(o.x), oy = Y(o.z), d = Math.hypot(ox - x, oy - y); if (d > 34) { c.setLineDash([7, 6]); c.lineWidth = 2.5; c.beginPath(); c.moveTo(ox, oy); c.lineTo(x + (ox - x) / d * 24, y + (oy - y) / d * 24); c.stroke(); } } c.restore();
+  }
   const mods = world.modifiers || {}, me = world.playerPos;
   if (me) for (const e of world.entities || []) {
     if (!e.alive || (Math.hypot(e.x - me.x, e.z - me.z) > 600 * Math.max(1, mods.sight || 1) && !markedSail(world, e.id))) continue;

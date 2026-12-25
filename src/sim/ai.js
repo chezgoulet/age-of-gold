@@ -2,6 +2,7 @@
 // available right now — trade, raid, hunt, escort, flee, patrol — from its own
 // strength, nation politics, the player's reputation and the weather, then
 // pursues the best. Ships physically traverse the world and change port stats.
+import { sheltered } from './firstvoyage.js';
 import { clamp } from '../core/rng.js';
 import { AI, NATIONS } from './config.js';
 import { course } from './hunters.js';
@@ -153,7 +154,7 @@ export class AIDirector {
   }
 
   decide(e) {
-    const w = this.world;
+    const w = this.world; if (e.green) { e.ai.mode = 'hunt'; return; } // the Magpie comes to be caught
     const player = w.player;
     const px = w.playerPos?.x ?? 0, pz = w.playerPos?.z ?? 0;
     const dist = Math.hypot(e.x - px, e.z - pz);
@@ -171,7 +172,7 @@ export class AIDirector {
     if (hostile && dist < 900 * (1 - Math.min(0.8, w.modifiers?.evasion || 0))) {
       const odds = playerStrength > 0 ? strength / playerStrength : 2;
       if (e.kind === 'merchant' || e.kind === 'smuggler') { if (dist < 340 && odds < 1.6) scores.push({ mode: 'flee', score: 1.75 }); } // a trader has a cargo to think of
-      else scores.push({ mode: 'hunt', score: (0.6 + Math.min(1.5, odds) * 0.8) * eager + (player.fame / 126) * 0.5 - storm * 0.3 - (dist / 900) * 0.5 });
+      else if (!sheltered(w) || e.green) scores.push({ mode: 'hunt', score: (0.6 + Math.min(1.5, odds) * 0.8) * eager + (player.fame / 126) * 0.5 - storm * 0.3 - (dist / 900) * 0.5 });
       if (odds < 0.5) scores.push({ mode: 'flee', score: 1.6 - odds });
     }
     if (e.hull < e.hullMax * 0.35) scores.push({ mode: 'flee', score: 2.0 });
@@ -215,6 +216,7 @@ export class AIDirector {
     if (e.ai.mode === 'struck') { e.speed = 0; return; }
     if (engage(w, e, dt)) return;
     const job = e.convoy || e.courier ? commissioned(w, e) : ['chase', 'evade', 'escort', 'shelter'].includes(e.ai.mode) ? errand(w, e, dt) : null; e.ai.mode ||= e.kind === 'navy' ? 'patrol' : e.kind === 'pirate' ? 'raid' : 'trade';
+    const bound = !job && !['hunt', 'flee'].includes(e.ai.mode) && !(e.station && w.ports[e.station]); // for a port, and not after a ship: the pilot would take her to the port instead
     if (job) { tx = job.x; tz = job.z; speedMult = job.k; }
     else if (e.ai.mode === 'hunt' || e.ai.mode === 'flee') {
       const dx = e.x - pos.x, dz = e.z - pos.z;
@@ -246,7 +248,7 @@ export class AIDirector {
         } else if (next) e.goalPort = next.id;
       }
     }
-    const via = avoidIslands(e.x, e.z, tx, tz, job ? job.port : e.goalPort);
+    const via = avoidIslands(e.x, e.z, tx, tz, job ? job.port : bound ? e.goalPort : null);
     const dx = via.x - e.x, dz = via.z - e.z;
     const desired = underWind(w, e, Math.atan2(dx, dz));
     let diff = desired - e.heading;
@@ -295,7 +297,7 @@ export class AIDirector {
       const n = NEMESIS_BY_ID.get(id);
       if (!n) continue;
       const active = w.entities.find((e) => e.alive && e.kind === 'nemesis' && e.nemesisId === id);
-      if (st.hunting && !active && w.playerPos && !(st.lostUntil > w.time.totalDays)) {
+      if (st.hunting && !active && w.playerPos && !sheltered(w) && !(st.lostUntil > w.time.totalDays)) {
         const angle = w.rng.float(0, Math.PI * 2);
         const dist = 700 + w.rng.float(0, 200);
         const cls = SHIP_BY_ID.get(n.flagship), might = n.strength * (1 + 0.12 * (st.grudge || 0)); // a man with a grudge refits
