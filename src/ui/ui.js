@@ -10,7 +10,7 @@ import { storied, factorAt, unsettled, unwelcome } from '../sim/settlements.js';
 import { warningFor } from '../sim/history.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
-import { keysHTML } from './keys.js';
+import { keysHTML, padHTML } from './keys.js';
 import { drawChart, coastline } from './chart.js';
 import { landMask, tinted, MASK } from './landmask.js';
 import { POLICIES } from '../sim/governors.js';
@@ -483,7 +483,7 @@ export class UI {
   controlsScreen(waiting = null) {
     return this.showScreen(`
       ${this.panelHeader('Controls', 'Keyboard and mouse — everything needed for a first voyage.')}
-      <div class="controls-grid">
+      <div class="controls-grid" data-board>
         <section data-keys="sail">
           <h3>Sailing &amp; steering</h3>
           <ul class="controls-list">
@@ -533,6 +533,7 @@ export class UI {
           </ul>
         </section>
       </div>
+      ${padHTML(this.game.input?.padMake)}
       ${keysHTML(this.game.input, waiting)}
       <div class="actions"><button class="btn primary" data-action="close-panel">Back</button></div>`, { id: 'controls', className: 'controls-screen', closeable: true });
   }
@@ -951,7 +952,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
           <div><span id="land-foe"></span></div>
           <div>Fort <div class="bar"><div id="fort-hp" class="fill hull" style="width:100%"></div></div></div>
           <div>You <div class="bar"><div id="land-hp" class="fill" style="width:100%;background:#7fc78c"></div></div></div>
-          <div class="land-keys"><kbd>1-4</kbd> squad · <kbd>click</kbd> send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard where you point · <kbd>Space</kbd> strike · right-drag to look</div>
+          <div class="land-keys"><kbd>1-4</kbd> squad · <kbd>click</kbd> send · <kbd>Q</kbd> charge · <kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard where you point · <kbd>Space</kbd> strike · right-drag to look</div>
         </div>
       </div>`;
   }

@@ -1,5 +1,6 @@
 // The clutter that makes a street look lived in: cargo, tavern tables, produce,
 // guns. Photoscanned props, one thin-instanced draw per kind for a whole town.
+import { periodBottles, stoneJug } from './bottles.js';
 import { localSize } from './townplan.js';
 import { LoadAssetContainerAsync, VertexData, Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/2.0/index.js';
@@ -21,6 +22,7 @@ export async function loadProps(scene) {
     if (!lib.has(id)) lib.set(id, []);
     lib.get(id).push({ data: VertexData.ExtractFromMesh(m, true, true), mat: m.material });
   }
+  lib.set('bottles', periodBottles(scene)); lib.set('jug', stoneJug(scene));
   for (const mat of c.materials) { mat.environmentIntensity = 0.6; mat.twoSidedLighting = false; mat.transparencyMode = 0; scene.addMaterial(mat); }
 }
 

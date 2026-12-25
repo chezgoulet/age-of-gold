@@ -8,7 +8,7 @@ export const CONTEXTS = {
   duel: [...WALK, 'fire', 'attackHigh', 'attackMid', 'attackLow', 'attackLeft', 'attackRight', 'parry', 'feint', 'dodge', 'kick', 'pistol', 'throwCrate', 'swingRope', 'taunt', ...SHOT, 'pause'],
   dance: ['danceUp', 'danceDown', 'danceLeft', 'danceRight', 'fire', 'pause'],
   stealth: [...WALK, 'sprint', 'crouch', 'interact', 'throwCrate', 'fireWeapon', 'pause'],
-  land: [...SHOT, 'squad4', 'drawWeapon', 'crouch', 'fireWeapon', 'interact', 'fire', 'pause'],
+  land: [...SHOT, 'squad4', 'drawWeapon', 'crouch', 'fireWeapon', 'interact', 'fire', 'sendSquad', 'pause'],
   treasure: [...WALK, 'sprint', 'crouch', 'interact', 'fire', 'fireWeapon', 'pause'],
 };
 CONTEXTS.city = CONTEXTS.treasure;
@@ -18,10 +18,11 @@ export const PAD = {
   sail: ['interact', 'radial', 'attackTown', 'map', 'braceLeft', 'braceRight', 'lowerSails', 'raiseSails', 'log', 'pause', 'timeSkip', 'photo', 'raiseSails', 'lowerSails', 'feint', 'interact'],
   battle: ['interact', 'crouch', 'fire', 'map', 'lowerSails', 'raiseSails', 'crouch', 'fire', 'radial', 'pause', 'braceLeft', 'braceRight', 'shotChain', 'shotGrape', 'shotRound', 'shotGrape'],
   port: ['interact', 'lookOver', 'fire', 'drawWeapon', 'toggleView', 'reloadWeapon', 'reloadWeapon', 'fireWeapon', 'log', 'pause', 'sprint', 'photo', 'map', 'reloadWeapon', 'toggleView', 'drawWeapon'],
-  duel: ['attackLow', 'parry', 'attackMid', 'attackHigh', 'attackLeft', 'attackRight', 'feint', 'pistol', 'shotChain', 'pause', 'swingRope', 'shotRound', 'taunt', 'kick', 'dodge', 'throwCrate'],
+  // The stick sets the line and one button strikes on it, so the five cuts need no buttons of their own.
+  duel: ['dodge', 'parry', 'fire', 'kick', 'feint', 'throwCrate', 'swingRope', 'pistol', null, 'pause', null, null, 'shotChain', 'shotGrape', 'shotRound', 'taunt'],
   dance: ['fire', 'fire', 'fire', 'fire', null, null, null, null, null, 'pause', null, null, 'danceUp', 'danceDown', 'danceLeft', 'danceRight'],
   stealth: ['interact', 'crouch', 'throwCrate', 'fireWeapon', null, null, 'crouch', 'fireWeapon', null, 'pause', 'sprint', null, null, null, null, null],
-  land: ['interact', 'crouch', 'fire', 'fireWeapon', null, null, null, 'drawWeapon', null, 'pause', null, null, 'shotRound', 'shotChain', 'shotGrape', 'squad4'],
+  land: ['interact', 'crouch', 'fire', 'fireWeapon', null, 'sendSquad', null, 'drawWeapon', null, 'pause', null, null, 'shotRound', 'shotChain', 'shotGrape', 'squad4'],
   treasure: ['interact', 'crouch', 'fire', 'fireWeapon', null, null, 'crouch', 'fireWeapon', null, 'pause', 'sprint', null, null, null, null, null],
 };
 PAD.city = PAD.treasure;
@@ -42,4 +43,23 @@ export function keyFor(text, context, bindings, defaults) {
   if (text === 'WASD') { const keys = ['forward', 'left', 'back', 'right'].map((a) => label(bindings[a]?.[0])), w = keys.join(''); return w.length <= 4 ? w : keys.join(' '); }
   const a = list.find((x) => defaults[x]?.some((c) => label(c) === text)); if (!a) return text;
   const i = defaults[a].findIndex((c) => label(c) === text), now = bindings[a] || []; return label(now[i] || now[0]) || '\u2014';
+}
+
+// What is printed on a pad's buttons, in the standard order. Sony's say something else.
+const BUTTONS = { xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS'], sony: ['\u2715', '\u25cb', '\u25a1', '\u25b3', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3'] }, CROSS = ['\u271a\u25b2', '\u271a\u25bc', '\u271a\u25c0', '\u271a\u25b6'];
+export const makeOf = (id = '') => (/054c|dualshock|dualsense|playstation|wireless controller/i.test(id) && !/xbox/i.test(id) ? 'sony' : 'xbox');
+export const buttonName = (i, make = 'xbox') => (i > 11 ? CROSS[i - 12] : BUTTONS[make][i]) || '';
+/** The left stick, where its push counts as an order and not as an amount. */
+export const STICK = {
+  battle: { up: 'forward', down: 'back' }, duel: { up: 'forward', down: 'back', left: 'left', right: 'right' }, dance: { up: 'danceUp', down: 'danceDown', left: 'danceLeft', right: 'danceRight' },
+};
+const TILT = { forward: '\u25b2', back: '\u25bc', left: '\u25c0', right: '\u25b6', danceUp: '\u25b2', danceDown: '\u25bc', danceLeft: '\u25c0', danceRight: '\u25b6' };
+const CUTS = { I: '\u25b2 ', J: ' ', K: '\u25bc ', U: '\u25c0 ', O: '\u25b6 ' };
+/** The pad's button for a key as the text was written, or null when a pad has none for it there. */
+export function padFor(text, context, defaults, make = 'xbox') {
+  const list = CONTEXTS[context], map = PAD[context]; if (!list || !map) return null;
+  if (text === 'WASD') return 'L'; if (text === 'click') return map.includes('sendSquad') ? buttonName(map.indexOf('sendSquad'), make) : null; if (text === '1-4') return '\u271a';
+  if (context === 'duel' && CUTS[text]) return `L${CUTS[text]}${buttonName(map.indexOf('fire'), make)}`;
+  const a = list.find((x) => defaults[x]?.some((c) => label(c) === text)); if (!a) return null;
+  const i = map.indexOf(a); return i >= 0 ? buttonName(i, make) : TILT[a] ? `L${TILT[a]}` : null;
 }

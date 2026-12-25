@@ -22,15 +22,38 @@ function recut() { const on = armed || holeCount > 0; if (on === cut) return; cu
 export function armHoles(on) { armed = on; recut(); }
 export function setHoles(list) { holes.fill(0); holeCount = Math.min(HOLES, list.length); for (let i = 0; i < holeCount; i++) holes.set([list[i].x, list[i].y, list[i].z, list[i].r], i * 4); recut(); }
 class Weathered extends MaterialPluginBase {
-  constructor(material, slot, kind = '') { super(material, 'GaWeathered', 150, { GAWEATHERED: false, GACANVAS: false, GARUST: false, GAHOLED: false, GALEAF: false }, true, true); this.slot = slot; this.kind = kind; }
+  constructor(material, slot, kind = '') { super(material, 'GaWeathered', 150, { GAWEATHERED: false, GACANVAS: false, GARUST: false, GAHOLED: false, GALEAF: false, GAPANE: false }, true, true); this.slot = slot; this.kind = kind; }
   getClassName() { return 'Weathered'; }
   getUniforms() { return { ubo: [{ name: 'gwHole', size: 4, type: 'vec4', arraySize: HOLES }, { name: 'gwHoles', size: 4, type: 'vec4' }], fragment: `uniform vec4 gwHole[${HOLES}]; uniform vec4 gwHoles;` }; }
-  bindForSubMesh(ubo, scene) { ubo.updateFloat4('gwHoles', holeCount, scene.__gaWet || 0, 0, 0); ubo.updateArray('gwHole', holes); }
-  prepareDefines(d) { d.GAWEATHERED = this.slot !== 'glass'; d.GAHOLED = cut && this.kind !== 'ruin'; d.GALEAF = this.kind === 'leaf'; d.GACANVAS = this.slot === 'cloth'; d.GARUST = this.slot === 'iron'; }
+  bindForSubMesh(ubo, scene) { ubo.updateFloat4('gwHoles', holeCount, scene.__gaWet || 0, scene.__gaDay ?? 1, 0); ubo.updateArray('gwHole', holes); }
+  prepareDefines(d) { d.GAWEATHERED = this.slot !== 'glass'; d.GAPANE = this.slot === 'glass'; d.GAHOLED = cut && this.kind !== 'ruin'; d.GALEAF = this.kind === 'leaf'; d.GACANVAS = this.slot === 'cloth'; d.GARUST = this.slot === 'iron'; }
   getCustomCode(type) {
     return type === 'vertex' ? null : {
       CUSTOM_FRAGMENT_DEFINITIONS: `float gwSoak = 0.0; float gwHash(vec2 p) { p = fract(mod(p, 289.0) * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float gwNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gwHash(i), gwHash(i + vec2(1.0, 0.0)), f.x), mix(gwHash(i + vec2(0.0, 1.0)), gwHash(i + vec2(1.0, 1.0)), f.x), f.y); }`,
+      // Old glass: every pane sits a little crooked in its lead, so each holds its own piece of the sky.
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+      #if defined(GAPANE) && defined(VERTEXCOLOR)
+      { vec2 pn = floor(vColor.gb * vec2(2.0, 4.0)) + vColor.r * 91.0, pw = (fract(vColor.gb * vec2(2.0, 4.0)) - 0.5); normalW = normalize(normalW + vec3(gwHash(pn) - 0.5 + pw.x * 0.4, gwHash(pn + 7.0) - 0.5 + pw.y * 0.3, gwHash(pn + 13.0) - 0.5 + pw.x * 0.4) * 0.11); }
+      #endif`,
+      // Behind it there is a room: a back wall, a floor, some furniture, often a curtain. By night, somebody's candle, or nobody's.
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
+      #if defined(GAPANE) && defined(VERTEXCOLOR)
+      {
+        float s = vColor.r; vec2 w = vColor.gb; vec3 V = normalize(vPositionW - vEyePosition.xyz), N = normalize(vNormalW), T = normalize(cross(vec3(0.0, 1.0, 0.0), N) + vec3(1e-4));
+        if (dot(V, N) > 0.0) { N = -N; } vec2 par = vec2(dot(V, T), V.y) / max(0.16, -dot(V, N)), b = w + par * vec2(1.9, 1.3), c = w + par * vec2(0.1, 0.07);
+        vec3 wall = mix(vec3(0.42, 0.34, 0.24), vec3(0.30, 0.33, 0.31), fract(s * 7.31)); float side = smoothstep(0.9, 1.7, abs(b.x - 0.5));
+        vec3 room = wall * (0.30 + 0.34 * smoothstep(-0.4, 0.8, b.y)) * (1.0 - 0.6 * side);
+        float low = 0.34 + 0.5 * gwHash(floor(vec2(b.x * 1.7 + s * 31.0, 3.0))); if (b.y < low - 0.35) room = vec3(0.10, 0.065, 0.04) * (0.6 + 0.6 * gwNoise(b * 6.0 + s * 17.0));
+        vec2 pic = abs(b - vec2(fract(s * 3.7), 0.78)); if (pic.x < 0.2 && pic.y < 0.14) room = pic.x > 0.165 || pic.y > 0.115 ? vec3(0.20, 0.13, 0.05) : vec3(0.07, 0.075, 0.06);
+        if (b.y > 1.25) room = vec3(0.13, 0.09, 0.06) * (fract(b.x * 2.2) < 0.3 ? 0.5 : 1.0); if (b.y < -0.55) room = vec3(0.12, 0.085, 0.055);
+        float k = fract(s * 13.7), hang = 0.0; float draw = 0.14 + 0.2 * fract(s * 23.1);
+        if (k < 0.42) hang = max(smoothstep(draw + 0.02, draw - 0.02, c.x - 0.05 * c.y), smoothstep(1.0 - draw - 0.02, 1.0 - draw + 0.02, c.x + 0.05 * c.y)); else if (k < 0.58) hang = smoothstep(0.55, 0.53, c.y);
+        vec3 linen = mix(vec3(0.72, 0.66, 0.54), mix(vec3(0.45, 0.16, 0.11), vec3(0.20, 0.29, 0.27), step(0.75, fract(s * 41.0))), step(0.6, fract(s * 29.0))) * (0.72 + 0.28 * sin(c.x * 46.0 + s * 9.0));
+        float lit = step(0.42, fract(s * 5.13)); vec3 night = finalEmissive * mix(0.03, 1.0, lit) * mix(0.45 + 0.75 * smoothstep(1.3, 0.1, distance(b, vec2(0.5, 0.4))), 0.55, hang) * mix(vec3(1.0), linen * 1.5, hang);
+        finalEmissive = night + mix(room * 0.42, linen * 0.62, hang) * gwHoles.z;
+      }
+      #endif`,
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `
       #ifdef GAWEATHERED
       metallicRoughness.g = mix(metallicRoughness.g, min(metallicRoughness.g, 0.36), gwSoak);
@@ -126,7 +149,7 @@ export class Kit {
   // Planar polygon (3 or 4 points, any winding) with an outward normal hint.
   poly(slot, pts, n, tint = WHITE, { uv = null, ao = null, round = null } = {}) {
     if (slot === 'timber' && !uv && pts.length === 4) uv = plankUV(pts, pts[0][0] * 3.1 + pts[0][2] * 1.7 + pts[0][1] * 0.3 + pts[2][0]);
-    const g = this.part(slot), base = g.p.length / 3, m = SURFACE[slot]?.m || 1;
+    const g = this.part(slot), base = g.p.length / 3, m = SURFACE[slot]?.m || 1, pane = slot === 'glass' && pts.length === 4 ? Math.abs(Math.sin((pts[0][0] + this.x) * 12.99 + (pts[0][1] + this.y) * 78.23 + (pts[0][2] + this.z) * 37.72 + this.s) * 43758.5453) % 1 : null; // each window its own room
     const [a, b, c] = pts, e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     let N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
     const l = Math.hypot(...N) || 1; N = N.map((v) => v / l);
@@ -141,7 +164,7 @@ export class Kit {
       const M = round ? round[k] : N; g.n.push(M[0] * this.c + M[2] * this.s, M[1], -M[0] * this.s + M[2] * this.c);
       if (uv) g.uv.push(uv[k][0], uv[k][1]);
       else g.uv.push((q[0] * U[0] + q[1] * U[1] + q[2] * U[2]) / m, (q[0] * W[0] + q[1] * W[1] + q[2] * W[2]) / m * (W[1] < 0 ? -1 : 1));
-      const s = ao ? ao[k] : 1; g.c.push(tint[0] * s, tint[1] * s, tint[2] * s, 1);
+      const s = ao ? ao[k] : 1; if (pane !== null) g.c.push(pane, k === 1 || k === 2 ? 1 : 0, k > 1 ? 1 : 0, 1); else g.c.push(tint[0] * s, tint[1] * s, tint[2] * s, 1);
     });
     const t = flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
     for (const k of pts.length === 4 ? t : t.slice(0, 3)) g.i.push(base + k);

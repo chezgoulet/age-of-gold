@@ -627,7 +627,7 @@ export class Game {
     const uiOpen = !this.ui.overlay.classList.contains('hidden');
     const dialogueOpen = this.dialogueOpen;
     this.uiPaused = uiOpen || dialogueOpen; const place = CONTEXTS[this.mode] ? this.mode : 'sail'; if (this.input.context !== place) { this.input.context = place; this.keyCaps?.refresh(); }
-    this.padNav?.update(dt); if (this.world) this.lessons.update(dt);
+    if (this.keyCaps?.follow() && this.ui.currentPanel === 'controls') this.ui.controlsScreen(); this.padNav?.update(dt); if (this.world) this.lessons.update(dt);
     // The mouse steers the eye on foot and nowhere else, and is handed back the moment there is something to click.
     this.input.wantLock = !this.uiPaused && !this.crossing && !this.room && ['port', 'stealth', 'city', 'treasure', 'duel'].includes(this.mode); // not in a land battle: there the pointer gives the orders
     if (this.input.pointerLocked && !this.input.wantLock) this.input.releaseLock();
@@ -657,6 +657,7 @@ export class Game {
     if (this.danceScene && (this.mode === 'dance' || this.duelContext?.context === 'rival' && this.duel)) { this.sky.sunLight.intensity = 0; this.sky.hemi.intensity = 0.55; this.scene.environmentIntensity = (this.sky.dayEnv ?? 0.42) * 0.55; this.sky._eyes = null; }
     setBreeze(this.world.weather.windDir, this.danceScene ? 0 : this.world.weather.windSpeed, performance.now() / 1000);
     if (this.mode === 'sail' || this.mode === 'battle') { const lit = this.lampLit(); if (lit !== this._farLit) { this._farLit = lit; lightWindows(this.scene, lit); } } else this._farLit = null;
+    this.scene.__gaDay = this.danceScene ? 0 : clamp(skyState.sunDir.y * 2.6 + 0.12, 0, 1) * (1 - 0.55 * this.world.weather.storm); // how much day gets in at a window
     this.updateWorldDressing(dt);
     this.ocean.applySun({ ...skyState, direction: skyState.sunDir, storm: this.world.weather.storm });
     this.audio.setWeatherAmbient({ wind: this.world.weather.windSpeed, storm: this.world.weather.storm });
@@ -791,7 +792,7 @@ export class Game {
   /** The point of sail, with a word from the mate when the yards want bracing or the wind is stolen. */
   sailPoint() {
     const b = this.body, p = pointOfSail(b.heading, this.world.weather.windDir), e = b.trimError || 0;
-    const note = b.lee > 0.35 ? 'in her lee' : Math.abs(e) > 0.3 && b.sailState ? `brace ${e > 0 ? 'Z' : 'Q'}` : this.world.weather.calm > 0 ? 'becalmed' : this.sea?.edge > 0.05 ? 'against the current' : this.sea?.name || '';
+    const note = b.lee > 0.35 ? 'in her lee' : Math.abs(e) > 0.3 && b.sailState ? `brace ${this.keyCaps.say(e > 0 ? 'Z' : 'Q', 'sail')}` : this.world.weather.calm > 0 ? 'becalmed' : this.sea?.edge > 0.05 ? 'against the current' : this.sea?.name || '';
     return note ? { ...p, name: `${p.name} \u00b7 ${note}` } : p;
   }
   /** The sea carries the ship along with it, and past the charted sea it carries her home, in fog. */
@@ -912,8 +913,8 @@ export class Game {
     if (this.mode === 'battle') return 'hold <kbd>Space</kbd> lay guns, let go to fire · <kbd>W</kbd>/<kbd>S</kbd> high/low · <kbd>C</kbd> take cover · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>R</kbd>/<kbd>F</kbd> sails · <kbd>E</kbd> board · <kbd>G</kbd> fleet';
     if (this.mode === 'duel') return '<kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>U</kbd><kbd>O</kbd> strike · <kbd>H</kbd> parry · <kbd>N</kbd> feint · <kbd>P</kbd> pistol · <kbd>B</kbd> kick · <kbd>V</kbd> dodge · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt · <kbd>WASD</kbd> guard · <kbd>Esc</kbd> pause';
     if (this.mode === 'dance') return '<kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye';
-    if (this.mode === 'stealth') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run (loud) · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch · <kbd>E</kbd> take down, work a lock, board · <kbd>G</kbd> throw a stone' + (this.stealth?.runners ? ' · <kbd>F</kbd> hands stand fast, or come on' : '');
-    if (this.mode === 'land') return '<kbd>1</kbd>-<kbd>4</kbd> squad · click send · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd>/<kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike';
+    if (this.mode === 'stealth') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run (loud) · <kbd>C</kbd> crouch · <kbd>E</kbd> take down, work a lock, board · <kbd>G</kbd> throw a stone' + (this.stealth?.runners ? ' · <kbd>F</kbd> hands stand fast, or come on' : '');
+    if (this.mode === 'land') return '<kbd>1-4</kbd> squad · <kbd>click</kbd> send · <kbd>Q</kbd> charge · <kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike';
     if (this.mode === 'treasure') return this.hunt && !this.hunt.found ? '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>C</kbd> creep · <kbd>E</kbd> try the ground · <kbd>F</kbd> fire · <kbd>Esc</kbd> leave' : '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
     if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>Shift</kbd> run · <kbd>C</kbd> creep · <kbd>E</kbd> press a glyph · <kbd>F</kbd> fire · <kbd>Esc</kbd> leave';
     return '';
@@ -3099,12 +3100,12 @@ export class Game {
     if (this.input.consume('drawWeapon')) { battle.order('charge'); this.audio.sfx('clash'); }
     if (this.input.consume('fireWeapon')) battle.order('follow');
     battle.captain = { x: this.charPos.x, z: this.charPos.z };
-    if (this.input.mouse.seen) { const u = this.input.mouse.at, e = u < 0.04 ? -1 : u > 0.96 ? 1 : 0; this.cameraYaw += e * dt * 1.7; } // the edge of the glass turns the view
+    if (this.input.mouse.seen && !this.input.usingPad) { const u = this.input.mouse.at, e = u < 0.04 ? -1 : u > 0.96 ? 1 : 0; this.cameraYaw += e * dt * 1.7; } // the edge of the glass turns the view
     // Where the captain is pointing, and what kind of ground it is.
     const raw = this.pointerGround(), aim = raw && Math.hypot(raw.x - this.charPos.x, raw.z - this.charPos.z) < 95 ? raw : null, snug = aim && (battle.coverAt(aim.x, aim.z) > 0.25 ? aim : battle.coverSpot(aim.x, aim.z, 3)), spot = snug && battle.coverAt(snug.x, snug.z) > 0.25 ? snug : aim;
     co?.aimAt(spot, spot ? battle.coverAt(spot.x, spot.z) : 0);
     if (this.input.consume('interact')) { const r = battle.bombard(aim); this.ui.toast(r.ok ? `${r.onFort ? 'A salvo for the fort' : 'A salvo where you point'}. Heads down! ${r.left ? `${r.left} left.` : 'That was the last.'}` : r.reason, r.ok ? 'good' : 'bad', 3000); if (r.ok) this.audio.sfx('cannon'); }
-    if (this.input.mousePressed(0) && spot) { battle.order('move', { x: spot.x, z: spot.z }); co?.flagOrder(spot); this.audio.sfx('ui'); }
+    if ((this.input.mousePressed(0) || this.input.consume('sendSquad')) && spot) { battle.order('move', { x: spot.x, z: spot.z }); co?.flagOrder(spot); this.audio.sfx('ui'); }
     // Squads told to follow form up behind the captain.
     const h = this.charHeading, fall = battle.playerSquads.filter((q) => q.follow && q.status === 'active');
     fall.forEach((q, i) => { const a = (i - (fall.length - 1) / 2) * 8.5, b = -4.5; q.order = { type: 'follow', x: this.charPos.x + Math.cos(h) * a + Math.sin(h) * b, z: this.charPos.z - Math.sin(h) * a + Math.cos(h) * b }; });
@@ -3170,7 +3171,7 @@ export class Game {
   }
 
   pointerGround() {
-    const e = this.scene.getEngine(), mid = this.input.pointerLocked;
+    const e = this.scene.getEngine(), mid = this.input.pointerLocked || this.input.usingPad;
     const ray = this.scene.createPickingRay(mid ? e.getRenderWidth() / 2 : this.scene.pointerX, mid ? e.getRenderHeight() / 2 : this.scene.pointerY, Matrix.Identity(), this.camera);
     const plane = Plane.FromPositionAndNormal(new Vector3(0, 2.2, 0), new Vector3(0, 1, 0));
     const d = ray.intersectsPlane(plane);

@@ -21,7 +21,9 @@ export class PadNav {
     if (ay < -0.55) held.add(12); if (ay > 0.55) held.add(13); if (ax < -0.55) held.add(14); if (ax > 0.55) held.add(15);
     const hit = (i) => held.has(i) && !this.was.has(i), dir = { 12: 'up', 13: 'down', 14: 'left', 15: 'right' }, turn = [12, 13, 14, 15].find((i) => held.has(i)); let go = null;
     if (turn == null) this.wait = 0; else if (hit(turn)) { go = turn; this.wait = 0.38; } else if ((this.wait -= dt) <= 0) { go = turn; this.wait = 0.11; }
-    const a = hit(0), b = hit(1); this.was = held; if (!root) { if (this.at) { this.at.classList.remove('padfocus'); this.at = null; } return; }
+    // The button that opened a book shuts it.
+    const a = hit(0), book = root && ['map', 'log'].includes(this.ui.currentPanel) && this.ui.game.input.pad.some((k, i) => k === this.ui.currentPanel && hit(i)), b = hit(1) || hit(9) || book; this.was = held; if (!root) { if (this.at) { this.at.classList.remove('padfocus'); this.at = null; } return; }
+    if (b) { if (root === this.ui.overlay && this.ui._escapeAction && this.ui.game.allowEscapeClose !== false) this.ui.game.onUIAction(this.ui._escapeAction); return; } // back works before anything has been chosen
     const list = [...root.querySelectorAll(FOCUS)].map((el) => ({ el, rect: el.getBoundingClientRect() })).filter((o) => o.rect.width > 1 && o.rect.height > 1); if (!list.length) return;
     if (!this.at?.isConnected || !root.contains(this.at)) { this.at = null; if (go == null && !a) return; this.put((list.find((o) => o.el.classList.contains('primary')) || list.find((o) => !o.el.classList.contains('close-x')) || list[0]).el); if (!a) return; }
     const at = this.at;
@@ -33,6 +35,6 @@ export class PadNav {
       }
       const to = nextTo(at.getBoundingClientRect(), list.filter((o) => o.el !== at), dir[go]); if (to) this.put(to.el);
     }
-    if (a && at.tagName !== 'SELECT' && at.type !== 'range') at.click(); else if (b && root === this.ui.overlay && this.ui._escapeAction) this.ui.game.onUIAction(this.ui._escapeAction);
+    if (a && at.tagName !== 'SELECT' && at.type !== 'range') at.click();
   }
 }

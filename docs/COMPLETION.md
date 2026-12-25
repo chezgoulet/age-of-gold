@@ -241,6 +241,8 @@ Counted from the data and read in the code, not taken from the rows above.
 - **Checked against the design's wording (§3.2, §3.5, §3.6, §6.3), 25 December 2026:** crew, trade, stealth, dancing and treasure hold what it asks, by reading the rules. Lost cities did not: "full traversal, puzzles, unique rewards" was one flat avenue and one kind of puzzle. Mended by the climb.
 - **Known flaws in faces:** pale specks at some mouth corners, a scrap of skin in the governor's open mouth, wide flat locks beside the governor's face, a dark flat patch in long hair at the temple; the captain, soldier, friar and girl keep painted brows.
 - **Mended:** languages. Choosing Spanish or French used to change almost nothing, and the choice was not applied at the next start. Both now work.
-- **Partial:** Spanish and French lack most stories, rumours and conversations. Ships moored in port still sway on a clock.
-- **Not verified:** the ten-hour soak, Safari, a real gamepad, integrated graphics, balance by human playtest, frame spikes under 50 ms (rare longer ones are still seen).
+- **Partial:** Spanish and French are complete but no native speaker has read them. Ships moored in port still sway on a clock.
+- **Not verified:** the ten-hour soak, Safari, a physical gamepad (the first voyage was finished on a simulated one: `scripts/first-voyage-pad.mjs`), integrated graphics, balance by human playtest, frame spikes under 50 ms (rare longer ones are still seen).
 - **Not yet checked in depth:** whether each mode's consequences and each AI goal behave as §6.2, §6.3 and §6.5 describe, beyond the automated tests.
+- **Mended:** gamepad play. Hints name the pad's own buttons, the left stick sets a guard and raises the guns, one button strikes on the line held, squads can be sent, and back closes a page before anything on it is chosen.
+- **Mended:** windows. Panes show a dim room, a curtain or a lit candle, each its own; bottles and jugs are of the period.

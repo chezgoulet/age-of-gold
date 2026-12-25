@@ -1,6 +1,6 @@
 // Central input: keyboard, mouse (with pointer-lock look), and gamepad.
 // Bindings are remappable and persisted by settings.
-import { PAD, clashes } from './keymap.js';
+import { PAD, STICK, clashes, makeOf } from './keymap.js';
 
 export const DEFAULT_BINDINGS = {
   forward: ['KeyW', 'ArrowUp'],
@@ -41,6 +41,7 @@ export const DEFAULT_BINDINGS = {
   dodge: ['KeyV'],
   throwCrate: ['KeyG'],
   swingRope: ['KeyY'],
+  sendSquad: ['KeyG'],
   taunt: ['KeyT'],
   takeDown: ['KeyE'],
   dig: ['KeyE'],
@@ -66,13 +67,14 @@ export class Input {
     this.wantLock = false; // set by the game each frame: on foot, with no screen open
     this.sensitivity = 0.0022;
     this.axis = { x: 0, y: 0 };
-    this.gamepadConnected = false;
+    this.gamepadConnected = false; this.usingPad = false; this.padMake = 'xbox'; this.tilt = new Set(); // which hand the player is using, and what is printed on it
     this.context = 'sail'; // where the captain is: a pad button means different things at sea and on the dance floor
     this._gpPrev = new Set();
     this._install();
   }
   _install() {
     window.addEventListener('keydown', (e) => {
+      this.usingPad = false;
       if (!this.enabled) return;
       if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
@@ -86,6 +88,7 @@ export class Input {
     window.addEventListener('blur', () => { this.down.clear(); this.mouse.buttons.clear(); });
 
     const isGameCanvas = (e) => e.target === this.canvas;
+    window.addEventListener('mousedown', () => { this.usingPad = false; }, true);
     this.canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
       if (isGameCanvas(e) && this.wantLock && !this.pointerLocked && e.button === 0) this.requestLock();
@@ -94,6 +97,7 @@ export class Input {
     window.addEventListener('mouseup', (e) => { this.mouse.buttons.delete(e.button); });
     document.addEventListener('mouseleave', () => { this.mouse.seen = false; });
     window.addEventListener('mousemove', (e) => {
+      if (Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 6) this.usingPad = false; // a knock on the desk is not a hand on the mouse
       this.mouse.seen = true; this.mouse.at = e.clientX / Math.max(1, window.innerWidth);
       if (!this.enabled) return;
       if (this.pointerLocked) {
@@ -129,7 +133,7 @@ export class Input {
     const codes = this.bindings[action];
     if (codes?.some((c) => this.down.has(c))) return true;
     for (const i of this._gpPrev) if (this.pad[i] === action) return true; // a pad button held
-    return false;
+    return !!this.tilt?.has(action);
   }
   pressed(action) {
     if (!this.enabled) return false;
@@ -160,6 +164,7 @@ export class Input {
     const pads = navigator.getGamepads?.() || [];
     const gp = pads.find((p) => p && p.connected);
     this.axis.x = 0; this.axis.y = 0; this.axis.lookX = 0; this.axis.lookY = 0;
+    if (!gp) this.tilt?.clear();
     if (gp) {
       const dz = (v) => (Math.abs(v) < 0.16 ? 0 : v);
       this.axis.x = dz(gp.axes[0] || 0);
@@ -173,6 +178,12 @@ export class Input {
         if (action && !isDown && this._gpPrev.has(idx)) this.releasedSet.add(action);
         if (isDown) this._gpPrev.add(idx); else this._gpPrev.delete(idx);
       });
+      const way = STICK[this.context], now = new Set(), { x, y } = this.axis;
+      if (way && Math.hypot(x, y) > 0.5) { const a = way[Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down']; if (a) now.add(a); }
+      for (const a of now) if (!this.tilt?.has(a)) this.pressedSet.add(a);
+      for (const a of this.tilt || []) if (!now.has(a)) this.releasedSet.add(a);
+      this.tilt = now;
+      if (this._gpPrev.size || x || y || lx || ly) { this.usingPad = true; this.padMake = makeOf(gp.id); }
     }
   }
   endFrame() {
