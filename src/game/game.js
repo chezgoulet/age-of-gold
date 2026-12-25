@@ -98,6 +98,9 @@ import { Waymark } from '../ui/waymark.js';
 import { face, answer } from './ruin.js';
 import { fortGuns } from './fortress.js';
 import { Watchmen } from './watchmen.js';
+import { startPractice } from './practice.js';
+import { confer } from '../sim/honours.js';
+import { carryEnvoy, overWhat } from '../sim/affairs.js';
 import { keeps, sceneOf, momentOf, ashore, warnOf, resume } from './resume.js';
 import { signOn, legendBeaten } from '../sim/legends.js';
 import { applyMod } from '../sim/mods.js';
@@ -344,7 +347,7 @@ export class Game {
     bus.on('shipSunk', ({ ship }) => this.onShipSunk(ship));
     bus.on('stores', ({ days }) => this.ui?.toast(days > 0 ? `The cook reports stores for ${days} days. Victual at the next port.` : 'The bread room is empty. The crew are on short commons.', 'bad', 7000));
     bus.on('treasureFound', () => { this.audio.sfx('treasure'); });
-    bus.on('questComplete', ({ quest }) => this.ui?.toast(`Commission complete: ${quest.title} (+${quest.reward.gold}g)`, 'gold', 7000));
+    bus.on('questComplete', ({ quest }) => this.ui?.toast(quest.told || `Commission complete: ${quest.title} (+${quest.reward.gold}g)`, 'gold', 7000));
     bus.on('fragmentFound', ({ fragment, complete }) => this.ui?.toast(`Map fragment recovered: ${fragment.name}${complete ? ' — a city is charted!' : ''}`, 'gold', 7000));
     bus.on('cityDiscovered', ({ cityId }) => this.ui?.toast(`A lost city is charted: ${CITIES.find((c) => c.id === cityId)?.name}.`, 'gold', 8000));
     bus.on('nemesisHunt', ({ nemesis }) => this.ui?.toast(`${nemesis.name} is hunting you.`, 'bad', 7000));
@@ -1144,7 +1147,8 @@ export class Game {
         this.ui.toast({ hold: 'Fleet: keep station on me and hold fire.', engage: 'Fleet: engage the enemy.', fireship: `${inCompany(w)[0]?.name} is being rigged as a fire ship. Give another order to recall her.` }[this.fleetOrder], this.fleetOrder === 'fireship' ? 'bad' : 'info', this.fleetOrder === 'fireship' ? 5000 : 1800);
       }
       if (this.input.consume('interact')) {
-        if (dist < (SHIP.boardRange + 20) * (1 + (w.modifiers.board || 0)) && (enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5 || (this.afloat?.locked && enemy.hull / enemy.hullMax < 0.9))) this.startBoarding(enemy);
+        if (enemy.repelled > w.time.totalDays) this.ui.toast('Your people have just been thrown off that deck. Give them a minute, or give her the guns.', 'bad');
+        else if (dist < (SHIP.boardRange + 20) * (1 + (w.modifiers.board || 0)) && (enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5 || (this.afloat?.locked && enemy.hull / enemy.hullMax < 0.9))) this.startBoarding(enemy);
         else this.ui.toast(enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5 ? 'She is beaten, but too far off to board. Lay us alongside.' : 'She is still too strong to board. Shatter her first.', 'bad');
       }
       if (this.body.sailState === 0 && this.input.isDown('braceLeft')) this.body.rudder = 0;
@@ -1441,6 +1445,7 @@ export class Game {
       this.world.awardFame(3 * deedWorth(this.world, enemy), `Boarded ${enemy.name}`, 'boarded');
       const loot = salvageShip(this.world, enemy, { playerWon: true }); this.praise();
       const prize = addPrizeToFleet(this.world, { ...enemy, hull: Math.max(1, enemy.hull) });
+      this.cameraFollowShip(9); // back over her stern at once: a menu may stop the clock before the lens has drawn off
       this.lastBoarding = { ok: prize.ok, reason: prize.reason, fleet: this.world.fleet.length };
       if (prize.ok) this.whenQuiet(() => this.company.openPrize(prize.prize, true), 4000);
       this.ui.toast(prize.ok ? `Prize taken: ${loot.gold} gold, and ${prize.prize?.name || enemy.name} wants a crew of yours.` : `Prize taken, but she cannot be kept: ${prize.reason}`, 'gold', 8000);
@@ -1467,6 +1472,7 @@ export class Game {
       this.world.player.gold = Math.floor(this.world.player.gold * 0.9);
       this.ui.toast('You are carried back to your own deck, bleeding and beaten. The prize escapes.', 'bad', 7000);
       enemy.engaged = false; enemy.inFight = false;
+      enemy.repelled = this.world.time.totalDays + 90 / TIME.secondsPerDay; enemy.shookOff = this.world.time.totalDays + HEELS.peace / TIME.secondsPerDay; if (enemy.ai) { enemy.ai.mode = 'flee'; enemy.ai.timer = 30; } // she cuts the lines and runs, and nobody follows her over the rail again at once
       this.mode = 'sail';
       this.ui.clearModeHud();
       this.audio.setMode('tense', 0.3); face(this, 'duel', () => {});
@@ -2316,7 +2322,8 @@ export class Game {
     for (const q of this.currentGovernorMissions) {
       if (!this.world.quests.available.find((x) => x.id === q.id)) this.world.quests.available.push(q);
     }
-    this.ui.governorPanel(this, this.world, port);
+    const cold = this.world.isHostile(port.owner, this.world.player.nation) && this.world.unwelcome(port); this._honour = cold ? null : confer(this.world, port.owner);
+    this.ui.governorPanel(this, this.world, port); if (this._honour) { this.audio.sfx('ding'); this.ui.banner(`${this._honour.name} by the grace of ${theNation(port.owner)}`, 3600); this.autosave?.(); }
   }
   openChurch(portId) {
     const w = this.world;
@@ -2352,7 +2359,7 @@ export class Game {
     const wars = w.politics.wars, word = [tavernWord(w, port), plateWord(w), planters(w)].filter(Boolean); lines.push(...word.slice(0, 2));
     if (wars.length) {
       const [a, b] = wars[0];
-      lines.push(`They say ${theNation(a)} and ${theNation(b)} are at each other's throats. Every prize is legal if you fly the right flag.`);
+      lines.push(`They say ${theNation(a)} and ${theNation(b)} are at each other's throats${overWhat(w, a, b)}. Every prize is legal if you fly the right flag.`);
     } else lines.push('Peace, for now. The merchants are fat and the navies are bored.');
     const nemesis = NEMESES.find((n) => !w.nemesisState[n.id]?.defeated);
     if (nemesis) lines.push(`${nemesis.name} was seen near ${w.ports[w.nemesisState[nemesis.id]?.lastSeen || nemesis.port]?.name || 'the Main'}. ${nemesis.taunt}`);
@@ -2382,7 +2389,7 @@ export class Game {
     this.duel = duel;
     this.duelTitle = title;
     this.duelContext = { context, onEnd, deckOf };
-    this.ui.clearModeHud();
+    duel.novice = (this.world?.player?.stats?.duelsWon || 0) < 3 && this.settings?.data.showTutorial !== false; this.ui.clearModeHud();
     this.ui.duelUI(duel, deckOf?.nemesisId ? NEMESIS_BY_ID.get(deckOf.nemesisId).name : deckOf?.name ? `Captain of ${/^(Le|La|Les|El|Los|Las|L'|De) ?/.test(deckOf.name) ? '' : 'the '}${deckOf.name.replace(/^The /, '')}` : duel.enemy?.name || 'Your enemy');
     this.ui.setControls('');
     this.ui.prompt(null);
@@ -2397,7 +2404,7 @@ export class Game {
       if (deckVis?.floorAt) { pPos.y = deckVis.floorAt(pPos.x, pPos.z); ePos.y = deckVis.floorAt(ePos.x, ePos.z); }
     }
     if (!this.duelPlayerChar) this.duelPlayerChar = createCharacter(this.scene, { kind: 'captain', name: 'duelPlayer' });
-    const foeKind = deckOf?.nemesisId ? NEMESIS_LOOK[deckOf.nemesisId] || 'pirate' : (deckOf?.classId || deckOf?.shipClass) === 'war_canoe' ? 'native' : deckOf?.kind === 'navy' || context === 'watch' ? 'guard' : context === 'rival' ? 'courtier' : this._guardianDuel ? 'native' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
+    const foeKind = deckOf?.nemesisId ? NEMESIS_LOOK[deckOf.nemesisId] || 'pirate' : (deckOf?.classId || deckOf?.shipClass) === 'war_canoe' ? 'native' : deckOf?.kind === 'navy' || context === 'watch' ? 'guard' : context === 'practice' ? 'crew' : context === 'rival' ? 'courtier' : this._guardianDuel ? 'native' : 'pirate', foes = (this._duelFoes ||= { pirate: this.duelEnemyChar });
     this.duelEnemyChar?.root.setEnabled(false);
     this.duelEnemyChar = (foes[foeKind] ||= createCharacter(this.scene, { kind: foeKind, female: false, name: `duelEnemy_${foeKind}` }));
     this.duelPlayerChar.root.setEnabled(true);
@@ -2435,7 +2442,7 @@ export class Game {
     if (paused) return;
     const duel = this.duel;
     if (!duel) { this.mode = 'sail'; return; }
-    if (this.input.consume('pause')) { this.openPause(); return; }
+    if (this.input.consume('pause')) { if (duel.coach) { duel.struck = true; duel.finish('win'); } else { this.openPause(); return; } }
     if (duel.active) {
       if (this.input.consume('attackHigh')) this.duelAction('attack', 'high');
       if (this.input.consume('attackMid')) this.duelAction('attack', 'mid');
@@ -2458,7 +2465,7 @@ export class Game {
       if (inp.consumeMouse(2)) this.duelAction('parry');
       this.updateDeckFight(dt);
       const events = duel.update(dt);
-      for (const ev of events) { this.onDuelEvent(ev); this.heartens(ev); }
+      for (const ev of events) { this.onDuelEvent(ev); this.heartens(ev); if (duel.coach && duel.active && duel.coach.hear(ev) === 'done') this.audio.sfx('ding'); }
     }
     // Camera circles the pair, leaning in.
     const t = performance.now() / 1000 - (this.duelStart || 0);
@@ -2525,6 +2532,7 @@ export class Game {
   }
 
   onDuelEvent(ev) {
+    if (this.duel?.coach && ev.type === 'victory') { this.duelEnemyChar?.setCombatStance?.(null); return; }
     if (ev.type === 'hit') { this.audio.sfx('hit'); this.duelPlayerChar?.playAction?.('hit'); this.ui.toast(ev.wrong ? `Wrong line! Struck for ${ev.damage}.` : `You are struck for ${ev.damage}.`, 'bad', 1400); }
     if (ev.type === 'smashed') { this.audio.sfx('clash'); this.duelPlayerChar?.playAction?.('hit'); this.ui.toast(`He beats down your guard: ${ev.damage}. Parry the heavy ones, or be elsewhere.`, 'bad', 2200); }
     if (ev.type === 'blocked') { this.audio.sfx('clash'); this.duelPlayerChar?.playAction?.('block'); }
@@ -2705,6 +2713,7 @@ export class Game {
       rng: w.rng.next.bind(w.rng),
       player: w.player,
       hasLute, visits: w.relations[daughter.id]?.danced || 0, nation: port.owner,
+      novice: this.settings?.data.showTutorial !== false && !Object.values(w.relations).some((r) => r.danced),
     });
     this.dance = dance;
     this.preDanceMode = this.mode;
@@ -2740,7 +2749,7 @@ export class Game {
       for (const [dir, act] of [['up', 'danceUp'], ['down', 'danceDown'], ['left', 'danceLeft'], ['right', 'danceRight']]) { if (inp.consume(act)) this.danceHit(dir); else if (dance.holding?.dir === dir && !inp.isDown(act)) dance.release(dir); }
       if (inp.consume('fire') || inp.consumeMouse(0)) dance.hit('look');
       dance.update(dt);
-      for (const e of dance.events.splice(0)) { this.ui.danceEvent(e); if (e.type === 'miss' || e.type === 'wrong') { this.danceScene.stumble(); this.audio.sfx('miss'); } else if (e.type === 'look' || e.type === 'turned') this.audio.sfx('dance'); }
+      for (const e of dance.events.splice(0)) { if (e.type === 'movement' && dance.novice && e.n === 1) { this.ui.danceUI(dance); this.ui.banner('Now with the music', 1600); } this.ui.danceEvent(e); if (e.type === 'miss' || e.type === 'wrong') { this.danceScene.stumble(); this.audio.sfx('miss'); } else if (e.type === 'look' || e.type === 'turned') this.audio.sfx('dance'); }
       this.ui.updateDanceUI(dance);
     } else if (dance.phase === 'dialogue' && this._danceShown !== `talk${dance.movement}`) {
       this._danceShown = `talk${dance.movement}`; this.ui.modeHud.classList.add('hidden');
@@ -2756,6 +2765,7 @@ export class Game {
 
   /** The feet and the fiddles keep one clock: the tune's, whenever it can be heard. */
   keepTime(dt, dance) {
+    if (dance.teaching) return;
     const score = this.audio.started && this.audio.score; if (!score) return;
     const start = () => { this._danceTune = dance.movement; this._tuneHeld = false; score.perform(dance.dance.tune, { pace: dance.dance.pace, delay: LEAD_IN - dance.time }); };
     if (this._danceTune !== dance.movement || this._tuneHeld) { start(); return; }
@@ -3957,6 +3967,9 @@ export class Game {
       case 'open-save': this.openSaveMenu(); break;
       case 'open-map': this.openMap(); break;
       case 'open-log': this.openLog(); break;
+      case 'open-crowns': this.uiState.logTab = 'crowns'; this.openLog(); break;
+      case 'practise': this.closePanel(); startPractice(this); break;
+      case 'carry-envoy': { const res = carryEnvoy(w, w.ports[w.flags.atPort], value); this.ui.toast(res.ok ? res.text : res.reason, res.ok ? 'gold' : 'bad', 9000); if (res.ok) { this.audio.sfx('ding'); this.openGovernor(w.flags.atPort); } break; }
       case 'open-tavern': this.openTavern(w.flags.atPort); break;
       case 'open-shipwright': this.openShipyard(w.flags.atPort); break;
       case 'open-market': this.openMarket(w.flags.atPort); break;

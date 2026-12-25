@@ -3,6 +3,7 @@
 // it can be met, chased, or beaten to the harbour with a warning; and one whose
 // ground has gone from under it (the town is already lost, the war was never
 // declared) is quietly dropped. Everything here is told beforehand, by somebody.
+import { serve } from './honours.js';
 import { clamp } from '../core/rng.js';
 import { HISTORY, ERAS } from './content.js';
 import { TIME } from './config.js';
@@ -173,7 +174,7 @@ export function forestall(world, e) {
 export function warningFor(world, port) { const c = chronicle(world); return forecast(world).find((e) => e.port === port.id && c.heard[e.id] && !c.warned[e.id] && (e.kind === 'sack' || e.kind === 'take' || (e.kind === 'empty' && e.id !== 'osorio')) && stands(world, e)) || HISTORY.find((e) => e.port === port.id && c.done[e.id] === 'sailing' && c.heard[e.id] && !c.warned[e.id]) || null; }
 export function warn(world, portId) {
   const p = world.ports[portId], ev = p && warningFor(world, p); if (!ev) return { ok: false, reason: 'You have nothing to tell him that he does not know.' };
-  chronicle(world).warned[ev.id] = 1; p.garrison = Math.min(600, Math.round(p.garrison * 1.35) + 20); p.defense = Math.min(4, p.defense + 1); if (CROWN.has(p.owner)) world.addReputation(p.owner, 4);
+  chronicle(world).warned[ev.id] = 1; p.garrison = Math.min(600, Math.round(p.garrison * 1.35) + 20); p.defense = Math.min(4, p.defense + 1); if (CROWN.has(p.owner)) { world.addReputation(p.owner, 4); serve(world, p.owner, 5, 'brought a warning'); }
   const text = 'He asks who else knows. Then he rings for his secretary, his armourer and a bottle, in that order. If they do come, he says, he will not forget who told him.'; world.log(`You warned ${p.name}.`, 'politics'); return { ok: true, text };
 }
 /** One thing worth knowing, for a captain who sits down in a tavern. Hearing it is what lets him act on it. */

@@ -176,7 +176,7 @@ export class DanceState {
   constructor({
     daughter = { name: 'Isabella', personality: 'Witty', likes: 'perfume' },
     charm = 1, modifiers = {}, difficulty = 1, rng = Math.random,
-    player = null, hasLute = false, visits = 0, nation = 'England', rival = true,
+    player = null, hasLute = false, visits = 0, nation = 'England', rival = true, novice = false,
   } = {}) {
     const draw = typeof rng === 'function' ? rng : () => rng.next(); this.rng = { next: draw, pick: (a) => a[Math.min(a.length - 1, Math.floor(draw() * a.length))] };
     this.daughter = daughter;
@@ -184,7 +184,7 @@ export class DanceState {
     this.giftBonus = modifiers.gift || 0; this.wooing = modifiers.romance || 0; this.insight = !!modifiers.insight;
     this.danceBonus = modifiers.dance || 0;
     this.difficulty = difficulty; this.player = player; this.lute = hasLute; this.visits = visits;
-    this.phase = 'intro'; // intro, then dancing, dialogue, interlude (gift, rival), dancing ... done
+    this.novice = novice; this.teaching = false; this.phase = 'intro'; // intro, then dancing, dialogue, interlude (gift, rival), dancing ... done
     this.movement = 0; this.time = 0; this.notes = []; this.holding = null;
     this.grace = 55; this.affection = 0; this.combo = 0; this.bestCombo = 0;
     this.hits = { perfect: 0, good: 0, miss: 0 }; this.looks = 0;
@@ -199,7 +199,14 @@ export class DanceState {
 
   emit(type, data = {}) { this.lastEvent = { type, ...data }; this.events.push(this.lastEvent); if (this.events.length > 40) this.events.shift(); return this.lastEvent; }
 
-  start() { this.movement = 0; this.beginMovement(); }
+  start() { this.movement = 0; if (this.novice) this.rehearse(); else this.beginMovement(); }
+  /** A turn before the music, for a captain who has never danced: every step waits until it is made, and none of them counts. */
+  rehearse() {
+    this.phase = 'dancing'; this.teaching = true; this.time = 0; this.holding = null; this.mirror = 1; this.spb = 1;
+    this.notes = [['left'], ['right'], ['up'], ['down'], ['left', 1.6], ['look']].map(([dir, hold = 0], i) => ({ time: 2 + i * 1.7 + (i > 4 ? 1.4 : 0), dir, hold, x: 0, z: 0, judged: false, result: null })); this.movementEnd = 1e9; this.emit('rehearsal');
+  }
+  /** The step she is waiting for. */
+  get lesson() { return this.teaching ? this.holding || this.notes.find((n) => !n.judged) || null : null; }
   beginMovement() {
     this.movement++; if (this.movement > 3) { this.finish(); return; }
     this.phase = 'dancing'; this.time = 0; this.holding = null; // the clock belongs to the tune, and starts again with it
@@ -211,6 +218,11 @@ export class DanceState {
 
   update(dt) {
     if (this.phase !== 'dancing') return;
+    if (this.teaching) {
+      if (this.holding) { this.time += dt; if (this.time >= this.holding.time + this.holding.hold) { this.holding.done = true; this.holding = null; this.emit('turned', {}); } return; }
+      const next = this.notes.find((n) => !n.judged); if (next) { this.time = Math.min(next.time, this.time + dt); return; }
+      this.time += dt; if (this.time > this.notes.at(-1).time + 1.2) { this.teaching = false; this.grace = 55; this.affection = 0; this.beginMovement(); } return;
+    }
     this.time += dt;
     for (const n of this.notes) if (!n.judged && this.time > n.time + 0.24 * this.slack) {
       n.judged = true; n.result = 'miss'; if (n.dir === 'look') { this.emit('unseen'); continue; } // a glance not returned is only a pity
@@ -222,6 +234,10 @@ export class DanceState {
 
   hit(dir, atTime = this.time) {
     if (this.phase !== 'dancing') return { result: 'wrong-phase' };
+    if (this.teaching) {
+      const n = this.lesson; if (!n || this.holding || n.time - this.time > 0.3) return { result: 'nothing' }; if (n.dir !== dir) { this.emit('wrong', { dir }); return { result: 'wrong' }; }
+      n.judged = true; n.result = 'good'; if (n.hold) { this.holding = n; n.time = this.time; } this.emit(dir === 'look' ? 'look' : 'hit', { dir, result: 'good', combo: 0 }); return { result: 'good', timing: 0, grace: this.grace };
+    }
     let best = null, diff = Infinity;
     for (const n of this.notes) { if (n.judged || n.dir !== dir) continue; const d = Math.abs(n.time - atTime); if (d < diff) { diff = d; best = n; } }
     const w = this.slack;
@@ -235,7 +251,9 @@ export class DanceState {
     return { result, timing: diff, grace: this.grace };
   }
   /** Letting her hand go before the turn is out. */
-  release(dir) { const n = this.holding; if (!n || n.dir !== dir) return false; this.holding = null; if (this.time >= n.time + n.hold - 0.22) { n.done = true; this.grace = clamp(this.grace + 3, 0, 100); this.emit('turned', { dir }); return true; } this.grace = clamp(this.grace - 2, 0, 100); this.emit('dropped', { dir }); return false; }
+  release(dir) { const n = this.holding; if (!n || n.dir !== dir) return false;
+    if (this.teaching) { if (this.time < n.time + n.hold - 0.3) { n.judged = false; n.result = null; this.holding = null; this.emit('dropped', { dir }); return false; } return true; }
+    this.holding = null; if (this.time >= n.time + n.hold - 0.22) { n.done = true; this.grace = clamp(this.grace + 3, 0, 100); this.emit('turned', { dir }); return true; } this.grace = clamp(this.grace - 2, 0, 100); this.emit('dropped', { dir }); return false; }
 
   /** She speaks; you answer. One answer suits her, one is civil, and one was meant for somebody else. */
   dialogueOptions() {

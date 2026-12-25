@@ -1,6 +1,7 @@
 // Crew simulation: hiring, food, spoilage, wages, morale, specialists and
 // mutiny. Morale is a slow variable with role-played causes, not a random
 // failure switch.
+import { favour } from './honours.js';
 import { clamp } from '../core/rng.js';
 import { CREW } from './config.js';
 import { musterHands, buryHands } from './hands.js';
@@ -47,6 +48,8 @@ export function maxCrew(ship, modifiers = {}) {
   return Math.round(base * (1 + (modifiers.crewCap || 0)));
 }
 
+/** What a seaman asks to sign on here. A great name costs less to serve under. */
+export const handPrice = (world, port) => Math.max(8, Math.round((30 + (port?.wealth ?? 2) * 12) * (1 - favour(world, port?.owner).hands)));
 export function hireCrew(world, n = 5, portId = world.flags.atPort) {
   const ship = world.ship;
   if (!ship) return { ok: false, reason: 'No ship' };
@@ -55,7 +58,7 @@ export function hireCrew(world, n = 5, portId = world.flags.atPort) {
   if (n <= 0) return { ok: false, reason: 'The ship is already full' };
   const port = world.ports[portId];
   if (port && port.recruits != null) { n = Math.min(n, Math.floor(port.recruits)); if (n <= 0) return { ok: false, reason: 'Nobody else will sign on here this week' }; }
-  const cost = n * (30 + (port?.wealth ?? 2) * 12);
+  const cost = n * handPrice(world, port);
   if (world.player.gold < cost) return { ok: false, reason: `Need ${cost} gold` };
   world.player.gold -= cost;
   ship.crew += n; if (port?.recruits != null) port.recruits -= n;

@@ -8,7 +8,7 @@ export default async ({ p, shot, wait, hold }) => {
   const stopWalk = async () => { await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft'); };
   await wait(1500); await p.locator('[data-action="new-game"]').first().click(); await wait(500); await p.locator('[data-action="start-career"]').first().click();
   await p.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /family back/.test(b.innerText) && b.getClientRects().length), null, { timeout: 90000 }); await wait(1800); await shot('1vow'); await p.getByText('I will have my family back').click(); await wait(1200); await shot('2offer'); await p.getByText('Stand by me').click(); await wait(1500); await shot('3sails');
-  const snapped = new Set(); let laid = 0; const limit = Date.now() + Number(process.env.PLAY || 200) * 1000;
+  const snapped = new Set(); let laid = 0, held = null; const limit = Date.now() + Number(process.env.PLAY || 200) * 1000;
   while (Date.now() < limit) {
     const s = await S(); if (note(s) && !s.crossing) { await wait(500); if (!snapped.has(s.step + s.mode)) { snapped.add(s.step + s.mode); await p.screenshot({ path: `${process.argv[2]}/${String(snapped.size).padStart(2, '0')}_${s.step}_${s.mode}.jpg`, type: 'jpeg', quality: 86 }); } }
     if (s.done) { await wait(6000); await shot('end'); break; } if (s.crossing) { await wait(400); continue; }
@@ -22,7 +22,12 @@ export default async ({ p, shot, wait, hold }) => {
     } else if (s.mode === 'port' && s.dlg) { await p.locator('[data-action="dialogue-choice"]').first().click().catch(() => {}); await wait(400); }
     else if (s.mode === 'port' && s.d != null) { const want = s.now === 'aboard' ? /return to your ship/i : /market|enter /i; if (want.test(s.prompt || '') && s.d < 11) { await stopWalk(); await p.keyboard.press('KeyE'); await wait(1200); } else await walk(s, 2); }
     else if (s.mode === 'battle') { const beam = s.eb + (wrap(s.eb - s.h) > 0 ? -1 : 1) * Math.PI / 2; if (s.step === 'board' || s.eh < 0.6 || s.ec < 0.45) { if (s.ed < 42) await p.keyboard.press('KeyE'); await steer(s, s.eb); } else if (s.ed > 170) await steer(s, s.eb); else { if (Math.abs(wrap(beam - s.h)) > 0.3) await steer(s, beam); else await hold('Space', 1300); } if (++laid % 12 === 0) console.log('fight d', s.ed | 0, 'hull', s.eh?.toFixed(2), 'crew', s.ec?.toFixed(2), 'mine', s.hull | 0); }
-    else if (s.mode === 'duel') { if (++laid % 9 === 0) console.log('duel', JSON.stringify(s.hp)); await p.keyboard.press(['KeyI', 'KeyJ', 'KeyK', 'KeyU', 'KeyO'][laid % 5]); await wait(350); if (laid % 3 === 0) await hold('KeyH', 300); }
+    else if (s.mode === 'duel') { // read the rose as a player does: cover the red, meet it on the flash, cut where he is open
+      const r = await p.evaluate(() => { const g = window.__GAME__.game || window.__GAME_INSTANCE__, c = (n) => document.querySelector(`#guard-rose g.${n}`); return { id: g.duel?.coach?.step.id || 'fight', heavy: !!c('g-heavy'), red: c('g-blow')?.dataset.s, now: !!c('g-now'), his: c('g-his')?.dataset.s, open: document.getElementById('guard-rose')?.classList.contains('open') }; }), K = { high: 'KeyW', low: 'KeyS', left: 'KeyA', right: 'KeyD' };
+      const guard = async (k) => { if (held === k) return; if (held) await p.keyboard.up(held); held = k; if (k) await p.keyboard.down(k); }, free = ['high', 'left', 'right', 'low'].find((q) => q !== r.his);
+      if (r.red) { await guard(K[r.red]); if (r.now) await p.keyboard.press(r.heavy ? 'KeyV' : r.id === 'cover' ? 'F13' : 'KeyH').catch(() => {}); } else if (r.open) await p.keyboard.press('Space'); else if (r.id === 'feint') await p.keyboard.press('KeyN'); else if (['cut', 'bout', 'fight'].includes(r.id)) { await guard(K[free]); await wait(70); await p.keyboard.press('Space'); await wait(200); }
+      if (++laid % 40 === 0) console.log('duel', r.id, JSON.stringify(s.hp)); await wait(30); if (await p.evaluate(() => (window.__GAME__.game || window.__GAME_INSTANCE__).mode !== 'duel')) await guard(null);
+    }
     else await wait(300);
   }
   await stopWalk(); console.log('END', JSON.stringify(await S()));

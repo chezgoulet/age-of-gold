@@ -76,7 +76,7 @@ export const FAME = {
 // And a name already on every tongue is hard to make louder: past `from`, each `ease` of fame
 // again halves, thirds and quarters what a routine deed adds. Single great deeds are spared.
 export const LUSTRE = { from: 50, ease: { easy: 60, normal: 36, hard: 36 } };
-export const RENOWN = { boarded: 3, prize: 3, sunk: 4, port: 3, governor: 1, quest: 8, prisoner: 3, escape: 3, blockade: 4, fate: 3, loss: 4 }; // a beating is old news too, in time
+export const RENOWN = { boarded: 3, prize: 3, sunk: 4, port: 3, governor: 1, quest: 8, prisoner: 3, escape: 3, blockade: 4, fate: 3, loss: 4, honour: 6, peace: 2 }; // a beating is old news too, in time
 
 export const SHIP = {
   knotsToUnits: 0.9,       // data speed * this = units/second at full sail

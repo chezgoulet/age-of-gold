@@ -1,6 +1,7 @@
 // The living world: clock, weather, ports, politics, fleets, quests and the
 // player. This module owns state only; systems live in sibling modules and the
 // renderer never mutates simulation state directly.
+import { serve } from './honours.js';
 import { seasonWind, turnWind, veerFor } from './trades.js';
 import { fleetTick, troubleTick } from './company.js';
 import { RNG, clamp, lerp } from '../core/rng.js';
@@ -287,7 +288,7 @@ export class World {
         break;
       default: break;
     }
-    e.arrived = true;
+    if (e.patron) serve(this, e.patron, 4, 'paid for ships to come'); e.arrived = true;
   }
 
   // ---- Ports & travel ----

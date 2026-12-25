@@ -3,6 +3,8 @@
 import { SHIP_BY_ID } from './content.js';
 import { factionsAtWar, randomPort } from './politics.js';
 import { portPosition, islandReach, toOpenWater } from './geography.js';
+import { grieve, underTruce } from './affairs.js';
+import { serve, favour } from './honours.js';
 
 export const CROWNS = ['England', 'France', 'Spain', 'Netherlands'];
 export const LETTER_REP = 10, OUTLAW = -35;
@@ -13,7 +15,7 @@ const NAME = { Netherlands: 'the Netherlands' }, say = (n) => NAME[n] || n;
 export function shunned(world, nation) {
   if (!CROWNS.includes(nation)) return false;
   const letter = world.flags?.letterOfMarque, rep = world.reputation(nation);
-  if (rep < OUTLAW) return true; if (letter === nation) return false;
+  if (underTruce(world, nation)) return false; if (rep < OUTLAW) return true; if (letter === nation) return false;
   return rep < 20 && (factionsAtWar(world, nation, world.player.nation) || (!!letter && factionsAtWar(world, nation, letter)));
 }
 
@@ -23,14 +25,16 @@ export function shipTaken(world, e) {
   if (e.station) lift(world, e, out);
   if (e.kind === 'pirate' || n === 'Pirate') { // everybody's enemy
     const near = world.nearestPort?.(world.playerPos?.x ?? e.x, world.playerPos?.z ?? e.z, 1400)?.port.owner;
-    for (const c of CROWNS) world.addReputation(c, c === near ? 4 : 1); return out;
+    for (const c of CROWNS) world.addReputation(c, c === near ? 4 : 1); serve(world, near, 1.5, 'hunted pirates'); return out;
   }
   if (!CROWNS.includes(n) || e.kind === 'nemesis') return out;
   if (letter === n) { world.flags.letterOfMarque = null; world.addReputation(n, -15); out.push(`${say(n)} tears up your letter of marque.`); }
   const lawful = letter && letter !== n && factionsAtWar(world, letter, n);
   world.addReputation(n, -(navy ? 9 : e.special ? 8 : 6) * (lawful ? 0.5 : 1));
   for (const c of CROWNS) if (c !== n && factionsAtWar(world, c, n)) world.addReputation(c, (navy ? 5 : 3) + (c === letter ? 2 : 0));
-  if (lawful) { const pay = Math.round((cls?.price ?? 2000) * (navy ? 0.12 : 0.07) / 10) * 10; world.player.gold += pay; out.push(`Prize court: ${say(letter)} pays ${pay} gold for a lawful capture.`); }
+  for (const c of CROWNS) if (c !== n && factionsAtWar(world, c, n) && (c === letter || c === world.player.nation)) serve(world, c, (navy ? 4 : 2) * (c === letter ? 1.25 : 1), 'took her enemies\u2019 ships');
+  const flag = letter && letter !== n ? letter : world.player.nation !== n ? world.player.nation : null; if (flag) grieve(world, n, flag, navy ? 9 : 5, `the taking of ${e.name || 'a ship'}`, true); // whoever's paper he carries will be blamed for it
+  if (lawful) { const pay = Math.round((cls?.price ?? 2000) * (navy ? 0.12 : 0.07) * (1 + favour(world, letter).prize) / 10) * 10; world.player.gold += pay; out.push(`Prize court: ${say(letter)} pays ${pay} gold for a lawful capture.`); }
   else if (world.reputation(n) < OUTLAW && !world.flags[`outlaw_${n}`]) { world.flags[`outlaw_${n}`] = true; out.push(`${say(n)} has put a price on your head. Her ports are closed to you.`); }
   return out;
 }
@@ -54,11 +58,12 @@ export function blockadeTick(world, days) {
   }
   if (shut.length >= 3 || !wars.length || rng.next() > 0.05 * days) return;
   const [a, b] = wars[Math.floor(rng.next() * wars.length)], flip = rng.next() < 0.5, by = flip ? a : b, p = randomPort(world, flip ? b : a);
-  if (p && !p.blockade) startBlockade(world, p, by);
+  const green = (world.player.stats?.questsDone || 0) < 4 && (p?.id === world.flags.atPort || p?.id === world.homePort || world.quests?.active?.some((q) => q.dest === p?.id)); // not across a beginner's first errands
+  if (p && !p.blockade && !green) startBlockade(world, p, by);
 }
 
 export function startBlockade(world, port, by) {
-  port.blockade = by; port.squadron = 2; world.events.emit('policy', { portId: port.id, text: `${say(by)} has blockaded ${port.name}. Nothing goes in, and prices are climbing.` });
+  port.blockade = by; port.squadron = 2; grieve(world, port.owner, by, 6, `the blockade of ${port.name}`); world.events.emit('policy', { portId: port.id, text: `${say(by)} has blockaded ${port.name}. Nothing goes in, and prices are climbing.` });
   world.log(`${say(by)} blockades ${port.name}.`, 'politics');
 }
 
@@ -66,7 +71,7 @@ const clear = (world, port) => { for (const e of world.entities) if (e.station =
 
 function lift(world, e, out) {
   const p = world.ports[e.station]; if (!p?.blockade) return; p.squadron = Math.max(0, (p.squadron ?? 1) - 1); if (p.squadron) return;
-  p.blockade = false; world.addReputation(p.owner, 12); world.player.gold += 1500; world.awardFame(2, `Broke the blockade of ${p.name}`, 'blockade'); out.push(`The blockade of ${p.name} is broken. The governor sends 1,500 gold and a good deal of wine.`); world.log(`You broke the blockade of ${p.name}.`, 'politics');
+  p.blockade = false; world.addReputation(p.owner, 12); serve(world, p.owner, 9, 'broke a blockade'); world.player.gold += 1500; world.awardFame(2, `Broke the blockade of ${p.name}`, 'blockade'); out.push(`The blockade of ${p.name} is broken. The governor sends 1,500 gold and a good deal of wine.`); world.log(`You broke the blockade of ${p.name}.`, 'politics');
 }
 
 /** Put the blockading squadron on station once the player is near enough to meet it. */

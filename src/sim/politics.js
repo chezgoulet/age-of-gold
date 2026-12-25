@@ -7,6 +7,8 @@ import { clamp } from '../core/rng.js';
 import { NEMESES } from './content.js';
 import { portPosition, toOpenWater } from './geography.js';
 import { TIME, WORLD } from './config.js';
+import { grieve, overWhat, nextWar, heat, affairsTick } from './affairs.js';
+import { serve } from './honours.js';
 
 const EMPIRES = ['England', 'France', 'Spain', 'Netherlands'];
 /** Politics runs on its own quick clock: so many of its days go by in one night of the captain's. */
@@ -41,8 +43,8 @@ export function declareWar(world, a, b, { dated = false, text = null } = {}) {
   world.politics.wars.push([a, b]); if (dated) (world.politics.dated ||= []).push(pair(a, b));
   world.politics.tension = clamp(world.politics.tension + 0.2, 0, 1);
   world.politics.warHistory.push({ day: world.time.totalDays, year: world.time.year, a, b, action: 'war' });
-  world.events.emit('worldEvent', { text: text || `${TheNation(a)} and ${theNation(b)} are at war. Every flag is a question now.`, kind: 'war' });
-  world.log(text || `${a} declares war on ${b}.`, 'politics');
+  world.events.emit('worldEvent', { text: text || `${TheNation(a)} and ${theNation(b)} are at war${overWhat(world, a, b)}. Every flag is a question now.`, kind: 'war' });
+  world.log(text || `${a} declares war on ${b}${overWhat(world, a, b)}.`, 'politics'); grieve(world, a, b, 25);
   return true;
 }
 
@@ -61,7 +63,7 @@ export function makePeace(world, a, b, { text = null } = {}) {
   world.politics.tension = clamp(world.politics.tension - 0.15, 0, 1); world.politics.dated = (world.politics.dated || []).filter((k) => k !== pair(a, b));
   world.politics.warHistory.push({ day: world.time.totalDays, year: world.time.year, a, b, action: 'peace' });
   world.events.emit('worldEvent', { text: text || `${TheNation(a)} and ${theNation(b)} have made peace.` });
-  world.log(text || `${a} and ${b} make peace.`, 'politics'); handBack(world, a, b);
+  world.log(text || `${a} and ${b} make peace.`, 'politics'); handBack(world, a, b); grieve(world, a, b, -45);
   return true;
 }
 
@@ -77,10 +79,10 @@ export function politicsTick(world, days = 1) {
   p.tension = clamp(p.tension + rng.gauss(0, 0.03) * days, 0, 1);
 
   // War and peace. The great wars keep the dates in history.js; this is the quarrelling in between.
-  if (rng.next() < 0.009 * night * (0.6 + p.tension)) {
-    const a = EMPIRES[Math.floor(rng.next() * EMPIRES.length)];
-    const b = EMPIRES.filter((n) => n !== a)[Math.floor(rng.next() * (EMPIRES.length - 1))];
-    if (!factionsAtWar(world, a, b) && p.wars.length < 2 && !world.entities.some((e) => e.alive && e.kind === 'war_declaration')) {
+  affairsTick(world, night);
+  if (rng.next() < 0.009 * night * (0.6 + p.tension) * heat(world)) {
+    const [a, b] = nextWar(world) || []; // the sorest quarrel breaks first
+    if (a && !factionsAtWar(world, a, b) && p.wars.length < 2 && !world.entities.some((e) => e.alive && e.kind === 'war_declaration')) {
       // War waits on the ship that carries it: stop her, and it never comes.
       const goal = randomPort(world, b);
       if (!goal || !spawnSpecial(world, 'war_declaration', a, null, { goal, foe: b, force: true })) declareWar(world, a, b);
@@ -198,6 +200,7 @@ export function capturePort(world, portId, newOwner, { player = false, note = ''
   if (!quiet) world.events.emit('worldEvent', {
     text: `${port.name} has fallen to ${newOwner}.`, kind: 'capture', portId, owner: newOwner, old,
   });
+  if (EMPIRES.includes(old)) grieve(world, old, newOwner, 22, `the loss of ${port.name}`, player); if (player) serve(world, newOwner, 12 + port.defense * 2, `took ${port.name}`);
   if (!quiet) world.log(`${port.name} changes hands: ${old} → ${newOwner}.`, 'politics');
   if (player) {
     world.player.stats.portsTaken++;

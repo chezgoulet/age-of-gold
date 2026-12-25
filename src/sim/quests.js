@@ -1,6 +1,8 @@
 // Quests: a persistent generated contract board (30+ live contracts at world
 // creation), governor missions shaped by live simulation state, and event-driven
 // progress hooks used by combat, stealth, trade, treasure and conquest.
+import { serve } from './honours.js';
+import { envoyLanded } from './affairs.js';
 import { haul, seasonWind } from './trades.js';
 import { contrabandAt } from './economy.js';
 import { clamp } from '../core/rng.js';
@@ -200,6 +202,7 @@ export function completeQuest(world, questId, { silent = false } = {}) {
   world.player.stats.goldEarned += q.reward.gold;
   world.player.stats.questsDone++;
   world.awardFame(q.reward.fame || 2, `Completed: ${q.title}`, 'quest');
+  if (q.envoy) q.told = envoyLanded(world, q); else serve(world, world.ports[q.origin]?.owner, ['conquest', 'hunt', 'bounty', 'intercept', 'escort'].includes(q.type) ? 4 : 1.5, 'ran her errands');
   if (q.reward.item) {
     world.player.items[q.reward.item] = (world.player.items[q.reward.item] || 0) + 1;
   }
@@ -265,7 +268,7 @@ export function notifyQuest(world, type, data = {}) {
 
 /** There is always somebody in a harbour with a letter or a cousin to send. */
 export function localErrand(world, portId, { nearest = false } = {}) {
-  const log = world.quests, port = world.ports[portId], open = (p) => p && p.id !== portId && !world.unwelcome(p), mine = (q) => q.type === 'delivery' && q.origin === portId && open(world.ports[q.dest]); if (!port || !['port', 'haven'].includes(port.type)) return null;
+  const log = world.quests, port = world.ports[portId], open = (p) => p && p.id !== portId && !world.unwelcome(p) && !(p.blockade && world.isHostile(p.blockade, world.player.nation)), mine = (q) => q.type === 'delivery' && q.origin === portId && open(world.ports[q.dest]); if (!port || !['port', 'haven'].includes(port.type)) return null;
   const here = portPosition(port), wind = seasonWind(world.time.day), far = (p) => haul(here, portPosition(p), wind), green = (world.player.stats.questsDone || 0) < 3; // a new captain is found something with the wind behind it
   const had = [...log.available, ...log.active].filter(mine).sort((a, b) => far(world.ports[a.dest]) - far(world.ports[b.dest]))[0]; if (had && !nearest && !(green && far(world.ports[had.dest]) > 2600 && !log.active.includes(had) && !had.local)) { const i = log.available.indexOf(had); if (i > 4) log.available.unshift(...log.available.splice(i, 1)); return had; }
   const by = (l) => l.filter(open).sort((a, b) => far(a) - far(b)).slice(0, 5), all = Object.values(world.ports);

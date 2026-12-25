@@ -84,7 +84,7 @@ export class DuelState {
     e.stamina = clamp(e.stamina + 6 * dt, 0, e.maxStamina);
     e.taunted = Math.max(0, e.taunted - dt);
 
-    if (!e.attackQueued && e.stagger <= 0) {
+    if ((this.coach ? this.coach.drive(dt) : true) && !e.attackQueued && e.stagger <= 0) {
       e.actionTimer -= dt;
       e.guardTimer -= dt;
       if (e.guardTimer <= 0) {
@@ -220,7 +220,7 @@ export class DuelState {
     // A swordsman worth his pay sees it coming, the more so if you repeat yourself.
     if (e.guard !== stance && e.guardBroken <= 0 && e.stagger <= 0 && !e.attackQueued && e.stamina > 8) {
       const read = clamp(0.06 + e.skill * 0.045 * (0.6 + this.difficulty * 0.4) + (again ? 0.18 : 0) - (this.player.skill - 5) * 0.03, 0.04, 0.82);
-      if (this.rng.next() < read) { e.guard = e.stance = stance; e.guardTimer = Math.max(e.guardTimer, 0.5); }
+      if ((!this.coach || this.coach.step.id === 'bout') && this.rng.next() < read) { e.guard = e.stance = stance; e.guardTimer = Math.max(e.guardTimer, 0.5); }
     }
     const blocked = e.guard === stance && e.guardBroken <= 0 && e.stagger <= 0 && e.attackQueued === false;
     let damage = 0;

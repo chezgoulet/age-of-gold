@@ -9,6 +9,8 @@ import { adjustMorale } from './crew.js';
 import { debtTick } from './economy.js';
 import { forestall } from './history.js';
 import { unsettled, sendSettlers, factorAt } from './settlements.js';
+import { favour, serve } from './honours.js';
+import { grieve } from './affairs.js';
 
 const EMPIRES = ['England', 'France', 'Spain', 'Netherlands'];
 export const isLoose = (st) => !!st && (!st.defeated || !!st.atLarge);
@@ -87,26 +89,29 @@ export function raidTarget(world, port) {
   return Object.values(world.ports).filter((p) => p.isPort && p.owner !== port.owner && EMPIRES.includes(p.owner)).sort((a, b) => d(a) - d(b) - (factionsAtWar(world, port.owner, a.owner) ? 900 : 0) + (factionsAtWar(world, port.owner, b.owner) ? 900 : 0))[0] || null;
 }
 
+/** What a council asks of this captain: less money, and less proof of friendship, as his rank rises. */
+export function petitionTerms(world, port, kind) { const c = PETITIONS[kind], f = favour(world, crownAt(world, port)); return c && { gold: Math.round(c.gold * (1 - f.council) / 50) * 50, rep: Math.max(0, c.rep - f.trust) }; }
+
 export function petition(world, port, kind) {
-  const c = PETITIONS[kind], crown = crownAt(world, port); if (!c || !crown || (crown !== port.owner && kind !== 'colony')) return { ok: false, reason: 'There is no council here to ask.' };
+  const c = petitionTerms(world, port, kind), crown = crownAt(world, port); if (!c || !crown || (crown !== port.owner && kind !== 'colony')) return { ok: false, reason: 'There is no council here to ask.' };
   if (world.reputation(crown) < c.rep) return { ok: false, reason: `${TheNation(crown)} does not trust you enough for that.` };
   if (world.player.gold < c.gold) return { ok: false, reason: 'The council would like to see the money first.' };
   const elsewhere = () => { for (let i = 0; i < 12; i++) { const p = randomPort(world, port.owner); if (p && p.id !== port.id) return p; } return null; };
   let e = null, text = '';
   if (kind === 'colony') { const goal = unsettled(world, port)[0]; if (goal) { e = sendSettlers(world, goal, crown, { sponsored: true }); text = `Your name is at the head of the subscription. A shipload of settlers will come out from home for ${goal.name}. See that it gets there.`; } }
-  else if (kind === 'raid') { const goal = raidTarget(world, port); if (goal) { e = spawnSpecial(world, 'pirate', port.owner, port, { goal, force: true }); text = `Privateers warp out for ${goal.name} under no flag at all.`; } }
+  else if (kind === 'raid') { const goal = raidTarget(world, port); if (goal) { e = spawnSpecial(world, 'pirate', port.owner, port, { goal, force: true }); text = `Privateers warp out for ${goal.name} under no flag at all.`; grieve(world, goal.owner, port.owner, 14, `the raid on ${goal.name}`, true); } }
   else if (kind === 'war') { const foe = rivalOf(world, port), goal = foe && randomPort(world, foe); if (goal) { e = spawnSpecial(world, 'war_declaration', port.owner, port, { goal, foe, force: true }); text = `A sealed paper leaves for ${goal.name}. When it arrives, ${theNation(port.owner)} and ${theNation(foe)} are at war.`; } }
   else { const from = elsewhere(); if (from) { e = spawnSpecial(world, kind === 'troops' ? 'troops' : 'immigrant', port.owner, from, { goal: port, force: true }); text = `${kind === 'troops' ? 'A transport' : 'A shipload of settlers'} will sail from ${from.name}. See that it gets here.`; } }
   if (!e) return { ok: false, reason: 'No ship can be found for it this month.' };
-  world.player.gold -= c.gold; e.sponsored = true; world.log(text, 'politics'); return { ok: true, text, entity: e };
+  world.player.gold -= c.gold; e.sponsored = true; if (kind !== 'war' && kind !== 'raid') e.patron = crown; world.log(text, 'politics'); return { ok: true, text, entity: e };
 }
 
 /** The player has stopped a special ship: the news it carried dies with it. */
 export function intercepted(world, e) {
   if (!e?.special) return null; const goal = world.ports[e.goalPort], mine = forestall(world, e); if (mine) return mine;
-  if (e.kind === 'war_declaration') { world.politics.tension = Math.max(0, world.politics.tension - 0.1); world.awardFame(2, 'Stopped a war', 'fate'); const t = `The dispatch bag goes overboard. ${e.nation} and ${e.foe || 'its rival'} stay at peace, and never learn why.`; world.log(t, 'politics'); return t; }
+  if (e.kind === 'war_declaration') { world.politics.tension = Math.max(0, world.politics.tension - 0.1); grieve(world, e.nation, e.foe, -18); world.awardFame(2, 'Stopped a war', 'fate'); const t = `The dispatch bag goes overboard. ${e.nation} and ${e.foe || 'its rival'} stay at peace, and never learn why.`; world.log(t, 'politics'); return t; }
   const t = { pirate: `The raid on ${goal?.name} is broken before it began.`, troops: `${goal?.name} will wait a long time for its garrison.`, immigrant: `${goal?.name} will not see its settlers.`, governor: `${goal?.name} has no new governor, and a good many questions.` }[e.kind];
-  if (e.kind === 'pirate' && goal) { world.addReputation(goal.owner, 6); world.awardFame(1, `Saved ${goal.name}`, 'fate'); } if (t) world.log(t, 'politics'); return t || null;
+  if (e.kind === 'pirate' && goal) { world.addReputation(goal.owner, 6); serve(world, goal.owner, 4, 'saved a town'); world.awardFame(1, `Saved ${goal.name}`, 'fate'); } if (t) world.log(t, 'politics'); return t || null;
 }
 
 /** The flagship is gone: take over the soundest ship left, with whoever can swim to her. Null when there is none. */

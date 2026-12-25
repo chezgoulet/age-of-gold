@@ -9,7 +9,7 @@ import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
 import { storied, factorAt, unsettled, unwelcome } from '../sim/settlements.js';
 import { warningFor } from '../sim/history.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
-import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
+import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, petitionTerms } from '../sim/fates.js';
 import { keysHTML, padHTML } from './keys.js';
 import { drawChart, coastline } from './chart.js';
 import { landMask, tinted, MASK } from './landmask.js';
@@ -33,6 +33,9 @@ import { portPosition, cityPosition } from '../sim/geography.js';
 import { pageOpened, promptRead } from './reader.js';
 import { modsHTML } from './mods.js';
 import { legendsHTML } from './legends.js';
+import { crownsHTML, envoyRows, honourHTML } from './crowns.js';
+import { cueFor } from '../sim/fencing.js';
+import { handPrice } from '../sim/crew.js';
 import { weaponStockFor, weaponSummaryText, weaponLoadout, RARITY_LABEL, slotForItem, allWeapons } from '../sim/weapons.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -363,7 +366,7 @@ export class UI {
       box.id = 'tutorial-box';
       document.body.appendChild(box);
     }
-    box.classList.toggle('over', !this.overlay.classList.contains('hidden')); box.classList.toggle('chart', this.currentPanel === 'map'); const tut = html;
+    box.classList.toggle('over', !this.overlay.classList.contains('hidden')); box.classList.toggle('chart', this.currentPanel === 'map'); box.classList.toggle('fence', html.includes('qm-pips')); const tut = html;
     if (box._lastHtml === tut) return;
     box._lastHtml = tut;
     box.innerHTML = tut;
@@ -635,11 +638,12 @@ export class UI {
           <p class="muted">${crew.crew}/${crew.max} hands${world.ship.wounded >= 1 ? ` · ${Math.round(world.ship.wounded)} in the sick berth` : ''} · wage ${crew.wages}g/month · food ${crew.food}t (${crew.foodDays} days)</p>
           <p class="muted">${port.recruits == null || port.recruits >= 1 ? `${Math.floor(port.recruits ?? 20)} seamen in the room want a berth.` : 'Every seaman in the room has a berth already. Come back in a week or two.'}</p>
           ${this.actions([
-            { action: 'hire-crew', value: '5', label: `Hire 5 hands (${5 * (30 + (port.wealth ?? 2) * 12)}g)` },
+            { action: 'hire-crew', value: '5', label: `Hire 5 hands (${5 * handPrice(world, port)}g)` },
             { action: 'hire-crew', value: '20', label: 'Hire 20 hands' },
             { action: 'buy-round', label: 'Buy a round (120g) · +10 morale' },
             ...(shareDue(world.ship) > 0 ? [{ action: 'share-plunder', label: `Share out the plunder (${fmt(shareDue(world.ship))}g)` }] : []),
             ...this.victualActions(world, port),
+            { action: 'practise', label: world.flags.fencing?.over ? 'Practise with the sword again' : 'Learn to use a sword' },
             { action: 'rest-tavern', label: 'Rest until dawn' },
             { action: 'lay-up-ask', label: 'Lay up ashore for a season' },
           ])}
@@ -718,6 +722,7 @@ export class UI {
           <div>
             ${captiveOffers(world, port).map((o) => `<div class="list-row"><div><strong>${esc(o.name)}, in your hold</strong><span>${o.fate === 'ransomed' ? `His friends will pay ${fmt(o.gold)} gold for him.` : 'This court would dearly like to try him.'}</span></div><button class="btn small" data-action="fate" data-value="${o.id}:${o.fate}">${o.fate === 'ransomed' ? 'Ransom' : 'Hand over'}</button></div>`).join('')}
             ${warning ? `<div class="list-row"><div><strong>Tell what you have heard</strong><span>Somebody is coming for ${esc(port.name)}, and nobody here knows it.</span></div><button class="btn small primary" data-action="warn-port">Speak</button></div>` : ''}
+            ${['Native', 'Pirate'].includes(port.owner) || folk ? '' : honourHTML(world, port, game._honour)}
             ${this.askHTML(world, port, 'governor')}
             ${factor && port.owner !== factor ? this.factorHTML(world, port, factor) : ''}
             <h3>Missions</h3>
@@ -780,12 +785,12 @@ export class UI {
     this.modeHud.innerHTML = `
       <div class="dance-wrap">
         <div class="dance-head">
-          <div><span class="label">${esc(dance.dance.name)}, ${dance.movement} of 3</span><strong>${esc(dance.daughter.name)}</strong></div>
+          <div><span class="label">${dance.teaching ? 'A turn before the music' : `${esc(dance.dance.name)}, ${dance.movement} of 3`}</span><strong>${esc(dance.daughter.name)}</strong></div>
           <div class="grace"><span class="label">Grace</span><div class="bar"><div id="dance-grace"></div></div></div>
           <div class="grace fond"><span class="label">Her regard</span><div class="bar"><div id="dance-fond"></div></div></div>
         </div>
         <div class="staff" id="dance-staff"><i></i><i></i><i></i><i></i><i></i><div class="ring" id="dance-ring"></div><div class="judge" id="dance-judge"></div></div>
-        <p class="dance-hint">${dance.movement === 1 ? 'Step as each note meets the ring. <b>Hold down</b> a long note to turn her. <kbd>Space</kbd> when she looks at you.' : '&nbsp;'}</p>
+        <p class="dance-hint">${dance.teaching ? '&nbsp;' : dance.movement === 1 ? 'Step as each note meets the ring. <b>Hold down</b> a long note to turn her. <kbd>Space</kbd> when she looks at you.' : '&nbsp;'}</p>
       </div>`;
     this._danceNotes = new Map(); this._staff = this.modeHud.querySelector('#dance-staff'); this._ring = this.modeHud.querySelector('#dance-ring');
   }
@@ -798,6 +803,11 @@ export class UI {
       if (!el) { el = document.createElement('div'); el.className = `step ${n.dir}${n.hold ? ' long' : ''}`; el.innerHTML = `${n.hold ? `<u style="width:${tail}px"></u>` : ''}<b>${{ up: '\u25B2', down: '\u25BC', left: '\u25C0', right: '\u25B6', look: '\u2665' }[n.dir]}</b>`; this._staff.appendChild(el); this._danceNotes.set(n, el); }
       el.style.transform = `translate(${held ? X0 : x}px,-50%)`; if (held) el.firstChild.style.width = `${Math.max(0, (n.time + n.hold - dance.time) * PX)}px`;
       el.classList.toggle('held', held); el.classList.toggle('miss', n.result === 'miss');
+    }
+    if (dance.teaching) {
+      const n = dance.lesson, k = n ? `${n.dir}${n.hold ? dance.holding ? 'on' : 'long' : ''}` : 'end', p = this.modeHud.querySelector('.dance-hint'); if (p && p.dataset.k !== k) { p.dataset.k = k; p.classList.add('teach-step');
+        const key = { left: '<kbd>A</kbd>', right: '<kbd>D</kbd>', up: '<kbd>W</kbd>', down: '<kbd>S</kbd>' }[n?.dir];
+        p.innerHTML = !n ? '\u201CYou will do, Captain. Listen for the tune, and step on it.\u201D' : n.dir === 'look' ? '\u201CAnd look at me.\u201D <kbd>Space</kbd> when the heart meets the ring.' : n.hold ? dance.holding ? '\u201CRound I go. Keep hold.\u201D' : `\u201CTurn me.\u201D Hold down ${key} until the long note has gone by.` : { left: `\u201CTo the left. I will wait.\u201D ${key} when the arrow meets the ring.`, right: `\u201CNow the right.\u201D ${key}`, up: `\u201CThen forward to me.\u201D ${key}`, down: `\u201CAnd back. My foot, Captain.\u201D ${key}` }[n.dir]; }
     }
     const set = (id, v) => { const e = this.modeHud.querySelector(id); if (e) e.style.width = `${v}%`; }; set('#dance-grace', dance.grace); set('#dance-fond', dance.affection);
     this._ring.style.setProperty('--beat', Math.max(0, 1 - ((dance.time - 2.2) / dance.spb % 1 + 1) % 1 * 2.5));
@@ -856,8 +866,9 @@ export class UI {
       </div>
       ${this.guardRose()}
       <div id="deck-fight" class="deck-fight hidden"></div>
+      <div id="duel-cue" class="hidden"></div>
       <div class="duel-keys">
-        <span><kbd>WASD</kbd> or mouse: guard</span><span><kbd>Space</kbd> or click: strike there</span><span><kbd>H</kbd> or right click: parry on that line</span><span><kbd>V</kbd> dodge</span><span><kbd>N</kbd> feint</span><span><kbd>B</kbd> kick</span><span><kbd>P</kbd> pistol</span>${duel.player.crate ? '<span><kbd>G</kbd> crate</span>' : ''}${duel.player.rope ? '<span><kbd>Y</kbd> swing</span>' : ''}<span><kbd>T</kbd> taunt</span>
+        ${duel.coach ? '' : `<span><kbd>WASD</kbd> or mouse: guard</span><span><kbd>Space</kbd> or click: strike there</span><span><kbd>H</kbd> or right click: parry on that line</span><span><kbd>V</kbd> dodge</span>${duel.novice ? '<span><kbd>P</kbd> pistol</span>' : `<span><kbd>N</kbd> feint</span><span><kbd>B</kbd> kick</span><span><kbd>P</kbd> pistol</span>${duel.player.crate ? '<span><kbd>G</kbd> crate</span>' : ''}${duel.player.rope ? '<span><kbd>Y</kbd> swing</span>' : ''}<span><kbd>T</kbd> taunt</span>`}`}
       </div>`;
   }
   /** Five lines of attack drawn round the enemy: your guard in gold, his in white, his blow in red. */
@@ -875,6 +886,8 @@ export class UI {
         g.setAttribute('class', `${duel.player.guard === s ? 'g-mine' : ''} ${!open && !e.attackQueued && e.guard === s ? 'g-his' : ''} ${his || raid ? 'g-blow' : ''} ${his && e.heavy ? 'g-heavy' : ''} ${raid ? 'g-raid' : ''} ${(his || raid) && (1 - u) * (his ? e.windupMax : r.max) < 0.34 ? 'g-now' : ''}`); g.style.setProperty('--u', (0.3 + 0.7 * u).toFixed(2)); }
       rose.classList.toggle('open', open); rose.classList.toggle('parrying', duel.player.parryTimer > 0);
     }
+    const cue = document.getElementById('duel-cue');
+    if (cue) { const c = duel.novice && (!duel.coach || duel.coach.step.id === 'bout') && anchor ? cueFor(duel) : null, k = c ? `${c.key}|${c.word}` : ''; cue.classList.toggle('hidden', !c); if (anchor) { cue.style.left = `${anchor.x}%`; cue.style.top = `calc(${anchor.y}% + min(172px, 17vh))`; } if (cue.dataset.k !== k) { cue.dataset.k = k; cue.innerHTML = c ? `${c.key ? `<kbd>${c.key}</kbd> ` : ''}${c.word}` : ''; } }
     const df = document.getElementById('deck-fight');
     if (df) { df.classList.toggle('hidden', !board); if (board) {
       const [a, b] = board.fight.report(), key = `${a.men}|${a.word}|${b.men}|${b.word}|${board.fight.order}`; const share = Math.round(100 * (a.nerve + 6) / (a.nerve + b.nerve + 12));
@@ -979,7 +992,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
 
   logbook(world, tab = 'journal') {
     const p = world.player;
-    const tabs = ['journal', 'family', 'quests', 'trails', 'crew', 'skills', 'hold', 'relations', 'tales', 'legacy', 'lessons'];
+    const tabs = ['journal', 'family', 'quests', 'crowns', 'trails', 'crew', 'skills', 'hold', 'relations', 'tales', 'legacy', 'lessons'];
     const content = {
       journal: `<div class="journal">${[...p.log].reverse().slice(0, 40).map((l) => `<p><span class="date">${l.day}/${l.year}</span> ${esc(l.text)}</p>`).join('') || '<p class="muted">Nothing yet worth writing down.</p>'}</div>`,
       quests: `<div class="quest-list">${world.quests.active.map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g · ${Math.max(0, Math.ceil(q.deadlineDay - world.time.totalDays))} weeks left</span></div>`).join('') || '<p class="muted">No active commissions.</p>'}
@@ -991,6 +1004,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       hold: this.holdHTML(world),
       relations: this.relationsHTML(world),
       lessons: lessonsHTML(world),
+      crowns: tab === 'crowns' ? crownsHTML(world) : '',
       tales: `<div class="journal"><p class="muted">${heardTales(world).length} of ${TALE_COUNT} tales of the Main gathered. Every settlement has one. Ask in the street or the tavern.</p>${heardTales(world).reverse().map((t) => `<p><strong>${esc(t.title)}</strong> <span class="date">${esc(world.ports[t.id]?.name || '')}</span><br>${esc(t.text)}</p>`).join('')}</div>`,
       legacy: `<div class="legacy">${HALL_OF_FAME.map((h) => `<div class="hall-row ${h.name === p.name ? 'you' : ''}"><span>${esc(h.name)}</span><span>${h.fame}</span><em>${esc(h.note)}</em></div>`).join('')}
         <div class="hall-row you"><span>${esc(p.name)}</span><span>${Math.round(p.fame)}</span><em>${fameTitle(p.fame)} · age ${p.age}</em></div></div>`,
@@ -1036,7 +1050,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
 
   /** A merchant's clerk with a crown's seal in his sea chest, where the crown has no town of its own. */
   factorHTML(world, port, crown) {
-    const c = PETITIONS.colony, goal = unsettled(world, port)[0], rep = world.reputation(crown), no = rep < c.rep ? `needs ${c.rep} reputation` : world.player.gold < c.gold ? 'you cannot pay' : '';
+    const c = petitionTerms(world, port, 'colony'), goal = unsettled(world, port)[0], rep = world.reputation(crown), no = rep < c.rep ? `needs ${c.rep} reputation` : world.player.gold < c.gold ? 'you cannot pay' : '';
     return `<h3>The factor</h3><p class="muted">${{ England: 'An English', France: 'A French', Netherlands: 'A Dutch', Spain: 'A Spanish' }[crown]} merchant keeps a room here, and in it a chest, and in the chest a seal.</p>${this.actions([{ action: 'request-letter', label: world.flags.letterOfMarque === crown ? 'You hold her letter of marque' : 'Request a letter of marque' }])}
       ${goal ? `<div class="list-row"><div><strong>Raise a colony at ${esc(goal.name)}</strong><span>${fmt(c.gold)} gold${no ? ` \u00b7 ${no}` : ''}</span></div><button class="btn small" data-action="council-raid" data-value="colony" ${no ? 'disabled' : ''}>Subscribe</button></div>` : ''}`;
   }
@@ -1045,7 +1059,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
     if (port.owner === 'Pirate') return '';
     const foe = rivalOf(world, port), goal = raidTarget(world, port), rep = world.reputation(port.owner);
     const rows = [goal && ['raid', `Send privateers against ${goal.name}`], ['troops', 'Bring troops to this garrison'], ['settlers', 'Bring settlers to this town'], foe && ['war', `Press for war with ${foe === 'Netherlands' ? 'the Netherlands' : foe}`], unsettled(world, port)[0] && ['colony', `Raise a colony at ${unsettled(world, port)[0].name}`]].filter(Boolean);
-    return `<h3>Before the council</h3>${rows.map(([id, label]) => { const c = PETITIONS[id], no = rep < c.rep ? `needs ${c.rep} reputation` : world.player.gold < c.gold ? 'you cannot pay' : ''; return `<div class="list-row"><div><strong>${esc(label)}</strong><span>${fmt(c.gold)} gold${no ? ` \u00b7 ${no}` : ''}</span></div><button class="btn small" data-action="council-raid" data-value="${id}" ${no ? 'disabled' : ''}>Propose</button></div>`; }).join('')}`;
+    return `<h3>Before the council</h3>${envoyRows(world, port)}${rows.map(([id, label]) => { const c = petitionTerms(world, port, id), no = rep < c.rep ? `needs ${c.rep} reputation` : world.player.gold < c.gold ? 'you cannot pay' : ''; return `<div class="list-row"><div><strong>${esc(label)}</strong><span>${fmt(c.gold)} gold${no ? ` \u00b7 ${no}` : ''}</span></div><button class="btn small" data-action="council-raid" data-value="${id}" ${no ? 'disabled' : ''}>Propose</button></div>`; }).join('')}`;
   }
 
   crewHTML(world) {
@@ -1085,7 +1099,6 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       return `<div class="rel-row"><strong>${esc(d?.name || id)}</strong><span>${esc(d?.personality || '')} · ${esc(d?.likes || '')}</span><div class="bar"><div class="fill" style="width:${Math.round(r.affection)}%;background:#b06a7a"></div></div><span>${Math.round(r.affection)}/100</span></div>`;
     });
     return `<div class="relations">${rows.join('') || '<p class="muted">You have not met anyone worth remembering.</p>'}
-      <h3>Nations</h3>${['England', 'France', 'Spain', 'Netherlands'].map((n) => `<p>${n}: ${Math.round(world.reputation(n))} ${world.isHostile(n, world.player.nation) ? '· at war' : '· at peace'}</p>`).join('')}
       </div>`;
   }
 
@@ -1094,7 +1107,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       ${this.panelHeader('The Chart Table', 'Ports, politics, rumours and the places that are not on any map.')}
       <div class="map-wrap"><canvas id="worldmap" width="1650" height="1188" aria-label="Caribbean chart"></canvas>
       <div class="map-legend">${['England', 'France', 'Spain', 'Netherlands', 'Pirate', 'Native'].map((n) => `<span><i style="background:${NATION_FLAG_LOCAL[n]}"></i>${n}</span>`).join('')}</div></div>
-      <div class="actions"><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'map', className: 'map-screen', closeable: true });
+      <div class="actions"><button class="btn" data-action="open-crowns">Affairs of the crowns</button><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'map', className: 'map-screen', closeable: true });
   }
 
   drawWorldMap(canvas, world) { drawChart(canvas, world); }

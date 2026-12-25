@@ -632,3 +632,13 @@ html[data-reduce-motion=true] #overlay.inroom{animation:none}
 @media(max-width:900px){.posts{grid-template-columns:1fr}}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .legend-card .says{font-style:italic;margin:.25em 0}.legend-card .btn{margin:.2em .4em .2em 0}
+
+/* ---------- Learning the sword, and the state of the crowns ---------- */
+#duel-cue{position:absolute;transform:translate(-50%,0);padding:7px 18px;border-radius:6px;background:rgba(10,22,31,.84);border:1px solid rgba(232,194,106,.5);color:#f6ecd2;font-family:var(--serif);font-size:21px;white-space:nowrap;pointer-events:none}
+#duel-cue.hidden{display:none} #duel-cue kbd{font-size:16px;padding:2px 9px;margin-right:6px} .duel-keys:not(:has(span)){display:none}
+.qm-pips{display:flex;gap:7px;margin-top:9px} .qm-pips i{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--gold);box-sizing:border-box} .qm-pips i.did{background:var(--gold)}
+.crown-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-bottom:8px} .crown-card{border:1px solid var(--line);border-left:4px solid var(--flag);border-radius:5px;padding:9px 13px} .crown-card strong{font-family:var(--serif);font-size:16px;color:var(--parchment)} .crown-card p{margin:3px 0 5px;font-size:12.5px;color:#c3ccd2} .crown-card p.muted{font-size:11.5px;margin:5px 0 0}.crown-card .bad{color:#e88a7c;font-style:normal}
+.quarrel{display:grid;grid-template-columns:170px 1fr 100px;gap:2px 14px;align-items:center;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px;color:#c3ccd2} .quarrel b{font-size:12px;font-weight:600} .quarrel p{grid-column:1/-1;margin:0;font-size:12px} .quarrel .fill{background:#7f97a3} .quarrel.uneasy .fill{background:#d9a93a} .quarrel.bitter .fill{background:#e07a35} .quarrel.war .fill{background:#c8443c} .quarrel.war b{color:#e88a7c} .quarrel.bitter b{color:#eea56f}
+.chance{font-size:13.5px;line-height:1.45;color:#e6dcc3;padding-left:13px;border-left:2px solid rgba(232,194,106,.5);margin:0 0 8px} .honour{border:1px solid var(--gold);border-radius:6px;padding:10px 14px;margin:0 0 10px;background:rgba(232,194,106,.08)} .honour strong{font-family:var(--serif);font-size:16px;color:var(--gold)} .honour p{margin:4px 0 0;font-size:13px;color:#e6dcc3}
+#tutorial-box.fence{left:50%;top:auto;bottom:26px;transform:translateX(-50%);width:min(620px,92vw);padding:13px 20px} #tutorial-box.fence .qm-say{font-size:18px} #tutorial-box.fence .qm-how{font-size:14.5px} #tutorial-box.fence kbd{font-size:14px;padding:2px 8px}
+.dance-hint.teach-step{font-size:18px;font-family:var(--serif);color:#f6ecd2} .dance-hint.teach-step kbd{font-size:15px;padding:2px 9px}
