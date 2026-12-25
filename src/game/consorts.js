@@ -1,5 +1,6 @@
 // The rest of the fleet, in the water. Up to three prizes keep station on the
 // captain's bows, and in a fight they sail, shoot, get hurt and go down.
+import { ride } from '../sim/buoyancy.js';
 import { buildSimpleShip } from './scenes.js';
 import { SHIP_BY_ID } from '../sim/content.js';
 import { sailFoe, bears, reloadTime } from '../sim/seafight.js';
@@ -50,7 +51,7 @@ export class Consorts {
       if (battle && this.line.includes(e)) this.fight(e, v, battle, dt, shoal(e)); else keepStation(e, lead, i, dt, shoal(e));
       this.clearView(e, dt); this.fend(e, i, ships);
       const cls = SHIP_BY_ID.get(e.classId) || { draft: 1 }, t = performance.now() / 1000 + i * 3.1;
-      v.root.position.set(e.x, g.ocean.sampleHeight(e.x, e.z) - (cls.draft || 1) * 0.1, e.z); v.root.rotation.set(Math.sin(t * 0.8) * 0.03, e.heading, Math.sin(t * 0.6) * 0.04, 'YXZ');
+      ride(v, cls, e, dt, g.ocean, w.weather, body.sailState === 0 && !battle ? 0 : 0.85);
       v.update?.(dt, { time: t, sailState: body.sailState === 0 && !battle ? 0 : 2, windDir: w.weather.windDir, windSpeed: w.weather.windSpeed });
       g.naval.wounds(v, e.hull / Math.max(1, e.hullMax), dt); v.setSailDamage?.(e.sails ?? 1);
     });

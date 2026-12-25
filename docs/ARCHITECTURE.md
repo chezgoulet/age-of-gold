@@ -78,7 +78,7 @@ core simulation uses explicit arrays for predictable save/load.
   fog colour from the same solar model.
 * **`render/ship.js`** — lofts hull rings from each class's length/beam/draft,
   adds masts, yards, sails, rigging, guns, castle, lantern, flag and crew; plus
-  `ShipBody` buoyancy/wind/rudder physics and `pointOfSail` scoring.
+  `ShipBody` wind/rudder physics (floating is `sim/buoyancy.js`) and `pointOfSail` scoring.
 * **`render/materials.js`** — `Mat`, a PBRMaterial subclass with
   StandardMaterial-compatible property aliases, and a procedurally generated
   six-face sky cube for image-based lighting. All ships, buildings, terrain,

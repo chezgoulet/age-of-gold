@@ -2,6 +2,7 @@
 // ship body and every gameplay mode (sailing, naval battle, boarding, deck duel,
 // port exploration, market/tavern/shipwright/governor, courtship dance, stealth,
 // land battle, treasure digging, lost cities, retirement and dynasty).
+import { ride } from '../sim/buoyancy.js';
 import { prisonerIn, describePrisoner, deliverPrisoner, papersIn, readPapers, villainNews } from '../sim/raids.js';
 import {
   Vector3, Matrix, Plane, Color3, MeshBuilder, StandardMaterial, Ray,
@@ -1470,9 +1471,7 @@ export class Game {
         this.aiVisuals.set(e.id, vis);
       }
       const cls = SHIP_BY_ID.get(e.shipClass) || { draft: 1 };
-      const y = this.ocean.sampleHeight(e.x, e.z) - (cls.draft || 1) * 0.1;
-      vis.root.position.set(e.x, y, e.z);
-      vis.root.rotation.set(Math.sin(now * 0.8 + e.id) * 0.03, e.heading || 0, Math.sin(now * 0.6 + e.id) * 0.04, 'YXZ');
+      ride(vis, cls, e, dt, this.ocean, this.world.weather);
       vis.update?.(dt, { time: now + e.id, sailState: 2, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
     }
     for (const [id, vis] of this.aiVisuals) {

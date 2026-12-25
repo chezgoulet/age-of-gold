@@ -11,6 +11,7 @@ import {
 import { Mat, woodPlankTexture, woodGrainTexture, sailTexture, proceduralTexture } from './materials.js';
 import { SHIP_BY_ID } from '../sim/content.js';
 import { POINTS_OF_SAIL, pointOfSail } from '../sim/seafight.js';
+import { HullFloat, turnLean, windLean } from '../sim/buoyancy.js';
 import { buildPhotoShip, shipsReady } from './shipsPhoto.js';
 import { buildCanoe } from './canoe.js';
 import { clamp, damp } from '../core/rng.js';
@@ -756,8 +757,8 @@ export class ShipBody {
     this.speed = 0;
     this.y = 0;
     this.vy = 0;
-    this.heel = 0; this.heelV = 0;
-    this.pitch = 0; this.pitchV = 0;
+    this.heel = 0; this.pitch = 0;
+    this.float = new HullFloat(this.cls);
     this.rudder = 0;
     this.sailState = 2;
     this.ocean = ocean;
@@ -767,6 +768,7 @@ export class ShipBody {
 
   setClass(classId) {
     this.cls = SHIP_BY_ID.get(classId) || this.cls;
+    this.float.fit(this.cls);
   }
 
   update(dt, { wind, ocean = this.ocean, modifiers = {}, grounded = false } = {}) {
@@ -793,28 +795,11 @@ export class ShipBody {
     this.x += Math.sin(this.heading) * this.speed * dt;
     this.z += Math.cos(this.heading) * this.speed * dt;
 
-    // Buoyancy: sample four corners of the hull.
-    const L = cls.length, B = cls.beam;
-    const sin = Math.sin(this.heading), cos = Math.cos(this.heading);
-    const sample = (fwd, side) => {
-      const sx = this.x + sin * fwd + cos * side;
-      const sz = this.z + cos * fwd - sin * side;
-      return ocean ? ocean.sampleHeight(sx, sz) : Math.sin(sx * 0.02) * 0.5;
-    };
-    const hBow = sample(L * 0.4, 0), hStern = sample(-L * 0.4, 0);
-    const hPort = sample(0, -B * 0.5), hStar = sample(0, B * 0.5);
-    const avg = (hBow + hStern + hPort + hStar) / 4;
-    const targetY = avg - cls.draft * 0.12;
-    const k = 18, damping = 5.5;
-    this.vy += ((targetY - this.y) * k - this.vy * damping) * dt;
-    this.y += this.vy * dt;
-    this.y = damp(this.y, targetY, 12, dt);
-
-    const targetPitch = Math.atan2(hBow - hStern, L * 0.8) * 0.9;
-    const targetHeel = -Math.atan2(hStar - hPort, B) * 0.8 - this.rudder * this.speed * 0.012;
-    this.pitch = damp(this.pitch, targetPitch, 4.5, dt);
-    this.heel = damp(this.heel, clamp(targetHeel, -0.45, 0.45) + (sailPower * (wind?.speed || 10) * 0.0025), 3.2, dt);
-    return { pointOfSail: pos, targetY, heel: this.heel, pitch: this.pitch };
+    // The sea lifts her column by column; the wind and the helm lean on her (sim/buoyancy.js).
+    const f = this.float, sea = ocean ? (x, z) => ocean.sampleHeight(x, z) : () => 0;
+    f.update(dt, this.x, this.z, this.heading, sea, { lean: windLean(this.heading, windFrom, wind?.speed ?? 12, sailPower) + turnLean(this.rudder, this.speed), flood: 1 - clamp(this.hullPct ?? 1, 0, 1), list: this.holed || 1 });
+    this.y = f.y; this.vy = f.vy; this.heel = f.heel; this.pitch = f.pitch;
+    return { pointOfSail: pos, heel: this.heel, pitch: this.pitch };
   }
 
   applyTo(mesh, time = 0) {

@@ -46,7 +46,7 @@ export class SeaGuns {
   /** What the gunner would do now, for one gun. */
   layFrom(p, enemy, { steady = 0, high = 0, yaw = 0 }) {
     const g = this.g, hull = hullOf(SHIP_BY_ID.get(enemy.shipClass || enemy.classId)), l = lay(p, opposite(p, g.body, this.foeOf(enemy), hull), g.shotType || 'round', { lead: 0.6 + 0.4 * steady, high, own: this.own(), y0: p.y, hull });
-    return { yaw: l.yaw + yaw, elev: l.elev + this.swing * battery(g.body, enemy).side * -1 };
+    return { yaw: l.yaw + yaw, elev: l.elev + this.swing * battery(g.body, enemy).side };
   }
   draw(enemy, a) {
     const g = this.g, cls = g.body.cls, at = battery(g.body, enemy), hull = hullOf(SHIP_BY_ID.get(enemy.shipClass || enemy.classId)), steady = clamp(a.t / STEADY, 0, 1);

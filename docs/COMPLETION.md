@@ -27,7 +27,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 
 | Requirement | Status | Evidence |
 | --- | --- | --- |
-| Seamless FFT ocean, buoyancy, wind | ✅ | `render/ocean.js` 64² Phillips FFT + texture-displaced shader; `render/ship.js` samples the same height field; `tests/sim.test.js` covers wind/point-of-sail; screenshots `sail.png` |
+| Seamless FFT ocean, buoyancy, wind | ✅ | `render/ocean.js` 64² Phillips FFT + texture-displaced shader. `sim/buoyancy.js` cuts every hull, the player's and everyone else's, into columns lifted by the water they displace; wind, helm and flooding act on it as forces (`tests/buoyancy.test.js`). Ships moored in port still sway on a clock. |
 | One fully explorable port (Tortuga) with governor, tavern, shipwright, market | ✅ | `render/port.js` builds towns for all 54 settlements; `game/game.js` port mode + panels; `render/rooms.js` puts a lived-in room behind each panel (tavern, governor, market, shipwright, church, prison, native great house); e2e explores 7 ports across all styles; `port.png`, `market.png`, `governor.png` |
 | Recruitable crew, food/morale, one upgradeable Sloop | ✅ | `sim/crew.js`, `sim/economy.js`, shipwright upgrades; unit tests for spoilage/cooper/wages/hiring; e2e buys repairs and a specialist |
 | AI merchant to attack, seamless boarding and swordfight | ✅ | `sim/ai.js` merchant traffic, `sim/combat.js` broadside/boarding, `sim/duel.js` + 3D deck duel; e2e takes a prize; `battle.png`, `duel.png` |
@@ -52,7 +52,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Full item roster + ship upgrades | ✅ | 28 items: Balanced Sword, Brace of Pistols, Fine Clothes, moustache/monk disguises, violin/lute/drum, maps/fragments, artifacts, copper plating, cotton sails, bronze cannons, iron scuppers, triple hammocks |
 | 20 treasure maps, 12 fragment chains, 30+ side quests | ✅ | 20 hoards, found by charts sold in taverns, taken from captains or given with a contract; 36 fragments, each held where its clue says (harbour wall, dying man, keeper, priest, governor, harbour master), any set of three charting a city and giving its door's glyphs (`src/sim/clues.js`, `tests/trails.test.js`). Until December both could only be had by luck at a dance. 10 templates expanded to **40** live contracts |
 | Adaptive orchestral score + spatial audio | ✅ (user-accepted scope) | CC0 recordings placed in space for guns, blades, water, weather, crowds, animals and footsteps; an eight-mode score of period and original tunes on modelled instruments. No recorded orchestra or voices, as the user accepted |
-| Localisation-ready dialogue for named NPCs | ✅ | All UI strings externalised (EN complete, ES/FR core translations with English fallback); dialogue is text with captions. Voice acting accepted as out of scope by the user (`docs/AUDIO_DECISION.md`) |
+| Localisation-ready dialogue for named NPCs | ⚠️ partial | Dialogue is text with captions, much of it in JSON, but not all of it goes through the string table (see the audit). Voice acting accepted as out of scope by the user (`docs/AUDIO_DECISION.md`) |
 
 ## §6.2 Simulation completeness
 
@@ -163,7 +163,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Requirement | Status | Notes |
 | --- | --- | --- |
 | Remappable controls, gamepad, difficulty, subtitles, colourblind, screen-reader menus | ✅ | input bindings persisted, gamepad map, 3 difficulties, subtitle/caption flags, 4 palettes, ARIA labels and reduced motion |
-| Localisation pipeline, EN + 2 stubs | ✅ | `core/i18n.js` EN complete, ES/FR core strings, fallback, coverage helper |
+| Localisation pipeline, EN + 2 stubs | ⚠️ partial | `core/i18n.js` holds 108 core strings in EN, ES and FR with fallback. Most of the interface, and over 150 on-screen messages, are still written in English in the code. |
 | Data-driven mod support and documented API | ✅ | JSON content, `registerContent`, `docs/MODDING.md` |
 | Tutorial and codex | ✅ | contextual tutorial steps + 14-entry codex |
 | Photo mode, replay/theatre, stats/legacy | ✅ | photo mode, `sim/replay.js` + 3D Battle Theatre (recorded transforms/events, speed/pause, replay on the live ocean), replay persisted in saves, stats/legacy |
@@ -218,3 +218,13 @@ battle theatre with save persistence, mid-duel/boarding/storm saves, walkable
 lost cities, five playstyles that can each top the roll in simulated careers, and all
 endings. Everything in the vertical-slice milestone is implemented, playable
 and automated-tested.
+
+## Audit against GOAL.md, 2026-12-25
+
+Counted from the data and read in the code, not taken from the rows above.
+
+- **Met on a count:** all 40 listed ports (41 built), 6 villages, 4 missions, 3 havens, 4 lost cities, 34 ship classes, 4 nemeses, 8 legends, 20 governors' daughters, 4 family members, 20 treasures, 36 map fragments, 6 eras, 5 skill trees of 10 nodes. Every skill effect is read by some code.
+- **Found broken and mended:** buoyancy. Other captains' ships rocked on a sine wave, and the player's ship tilted against the slope of the sea.
+- **Partial:** localisation (above). Ships moored in port still sway on a clock.
+- **Not verified:** the ten-hour soak, Safari, a real gamepad, integrated graphics, balance by human playtest, frame spikes under 50 ms (rare longer ones are still seen).
+- **Not yet checked in depth:** whether each mode's consequences and each AI goal behave as §6.2, §6.3 and §6.5 describe, beyond the automated tests.
