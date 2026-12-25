@@ -922,6 +922,8 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const PROFILE_SIG = `${prof.owner}|${prof.wealth}|${prof.defense}|${prof.atWar ? 'w' : 'p'}|${prof.blockade ? 'b' : 'o'}|${Math.round(prof.unrest * 5)}|${prof.isHaven ? 'h' : ''}`;
   let t = 0;
   let lastNight = null;
+  // People and beasts are drawn by the scene, not under the town's root: hiding the town must hide them too.
+  root.onEnabledStateChangedObservable.add(() => { if (root.isEnabled()) return; throng?.hide(); fauna?.herd?.hide(); if (stage?.blades) { stage.blades.begin(); stage.blades.end(); } });
   const api = {
     buildTimings: timings,
     root, layout, island, flora, flags, throng, life, stage, fires: furniture.hearths.filter((h) => h.fire), seats: dressing.seats, layoutPoints: layout.points, npcs, crowd, guards, lights, fauna, boats,

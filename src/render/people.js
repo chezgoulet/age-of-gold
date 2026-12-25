@@ -719,5 +719,7 @@ export class Crowd {
 
   casters() { const out = []; for (const g of this.groups.values()) out.push(g.lods[0].mesh, g.lods[1].mesh, g.lods[3].mesh); return out; }  // all of them, at work or not: the list is only refreshed now and then
 
+  /** Nobody is drawn until the next render: the instances belong to the scene, not to the town they stand in. */
+  hide() { for (const g of this.groups.values()) for (const l of g.lods) { l.n = 0; l.mesh.thinInstanceCount = 0; l.mesh.setEnabled(false); } }
   dispose() { for (const a of [...this.actors]) a.dispose(); for (const g of this.groups.values()) for (const l of g.lods) l.mesh.dispose(false, false); this.groups.clear(); }
 }
