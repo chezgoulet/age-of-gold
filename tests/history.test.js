@@ -11,13 +11,14 @@ import { passNight } from '../src/sim/layup.js';
 import { petition, intercepted } from '../src/sim/fates.js';
 import { requestLetter } from '../src/sim/standing.js';
 import { priceFor, contrabandAt } from '../src/sim/economy.js';
-import { generateQuest, governorMissions } from '../src/sim/quests.js';
+import { generateQuest, governorMissions, localErrand, acceptQuest, completeQuest, notifyQuest, questTick } from '../src/sim/quests.js';
+import { TRAIL, askAt, termsFor, recoverFragment } from '../src/sim/clues.js';
 import { generateTownLayout } from '../src/render/port.js';
 import { planHarbour } from '../src/render/harbourlife.js';
 import { kinPlace, kinRows, KIN_IDS, askAfter, kinAct, letters } from '../src/sim/kin.js';
 import { legendAtPort } from '../src/sim/ai.js';
 import { townProfile } from '../src/sim/towns.js';
-import { portPosition, passage } from '../src/sim/geography.js';
+import { portPosition, passage, roadstead } from '../src/sim/geography.js';
 import { planTown } from '../src/render/townplan.js';
 
 const make = (eraId, nation = 'England', seed = 7) => { const w = new World({ seed, eraId, player: { name: 'T', specialty: 'Navigation', nation } }); w.giveStartingShip('brig'); w.player.gold = 90000; return w; };
@@ -121,6 +122,28 @@ describe('every era can be begun and finished', () => {
     const bars = Object.values(w.ports).filter((p) => S(w, p.id).services.tavern); expect(bars.reduce((n, p) => n + legendAtPort(w, p.id).length, 0)).toBe(8); for (const st of Object.values(w.nemesisState)) expect(S(w, st.lastSeen).services.tavern).toBe(true);
     for (const q of w.quests.available) if (q.type === 'conquest') expect(w.ports[q.dest].isPort).toBe(true);
   });
+  // Each kind of contract taken, carried out the way the game carries it out, and paid for.
+  for (const era of IDS) it(`${era}: every kind of contract can be finished, and every map and hoard reached`, () => {
+    const w = make(era), home = homePort(w, 'England'); for (const n of CROWNS) w.politics.reputations[n] = n === 'England' ? 25 : w.isHostile(n, 'England') ? -25 : 0; let paid = 0;
+    const first = localErrand(w, home.id); expect(first, home.id).toBeTruthy(); expect(w.quests.available.indexOf(first)).toBeLessThan(5); expect(unwelcome(w, w.ports[first.dest])).toBe(false); expect(passage(home, w.ports[first.dest]), `${home.id} to ${first.dest}`).toBeLessThan(9000);
+    for (const t of QUEST_TEMPLATES) for (let i = 0; i < 6; i++) {
+      const q = generateQuest(w, t), d = w.ports[q.dest]; w.quests.available.unshift(q); w.flags.atPort = null; w.playerPos = { ...portPosition(home) }; const r = acceptQuest(w, q.id); expect(r.ok, `${t.id} ${r.reason}`).toBe(true); const finished = () => w.quests.completed.includes(q);
+      if (q.type === 'delivery') { expect(unwelcome(w, d), q.dest).toBe(false); w.flags.atPort = d.id; questTick(w, 0); }
+      else if (q.type === 'escort') { const e = w.entities.find((x) => x.id === q.escortEntityId); Object.assign(e, roadstead(d)); questTick(w, 0); }
+      else if (['bounty', 'intercept'].includes(q.type)) { expect(w.entities.some((x) => x.id === q.targetEntityId)).toBe(true); notifyQuest(w, 'shipDefeated', { entityId: q.targetEntityId }); }
+      else if (q.type === 'hunt') { expect(S(w, w.nemesisState[q.targetNemesis].lastSeen).services.tavern).toBe(true); notifyQuest(w, 'nemesisDefeated', { nemesisId: q.targetNemesis }); }
+      else if (q.type === 'rescue') { expect(S(w, d.id).services.prison, d.id).toBe(true); notifyQuest(w, 'prisonerFreed', { portId: d.id }); }
+      else if (q.type === 'conquest') { expect(d.isPort).toBe(true); expect(d.owner).not.toBe('England'); notifyQuest(w, 'portCaptured', { portId: d.id }); }
+      else if (q.type === 'smuggle') { // forbidden there, and to be had somewhere that lets him in
+        expect(contrabandAt(d).has(q.goodId)).toBe(true); expect(Object.values(w.ports).some((p) => p !== d && !unwelcome(w, p) && p.market[q.goodId]?.stock >= 1 && !contrabandAt(p).has(q.goodId)), q.goodId).toBe(true); expect(completeQuest(w, q.id).ok).toBe(true); }
+      else if (q.type === 'explore') { w.player.gold = 90000; w.flags.atPort = TRAIL.find((f) => f.id === q.fragmentId).port; const got = recoverFragment(w, q.fragmentId); if (!got.ok) { expect(unwelcome(w, w.ports[w.flags.atPort])).toBe(true); w.politics.reputations[w.ports[w.flags.atPort].owner] = 0; expect(recoverFragment(w, q.fragmentId).ok).toBe(true); } notifyQuest(w, 'fragmentFound', { fragment: { id: q.fragmentId } }); }
+      else if (q.type === 'treasure') { expect(w.ports[q.dest]).toBeTruthy(); notifyQuest(w, 'treasureFound', { treasure: { id: q.treasureId } }); }
+      expect(finished(), `${era} ${t.id} to ${q.dest}`).toBe(true); paid++;
+    }
+    expect(paid).toBe(60);
+    for (const f of TRAIL) { const room = askAt(f, w.ports[f.port].type), s = S(w, f.port).services; expect(room === 'quay' || room === 'governor' || s[room], f.id).toBe(true); expect(termsFor(w, f).ask).toBeTruthy(); }
+  });
+  it('lets a captain plant his flag on a shore before the settlers come', () => { const w = make('1615'), p = w.ports.st_kitts; capturePort(w, 'st_kitts', 'England', { player: true }); years(w, 11); expect(p.isPort).toBe(true); expect(p.owner).toBe('England'); });
   it('tells of something coming, in most years of every era', () => { for (const era of IDS) { const w = make(era); let n = 0; for (let y = 0; y < 24; y++) { w.time.year = Number(era) + y; w.time.day = 100; if (forecast(w).length || planters(w) || plateWord(w)) n++; } expect(n, era).toBeGreaterThan(9); } });
 });
 

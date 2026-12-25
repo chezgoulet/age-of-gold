@@ -25,6 +25,12 @@ const NAMES = ['Sea Sprite', 'Morning Star', 'Gilded Drake', 'Le Soleil', 'Santa
   'Black Tern', 'Wandering Gull', 'Lucky Martha', 'San Cristóbal', 'Revenge', 'Nuestra Señora',
   'Fair Wind', 'Cormorant', 'Kestrel', 'Sea Wolf', 'Pearl Diver', 'Crown and Anchor'];
 
+/** The way to somewhere that is no harbour. Finding it is dear, so the next mark is kept until it is reached or the end has moved. */
+export function seaMark(e, tx, tz) {
+  const m = e.mark; if (m && m.n-- > 0 && Math.hypot(m.x - e.x, m.z - e.z) > 60 && Math.hypot(m.tx - tx, m.tz - tz) < 150) return m.last ? { x: tx, z: tz } : m;
+  const v = avoidIslands(e.x, e.z, tx, tz); return (e.mark = { x: v.x, z: v.z, tx, tz, n: 400, last: v.x === tx && v.z === tz });
+}
+
 export class AIDirector {
   constructor(world) {
     this.world = world;
@@ -274,7 +280,7 @@ export class AIDirector {
       }
       }
     }
-    const via = avoidIslands(e.x, e.z, tx, tz, job ? job.port : e.goalPort);
+    const via = !job && (e.guards || e.out) ? seaMark(e, tx, tz) : avoidIslands(e.x, e.z, tx, tz, job ? job.port : e.goalPort);
     const dx = via.x - e.x, dz = via.z - e.z;
     const desired = underWind(w, e, Math.atan2(dx, dz));
     let diff = desired - e.heading;

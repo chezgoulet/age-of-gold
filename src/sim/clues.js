@@ -4,6 +4,7 @@
 // Buried hoards are found by chart, and every port has a man who sells one.
 import { TREASURES, CITIES, FRAGMENTS, PORTS } from './content.js';
 import { portPosition } from './geography.js';
+import { strangers } from './settlements.js';
 import { findFragment, treasureWorldPos, cityWorldPos, GLYPHS, unfoundTreasures } from './treasure.js';
 
 const HOLDERS = [[/harbour wall/, 'wall'], [/dying man/, 'dying'], [/tavern keeper/, 'keeper'], [/governor/, 'governor'], [/priest/, 'priest'], [/harbour master/, 'master']];
@@ -27,6 +28,7 @@ export const fragmentsAt = (world, portId, room = null) => TRAIL.filter((f) => f
 /** What it takes to be shown this one. */
 export function termsFor(world, f) {
   const port = world.ports[f.port], friend = world.reputation(port.owner) >= 20, healer = world.ship?.specialists?.surgeon || (world.modifiers?.heal || 0) >= 0.3;
+  if (port.type !== 'port' && !['wall', 'dying'].includes(f.holder)) return { cost: port.type === 'village' ? 60 : 120, ask: 'Ask who has the painted skin', told: strangers(port) ? 'It was keeping the rain off somebody\u2019s powder. He would rather have the money.' : 'It is brought out from the back, wrapped in a better skin.' };
   switch (f.holder) {
     case 'wall': return { cost: 0, ask: 'Read the marks cut in the harbour wall', told: 'Under the weed, cut deep: a third of a map, and a glyph.' };
     case 'dying': return healer ? { cost: 0, ask: 'Take your surgeon to the dying man', told: 'He sleeps easier for your surgeon. Before he does, he presses a folded skin into your hand.' }

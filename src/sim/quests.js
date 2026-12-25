@@ -29,6 +29,7 @@ export function generateQuest(world, template, opts = {}) {
   const rng = world.rng, instead = () => generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'bounty_pirate'), { origin: opts.origin });
   // A town to take has to be an enemy's, a man to hunt has to be loose, and a cell has to have a door.
   const prey = template.type === 'hunt' ? quarry(world) : null; if (template.type === 'hunt' && !prey) return instead();
+  for (const k of ['origin', 'dest']) if (opts[k]) opts = { ...opts, [k]: world.ports[opts[k].id] };
   const live = Object.values(world.ports), but = (l, p) => l.filter((q) => q.id !== p?.id), full = live.filter((p) => p.type === 'port');
   if (!opts.dest && template.type === 'conquest') { const foes = but(full, opts.origin).filter((p) => isPrey(world, p)); if (!foes.length) return instead(); const dest = rng.pick(foes); opts = { ...opts, dest, origin: opts.origin || rng.pick(but(peopled(world), dest)) }; }
   if (!opts.dest && template.type === 'rescue') opts = { ...opts, dest: rng.pick(but(full, opts.origin)) };
@@ -36,6 +37,7 @@ export function generateQuest(world, template, opts = {}) {
     const from = opts.origin || rng.pick(peopled(world)), here = portPosition(from), own = from.owner, far = (p) => Math.hypot(portPosition(p).x - here.x, portPosition(p).z - here.z);
     const near = but(full, from).filter((p) => far(p) > 700 && !world.isHostile(p.owner, own)).sort((a, b) => far(a) - far(b)).slice(0, 8); if (near.length) opts = { ...opts, origin: from, dest: rng.pick(near) };
   }
+  if (!opts.dest && template.type === 'delivery') { const l = but(peopled(world), opts.origin).filter((p) => p.type !== 'village' && !world.unwelcome(p)); if (!l.length) return instead(); const dest = rng.pick(l); opts = { ...opts, dest, origin: opts.origin || rng.pick(but(peopled(world), dest)) }; } // passengers go where the ship may put them down
   // A hoard or a fragment that somebody is paid to fetch has to be there to find.
   const hoards = template.type === 'treasure' && world.treasureState ? unfoundTreasures(world) : null, parts = template.type === 'explore' ? TRAIL.filter((f) => f.part < 3 && !world.fragmentState?.[f.id]?.found) : null;
   if (hoards?.length === 0 || parts?.length === 0) return generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'bounty_pirate'), opts);
@@ -125,7 +127,7 @@ export function governorMissions(world, portId) {
   // A cacique and a friar have their own errands, and nobody offers the same one twice.
   const own = strangers(port) ? [['castaways', 'soldiers'].includes(port.folk) ? 'treasure_voyage' : 'rescue_prisoner'] : { village: ['rescue_prisoner', 'treasure_voyage', 'chart_fragment'], mission: ['deliver_immigrants', 'rescue_prisoner', 'escort_merchant'] }[port.type];
   if (own) out.length = 0;
-  for (const id of own || ['bounty_pirate', 'escort_merchant']) if (own || out.length < 3) out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === id), { origin: port })));
+  for (const id of own || ['bounty_pirate', 'escort_merchant', 'rescue_prisoner']) if (own || (out.length < 3 && !out.some((q) => q.template === id))) out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === id), { origin: port })));
   // Trim to three, deterministic per port/day.
   const seed = (world.time.totalDays * 7 + portId.length * 13) % Math.max(1, out.length);
   const picked = [];
@@ -262,18 +264,22 @@ export function notifyQuest(world, type, data = {}) {
 
 /** There is always somebody in a harbour with a letter or a cousin to send. */
 export function localErrand(world, portId) {
-  const log = world.quests, port = world.ports[portId], mine = (q) => q.type === 'delivery' && q.origin === portId && !world.shunned(world.ports[q.dest].owner); if (!port || port.type !== 'port') return null;
-  const had = [...log.available, ...log.active].find(mine); if (had) return had;
-  const here = portPosition(port), near = Object.values(world.ports).filter((p) => p.type === 'port' && p.id !== portId && !world.unwelcome(p)).sort((a, b) => Math.hypot(portPosition(a).x - here.x, portPosition(a).z - here.z) - Math.hypot(portPosition(b).x - here.x, portPosition(b).z - here.z)).slice(0, 5);
+  const log = world.quests, port = world.ports[portId], open = (p) => p && p.id !== portId && !world.unwelcome(p), mine = (q) => q.type === 'delivery' && q.origin === portId && open(world.ports[q.dest]); if (!port || !['port', 'haven'].includes(port.type)) return null;
+  const had = [...log.available, ...log.active].find(mine); if (had) { const i = log.available.indexOf(had); if (i > 4) log.available.unshift(...log.available.splice(i, 1)); return had; }
+  const here = portPosition(port), far = (p) => Math.hypot(portPosition(p).x - here.x, portPosition(p).z - here.z), by = (l) => l.filter(open).sort((a, b) => far(a) - far(b)).slice(0, 5), all = Object.values(world.ports);
+  let near = by(all.filter((p) => p.type === 'port')); const wild = !near.length; if (wild) near = by(all.filter((p) => p.type === 'haven' || p.population >= 20)); // before there were colonies, somebody still wanted hatchets
   if (!near.length) return null;
-  const q = generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: port, dest: world.rng.pick(near) }); q.reward.gold = Math.round(q.reward.gold * 0.6); log.available.unshift(q); return q;
+  near = near.filter((p) => far(p) <= Math.max(4500, far(near[0])));
+  const q = generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: port, dest: world.rng.pick(near) }), to = world.ports[q.dest].name; q.reward.gold = Math.round(q.reward.gold * 0.6);
+  if (wild) Object.assign(q, { title: 'Hatchets and Needles', brief: `They have hides and smoke at ${to}, and nothing to cut or sew with. Carry a chest of trade goods there from ${port.name}.`, objective: `Carry trade goods to ${to}` });
+  log.available.unshift(q); return q;
 }
 
 export function refreshBoard(world) {
   // Add fresh contracts over time, keeping the board alive.
   const log = world.quests, today = Math.floor(world.time.totalDays);
   if (log.swept !== today) { // what the wars have settled comes off the board, and something else goes up
-    log.swept = today; const stale = log.available.filter((q) => (q.type === 'conquest' ? !isPrey(world, world.ports[q.dest]) : moot(world, q)));
+    log.swept = today; const stale = log.available.filter((q) => (q.type === 'conquest' ? !isPrey(world, world.ports[q.dest]) : q.type === 'delivery' ? world.unwelcome(world.ports[q.dest]) : moot(world, q)));
     if (stale.length) log.available = log.available.filter((q) => !stale.includes(q)).concat(stale.map((q) => generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === q.template))));
   }
   if (world.time.totalDays - log.boardDay < 5) return;

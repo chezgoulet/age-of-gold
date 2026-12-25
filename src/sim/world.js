@@ -19,7 +19,7 @@ import { placeKin } from './kin.js';
 import { fateTick } from './fates.js';
 import { shunned, blockadeTick } from './standing.js';
 import { initPolitics, politicsTick, factionsAtWar, nemesisTick, spawnSpecial, declareWar } from './politics.js';
-import { AIDirector } from './ai.js';
+import { AIDirector, seaMark } from './ai.js';
 import { createQuestLog, questTick, refreshBoard } from './quests.js';
 import { salvageShip } from './combat.js';
 import { crewTick } from './crew.js';
@@ -247,7 +247,7 @@ export class World {
       return;
     }
     const speed = e.pace || 26;
-    const via = avoidIslands(e.x, e.z, target.x, target.z, dest?.id);
+    const via = dest ? avoidIslands(e.x, e.z, target.x, target.z, dest.id) : seaMark(e, target.x, target.z);
     const vx = via.x - e.x, vz = via.z - e.z, vd = Math.hypot(vx, vz) || 1;
     e.x += (vx / vd) * speed * dt;
     e.z += (vz / vd) * speed * dt;

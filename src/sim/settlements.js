@@ -107,7 +107,7 @@ export const placeKey = (p) => `${p.type}|${p.style}|${p.isHaven ? 1 : 0}|${p.fo
 // ---- Friends in harbour ----
 /** A shared island: the other crown's quarter takes in its own. */
 export function unwelcome(world, port) {
-  const no = (n) => (world.shunned ? world.shunned(n) : shunned(world, n)); if (!no(port.owner)) return false; const s = port.shared, mine = s && (world.player.nation === s || world.flags.letterOfMarque === s);
+  const no = (n) => (world.shunned ? world.shunned(n) : shunned(world, n)); if (!no(port.owner)) return false; const s = port.shared, mine = s && (world.player.nation === s || world.flags?.letterOfMarque === s);
   return !(mine && !no(s));
 }
 const FAR = 6000, gap = (a, b) => { const p = portPosition(a), q = portPosition(b); return Math.hypot(p.x - q.x, p.z - q.z); };
@@ -188,7 +188,7 @@ export function settleTick(world, nights = 1) {
     if (p.id !== here) {
       while (S.t[p.course + 1]?.[0] <= y) {
         const a = stageOf(S.t[p.course]), b = stageOf(S.t[p.course + 1]); p.course++;
-        if (p.stage !== a.stage || p.owner !== a.owner) continue; // it has gone its own way
+        if (p.stage !== a.stage || (p.owner !== a.owner && p.owner !== b.owner)) continue; // it has gone its own way
         if (a.stage === b.stage && a.owner === b.owner) { p.isHaven = b.stage === 'haven' || !!b.haven; p.shared = b.shared || null; p.folk = p.type === 'village' ? b.folk || 'natives' : null; }
         else if (drifts(a, b)) { p.population = Math.max(p.population, b.people * 0.7); dress(p, b, y); if (['haven', 'mission'].includes(b.stage)) NEWS(world, p, b.stage === 'mission' ? `Two friars have built a church at ${p.name}. They have hung the bell in a tree until there is a tower.` : `The Brethren have a harbour of their own at ${p.name}. There is a council, of a kind, and a tavern, of the usual kind.`); }
         else if (b.stage === 'colony' && a.stage !== 'haven' && a.owner !== 'Spain') p.due = { owner: b.owner, after: y, tries: 0, ship: null };

@@ -13,7 +13,7 @@ describe('attacking a ship at peace', () => {
     expect(w.reputation('Spain')).toBe(-6); expect(w.ai.isHostileToPlayer(e)).toBe(true); expect(w.ai.isHostileToPlayer(near)).toBe(true); expect(w.ai.isHostileToPlayer(far)).toBe(false); expect(w.ai.isHostileToPlayer(other)).toBe(false);
   });
   it('tears up the letter of the flag it was signed by, and spares a captain whose letter covers it', () => {
-    const w = make(); w.addReputation('England', 20); requestLetter(w, 'England'); w.politics.wars = [['England', 'Spain']];
+    const w = make(); w.addReputation('England', 20); w.politics.wars = [['England', 'Spain']]; requestLetter(w, 'England');
     expect(lawful(w, 'Spain')).toBe(true); expect(warning(w, ship(w, 'Spain'))).toMatch(/lawful prey/); openFire(w, ship(w, 'Spain')); expect(w.reputation('Spain')).toBe(-2); expect(w.flags.piracies).toBeUndefined();
     const e = ship(w, 'England'); expect(warning(w, e)).toMatch(/waste paper/); expect(openFire(w, e).join()).toMatch(/tears up/); expect(w.flags.letterOfMarque).toBeNull(); expect(w.flags.piracies).toBe(1);
   });
