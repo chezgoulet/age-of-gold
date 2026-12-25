@@ -24,6 +24,17 @@ export class AIDirector {
     this.encounterCooldown = 0;
   }
 
+  /** No two hulls in one piece of water: whoever is lighter gives way. Ships in the player's fight are steered by the fight. */
+  keepApart(dt) {
+    const s = this.world.entities.filter((e) => e.alive && !e.sunk), len = (e) => SHIP_BY_ID.get(e.shipClass)?.length || 24;
+    for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) {
+      const a = s[i], b = s[j], dx = b.x - a.x, dz = b.z - a.z; if (Math.abs(dx) > 60 || Math.abs(dz) > 60) continue;
+      const A = len(a), B = len(b), room = (A + B) * 0.36, d = Math.hypot(dx, dz); if (d >= room) continue;
+      const ux = d > 0.1 ? dx / d : 1, uz = d > 0.1 ? dz / d : 0, push = Math.min(room - d, (2 + (room - d) * 0.8) * dt), fa = a.engaged ? 0 : b.engaged ? 1 : B / (A + B), fb = b.engaged ? 0 : 1 - fa;
+      a.x -= ux * push * fa; a.z -= uz * push * fa; b.x += ux * push * fb; b.z += uz * push * fb;
+    }
+  }
+
   update(dt) {
     const w = this.world;
     this.spawnClock += dt;
@@ -58,6 +69,7 @@ export class AIDirector {
       if (e.kind === 'nemesis') { this.moveHunter(e, dt); continue; }
       this.move(e, dt);
     }
+    this.keepApart(dt);
 
     // Cull far ships.
     if (player) {
