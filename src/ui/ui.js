@@ -10,7 +10,7 @@ import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } fr
 import { drawChart } from './chart.js';
 import { POLICIES } from '../sim/governors.js';
 import { Vector3, Matrix } from '@babylonjs/core';
-import { t } from '../core/i18n.js';
+import { LOCALES } from '../core/i18n.js';
 import { fmt } from '../core/rng.js';
 import { WORLD, FAME, dateParts, fameTitle } from '../sim/config.js';
 import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, LEGENDS, CODEX, CITIES, TREASURES } from '../sim/content.js';
@@ -381,8 +381,8 @@ export class UI {
   roomPanel() { if (this.roomLine && !this.roomLine.isConnected) this.overlay.appendChild(this.roomLine); }
   leaveRoom() { this.overlay.classList.remove('inroom'); document.body.classList.remove('inroom'); this.roomLine?.remove(); }
 
-  panelHeader(title, subtitle = '') {
-    return `<div class="panel-head"><h2>${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div>`;
+  panelHeader(title, subtitle = '', own = false) { // own: the title is a proper name
+    return `<div class="panel-head"><h2${own ? ' translate="no"' : ''}>${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div>`;
   }
   actions(list) {
     return `<div class="actions">${list.map((a) => `<button class="btn ${a.kind || ''}" data-action="${a.action}" data-value="${esc(a.value ?? '')}" ${a.disabled ? 'disabled' : ''}>${esc(a.label)}</button>`).join('')}</div>`;
@@ -405,7 +405,7 @@ export class UI {
           <button class="btn ghost" data-action="credits">Credits</button>
         </div>
         <p class="title-controls"><kbd>R</kbd>/<kbd>F</kbd> raise/lower sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>E</kbd> dock / interact · in battle: <kbd>Space</kbd> — fire broadside · <kbd>Esc</kbd> pause</p>
-        <p class="title-foot">Babylon.js · WebGPU/WebGL2 · ${t('game.subtitle')}</p>
+        <p class="title-foot">Babylon.js · WebGPU/WebGL2 · A Pirate’s Tale</p>
       </div>`, { id: 'title', className: 'title-screen' });
   }
 
@@ -481,7 +481,7 @@ export class UI {
             <li><span><kbd>R</kbd> / <kbd>F</kbd></span><span>Raise / lower sails in battle</span></li>
             <li><span><kbd>E</kbd></span><span>Board a battered enemy when alongside</span></li>
             <li><span><kbd>G</kbd></span><span>Fleet hold / engage</span></li>
-            <li><span>Deck duel</span><span>Hold <kbd>WASD</kbd> or flick the mouse to set your guard; let go for the middle · <kbd>Space</kbd> or click strikes on that line · <kbd>H</kbd> or right click parries it, and only it · <kbd>V</kbd> dodge · <kbd>N</kbd> feint · <kbd>B</kbd> kick · <kbd>P</kbd> pistol · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt (<kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> still strike directly)</span></li>
+            <li><span>Deck duel</span><span>Hold down <kbd>WASD</kbd> or flick the mouse to set your guard; let go for the middle · <kbd>Space</kbd> or click strikes on that line · <kbd>H</kbd> or right click parries it, and only it · <kbd>V</kbd> dodge · <kbd>N</kbd> feint · <kbd>B</kbd> kick · <kbd>P</kbd> pistol · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt (<kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> still strike directly)</span></li>
             <li><span>The colours</span><span>Gold is your guard, white is the enemy's, red is a blow coming. Orange blows break a guard: parry or dodge. Purple is another sailor coming at you</span></li>
             <li><span>Boarding orders</span><span><kbd>1</kbd> press · <kbd>2</kbd> close up, or steady · <kbd>3</kbd> throw a grenado</span></li>
           </ul>
@@ -548,7 +548,7 @@ export class UI {
     }).join('');
     return this.showScreen(`
       <div class="market-wrap">
-        ${this.panelHeader(`${port.name} Market`, `${port.owner} · Wealth ${Math.round(port.wealth)} · ${port.tavern}`)}
+        ${this.panelHeader(`${port.name} Market`, `${port.owner} · Wealth ${Math.round(port.wealth)}`)}
         <div class="market-top">
           <div class="stat"><span>Gold</span><strong>${fmt(world.player.gold)}</strong></div>
           <div class="stat"><span>Hold</span><strong>${Math.max(0, cargoFree(ship)).toFixed(0)}t free</strong></div>
@@ -601,7 +601,7 @@ export class UI {
     const legends = LEGENDS.filter((l) => l.port === port.id && !world.flags[`recruited_${l.id}`]);
     const gossip = game.getGossip(port);
     return this.showScreen(`
-      ${this.panelHeader(port.tavern || 'The Tavern', `${port.name} · Morale ${crew.morale} · ${crew.mutinyRisk === 'high' ? 'Mutiny is close!' : crew.mutinyRisk === 'brewing' ? 'The crew is grumbling.' : 'The crew is content.'}`)}
+      ${this.panelHeader(port.tavern || 'The Tavern', `${port.name} · Morale ${crew.morale} · ${crew.mutinyRisk === 'high' ? 'Mutiny is close!' : crew.mutinyRisk === 'brewing' ? 'The crew is grumbling.' : 'The crew is content.'}`, !!port.tavern)}
       <div class="tavern-grid">
         <div class="tavern-col">
           <h3>The Crew</h3>
@@ -756,7 +756,7 @@ export class UI {
           <div class="grace fond"><span class="label">Her regard</span><div class="bar"><div id="dance-fond"></div></div></div>
         </div>
         <div class="staff" id="dance-staff"><i></i><i></i><i></i><i></i><i></i><div class="ring" id="dance-ring"></div><div class="judge" id="dance-judge"></div></div>
-        <p class="dance-hint">${dance.movement === 1 ? 'Step as each note meets the ring. <b>Hold</b> a long note to turn her. <kbd>Space</kbd> when she looks at you.' : '&nbsp;'}</p>
+        <p class="dance-hint">${dance.movement === 1 ? 'Step as each note meets the ring. <b>Hold down</b> a long note to turn her. <kbd>Space</kbd> when she looks at you.' : '&nbsp;'}</p>
       </div>`;
     this._danceNotes = new Map(); this._staff = this.modeHud.querySelector('#dance-staff'); this._ring = this.modeHud.querySelector('#dance-ring');
   }
@@ -1070,9 +1070,9 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
         <div>
           <h3>Simulation</h3>
           <label class="field"><span>Difficulty</span><select data-input="difficulty">${['easy', 'normal', 'hard'].map((d) => `<option value="${d}" ${s.difficulty === d ? 'selected' : ''}>${d === 'easy' ? 'Merchant' : d === 'normal' ? 'Captain' : 'Dread Pirate'}</option>`).join('')}</select></label>
-          <label class="field"><span>Language</span><select data-input="locale">${['en', 'es', 'fr'].map((l) => `<option value="${l}" ${s.locale === l ? 'selected' : ''}>${l.toUpperCase()}</option>`).join('')}</select></label>
+          <label class="field"><span>Language</span><select data-input="locale">${Object.entries(LOCALES).map(([l, v]) => `<option value="${l}" translate="no" ${s.locale === l ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label>
           <h3>Accessibility</h3>
-          <label class="field"><span>Colourblind palette</span><select data-input="colorblind">${['off', 'protan', 'deutan', 'tritan'].map((c) => `<option value="${c}" ${s.colorblind === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+          <label class="field"><span>Colourblind palette</span><select data-input="colorblind">${[['off', 'Off'], ['protan', 'Red-weak (protan)'], ['deutan', 'Green-weak (deutan)'], ['tritan', 'Blue-weak (tritan)']].map(([c, n]) => `<option value="${c}" ${s.colorblind === c ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           <label class="check"><input type="checkbox" data-input="subtitles" ${s.subtitles ? 'checked' : ''}/> Subtitles</label>
           <label class="check"><input type="checkbox" data-input="reduceMotion" ${s.reduceMotion ? 'checked' : ''}/> Reduce motion</label>
           <label class="check"><input type="checkbox" data-input="screenReader" ${s.screenReader ? 'checked' : ''}/> Screen-reader friendly menus</label>
@@ -1084,7 +1084,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
           ${slider('sfxVolume', 'Effects', s.sfxVolume)}
           ${slider('ambientVolume', 'Ambience', s.ambientVolume)}
           <h3>Quality</h3>
-          <label class="field"><span>Graphics</span><select data-input="quality">${['auto', 'low', 'medium', 'high'].map((q) => `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${q}</option>`).join('')}</select></label>
+          <label class="field"><span>Graphics</span><select data-input="quality">${['Auto', 'Low', 'Medium', 'High'].map((n) => { const q = n.toLowerCase(); return `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${n}</option>`; }).join('')}</select></label>
           <label class="check"><input type="checkbox" data-input="invertY" ${s.invertY ? 'checked' : ''}/> Invert look Y</label>
           <h3>Controls</h3>
           <p class="muted">Keyboard and mouse are fully remappable; gamepad is supported for sailing, combat, duels and menus. Movement WASD, raise/lower sails R/F, interact E, in battle Space fires broadside, chart M, log L, radial G, pause Esc.</p>

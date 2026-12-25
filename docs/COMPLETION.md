@@ -52,7 +52,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Full item roster + ship upgrades | ✅ | 28 items: Balanced Sword, Brace of Pistols, Fine Clothes, moustache/monk disguises, violin/lute/drum, maps/fragments, artifacts, copper plating, cotton sails, bronze cannons, iron scuppers, triple hammocks |
 | 20 treasure maps, 12 fragment chains, 30+ side quests | ✅ | 20 hoards, found by charts sold in taverns, taken from captains or given with a contract; 36 fragments, each held where its clue says (harbour wall, dying man, keeper, priest, governor, harbour master), any set of three charting a city and giving its door's glyphs (`src/sim/clues.js`, `tests/trails.test.js`). Until December both could only be had by luck at a dance. 10 templates expanded to **40** live contracts |
 | Adaptive orchestral score + spatial audio | ✅ (user-accepted scope) | CC0 recordings placed in space for guns, blades, water, weather, crowds, animals and footsteps; an eight-mode score of period and original tunes on modelled instruments. No recorded orchestra or voices, as the user accepted |
-| Localisation-ready dialogue for named NPCs | ⚠️ partial | Dialogue is text with captions, much of it in JSON, but not all of it goes through the string table (see the audit). Voice acting accepted as out of scope by the user (`docs/AUDIO_DECISION.md`) |
+| Localisation-ready dialogue for named NPCs | ⚠️ partial | Every line is in the catalogue `src/locales/en.json`, so it can be translated; most of the stories and conversations have not been put into Spanish or French yet. Voice acting accepted as out of scope by the user (`docs/AUDIO_DECISION.md`) |
 
 ## §6.2 Simulation completeness
 
@@ -163,7 +163,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Requirement | Status | Notes |
 | --- | --- | --- |
 | Remappable controls, gamepad, difficulty, subtitles, colourblind, screen-reader menus | ✅ | input bindings persisted, gamepad map, 3 difficulties, subtitle/caption flags, 4 palettes, ARIA labels and reduced motion |
-| Localisation pipeline, EN + 2 stubs | ⚠️ partial | `core/i18n.js` holds 108 core strings in EN, ES and FR with fallback. Most of the interface, and over 150 on-screen messages, are still written in English in the code. |
+| Localisation pipeline, EN + 2 stubs | ✅ | `tools/extract-strings.mjs` gathers all readable text (3,977 pieces) into `src/locales/en.json`. `es.json` and `fr.json` hold the whole interface, all messages, the help book, goods, ships, weapons, skills and street talk. `core/phrasebook.js` swaps the words as they reach the page. Not translated: about 1,980 pieces of story, rumour and conversation, which show in English. Painted signs and place names stay as they are. No native speaker has read the translations (`tests/phrasebook.test.js`) |
 | Data-driven mod support and documented API | ✅ | JSON content, `registerContent`, `docs/MODDING.md` |
 | Tutorial and codex | ✅ | contextual tutorial steps + 14-entry codex |
 | Photo mode, replay/theatre, stats/legacy | ✅ | photo mode, `sim/replay.js` + 3D Battle Theatre (recorded transforms/events, speed/pause, replay on the live ocean), replay persisted in saves, stats/legacy |
@@ -236,6 +236,7 @@ Counted from the data and read in the code, not taken from the rows above.
 - **Built:** upper eyelashes for all 25 bodies, which follow a blink (`tools/build-world-lashes.py`), shade under the lid, and a point of sky light in the eye.
 - **Mended:** mouths. Nobody's lips had ever quite met, so teeth showed at rest. `tools/build-world-lips.py` lays a fine new pair of lips on all 25 bodies, with their own patch of paint; they stay shut in a smile and part with the jaw (`tests/lashes.test.js`).
 - **Known flaws in faces:** pale specks at some mouth corners, a scrap of skin in the governor's open mouth, faint lines above the smith's lip, coarse eyebrows, ragged brims on soft caps, a dark sliver on the Kalinago's cheek.
-- **Partial:** localisation (above). Ships moored in port still sway on a clock.
+- **Mended:** languages. Choosing Spanish or French used to change almost nothing, and the choice was not applied at the next start. Both now work.
+- **Partial:** Spanish and French lack most stories, rumours and conversations. Ships moored in port still sway on a clock.
 - **Not verified:** the ten-hour soak, Safari, a real gamepad, integrated graphics, balance by human playtest, frame spikes under 50 ms (rare longer ones are still seen).
 - **Not yet checked in depth:** whether each mode's consequences and each AI goal behave as §6.2, §6.3 and §6.5 describe, beyond the automated tests.

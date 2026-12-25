@@ -103,7 +103,7 @@ import { capturePort, factionsAtWar } from '../sim/politics.js';
 import { spawnEncounter, nearbyShips, spawnNemesisAt } from '../sim/ai.js';
 import { BattleReplay } from '../sim/replay.js';
 import { UI } from '../ui/ui.js';
-import { t, setLocale } from '../core/i18n.js';
+import { setLocale } from '../core/i18n.js';
 
 const NATION_COLORS = { England: '#c9463f', France: '#4a6fbf', Spain: '#d8b13c', Netherlands: '#e08a3c', Pirate: '#6c6c6c', Native: '#5f8a4c' };
 
@@ -144,7 +144,7 @@ export class Game {
   constructor(canvas, { autoStart = true } = {}) {
     this.canvas = canvas;
     this.autoStart = autoStart;
-    this.settings = new Settings();
+    this.settings = new Settings(); if (this.settings.data.locale !== 'en') setLocale(this.settings.data.locale);
     this.saves = new SaveManager();
     this.audio = new AudioEngine();
     this.soundscape = new Soundscape(this);
@@ -3684,7 +3684,7 @@ export class Game {
   async saveToSlot(slot) {
     const mode = this.mode;
     await this.saves.save(this._saveState(), { slot, name: `${this.world.player.name} — ${this.world.time.year}` });
-    this.ui.toast(t('save.saved'), 'good');
+    this.ui.toast('Game saved', 'good');
     if (mode === 'title') return;
     this._panelReturn = null;
     this.ui.hideScreen();
@@ -3704,7 +3704,7 @@ export class Game {
       this.applyLoadedState(data);
       this.ui.hideScreen();
       await this.raiseShores(); this.ui.showLoading(false);
-      this.ui.toast(t('save.loaded'), 'good');
+      this.ui.toast('Game loaded', 'good');
       this.audio.start().then(() => this.audio.setMode('sail', 0.4));
     } catch (err) {
       this.ui.showLoading(false);

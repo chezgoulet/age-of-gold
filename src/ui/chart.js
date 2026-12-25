@@ -9,6 +9,7 @@ import { HURRICANE } from '../sim/hurricane.js';
 import { terrainParams, coastDistance } from '../render/terrain.js';
 import { STREAMS } from '../sim/currents.js';
 import { RNG } from '../core/rng.js';
+import { say } from '../core/i18n.js';
 
 const INK = '#4a3320', FLAG = { England: '#a8342c', France: '#2f5597', Spain: '#c08a1e', Netherlands: '#c4641c', Pirate: '#2b2522', Native: '#4f7a3c' }, TAU = Math.PI * 2;
 const coasts = new Map();
@@ -102,5 +103,5 @@ export function drawChart(canvas, world) {
   // Border with degree ticks, and the title.
   c.strokeStyle = INK; c.lineWidth = 3; c.strokeRect(M, M, W - M * 2, H - M * 2); c.lineWidth = 1; c.strokeRect(M - 9, M - 9, W - M * 2 + 18, H - M * 2 + 18); c.fillStyle = INK;
   for (let i = 0; i < 42; i += 2) { const w = (W - M * 2) / 42; c.fillRect(M + i * w, M - 9, w, 9); c.fillRect(M + (i + 1) * w, H - M, w, 9); } for (let i = 0; i < 28; i += 2) { const w = (H - M * 2) / 28; c.fillRect(M - 9, M + i * w, 9, w); c.fillRect(W - M, M + (i + 1) * w, 9, w); }
-  c.textAlign = 'left'; c.fillStyle = '#33210f'; c.font = 'italic 34px Georgia'; c.fillText('A New Chart', M + 26, H - M - 150); c.fillText('of the Spanish Main', M + 26, H - M - 112); c.font = 'italic 18px Georgia'; c.fillText(`as it stood in the year ${world.time.year}`, M + 26, H - M - 82); c.textAlign = 'left';
+  c.textAlign = 'left'; c.fillStyle = '#33210f'; c.font = 'italic 34px Georgia'; c.fillText(say('A New Chart'), M + 26, H - M - 150); c.fillText(say('of the Spanish Main'), M + 26, H - M - 112); c.font = 'italic 18px Georgia'; c.fillText(say(`as it stood in the year ${world.time.year}`), M + 26, H - M - 82); c.textAlign = 'left';
 }

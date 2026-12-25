@@ -20,6 +20,7 @@ kbd{font-family:var(--ui);font-size:10px;border:1px solid var(--line);border-rad
 .ship-name{font-family:var(--serif);font-size:15px;color:var(--gold);letter-spacing:.06em;display:flex;justify-content:space-between;margin-bottom:8px}
 .flag-badge{font-size:13px;opacity:.8}
 .bar-row{display:grid;grid-template-columns:46px 1fr 44px;align-items:center;gap:6px;margin:3px 0;font-size:10px;color:#c9bda5;text-transform:uppercase;letter-spacing:.08em}
+:root:is([lang=es],[lang=fr]) .bar-row{grid-template-columns:78px 1fr 44px}
 .bar{height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
 .fill{height:100%;width:100%;border-radius:3px;transition:width .25s ease}
 .fill.hull{background:linear-gradient(90deg,#8c5a3c,#d1905a)}

@@ -49,7 +49,7 @@
     "Gunnery": {
       "blurb":"The broadside is the final argument of kings and pirates.",
       "nodes": [
-        {"id":"gun1","name":"Powder Monkey","desc":"+10% reload speed.","cost":1,"effect":{"reload":0.1}},
+        {"id":"gun1","name":"Powder Monkeys","desc":"+10% reload speed.","cost":1,"effect":{"reload":0.1}},
         {"id":"gun2","name":"Range Finding","desc":"+10% cannon range.","cost":1,"requires":["gun1"],"effect":{"range":0.1}},
         {"id":"gun3","name":"Hot Shot","desc":"Round shot has a 15% chance to start fires.","cost":1,"requires":["gun1"],"effect":{"fire":0.15}},
         {"id":"gun4","name":"Chain Discipline","desc":"Chain shot tears 25% more sail.","cost":2,"requires":["gun2"],"effect":{"chain":0.25}},
