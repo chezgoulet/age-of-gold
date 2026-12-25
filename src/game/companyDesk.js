@@ -5,6 +5,7 @@ import { ShipBody } from '../render/ship.js';
 import { switchFlagship, sellPrize } from '../sim/combat.js';
 import { setGoldCache, SPECIALIST_BY_ID } from '../sim/crew.js';
 import { CREW } from '../sim/config.js';
+import { face } from './ruin.js';
 import { POSTS, COMPLAINT, Rising, accuse, answer, appoint, cruiseOdds, handled, inCompany, maroon, mendCost, oddsWord, prizeCrew, sendCruising, sendHands, setPost, strayRisk, forHire, signOn, fleetWages } from '../sim/company.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -90,7 +91,7 @@ export class CompanyDesk {
   }
   settle(how) {
     const g = this.g, w = this.w, R = this.rise, res = R.settle(how); this.rise = null; g.ui.hideScreen(); g.leaveRoom(); g.audio.setMode('sail', 0.4); w.log(res.text, 'crew');
-    if (res.kind === 'marooned') { maroon(w, R); const port = w.nearestPort(g.body.x, g.body.z, 1e9)?.port; g.cross('Second Chance', 'A beach, a bottle and a compass. Three weeks later, somebody else\u2019s old sloop.', () => { if (g.mode === 'port') g.leavePort(); if (port) g.placeShipAt(port.id, 1.2); g.ensurePlayerVisual(); g.mode = 'sail'; this.say(res.text, 'bad', 11000); g.autosave(); }); return; }
+    if (res.kind === 'marooned') { maroon(w, R); face(g, 'mutiny', () => { const port = w.nearestPort(g.body.x, g.body.z, 1e9)?.port; g.cross('Second Chance', 'A beach, a bottle and a compass. Three weeks later, somebody else\u2019s old sloop.', () => { if (g.mode === 'port') g.leavePort(); if (port) g.placeShipAt(port.id, 1.2); g.ensurePlayerVisual(); g.mode = 'sail'; this.say(res.text, 'bad', 11000); g.autosave(); }); }); return; }
     g.ui.banner({ broken: 'Nobody follows him', won: 'The deck is yours', parted: 'They go their own way' }[res.kind].replace('him', isWoman(R.lead.name) ? 'her' : 'him')); this.say(res.text, res.kind === 'parted' ? 'bad' : 'good', 10000); g.autosave();
   }
 

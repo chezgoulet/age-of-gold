@@ -58,12 +58,14 @@ export const registry = {
   skillNodes: SKILL_NODES,
 };
 
+const LISTS = { ports: PORTS, ships: SHIPS, goods: GOODS, items: ITEMS };
 export function registerContent(kind, entries) {
-  const map = registry[kind];
+  const map = Object.hasOwn(registry, kind) ? registry[kind] : null;
   if (!map) throw new Error(`Unknown content kind "${kind}"`);
   for (const entry of entries) {
     if (!entry?.id) throw new Error(`Content entry in "${kind}" is missing an id`);
-    map.set(entry.id, entry);
+    map.set(entry.id, entry); const list = LISTS[kind], at = list ? list.findIndex((x) => x.id === entry.id) : -1; // shops and shipyards read the list, not the map
+    if (list) { if (at < 0) list.push(entry); else list[at] = entry; }
   }
 }
 

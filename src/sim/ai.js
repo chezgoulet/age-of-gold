@@ -4,14 +4,20 @@
 // pursues the best. Ships physically traverse the world and change port stats.
 import { clamp } from '../core/rng.js';
 import { AI, NATIONS } from './config.js';
+import { course } from './hunters.js';
+import { legendAfloat } from './legends.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
-import { portPosition, islandReach, avoidIslands, toOpenWater, projectLonLat } from './geography.js';
+import { portPosition, islandReach, avoidIslands, toOpenWater, landDistance, projectLonLat } from './geography.js';
 import { factionsAtWar } from './politics.js';
 import { rigFactor } from './combat.js';
 import { shunned, stationSquadrons } from './standing.js';
 import { classFor } from './fleets.js';
+import { commissioned } from './convoy.js';
 import { minding, canvasPower } from './topmen.js';
 import { prospects, errand, engage, chaseTick, underWind, way } from './chases.js';
+
+/** Off the beach. Only a ship that is nearly ashore is moved: a pilot's shallow is still water, and pushing her out of it held her there for ever. */
+const afloat = (e) => { if (landDistance(e.x, e.z) > -25) toOpenWater(e, 25); };
 
 const NAMES = ['Sea Sprite', 'Morning Star', 'Gilded Drake', 'Le Soleil', 'Santa Ana', 'De Vergulde Draeck',
   'Black Tern', 'Wandering Gull', 'Lucky Martha', 'San Cristóbal', 'Revenge', 'Nuestra Señora',
@@ -57,7 +63,7 @@ export class AIDirector {
     if (this.thinkClock > AI.thinkInterval) {
       this.thinkClock = 0;
       for (const e of w.entities) {
-        if (e.alive && !e.special && e.kind !== 'nemesis') this.decide(e);
+        if (e.alive && !e.special && e.kind !== 'nemesis' && !e.convoy && !e.courier) this.decide(e);
       }
       this.updateNemeses();
     }
@@ -76,7 +82,7 @@ export class AIDirector {
     // Cull far ships.
     if (player) {
       w.entities = w.entities.filter((e) => e.alive && (!e.special && e.kind !== 'nemesis'
-        ? Math.hypot(e.x - player.x, e.z - player.z) < AI.despawnRadius || e.engaged
+        ? Math.hypot(e.x - player.x, e.z - player.z) < AI.despawnRadius || e.engaged || e.convoy || e.courier
         : true));
     }
   }
@@ -99,7 +105,7 @@ export class AIDirector {
     const angle = r.float(0, Math.PI * 2);
     const dist = r.float(450, 1100);
     const { x, z } = toOpenWater({ x: player.x + Math.cos(angle) * dist, z: player.z + Math.sin(angle) * dist });
-    return this.spawnShip({ kind, nation, x, z });
+    return legendAfloat(w, (o) => this.spawnShip(o), { kind, x, z }) || this.spawnShip({ kind, nation, x, z });
   }
 
   spawnShip({ kind = 'merchant', nation = 'Spain', x, z, classId = null, name = null, goalPort = null, valuable = null }) {
@@ -188,7 +194,7 @@ export class AIDirector {
 
   isHostileToPlayer(e) {
     const w = this.world;
-    if (e.kind === 'pirate') return true;
+    if (e.kind === 'pirate' || e.wronged) return true; // she has been fired on
     if (!e.nation || e.nation === 'Pirate') return false;
     return shunned(w, e.nation);
   }
@@ -208,7 +214,7 @@ export class AIDirector {
     let tx, tz, speedMult = 1;
     if (e.ai.mode === 'struck') { e.speed = 0; return; }
     if (engage(w, e, dt)) return;
-    const job = ['chase', 'evade', 'escort', 'shelter'].includes(e.ai.mode) ? errand(w, e, dt) : null; e.ai.mode ||= e.kind === 'navy' ? 'patrol' : e.kind === 'pirate' ? 'raid' : 'trade';
+    const job = e.convoy || e.courier ? commissioned(w, e) : ['chase', 'evade', 'escort', 'shelter'].includes(e.ai.mode) ? errand(w, e, dt) : null; e.ai.mode ||= e.kind === 'navy' ? 'patrol' : e.kind === 'pirate' ? 'raid' : 'trade';
     if (job) { tx = job.x; tz = job.z; speedMult = job.k; }
     else if (e.ai.mode === 'hunt' || e.ai.mode === 'flee') {
       const dx = e.x - pos.x, dz = e.z - pos.z;
@@ -252,7 +258,7 @@ export class AIDirector {
     const speed = baseSpeed * speedMult * stormPenalty * rigFactor(e) * way(w, e) * (w.weather.calm > 0 ? 0.55 : 1);
     e.x += Math.sin(e.heading) * speed * dt;
     e.z += Math.cos(e.heading) * speed * dt;
-    toOpenWater(e, 25);
+    afloat(e);
     e.speed = speed;
   }
 
@@ -289,7 +295,7 @@ export class AIDirector {
       const n = NEMESIS_BY_ID.get(id);
       if (!n) continue;
       const active = w.entities.find((e) => e.alive && e.kind === 'nemesis' && e.nemesisId === id);
-      if (st.hunting && !active && w.playerPos) {
+      if (st.hunting && !active && w.playerPos && !(st.lostUntil > w.time.totalDays)) {
         const angle = w.rng.float(0, Math.PI * 2);
         const dist = 700 + w.rng.float(0, 200);
         const cls = SHIP_BY_ID.get(n.flagship), might = n.strength * (1 + 0.12 * (st.grudge || 0)); // a man with a grudge refits
@@ -310,18 +316,20 @@ export class AIDirector {
   moveHunter(e, dt) {
     const w = this.world;
     const pos = w.playerPos || { x: 0, z: 0 };
-    const dx = pos.x - e.x, dz = pos.z - e.z;
-    const d = Math.hypot(dx, dz) || 1;
+    const to = course(w, e, pos); e.waiting = to.waiting; if (to.gone) { e.alive = false; const st = w.nemesisState[e.nemesisId]; if (st) st.lostUntil = w.time.totalDays + 3; return; }
+    if (e.pounced) { e.pounced = false; w.log(`${NEMESIS_BY_ID.get(e.nemesisId).name} has seen enough, and is coming down on you.`, 'danger'); w.events.emit('nemesisPounces', { nemesis: NEMESIS_BY_ID.get(e.nemesisId) }); }
+    if (!(e.pilot?.t > 0)) { const v = avoidIslands(e.x, e.z, to.x, to.z); e.pilot = v.x === to.x && v.z === to.z ? { t: 0.5 } : { t: 1.2, x: v.x, z: v.z }; } e.pilot.t -= dt; // round the headland, not through it
+    const d = Math.hypot(to.x - e.x, to.z - e.z) || 1, dx = (e.pilot.x ?? to.x) - e.x, dz = (e.pilot.z ?? to.z) - e.z;
     const desired = Math.atan2(dx, dz);
     let diff = desired - e.heading;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     e.heading += clamp(diff, -0.5 * dt, 0.5 * dt);
     const speed = (SHIP_BY_ID.get(e.shipClass)?.speed || 8) * 0.85 * rigFactor(e) * canvasPower(e.canvas);
-    if (d > 70) {
+    if (d > (e.waiting ? 20 : 70) || e.pilot.x != null) {
       e.x += Math.sin(e.heading) * speed * dt;
       e.z += Math.cos(e.heading) * speed * dt;
-      toOpenWater(e, 25);
+      afloat(e);
     }
     e.speed = speed;
   }

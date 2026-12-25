@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Scripted camera probe: node scripts/probe.mjs steps.mjs outdir
-// steps.mjs default-exports [{ name, run: 'async JS using G, g, cam, scene, look(eye, at)', wait }]
+// steps.mjs default-exports [{ name, run: 'async JS using G, g, cam, scene, look(eye, at)', wait, play: async (page, say) => real keys and clicks }]
 import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url'; import { chromium } from 'playwright-core';
 const [, , stepsFile, OUT] = process.argv; fs.mkdirSync(OUT, { recursive: true });
 const steps = (await import(pathToFileURL(path.resolve(stepsFile)))).default;
@@ -27,6 +27,7 @@ await p.evaluate(async (q) => {
 }, process.env.QUALITY || 'high');
 for (const s of steps) {
   const r = await p.evaluate(async (src) => { const { G, g, scene, cam, look, ship, hud } = window.__P; return await (new (Object.getPrototypeOf(async () => {}).constructor)('G', 'g', 'scene', 'cam', 'look', 'ship', 'hud', src))(G, g, scene, cam, look, ship, hud); }, s.run || '').catch((e) => `ERR ${e.message.slice(0, 400)}`);
+  if (s.play) await s.play(p, (...a) => console.log(s.name || '-', ...a)).catch((e) => console.log(s.name || '-', `PLAY ERR ${e.message.slice(0, 300)}`));
   await p.waitForTimeout(s.wait ?? 1500);
   if (s.name) await p.screenshot({ path: path.join(OUT, `${s.name}.jpg`), type: 'jpeg', quality: 88 });
   if (r !== undefined) console.log(s.name || '-', typeof r === 'string' ? r : JSON.stringify(r));

@@ -1051,7 +1051,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       }
       // Guards: patrol points, or stand at a wartime checkpoint.
       if (!curfew) for (const g of guards) {
-        if (g._animActive === false) continue; // frozen until near the camera
+        if (g.led || g._animActive === false) continue; // called off the beat (watchmen.js), or frozen until near the camera
         const c = g.character;
         if (g.stationary) { c.update(dt, 0, 0); continue; }
         const post = layout.guards[g.patrolIndex]?.patrol || [{ x: 0, z: 10 }];

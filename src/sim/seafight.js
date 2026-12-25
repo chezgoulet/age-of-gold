@@ -20,6 +20,14 @@ export function pointOfSail(heading, windFrom) {
 }
 
 export const ESCAPE_RANGE = 620;
+/** Seconds of clear water, with the gap still opening, before a chase is given up; and how long she leaves you alone. */
+export const HEELS = { hold: 8, far: 1150, peace: 75 };
+/** One tick of running from a fight. `clear` is {t, d}; true when she has been left behind. */
+export function drawnClear(clear, dist, dt) {
+  const opening = dist > (clear.d ?? dist) + 0.0005; clear.d = dist;
+  if (dist <= ESCAPE_RANGE) clear.t = 0; else clear.t = Math.max(0, (clear.t || 0) + (opening ? dt : -dt));
+  return dist > HEELS.far || clear.t >= HEELS.hold;
+}
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const TIMID = new Set(['merchant', 'smuggler', 'settlers', 'immigrant', 'treasure', 'escort_target']);
 
