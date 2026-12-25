@@ -2,60 +2,187 @@
   "version": 1,
   "eras": [
     {
-      "id": "1600", "label": "1600 — The Age of Discovery", "startYear": 1600,
-      "desc": "Spain rules the Main unchallenged. England and the Netherlands are young at sea; France holds only a few fishing camps. The treasure fleets sail unescorted, and every man with a ship dreams of silver.",
-      "strength": {"Spain": 4, "England": 1, "France": 1, "Netherlands": 1},
-      "wars": [["Spain", "England"], ["Spain", "Netherlands"]],
-      "startFame": 0, "gold": 500, "ship": "sloop", "crew": 12, "food": 10,
-      "politics": "Spain at her zenith. English privateers and Dutch sea-beggars are the only check on her."
+      "id": "1600",
+      "label": "1600 — The Age of Discovery",
+      "startYear": 1600,
+      "desc": "Spain holds the Main and calls the whole sea her own. Nobody else has a town in it, only customers: the Dutch come for salt and hides, the English for silver, the French for whatever is left on the beach. The free harbour is La Yaguana, where the smuggling is done by charter.",
+      "strength": {
+        "Spain": 4,
+        "England": 1,
+        "France": 1,
+        "Netherlands": 2
+      },
+      "wars": [
+        [
+          "Spain",
+          "England"
+        ],
+        [
+          "Spain",
+          "Netherlands"
+        ]
+      ],
+      "startFame": 0,
+      "gold": 500,
+      "ship": "sloop",
+      "crew": 12,
+      "food": 10,
+      "politics": "Spain is at war with England and with the Dutch rebels. An English or Dutch captain has no harbour of his own here, and has to borrow one."
     },
     {
-      "id": "1615", "label": "1615 — The First Colonies", "startYear": 1615,
-      "desc": "Jamestown and Quebec stand; the Dutch have begun to trade in the Caribbean. Spain still claims the whole sea, but her grip is cracking. Piracy is becoming an industry.",
-      "strength": {"Spain": 4, "England": 2, "France": 2, "Netherlands": 2},
-      "wars": [["England", "Spain"], ["Netherlands", "Spain"]],
-      "startFame": 0, "gold": 600, "ship": "sloop", "crew": 15, "food": 12,
-      "politics": "English and Dutch privateers prey on Spanish shipping with quiet official blessing."
+      "id": "1615",
+      "label": "1615 — The First Colonies",
+      "startYear": 1615,
+      "desc": "The Spanish kings are at peace with everybody, and it does not suit anybody. Bermuda is English and growing smoke. Trinidad sells tobacco out of the back door. On the empty islands there are only Kalinago canoes, and strangers taking soundings.",
+      "strength": {
+        "Spain": 4,
+        "England": 2,
+        "France": 1,
+        "Netherlands": 2
+      },
+      "wars": [],
+      "startFame": 0,
+      "gold": 600,
+      "ship": "sloop",
+      "crew": 15,
+      "food": 12,
+      "politics": "Peace with England and a truce with the Dutch. Spanish harbours are open to any captain with clean hands, or clean papers."
     },
     {
-      "id": "1630", "label": "1630 — The Sugar Boom", "startYear": 1630,
-      "desc": "Sugar makes small islands rich beyond dreams. England and France plant colonies everywhere; the Dutch carry the trade. The first great buccaneer settlements appear on Hispaniola.",
-      "strength": {"Spain": 3, "England": 3, "France": 3, "Netherlands": 3},
-      "wars": [["France", "Spain"], ["England", "Spain"]],
-      "startFame": 0, "gold": 700, "ship": "schooner", "crew": 20, "food": 16,
-      "politics": "Four crowns, four fleets, and no peace worth the parchment."
+      "id": "1630",
+      "label": "1630 — The Tobacco Islands",
+      "startYear": 1630,
+      "desc": "Thirty years ago there was nobody in the Leewards but the people who lived there. Now Barbados, St. Kitts and Nevis are English and French, stinking of tobacco and short of everything. Puritans are digging in on Providence, on the road the silver takes.",
+      "strength": {
+        "Spain": 3,
+        "England": 2,
+        "France": 1,
+        "Netherlands": 4
+      },
+      "wars": [
+        [
+          "England",
+          "Spain"
+        ],
+        [
+          "Netherlands",
+          "Spain"
+        ]
+      ],
+      "startFame": 0,
+      "gold": 700,
+      "ship": "schooner",
+      "crew": 20,
+      "food": 16,
+      "politics": "England and the Dutch are at war with Spain, though London is tired of it. Piet Hein took the whole silver fleet two years ago, and everybody would like to be Piet Hein."
     },
     {
-      "id": "1645", "label": "1645 — The Buccaneer Wars", "startYear": 1645,
-      "desc": "Tortuga is a republic of cutthroats. The Brethren of the Coast raids every Spanish town that can be reached. Spain fortifies; the others sharpen their knives.",
-      "strength": {"Spain": 3, "England": 3, "France": 3, "Netherlands": 2},
-      "wars": [["France", "Spain"], ["Netherlands", "Spain"], ["England", "France"]],
-      "startFame": 5, "gold": 800, "ship": "brigantine", "crew": 25, "food": 20,
-      "politics": "The buccaneers are a third power now, and every governor bargains with them."
+      "id": "1645",
+      "label": "1645 — The Buccaneer Wars",
+      "startYear": 1645,
+      "desc": "Levasseur is king of Tortuga in all but the paperwork, and the hunters of Hispaniola have found that ships are easier than bulls. In Barbados they have learnt from the Dutch how to boil cane. In ten years it will be the richest island in the world, and one of the cruellest.",
+      "strength": {
+        "Spain": 3,
+        "England": 2,
+        "France": 3,
+        "Netherlands": 4
+      },
+      "wars": [
+        [
+          "France",
+          "Spain"
+        ],
+        [
+          "Netherlands",
+          "Spain"
+        ]
+      ],
+      "startFame": 5,
+      "gold": 800,
+      "ship": "brigantine",
+      "crew": 25,
+      "food": 20,
+      "politics": "France and the Dutch are at war with Spain. England is at war with herself, and her colonies trade with whom they like."
     },
     {
-      "id": "1660", "label": "1660 — The Age of the Privateer", "startYear": 1660,
-      "desc": "Morgan takes Port Royale from the Spanish and makes it a pirate capital. Letters of marque are traded like currency. The line between navy and pirate has never been thinner.",
-      "strength": {"England": 4, "France": 3, "Netherlands": 3, "Spain": 3},
-      "wars": [["England", "Spain"], ["England", "Netherlands"]],
-      "startFame": 10, "gold": 900, "ship": "brig", "crew": 30, "food": 24,
-      "politics": "England's star rising. Spain fights to hold the treasure road; France looks on."
+      "id": "1660",
+      "label": "1660 — The Age of the Privateer",
+      "startYear": 1660,
+      "desc": "Cromwell’s soldiers failed to take Santo Domingo and took Jamaica so as not to go home empty. Port Royale is five years old, and has one tavern for every ten people. The governor has no ships to defend it, so he signs letters of marque and lets the buccaneers do it.",
+      "strength": {
+        "England": 4,
+        "France": 3,
+        "Spain": 3,
+        "Netherlands": 3
+      },
+      "wars": [
+        [
+          "England",
+          "Spain"
+        ]
+      ],
+      "startFame": 10,
+      "gold": 900,
+      "ship": "brig",
+      "crew": 30,
+      "food": 24,
+      "politics": "England and Spain are still at war here, whatever they call it in Europe. France has made her peace, and Tortuga has not noticed."
     },
     {
-      "id": "1680", "label": "1680 — The Golden Age of Piracy", "startYear": 1680,
-      "desc": "The classic age. Port Royale is a den of wealth and vice, Nassau a pirate republic, and the Spanish treasure fleets still sail. Every legend you have heard is alive tonight.",
-      "strength": {"England": 3, "France": 3, "Spain": 3, "Netherlands": 3},
-      "wars": [["England", "Spain"], ["France", "Spain"], ["Netherlands", "England"]],
-      "startFame": 10, "gold": 1000, "ship": "brigantine", "crew": 35, "food": 28,
-      "politics": "A four-cornered knife fight for the wealth of the Indies."
+      "id": "1680",
+      "label": "1680 — The Golden Age of Piracy",
+      "startYear": 1680,
+      "desc": "The classic age. Port Royale is a den of wealth and vice, with Sir Henry Morgan hanging his old friends. The French governors sell commissions with the names left blank, and the best captains of the age are all alive tonight and all looking for work.",
+      "strength": {
+        "England": 4,
+        "France": 4,
+        "Spain": 2,
+        "Netherlands": 2
+      },
+      "wars": [
+        [
+          "France",
+          "Spain"
+        ]
+      ],
+      "startFame": 10,
+      "gold": 1000,
+      "ship": "brigantine",
+      "crew": 35,
+      "food": 28,
+      "politics": "There is peace in Europe, on paper. Here the French still sign commissions against Spain, and England hangs the men who take them."
     }
   ],
   "nations": {
-    "England": {"color": "#c9463f", "flag": "⚑", "adj": "English"},
-    "France": {"color": "#4a6fbf", "flag": "⚜", "adj": "French"},
-    "Spain": {"color": "#d8b13c", "flag": "✠", "adj": "Spanish"},
-    "Netherlands": {"color": "#e08a3c", "flag": "✳", "adj": "Dutch"},
-    "Pirate": {"color": "#6c6c6c", "flag": "☠", "adj": "Pirate"},
-    "Native": {"color": "#5f8a4c", "flag": "❧", "adj": "Native"}
+    "England": {
+      "color": "#c9463f",
+      "flag": "⚑",
+      "adj": "English"
+    },
+    "France": {
+      "color": "#4a6fbf",
+      "flag": "⚜",
+      "adj": "French"
+    },
+    "Spain": {
+      "color": "#d8b13c",
+      "flag": "✠",
+      "adj": "Spanish"
+    },
+    "Netherlands": {
+      "color": "#e08a3c",
+      "flag": "✳",
+      "adj": "Dutch"
+    },
+    "Pirate": {
+      "color": "#6c6c6c",
+      "flag": "☠",
+      "adj": "Pirate"
+    },
+    "Native": {
+      "color": "#5f8a4c",
+      "flag": "❧",
+      "adj": "Native"
+    }
   }
 }

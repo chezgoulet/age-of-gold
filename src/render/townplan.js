@@ -68,7 +68,7 @@ export function planTown(port, terra, { size = 2, isHaven = false } = {}) {
   }
 
   // Terraces along every street and round the square, civic frontages first.
-  const want = 10 + size * 8, roofs = ['gable', 'hip', 'tile'], fronts = [];
+  const want = 10 + Math.round((port.built ?? size) * 8), roofs = ['gable', 'hip', 'tile'], fronts = [];
   for (const s of streets) { const v = s.x0 === s.x1, a = v ? Math.min(s.z0, s.z1) : Math.min(s.x0, s.x1), b = v ? Math.max(s.z0, s.z1) : Math.max(s.x0, s.x1); for (const side of [-1, 1]) fronts.push({ v, a, b, at: (v ? s.x0 : s.z0) + side * (s.w / 2), side, near: Math.abs((a + b) / 2) }); }
   for (const q of squares) for (const side of [-1, 1]) { fronts.unshift({ v: true, a: q.z - q.d / 2, b: q.z + q.d / 2, at: q.x + side * q.w / 2, side }); fronts.unshift({ v: false, a: q.x - q.w / 2, b: q.x + q.w / 2, at: q.z + side * q.d / 2, side }); }
   let n = 0; const slots = fronts.map((f) => ({ ...f, t: f.a + r.float(0, 2) }));

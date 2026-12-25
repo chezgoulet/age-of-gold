@@ -4,6 +4,7 @@
 import { clamp } from '../core/rng.js';
 import { DAUGHTERS } from './content.js';
 import { TUNES } from '../core/score.js';
+import { homeOfDaughter } from './settlements.js';
 
 const PERSONALITY_DIALOGUE = {
   Witty: [
@@ -324,7 +325,7 @@ export function applyDanceResult(world, daughterId, outcome) {
     rel.marriageReady = true;
   }
   // A ballroom is a small place, and the governor is watching.
-  const d = world.daughterById?.(daughterId) || DAUGHTERS.find((q) => q.id === daughterId), nation = d && world.ports?.[d.port]?.owner;
+  const d = world.daughterById?.(daughterId) || DAUGHTERS.find((q) => q.id === daughterId), nation = d && (homeOfDaughter(world, d.id) || world.ports?.[d.port])?.owner;
   const tongues = Object.entries(world.relations).filter(([id, r]) => id !== daughterId && !r.married && r.affection >= 45);
   outcome.reputation = (outcome.success ? 5 : outcome.grace < 35 ? -3 : 0) + (outcome.courtesy || 0) - (outcome.duel ? 4 : 0); outcome.scandal = [];
   if (world.player.marriedTo && outcome.success) { outcome.reputation -= 9; outcome.scandal.push('a married captain'); }

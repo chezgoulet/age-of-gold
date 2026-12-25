@@ -90,6 +90,22 @@
       "desc": "Cured cattle hides from the Main."
     },
     {
+      "id": "logwood",
+      "name": "Logwood",
+      "base": 80,
+      "weight": 1.5,
+      "spoils": false,
+      "desc": "Red heartwood from the Campeche swamps. It dyes black, and half of London is in mourning."
+    },
+    {
+      "id": "indigo",
+      "name": "Dyestuffs",
+      "base": 150,
+      "weight": 0.7,
+      "spoils": false,
+      "desc": "Indigo and cochineal from New Spain. Blue from a weed, and red from a beetle."
+    },
+    {
       "id": "pearls",
       "name": "Pearls",
       "base": 260,

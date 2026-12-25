@@ -87,6 +87,8 @@ import { battery } from '../sim/gunnery.js';
 import { lightWindows } from '../render/architecture.js';
 import { sailFoe, captainSkill, bears, reloadTime, ESCAPE_RANGE } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
+import { homePort, homeOfDaughter, placeKey, settlementAt, storied, factorAt, unwelcome } from '../sim/settlements.js';
+import { tavernWord, plateWord, planters, warn } from '../sim/history.js';
 import { resolveBroadside, deedWorth, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
 import { DanceState, GIFTS, LEAD_IN, applyDanceResult, marry, marryThreshold } from '../sim/dance.js';
@@ -337,8 +339,9 @@ export class Game {
     for (const n of ['England', 'France', 'Spain', 'Netherlands']) {
       world.politics.reputations[n] = n === d.nation ? 25 : world.isHostile(n, d.nation) ? -25 : 0;
     }
-    // Start off the capital of your nation.
-    const home = Object.values(world.ports).find((p) => p.isPort && p.owner === d.nation) || Object.values(world.ports).find((p) => p.isPort);
+    if (world.time.year < 1625 && d.nation !== 'Spain' && !world.isHostile('Spain', d.nation)) world.politics.reputations.Spain = -10; // at peace, and still a trespasser
+    // Start off the capital of your nation, or wherever its captains are let in.
+    const home = homePort(world, d.nation);
     world.homePort = home.id;
     this.bindWorld(world);
     this._panelReturn = null;
@@ -410,11 +413,11 @@ export class Game {
   }
 
   getPortVisual(port, { full = false } = {}) {
-    const profile = townProfile(port, this.world);
+    const profile = townProfile(port, this.world), place = placeKey(port);
     const sig = `${profile.owner}|${profile.wealth}|${profile.defense}|${profile.atWar ? 'w' : 'p'}|${profile.blockade ? 'b' : 'o'}|${Math.round(profile.unrest * 5)}|${profile.isHaven ? 'h' : ''}`;
     let pv = this.portVisuals.get(port.id);
     const RANK = { low: 0, medium: 1, high: 2 }, thin = pv && RANK[pv.builtAt] < RANK[this.renderer.quality]; // peopled in a slow spell, and there is room for more now
-    if (pv && (pv.profileSignature !== sig || thin)) {
+    if (pv && (pv.profileSignature !== sig || pv.place !== place || thin)) {
       // The simulation changed the town (conquest, wealth, war, blockade):
       // rebuild its people, lighting, stalls and dressing so the change shows.
       if (this.portVisual === pv) { this.portVisual = null; this.disposePortGI(); }
@@ -425,7 +428,7 @@ export class Game {
       pv = null;
     }
     if (pv) return pv;
-    pv = buildPortVisuals(this.scene, port, { quality: this.renderer.quality, deferPeople: !full, profile, camera: this.camera }); pv.builtAt = this.renderer.quality;
+    pv = buildPortVisuals(this.scene, port, { quality: this.renderer.quality, deferPeople: !full, profile, camera: this.camera }); pv.builtAt = this.renderer.quality; pv.place = place;
     pv.root.position.set(portPosition(port).x, 0, portPosition(port).z);
     pv.root.computeWorldMatrix(true);
     for (const m of pv.root.getChildMeshes()) if (!m.metadata?.afloat && (m.gaArch || m.name.startsWith('island_'))) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
@@ -498,8 +501,9 @@ export class Game {
   }
 
   layoutFor(portId) {
-    if (!this.layouts.has(portId)) this.layouts.set(portId, generateTownLayout(PORT_BY_ID.get(portId)));
-    return this.layouts.get(portId);
+    const port = this.world?.ports[portId] || PORT_BY_ID.get(portId), key = placeKey(port); let l = this.layouts.get(portId);
+    if (l?.placeKey !== key) { l = generateTownLayout(port); l.placeKey = key; this.layouts.set(portId, l); }
+    return l;
   }
 
   ensurePlayerVisual() {
@@ -822,8 +826,8 @@ export class Game {
     }
     if (this.dockCandidate) {
       const p = this.dockCandidate;
-      const hostile = w.shunned(p.owner);
-      this.ui.prompt(hostile ? `<b>${p.name}</b> — hostile. <kbd>E</kbd> to sneak in at night · <kbd>X</kbd> attack the town${runOffers(w, p.id).some((o) => o.tons > 0) ? ' · <kbd>N</kbd> run goods in' : ''}` : `<b>${p.name}</b> · ${p.owner} · wealth ${p.wealth} · <kbd>E</kbd> go ashore · <kbd>X</kbd> attack${runOffers(w, p.id).some((o) => o.tons > 0) ? ' · <kbd>N</kbd> run goods in by night' : ''}`);
+      const hostile = unwelcome(w, p);
+      this.ui.prompt(hostile ? `<b>${p.name}</b> — hostile. <kbd>E</kbd> to sneak in at night · <kbd>X</kbd> attack the town${runOffers(w, p.id).some((o) => o.tons > 0) ? ' · <kbd>N</kbd> run goods in' : ''}` : `<b>${p.name}</b> · ${p.type === 'village' ? settlementAt(w, p.id).label : `${p.owner} · wealth ${p.wealth}`} · <kbd>E</kbd> go ashore · <kbd>X</kbd> attack${runOffers(w, p.id).some((o) => o.tons > 0) ? ' · <kbd>N</kbd> run goods in by night' : ''}`);
       const run = !w.flags.noRun && runOffers(w, p.id).some((o) => o.tons > 0);
       if (run && this.input.consume('feint')) { this.openRun(p.id); return; }
       if (this.input.consume('interact')) hostile ? this.cross(p.name, 'You row in without a light.', () => this.startStealth(p.id)) : this.cross(p.name, p.tagline, () => this.enterPort(p.id));
@@ -917,6 +921,7 @@ export class Game {
       const d = Math.hypot(pp.x - pos.x, pp.z - pos.z);
       if (d < 3000) {
         active.add(port.id);
+        const seen = this.islandVisuals.get(port.id); if (seen && seen.place !== placeKey(port) && d > 700) { seen.dispose(); this.islandVisuals.delete(port.id); } // the town has changed: raise it again
         if (!this.islandVisuals.has(port.id)) {
           due.push({ port, pp, d });
         }
@@ -929,13 +934,13 @@ export class Game {
     if (due[0]?.d < 1300 && this._raising && this._raising.id !== due[0].port.id) this.stopRaising();
     if (due.length && !this._raising) {
       const { port, pp } = due[0], steps = distantIslandSteps(this.scene, port), root = steps.next().value;
-      root.position.set(pp.x, 0, pp.z); this._raising = { id: port.id, steps, root };
+      root.position.set(pp.x, 0, pp.z); this._raising = { id: port.id, steps, root, place: placeKey(port) };
     }
     if (this._raising) {
-      const { id, steps, root } = this._raising, near = due.find((q) => q.port.id === id)?.d < 1300, s = this.crossing || near ? { done: true, value: finish(steps) } : advance(steps, 2.5);
+      const { id, steps, root, place } = this._raising, near = due.find((q) => q.port.id === id)?.d < 1300, s = this.crossing || near ? { done: true, value: finish(steps) } : advance(steps, 2.5);
       if (s.done) {
         root.computeWorldMatrix(true); for (const m of root.getChildMeshes()) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
-        this.islandVisuals.set(id, s.value); this._raising = null;
+        s.value.place = place; this.islandVisuals.set(id, s.value); this._raising = null;
       }
     }
     this._islandsDue = due.length - (due.length && !this._raising ? 1 : 0);
@@ -1552,7 +1557,7 @@ export class Game {
     this.ui.hideScreen();
     this.ui.clearModeHud();
     this.ui.setHudVisible(true);
-    this.ui.banner(`${port.name} · ${port.owner}`);
+    this.ui.banner(`${port.name} · ${port.type === 'village' ? settlementAt(w, port.id).label : port.owner}`);
     this.audio.setMode('port', 0.45);
     const _t0 = performance.now();
     if (this.portVisual) this.portVisual.root.setEnabled(false);
@@ -1599,7 +1604,7 @@ export class Game {
     this.ui.toast(`Ashore at ${port.name}. ${port.tagline}`, 'info', 5000);
     this.ui.toast(townMoodLine(townProf, port), 'info', 6500);
     if (!this.portSeen) { this.portSeen = true; }
-    this.ui.toast(`${port.governor}: ${w.shunned(port.owner) ? 'You are not welcome here, captain. Say your business and be gone.' : `Welcome to ${port.name}. Mind the law, the prices and the governor's daughter.`}`, 'info', 6000);
+    this.ui.toast(`${port.governor}: ${unwelcome(w, port) ? 'You are not welcome here, captain. Say your business and be gone.' : port.type === 'village' && port.folk !== 'natives' ? 'Sit down, Captain, if you can find something to sit on. What news? What year is it?' : `Welcome to ${port.name}. Mind the law, the prices and the governor's daughter.`}`, 'info', 6000);
     this.ui.hideDialogue();
     const stop = customsStop(w, port); if (stop) this.openCustoms(port, stop);
     this.enterTimings = { ...(this.enterTimings || {}), syncMs: +(performance.now() - _t0).toFixed(1) };
@@ -2103,7 +2108,7 @@ export class Game {
     const points = layout.points;
     const candidates = [];
     for (const [id, p] of Object.entries(points)) {
-      if (!p || p.hidden || (id === 'plaza' && (!taleOf(port.id) || hasHeard(this.world, port.id)))) continue; // the square has its story to give, once
+      if (!p || p.hidden || (id === 'plaza' && (!taleOf(port.id) || !storied(this.world, port) || hasHeard(this.world, port.id)))) continue; // the square has its story to give, once
       candidates.push({ id, label: p.label || id, x: p.x, z: p.z, r: id === 'dock' ? 12 : 10 });
     }
     // A mark on the quay, or a harbour master with something in his strongbox.
@@ -2127,7 +2132,7 @@ export class Game {
       this.ui.prompt(`<b>${soul.name}</b>, ${tradeLabel(soul.role)} \u2014 pass the time of day <kbd>E</kbd>`);
       if (this.input.consume('interact')) {
         const line = this.portVisual.life.address(soul); this.converse.begin(soul);
-        if (tellsTales(soul.role) && taleOf(port.id) && !hasHeard(this.world, port.id)) { // strangers are asked in once; after that, talk is just talk
+        if (tellsTales(soul.role) && storied(this.world, port) && taleOf(port.id) && !hasHeard(this.world, port.id)) { // strangers are asked in once; after that, talk is just talk
           this._tale = { port, speaker: soul.name, told: false };
           this.ui.dialogue({ speaker: `${soul.name}, ${tradeLabel(soul.role)}`, text: line, choices: [{ text: `Is there a story to ${port.name}?` }, { text: 'Good day to you.' }] });
         }
@@ -2182,7 +2187,7 @@ export class Game {
     const ask = { crier: `ask what he was not paid to shout (${TIP} gold)`, fiddle: `pay for the next tune (${GIFT.fiddle} gold)`, sermon: `put something in the box (${GIFT.sermon} gold)`, drill: 'count the garrison', areito: 'take a hand in it', story: 'sit down and listen' }[k];
     this.ui.prompt(`<b>${show.name}</b> \u2014 ${ask} <kbd>E</kbd>`); if (!press) return;
     if (k === 'crier') { const r = askCrier(w, port); if (r.ok) { this.audio.sfx('coin'); this.ui.dialogue({ speaker: 'The crier, quietly', text: r.text, choices: [{ text: 'I never heard it.' }] }); } else say(r); return; }
-    if (k === 'story' && taleOf(port.id) && !hasHeard(w, port.id)) { this.tellTale(port, 'An elder'); return; }
+    if (k === 'story' && storied(w, port) && taleOf(port.id) && !hasHeard(w, port.id)) { this.tellTale(port, 'An elder'); return; }
     if (k === 'story') { this.ui.dialogue({ speaker: 'An elder', text: storyFor(w, port, w.rng), choices: [{ text: 'Go on.' }] }); return; }
     const r = takePart(w, port, k); if (r.ok) { if (GIFT[k]) this.audio.sfx('coin'); if (k === 'fiddle' || k === 'areito') this.playerChar?.playAction?.('dance'); } say(r);
   }
@@ -2286,7 +2291,7 @@ export class Game {
   openPrison(portId) {
     const w = this.world;
     const port = w.ports[portId];
-    const hostile = w.shunned(port.owner);
+    const hostile = unwelcome(w, port);
     this.ui.showScreen(`
       ${this.ui.panelHeader('The Prison', `${port.name} · ${hostile ? 'hostile soil' : 'lawful'}`)}
       <p class="flavor">${hostile ? 'The jailer counts his keys and does not look up. Somewhere below, a prisoner is singing an old Spanish song.' : 'The jailer is bored, the cells are half empty, and the prisoners are mostly debtors.'}</p>
@@ -2300,25 +2305,23 @@ export class Game {
   getGossip(port) {
     const w = this.world;
     const lines = [];
-    const wars = w.politics.wars;
+    const wars = w.politics.wars, word = [tavernWord(w, port), plateWord(w), planters(w)].filter(Boolean); lines.push(...word.slice(0, 2));
     if (wars.length) {
       const [a, b] = wars[0];
       lines.push(`They say ${theNation(a)} and ${theNation(b)} are at each other's throats. Every prize is legal if you fly the right flag.`);
     } else lines.push('Peace, for now. The merchants are fat and the navies are bored.');
     const nemesis = NEMESES.find((n) => !w.nemesisState[n.id]?.defeated);
-    if (nemesis) lines.push(`${nemesis.name} was seen near ${w.ports[nemesis.port]?.name || 'the Main'}. ${nemesis.taunt}`);
+    if (nemesis) lines.push(`${nemesis.name} was seen near ${w.ports[w.nemesisState[nemesis.id]?.lastSeen || nemesis.port]?.name || 'the Main'}. ${nemesis.taunt}`);
     const city = CITIES.find((c) => w.cityState[c.id]?.discovered && !w.cityState[c.id]?.cleared);
     if (city) lines.push(`A diver swears the ${city.culture} ruins at ${city.name.split(',')[0]} are full of gold and snakes.`);
     else { // the talk that starts a trail goes into the log
       const lead = rumourLead(w, port.id); if (lead && noteLead(w, lead.id)) this.ui.toast('A rumour worth writing down. See Trails in your log.', 'info', 5000);
       lines.push(lead ? `There is a city in the jungle with steps that go down into water. The way was cut in pieces. ${lead.clue}` : 'A drunk claims he has seen a city in the jungle with steps that go down into water.');
     }
-    const poor = Object.values(w.ports).filter((p) => p.wealth <= 1).slice(0, 1)[0];
+    const poor = Object.values(w.ports).filter((p) => p.isPort && p.wealth <= 1)[0];
     if (poor) lines.push(`${poor.name} is starving. A cargo of food would make a man a hero there.`);
-    const rich = Object.values(w.ports).sort((a, b) => b.wealth - a.wealth)[0];
-    if (rich) lines.push(`Sugar fetches a fine price in ${rich.name} this season.`);
-    lines.push('The governor\u2019s daughter is said to be cleverer than her father, and twice as dangerous.');
-    return lines.slice(0, 5);
+    if (port.daughterId) lines.push('The governor\u2019s daughter is said to be cleverer than her father, and twice as dangerous.');
+    return lines.slice(0, 6);
   }
 
   // ---------- Duel ----------
@@ -2745,7 +2748,7 @@ export class Game {
     const dance = this.dance;
     const w = this.world;
     const daughter = dance.daughter;
-    const port = w.ports[daughter.port] || w.ports[w.flags.atPort];
+    const port = homeOfDaughter(w, daughter.id) || w.ports[w.flags.atPort] || w.ports[daughter.port];
     const outcome = dance.outcome || dance.finish();
     const rel = applyDanceResult(w, daughter.id, outcome);
     this.ui.hideScreen();
@@ -4034,7 +4037,7 @@ export class Game {
       }
       case 'request-letter': {
         const port = w.ports[w.flags.atPort];
-        const res = requestLetter(w, port.owner); this.ui.toast(res.ok ? res.text : res.reason, res.ok ? 'gold' : 'bad', 7000);
+        const res = requestLetter(w, factorAt(w, port) || port.owner); this.ui.toast(res.ok ? res.text : res.reason, res.ok ? 'gold' : 'bad', 7000);
         if (res.ok) { this.audio.sfx('ding'); this.openGovernor(w.flags.atPort); }
         break;
       }
@@ -4059,6 +4062,7 @@ export class Game {
         if (this.mode === 'port' && this.ui.currentPanel === 'governor') this.openGovernor(w.flags.atPort); else this.closePanel();
         this.autosave?.(); break;
       }
+      case 'warn-port': { const res = warn(w, w.flags.atPort); this.ui.toast(res.ok ? res.text : res.reason, res.ok ? 'gold' : 'bad', 9000); if (res.ok) this.openGovernor(w.flags.atPort); break; }
       case 'visit-captive': this.openMercy(value); break;
       case 'church-bless': {
         const cost = Math.max(20, Math.round(w.player.gold * 0.02));

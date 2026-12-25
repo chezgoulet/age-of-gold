@@ -1,7 +1,7 @@
 // A customs boarding. The officer is somebody, and the captain has to read him:
 // whether he can be bought, how sharp he is, and what it says on the false papers.
 import { clamp } from '../core/rng.js';
-import { GOOD_BY_ID, PORTS } from './content.js';
+import { GOOD_BY_ID } from './content.js';
 import { contrabandAt } from './economy.js';
 
 /** What a man looks like when he comes over the side, and what he is. `take`: 0 never, 1 a small sum, 2 only a handsome one. */
@@ -26,7 +26,7 @@ export function customsStop(world, port) {
 
 /** A forged manifest, and what he will ask about it. */
 export function falsePapers(world, port) {
-  const r = world.rng, from = PORTS.filter((p) => p.type === 'port' && p.id !== port.id), three = (list) => { const l = [...list], out = []; while (out.length < 3) out.push(l.splice(Math.min(l.length - 1, Math.floor(r.next() * l.length)), 1)[0]); return out; };
+  const r = world.rng, from = Object.values(world.ports).filter((p) => p.type === 'port' && p.id !== port.id), three = (list) => { const l = [...list], out = []; while (out.length < 3) out.push(l.splice(Math.min(l.length - 1, Math.floor(r.next() * l.length)), 1)[0]); return out; };
   const ship = three(SHIPS), master = three(MASTERS), load = three(LADEN), at = three(from.map((p) => p.name)), d = 5 + Math.floor(r.next() * 14), days = [d, d + 3 + Math.floor(r.next() * 4), Math.max(2, d - 3)], tons = 20 + Math.floor(r.next() * 30);
   const q = [['What ship?', ship], ['And who is her master?', master], ['Last port?', at], ['How many days out?', days.map((n) => `${n} days`)], ['Laden with what?', load]], ask = [];
   for (const [text, a] of three(q)) { const opts = three(a); ask.push({ text, options: opts, right: opts.indexOf(a[0]) }); }

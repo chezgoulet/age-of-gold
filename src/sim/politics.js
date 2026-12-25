@@ -4,10 +4,17 @@
 import { theNation, TheNation } from './nations.js';
 import { classFor } from './fleets.js';
 import { clamp } from '../core/rng.js';
-import { PORTS, NEMESES, CITIES } from './content.js';
+import { NEMESES } from './content.js';
 import { portPosition, toOpenWater } from './geography.js';
+import { TIME, WORLD } from './config.js';
 
 const EMPIRES = ['England', 'France', 'Spain', 'Netherlands'];
+/** Politics runs on its own quick clock: so many of its days go by in one night of the captain's. */
+export const POLITICS_NIGHT = TIME.secondsPerDay / 4 * TIME.politicsDays;
+/** Where ships from home come over the edge of the chart. */
+export const EUROPE = { x: WORLD.xMax - 120, z: WORLD.zMax * 0.68 };
+const pair = (a, b) => [a, b].sort().join('|');
+export const dated = (world, a, b) => !!world.politics.dated?.includes(pair(a, b));
 
 export function initPolitics(era, rng) {
   const reputations = {};
@@ -17,7 +24,7 @@ export function initPolitics(era, rng) {
     reputations,
     wars,
     tension: 0.25,
-    lastEventDay: 0,
+    lastEventDay: 0, dated: wars.map(([a, b]) => pair(a, b)), // wars that history will end; the rest burn out by themselves
     warHistory: wars.map(([a, b]) => ({ day: 0, year: era?.startYear ?? 1680, a, b, action: 'war' })),
     standings: { ...(era?.strength || {}) },
   };
@@ -28,25 +35,33 @@ export function factionsAtWar(world, a, b) {
   return world.politics.wars.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 }
 
-export function declareWar(world, a, b) {
+export function declareWar(world, a, b, { dated = false, text = null } = {}) {
   if (!a || !b || a === b) return false;
-  if (factionsAtWar(world, a, b)) return false;
-  world.politics.wars.push([a, b]);
+  if (factionsAtWar(world, a, b)) { if (dated && !world.politics.dated?.includes(pair(a, b))) { (world.politics.dated ||= []).push(pair(a, b)); if (text) world.log(text, 'politics'); } return false; } // a quarrel that has become the real thing
+  world.politics.wars.push([a, b]); if (dated) (world.politics.dated ||= []).push(pair(a, b));
   world.politics.tension = clamp(world.politics.tension + 0.2, 0, 1);
   world.politics.warHistory.push({ day: world.time.totalDays, year: world.time.year, a, b, action: 'war' });
-  world.events.emit('worldEvent', { text: `${TheNation(a)} and ${theNation(b)} are at war. Every flag is a question now.`, kind: 'war' });
-  world.log(`${a} declares war on ${b}.`, 'politics');
+  world.events.emit('worldEvent', { text: text || `${TheNation(a)} and ${theNation(b)} are at war. Every flag is a question now.`, kind: 'war' });
+  world.log(text || `${a} declares war on ${b}.`, 'politics');
   return true;
 }
 
-export function makePeace(world, a, b) {
+/** At a peace the towns taken go back to whoever had them, unless the captain took them himself: nobody has asked him. */
+function handBack(world, a, b) {
+  for (const p of Object.values(world.ports)) {
+    const from = p.heldFrom; if (!from || pair(from, p.owner) !== pair(a, b) || world.flags?.atPort === p.id) continue;
+    p.heldFrom = null; if (p.playerGovernor) continue; p.owner = p.nation = from; p.blockade = false; p.history.push({ day: world.time.totalDays, year: world.time.year, owner: from, note: 'Returned at the peace' });
+    world.events.emit('worldEvent', { text: `${p.name} goes back to ${theNation(from)}, less the sugar works.`, kind: 'capture', portId: p.id, owner: from }); world.log(`${p.name} is returned to ${theNation(from)}.`, 'politics');
+  }
+}
+export function makePeace(world, a, b, { text = null } = {}) {
   const before = world.politics.wars.length;
   world.politics.wars = world.politics.wars.filter(([x, y]) => !((x === a && y === b) || (x === b && y === a)));
   if (world.politics.wars.length === before) return false;
-  world.politics.tension = clamp(world.politics.tension - 0.15, 0, 1);
+  world.politics.tension = clamp(world.politics.tension - 0.15, 0, 1); world.politics.dated = (world.politics.dated || []).filter((k) => k !== pair(a, b));
   world.politics.warHistory.push({ day: world.time.totalDays, year: world.time.year, a, b, action: 'peace' });
-  world.events.emit('worldEvent', { text: `${TheNation(a)} and ${theNation(b)} have made peace.` });
-  world.log(`${a} and ${b} make peace.`, 'politics');
+  world.events.emit('worldEvent', { text: text || `${TheNation(a)} and ${theNation(b)} have made peace.` });
+  world.log(text || `${a} and ${b} make peace.`, 'politics'); handBack(world, a, b);
   return true;
 }
 
@@ -58,27 +73,28 @@ export function randomPort(world, nation) {
 
 export function politicsTick(world, days = 1) {
   const p = world.politics;
-  const rng = world.rng;
+  const rng = world.rng, night = days / POLITICS_NIGHT; // the rates below are for one night; a year is forty-five
   p.tension = clamp(p.tension + rng.gauss(0, 0.03) * days, 0, 1);
 
-  // War and peace.
-  if (rng.next() < 0.05 * days * (0.6 + p.tension)) {
+  // War and peace. The great wars keep the dates in history.js; this is the quarrelling in between.
+  if (rng.next() < 0.009 * night * (0.6 + p.tension)) {
     const a = EMPIRES[Math.floor(rng.next() * EMPIRES.length)];
     const b = EMPIRES.filter((n) => n !== a)[Math.floor(rng.next() * (EMPIRES.length - 1))];
-    if (!factionsAtWar(world, a, b) && p.wars.length < 3 && !world.entities.some((e) => e.alive && e.kind === 'war_declaration')) {
+    if (!factionsAtWar(world, a, b) && p.wars.length < 2 && !world.entities.some((e) => e.alive && e.kind === 'war_declaration')) {
       // War waits on the ship that carries it: stop her, and it never comes.
       const goal = randomPort(world, b);
       if (!goal || !spawnSpecial(world, 'war_declaration', a, null, { goal, foe: b, force: true })) declareWar(world, a, b);
     }
   }
-  if (p.wars.length && rng.next() < 0.03 * days) {
-    const [a, b] = p.wars[Math.floor(rng.next() * p.wars.length)];
+  const loose = p.wars.filter(([a, b]) => !p.dated?.includes(pair(a, b)));
+  if (loose.length && rng.next() < 0.024 * night) {
+    const [a, b] = loose[Math.floor(rng.next() * loose.length)];
     makePeace(world, a, b);
   }
 
   // Ports change hands.
   for (const [a, b] of p.wars) {
-    if (rng.next() > 0.035 * days) continue;
+    if (rng.next() > 0.022 * night) continue;
     const targetPort = randomPort(world, rng.next() < 0.5 ? b : a);
     if (!targetPort) continue;
     const attacker = targetPort.nation === a ? b : a;
@@ -86,7 +102,9 @@ export function politicsTick(world, days = 1) {
     const held = (n) => Object.values(world.ports).filter((q) => q.owner === n && q.isPort).length;
     const power = (p.standings[attacker] || 3) * 1.2 + rng.float(0, 3) - Math.max(0, held(attacker) - 18) * 0.35;
     const defence = targetPort.defense + targetPort.garrison / 90 + rng.float(0, 2) + Math.max(0, 6 - held(targetPort.nation)) * 0.7;
-    if (power > defence) {
+    if (targetPort.id === world.flags?.atPort) continue;
+    // Few towns are worth the men it takes to keep them: the strong places are only robbed.
+    if (power > defence && targetPort.wealth < 4) {
       capturePort(world, targetPort.id, attacker, { player: false, note: 'Taken in war' });
     } else {
       targetPort.garrison = Math.max(10, targetPort.garrison - Math.round(rng.float(5, 25)));
@@ -95,7 +113,7 @@ export function politicsTick(world, days = 1) {
   }
 
   // Special ships.
-  if (rng.next() < 0.35 * days) {
+  if (rng.next() < 1.9 * night) {
     const kinds = ['immigrant', 'troops', 'pirate', 'governor', 'immigrant', 'troops'];
     const kind = kinds[Math.floor(rng.next() * kinds.length)];
     spawnSpecial(world, kind);
@@ -113,14 +131,13 @@ export function spawnSpecial(world, kind, nation = null, from = null, { goal: ai
   const specials = world.entities.filter((e) => e.alive && e.special);
   if (specials.length >= 12 && !force) return null;
   const rng = world.rng;
-  const origin = from || randomPort(world, nation || EMPIRES[Math.floor(rng.next() * EMPIRES.length)]);
-  if (!origin) return null;
+  const flag = nation || EMPIRES[Math.floor(rng.next() * EMPIRES.length)], origin = from || randomPort(world, flag) || { id: null, nation: flag };
   const enemies = EMPIRES.filter((n) => n !== origin.nation);
   const goal = aim || (kind === 'pirate'
     ? randomPort(world, enemies[Math.floor(rng.next() * enemies.length)])
     : randomPort(world, origin.nation));
   if (!goal || goal.id === origin.id) return null;
-  const start = portPosition(origin);
+  const start = origin.id ? portPosition(origin) : EUROPE; // a crown with no harbour out here sends from home
   const names = {
     immigrant: 'The Hopewell', troops: 'The King\u2019s Own', pirate: 'The Black Gull',
     governor: 'The Viceroy\u2019s Barge', war_declaration: 'The Post Rider',
@@ -148,11 +165,24 @@ export function spawnSpecial(world, kind, nation = null, from = null, { goal: ai
   return e;
 }
 
-export function capturePort(world, portId, newOwner, { player = false, note = '' } = {}) {
+/** Put a ship of state to sea on a particular errand. `from` is a port, or null for Europe; `goal` a port, or null to go home. */
+export function launch(world, { kind, nation, from = null, goal = null, name = 'A Strange Sail', cls = null, message = '', crew = 40, gold = 400, cargo = null, pace = 26 }) {
+  const at = from ? portPosition(from) : EUROPE, rng = world.rng, shipClass = cls || classFor(kind === 'immigrant' ? 'settlers' : kind === 'raiders' ? 'pirate' : kind === 'armada' ? 'navy' : kind, nation, world.time.year, rng);
+  if (goal && from?.id === goal.id) return null;
+  const hull = { treasure: 900, armada: 620, raiders: 380 }[kind] || 220;
+  const e = world.spawnEntity({
+    kind, special: kind, nation, shipClass, name, goalPort: goal?.id || null, originPort: from?.id || null, bound: goal ? null : { ...EUROPE }, foe: null, ...toOpenWater({ x: at.x + rng.float(-30, 30), z: at.z + rng.float(-30, 30) }), heading: 0,
+    hull, hullMax: hull, crew, crewMax: Math.round(crew * 1.2), sails: 1, speed: pace, pace, valuable: gold, gold: Math.round(gold * 0.4), cargo: cargo || {}, message, target: null, ai: { mode: 'travel', timer: 0 }, spawnedDay: world.time.totalDays,
+  });
+  world.events.emit('specialShip', { id: e.id, kind, name, goal: goal?.name || 'home', message }); return e;
+}
+
+export function capturePort(world, portId, newOwner, { player = false, note = '', quiet = false, keep = false } = {}) {
   const port = world.ports[portId];
   if (!port) return null;
   const old = port.owner;
-  port.owner = newOwner;
+  port.owner = newOwner; port.shared = port.shared === newOwner ? null : port.shared;
+  port.heldFrom = player || keep || !EMPIRES.includes(old) || !EMPIRES.includes(newOwner) ? null : port.heldFrom === newOwner ? null : port.heldFrom || old; // what a peace may undo
   port.nation = newOwner; port.blockade = false;
   port.wealth = Math.max(1, port.wealth - 1);
   port.wealthF = Math.max(1, port.wealthF - 1);
@@ -162,10 +192,10 @@ export function capturePort(world, portId, newOwner, { player = false, note = ''
   port.unrest = 0.5;
   port.history.push({ day: world.time.totalDays, year: world.time.year, owner: newOwner, note: note || (player ? 'Taken by the player' : 'Taken in war') });
   if (port.history.length > 30) port.history.shift();
-  world.events.emit('worldEvent', {
+  if (!quiet) world.events.emit('worldEvent', {
     text: `${port.name} has fallen to ${newOwner}.`, kind: 'capture', portId, owner: newOwner, old,
   });
-  world.log(`${port.name} changes hands: ${old} → ${newOwner}.`, 'politics');
+  if (!quiet) world.log(`${port.name} changes hands: ${old} → ${newOwner}.`, 'politics');
   if (player) {
     world.player.stats.portsTaken++;
     // Somebody has to stay and hold it, and every crown that hears of it looks to its walls.

@@ -71,7 +71,7 @@ export function weaponStockFor(port, world = null) {
   const base = PORT_BY_ID.get(port.id) || port;
   const wealth = port.wealth ?? base.wealth ?? 2;
   const defense = port.defense ?? base.defense ?? 2;
-  const haven = !!(port.isHaven || port.type === 'haven' || base.isHaven);
+  const haven = !!(port.isHaven || port.type === 'haven' || (!port.stage && base.isHaven));
   const native = (port.type || base.type) === 'village' || port.owner === 'Native' || port.nation === 'Native';
   const rng = new RNG(`${port.id}`, 'armoury');
   return allWeapons().filter((it) => {

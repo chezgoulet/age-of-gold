@@ -17,7 +17,7 @@ function setPort(id, patch) {
 describe('wealth, defence, war and allegiance shape towns', () => {
   it('wealthier ports are busier, better dressed, better lit and have more stalls/animals than poor ones', () => {
     const rich = townProfile(setPort('port_royale', { wealth: 4, defense: 4, owner: 'England', blockade: false, unrest: 0 }), world);
-    const poor = townProfile(setPort('florida_keys', { wealth: 1, defense: 1, owner: 'Spain', blockade: false, unrest: 0 }), world);
+    const poor = townProfile(setPort('rio_de_la_hacha', { wealth: 1, defense: 1, owner: 'Spain', blockade: false, unrest: 0 }), world);
     expect(rich.ambientCount).toBeGreaterThan(poor.ambientCount + 8);
     expect(rich.dressId).toBe('fine_silk');
     expect(poor.dressId).toBe('ragged');

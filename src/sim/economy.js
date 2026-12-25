@@ -6,15 +6,20 @@ import { clamp } from '../core/rng.js';
 import { ECONOMY, NATIONS, CREW } from './config.js';
 import { GOODS, GOOD_BY_ID, PORTS, ITEM_BY_ID, SHIP_BY_ID, DAUGHTERS } from './content.js';
 
+import { settle, goodKnown, yearOf, courseAt } from './settlements.js';
+import { shockOn } from './history.js';
+
 const SPECIALTY_BONUS = 2.4;
+/** How far beyond the common a place turns this out: 1 for what it only buys. */
+const makes = (port, id) => (port.makes ? port.makes[id] || 1 : port.specialty === id ? SPECIALTY_BONUS : 1);
 
 /** Nobody keeps a warehouse of pearls. The dearer the goods, the fewer a town has or wants. */
 export const depth = (g) => clamp(70 / g.base, 0.1, 1);
 
 export function initPortState(base, world) {
   const rng = world.rng;
-  const eraStrength = world.era?.strength?.[base.nation] ?? 3;
-  const wealth = clamp(base.wealth + (eraStrength - 3) * 0.25 + rng.float(-0.3, 0.3), 1, 4);
+  const course = courseAt(base.id, yearOf(world)) || base, eraStrength = world.era?.strength?.[course.owner] ?? 3;
+  const wealth = clamp(course.wealth + rng.float(-0.3, 0.3), 1, 4);
   const state = {
     id: base.id,
     name: base.name,
@@ -27,22 +32,21 @@ export function initPortState(base, world) {
     governor: base.governor,
     daughterId: base.daughterId,
     tavern: base.tavern,
-    wealth, defense: base.defense,
-    wealthF: wealth, defenseF: base.defense,
-    garrison: Math.round(base.garrison * (0.8 + eraStrength * 0.08)),
-    fortLevel: base.defense,
+    wealth: Math.round(wealth), defense: course.defense,
+    wealthF: wealth, defenseF: course.defense,
+    garrison: Math.round((course.stage === 'colony' ? 30 + course.defense * 40 : Math.min(base.garrison, 60)) * (0.8 + eraStrength * 0.08)),
+    fortLevel: course.defense,
     unrest: 0,
     blockade: false,
     siege: 0,
     prosperity: 0.6 + wealth * 0.08,
-    population: 400 + base.size * 600 + wealth * 400,
     market: {},
     warehouse: {},
     warehouseInvested: false,
     suspicion: 0,
     lastVisitDay: 0,
     visited: false,
-    history: [{ day: 0, year: world.time.year, owner: base.nation, note: 'Founded' }],
+    history: [{ day: 0, year: world.time.year, owner: course.owner || base.nation, note: 'Founded' }],
     governorMood: 0.5,
     missionsDone: 0,
     taxRate: 0.05,
@@ -50,15 +54,17 @@ export function initPortState(base, world) {
     isPort: base.type === 'port',
     specials: [],
   };
+  settle(state, world);
   for (const g of GOODS) {
-    const produced = base.specialty === g.id;
+    const rate = makes(state, g.id), produced = rate > 1, shy = rng.float(0.8, 1.4);
+    if (!goodKnown(g.id, yearOf(world))) continue;
     const stock = Math.round(
       (ECONOMY.stockPerWealth * wealth + 90) *
-      (produced ? SPECIALTY_BONUS : 1) * depth(g) *
+      rate * depth(g) *
       rng.float(0.75, 1.25) *
       (g.id === 'food' || g.id === 'cannons' ? 1.3 : 1)
     );
-    const demand = produced ? 0.55 : rng.float(0.8, 1.4);
+    const demand = produced ? 0.95 - rate * 0.16 : shy;
     state.market[g.id] = { stock, demand, price: 0, target: stock };
   }
   recomputePrices(state, world);
@@ -73,7 +79,7 @@ export function recomputePrices(port, world) {
     const base = g.base;
     const target = m.target || 100;
     const scarcity = clamp(Math.sqrt(target / Math.max(1, m.stock)), 0.45, 3.2);
-    const demand = clamp(m.demand, 0.5, 2.2);
+    const demand = clamp(m.demand * (port.wants?.[g.id] || 1) * shockOn(world, port, g.id), 0.5, 2.6);
     let price = base * scarcity * demand;
     const atWar = world?.politics?.wars?.length > 0;
     const nationAtWar = world?.politics?.wars?.some(([a, b]) => a === port.owner || b === port.owner);
@@ -90,7 +96,7 @@ export function recomputePrices(port, world) {
 /** What may not be bought or sold openly here. */
 export function contrabandAt(port) {
   if (!port || port.type !== 'port' || port.isHaven) return new Set();
-  return new Set((ECONOMY.contraband[port.owner] || []).filter((id) => id !== port.specialty));
+  return new Set((ECONOMY.contraband[port.owner] || []).filter((id) => !(port.makes ? port.makes[id] : port.specialty === id)));
 }
 
 /** What this captain is asked, or offered: the market price after haggling and the difficulty of the times. */
@@ -120,18 +126,18 @@ export function portTick(port, dtGame, world) {
   for (const g of GOODS) {
     const m = port.market[g.id];
     if (!m) continue;
-    const produced = port.specialty === g.id;
-    const target = (ECONOMY.stockPerWealth * port.wealth + 90) * (produced ? SPECIALTY_BONUS : 1) * depth(g);
+    const rate = makes(port, g.id), produced = rate > 1;
+    const target = (ECONOMY.stockPerWealth * port.wealth + 90) * rate * depth(g);
     m.target = target;
     // Other people's ships are working too: a glut is carried off and a want is filled,
     // in weeks rather than days, unless somebody is sitting across the harbour mouth.
-    const level = target * (produced ? 1.35 : 1.05 - 0.25 * (m.demand ?? 1)) * (port.blockade ? 0.3 : 1);
+    const level = target * (produced ? 0.85 + rate * 0.21 : 1.05 - 0.25 * (m.demand ?? 1)) * (port.blockade ? 0.3 : 1);
     m.stock = clamp(m.stock + (level - m.stock) * (1 - Math.exp(-0.022 * days)), 0, target * 3.5);
     m.price = 0;
   }
   recomputePrices(port, world);
   port.wealthF = clamp(port.wealthF + (port.prosperity - 0.6) * 0.004 * days, 1, 4.6);
-  port.wealth = Math.round(port.wealthF);
+  port.wealth = Math.min(4, Math.round(port.wealthF));
   const crowd = recruitsAt(port); port.recruits = Math.min(crowd, (port.recruits ?? crowd) + crowd * 0.04 * days);
   port.suspicion = Math.max(0, port.suspicion - 0.02 * days);
   if (port.blockade && port.unrest < 0.5) port.unrest += 0.01 * days;

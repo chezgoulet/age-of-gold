@@ -3,7 +3,9 @@
 // fall, debts and commissions lapse, prisoners and rivals see to themselves.
 import { clamp } from '../core/rng.js';
 import { TIME, PLAYER } from './config.js';
-import { politicsTick, nemesisTick } from './politics.js';
+import { politicsTick, nemesisTick, POLITICS_NIGHT } from './politics.js';
+import { historyTick } from './history.js';
+import { settleTick } from './settlements.js';
 import { governorTick } from './governors.js';
 import { blockadeTick } from './standing.js';
 import { fateTick } from './fates.js';
@@ -16,10 +18,10 @@ export const LAYUPS = { season: { nights: 11, label: 'three months' }, year: { n
 /** One night of the world going about its business, with nobody watching. */
 export function passNight(world) {
   world.advanceClock(TIME.secondsPerDay);
-  for (let i = 0; i < 2; i++) { politicsTick(world, 0.6); blockadeTick(world, 0.6); }
-  for (const e of world.entities) if (e.alive && e.special && world.rng.next() < 0.4) { if (world.rng.next() < 0.75) world.applySpecialArrival(e); e.alive = false; } // some never arrive
+  for (let i = 0; i < 2; i++) { politicsTick(world, POLITICS_NIGHT / 2); blockadeTick(world, 0.6); }
+  for (const e of world.entities) if (e.alive && e.special && world.rng.next() < 0.4) { if (e.founds || e.event || e.special === 'treasure' || world.rng.next() < 0.75) world.applySpecialArrival(e); e.alive = false; } // some never arrive
   world.entities = world.entities.filter((e) => e.alive);
-  nemesisTick(world); governorTick(world); fateTick(world, 1); questTick(world, 0); tradeRouteTick(world, 1); world.checkAging();
+  nemesisTick(world); governorTick(world); fateTick(world, 1); historyTick(world); settleTick(world, 1); questTick(world, 0); tradeRouteTick(world, 1); world.checkAging();
   for (const p of Object.values(world.ports)) portTick(p, TIME.secondsPerDay, world);
 }
 
@@ -41,7 +43,7 @@ export function layUp(world, kind) {
   for (let d = 0; d < L.nights; d++) {
     passNight(world);
   }
-  for (const p of Object.values(world.ports)) p.suspicion = 0;
+  world.entities = world.entities.filter((e) => e.special); for (const p of Object.values(world.ports)) p.suspicion = 0;
   for (const x of [s, ...(world.fleet || [])]) if (x.hullMax) x.hull = x.hullMax;
   Object.assign(s, { sails: 1, fatigue: 0, mastDown: false, gunsLost: 0, jury: 0, unshared: 0 }); s.crew = Math.min(s.crewMax || s.crew, s.crew + Math.floor(s.wounded || 0)); s.wounded = 0;
   s.morale = clamp(Math.max(s.morale, 72), 0, 100); s.food = Math.max(s.food || 0, Math.ceil(s.crew / 10));
