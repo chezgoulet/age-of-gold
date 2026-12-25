@@ -239,12 +239,15 @@ em{font-style:normal;opacity:.7}
 .choice-row{display:flex;flex-wrap:wrap;gap:6px}
 .choice{padding:8px 12px;border:1px solid rgba(232,194,106,.2);border-radius:4px;background:rgba(0,0,0,.2);color:#c8d2d6;cursor:pointer;font-size:12px}
 .choice.active{border-color:var(--gold);background:rgba(232,194,106,.16);color:var(--gold)}
-.era-list{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto;padding-right:6px}
+.era-list{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .era{text-align:left;padding:10px 12px;border:1px solid rgba(232,194,106,.18);border-radius:5px;background:rgba(0,0,0,.18);color:#c8d2d6;cursor:pointer}
-.era strong{display:block;color:var(--gold);font-family:var(--serif);font-size:13px;margin-bottom:3px}
-.era span{display:block;font-size:11px;line-height:1.45;color:#9fb0b8}
-.era em{display:block;font-size:10.5px;margin-top:4px;color:#7f9098}
-.era.active{border-color:var(--gold);background:rgba(232,194,106,.12)}
+.era strong{display:block;color:#d8cdb4;font-family:var(--serif);font-size:14px;line-height:1.35}
+.era:hover{border-color:var(--gold)}
+.era.active{border-color:var(--gold);background:rgba(232,194,106,.14)}.era.active strong{color:var(--gold)}
+.era-tale{margin-top:12px;font-size:14px;line-height:1.55;min-height:178px}.era-tale p{margin:0 0 8px}
+.era-start{display:flex;flex-wrap:wrap;gap:8px 34px;list-style:none;margin:12px 0;padding:0}
+.era-start i{display:block;font-style:normal;font-size:12px;color:#9fb0b8}.era-start b{color:var(--gold);font-family:var(--serif);font-size:16px;font-weight:500}
+.create-screen div.field{margin:10px 0}.create-screen div.field>span{display:block;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#9fb0b8;margin-bottom:5px}
 .create-screen .field:last-child{grid-column:1/-1}
 
 /* Pause */
@@ -478,6 +481,7 @@ html[data-reduce-motion=true] .screen{animation:none}
 html[data-reduce-motion=true] *{transition-duration:.01ms!important}
 
 @media (max-width:860px){
+  .era-list{grid-template-columns:repeat(2,1fr)}
   .create-grid,.settings-grid,.tavern-grid,.yard-grid,.gov-grid,.hold-grid{grid-template-columns:1fr}
   .pause-grid{grid-template-columns:1fr 1fr}
   .title-menu{grid-template-columns:1fr}

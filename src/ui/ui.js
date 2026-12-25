@@ -131,7 +131,8 @@ export class UI {
 
   toast(text, kind = 'info', ms = 4200) {
     if (this._held) { this._held.push(['toast', [text, kind, ms]]); return; }
-    const n = el('div', `toast ${kind}`, esc(text));
+    for (const old of this.toasts.children) if (old.textContent === text || old._said === text) { old.remove(); break; } // said again, it is said once
+    const n = el('div', `toast ${kind}`, esc(text)); n._said = text;
     this.toasts.appendChild(n);
     requestAnimationFrame(() => n.classList.add('show'));
     setTimeout(() => {
@@ -434,6 +435,8 @@ export class UI {
       ['Gunnery', 'Faster reloads and truer shot.'],
       ['Medicine', 'Healthier, happier crew.'],
     ];
+    const nation = draft.nation || 'England', era = eras.find((e) => e.id === draft.era) || eras.find((e) => e.id === '1680') || eras[0];
+    const foes = era.wars.filter((w) => w.includes(nation)).map((w) => w.find((n) => n !== nation));
     return this.showScreen(`
       <div class="create-wrap">
         ${heir ? this.panelHeader('The Next in Line', heir) : this.panelHeader('A Career Begins', 'Your family is gone. Your name is not. Take it back.')}
@@ -445,9 +448,12 @@ export class UI {
           ${heir ? '' : `<div class="field"><span>Allegiance</span><div class="choice-row" data-choice="nation">
             ${['England', 'France', 'Spain', 'Netherlands'].map((n, i) => `<button class="choice ${n === (draft.nation || 'England') ? 'active' : ''}" data-action="choose-create" data-value="nation:${n}" style="--c:${nations[n].color}">${nations[n].flag} ${n}</button>`).join('')}
           </div></div>
-          <div class="field"><span>Era</span><div class="era-list" data-choice="era">
-            ${eras.map((e, i) => `<button class="era ${e.id === (draft.era || '1680') ? 'active' : ''}" data-action="choose-create" data-value="era:${e.id}">
-              <strong>${esc(e.label)}</strong><span>${esc(e.desc)}</span><em>${esc(e.politics)}</em></button>`).join('')}
+          <div class="field era-field"><span>Era</span><div class="era-list" data-choice="era">
+            ${eras.map((e) => `<button class="era ${e === era ? 'active' : ''}" aria-pressed="${e === era}" data-action="choose-create" data-value="era:${e.id}"><strong>${esc(e.label)}</strong></button>`).join('')}
+            </div>
+            <div class="era-tale"><p>${esc(era.desc)}</p><p class="muted">${esc(era.politics)}</p>
+              <ul class="era-start"><li><i>Your ship</i><b>${esc(SHIP_BY_ID.get(era.ship)?.name || era.ship)}</b></li><li><i>Your crew</i><b>${era.crew}</b></li><li><i>Your purse</i><b>${fmt(era.gold)}</b></li><li><i>Your enemies</i>${foes.length ? foes.map((n) => `<b>${n}</b>`).join(' ') : '<b>No crown</b>'}</li></ul>
+              ${era.id === '1680' ? '<p class="hint">A good year for a first career: a stout ship and rich towns close together.</p>' : ''}
           </div></div>`}
         </div>
         <div class="actions"><button class="btn primary" data-action="${heir ? 'heir-sails' : 'start-career'}">Set Sail</button>${heir ? '' : '<button class="btn ghost" data-action="to-title">Back</button>'}</div>

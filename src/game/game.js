@@ -3952,6 +3952,7 @@ export class Game {
         this.createDraft[k] = v;
         if (k === 'specialty') this.ui.toast(v, 'info', 1500);
         if (this.mode === 'retire') this.ui.createScreen(ERAS, NATIONS_DATA, this.createDraft, this.ui.overlay.querySelector('.panel-head p')?.textContent || ''); else this.ui.createScreen(ERAS, NATIONS_DATA, this.createDraft);
+        this.ui.overlay.querySelector(`[data-value="${k}:${v}"]`)?.focus(); // the page was drawn again: keep the keyboard's place
         break;
       }
       case 'start-career': this.startNewGame(this.createDraft); break;
