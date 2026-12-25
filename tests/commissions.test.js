@@ -3,13 +3,13 @@ import { World } from '../src/sim/world.js';
 import { QUEST_TEMPLATES, PORT_BY_ID } from '../src/sim/content.js';
 import { generateQuest, acceptQuest, questTick, notifyQuest, refreshBoard, governorMissions, questMarkers } from '../src/sim/quests.js';
 import { openFire } from '../src/sim/piracy.js';
-import { portPosition } from '../src/sim/geography.js';
+import { roadstead } from '../src/sim/geography.js';
 import { offence } from '../src/game/jailbreak.js';
 
 const T = (id) => QUEST_TEMPLATES.find((t) => t.id === id);
 const make = (nation = 'England', era = '1680', seed = 5) => {
   const w = new World({ seed, eraId: era, player: { name: 'T', nation } }); w.giveStartingShip('brig'); for (const n of ['England', 'France', 'Spain', 'Netherlands']) w.politics.reputations[n] = n === nation ? 25 : w.isHostile(n, nation) ? -25 : 0;
-  const home = Object.values(w.ports).find((p) => p.isPort && p.owner === nation), at = portPosition(home); w.playerPos = { x: at.x, z: at.z + 420 }; return w;
+  const home = Object.values(w.ports).find((p) => p.isPort && p.owner === nation), at = roadstead(home); w.playerPos = { ...at }; return w;
 };
 const take = (w, id, opts) => { const q = generateQuest(w, T(id), opts); w.quests.available.push(q); expect(acceptQuest(w, q.id).ok).toBe(true); return q; };
 /** Sail beside her, a little astern, until something is settled. */
@@ -49,7 +49,7 @@ describe('other commissions', () => {
   it('put a courier to sea who can be met, and who gets there if nobody meets him', () => {
     const w = make(), q = take(w, 'intercept_dispatch'), e = w.entities.find((x) => x.id === q.targetEntityId); expect(e.nation).toBe(w.ports[q.dest].owner); expect(questMarkers(w).find((m) => m.quest === q).pos.x).toBe(e.x);
     openFire(w, e); expect(w.ai.isHostileToPlayer(e)).toBe(true); notifyQuest(w, 'shipDefeated', { entityId: e.id }); expect(q.status).toBe('completed');
-    const q2 = take(w, 'intercept_dispatch'), e2 = w.entities.find((x) => x.id === q2.targetEntityId), to = portPosition(w.ports[q2.dest]); e2.x = to.x + 40; e2.z = to.z; questTick(w, 0.1); expect(q2.failReason).toMatch(/delivered/);
+    const q2 = take(w, 'intercept_dispatch'), e2 = w.entities.find((x) => x.id === q2.targetEntityId), to = roadstead(w.ports[q2.dest]); e2.x = to.x + 40; e2.z = to.z; questTick(w, 0.1); expect(q2.failReason).toMatch(/delivered/);
   });
   it('name the man they mean', () => { const w = make(), q = generateQuest(w, T('bounty_nemesis')); expect(q.targetNemesis).toBeTruthy(); expect(q.objective).toContain(q.targetName); for (const s of Object.values(w.nemesisState)) s.defeated = true; expect(generateQuest(w, T('bounty_nemesis')).type).toBe('bounty'); });
   it('send you to a gaol that has a door, and a friendly crown minds', () => {

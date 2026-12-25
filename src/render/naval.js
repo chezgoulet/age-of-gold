@@ -64,6 +64,8 @@ export class NavalEffects {
     for (let i = 0; i < 17; i++) { const u = i / 16; this._put(this.smoke, 1, at.add(dir.scale(0.4 + u * 1.6)), dir.scale(2 + u * u * 23).add(this.wind.scale(0.1)), 2.4 - u * 1.4, 0.3); }
   }
   musket(at, dir) { this._put(this.spark, 2, at, dir.scale(2), 0.5, 0.05); this._put(this.haze, 5, at, dir.scale(3.4), 0.7, 0.1); }
+  /** Dark smoke off a fire that has burned a long time. */
+  smoulder(at) { this._put(this.soot, 1, at, new Vector3(this.wind.x * 0.1, 1.5, this.wind.z * 0.1), 0.25, 0.15); }
   /** Round shot striking a wall or the street. */
   blast(at) { this._put(this.fire, 3, at, new Vector3(0, 2, 0), 2, 0.4); this._put(this.soot, 5, at, new Vector3(0, 3, 0), 1.6, 0.8); this._put(this.wood, 16, at, new Vector3(0, 7, 0), 5, 0.4); this._put(this.smoke, 5, at, new Vector3(0, 2, 0), 2, 0.8); }
   /** A crate bursting on a man or the deck. */

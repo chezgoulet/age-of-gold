@@ -1,13 +1,15 @@
 // The guns of a fort, as seen and felt from the water.
 import { Vector3 } from '@babylonjs/core';
 import { fortTick, salvo } from '../sim/forts.js';
-import { portPosition, islandReach } from '../sim/geography.js';
+import { portPosition, landDistance } from '../sim/geography.js';
 
 const R = (a, b) => a + Math.random() * (b - a);
+/** The last firm ground on the way out to the target. */
+const battery = (p, x, z, d) => { let r = Math.min(d, 420); while (r > 40 && landDistance(p.x + x * r, p.z + z * r) < 6) r -= 6; return r; };
 export function fortGuns(game, dt) {
   const w = game.world, b = game.body; if (!b || game.mode !== 'sail') return;
   for (const s of fortTick(w, { x: b.x, z: b.z }, dt)) {
-    const p = portPosition(s.port), dx = s.at.x - p.x, dz = s.at.z - p.z, d = Math.hypot(dx, dz) || 1, edge = islandReach(s.port) * 0.8, from = new Vector3(p.x + dx / d * edge, 9, p.z + dz / d * edge), out = new Vector3(dx / d, 0.08, dz / d);
+    const p = portPosition(s.port), dx = s.at.x - p.x, dz = s.at.z - p.z, d = Math.hypot(dx, dz) || 1, edge = battery(p, dx / d, dz / d, d), from = new Vector3(p.x + dx / d * edge, 9, p.z + dz / d * edge), out = new Vector3(dx / d, 0.08, dz / d);
     const r = s.warn ? { guns: 1, hits: 0, damage: 0 } : salvo(w, s.port, { range: s.range, speed: s.player ? b.speed || 0 : s.entity.speed || 0 }), fly = d / 150, fx = game.naval;
     for (let i = 0; i < r.guns; i++) {
       const wide = (i - r.guns / 2) * 3; fx.later.push({ at: fx.t + i * 0.22, run: () => { const at = from.add(new Vector3(-dz / d * wide, 0, dx / d * wide)); fx.muzzle(at, out); game.audio.sfx('cannon', { pos: at }); } });

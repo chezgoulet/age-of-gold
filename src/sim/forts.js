@@ -8,7 +8,7 @@ export const FORT = { reach: 170, dark: 60, every: 11, warn: 6 };
 
 /** How far out from the shore this fort can hurt somebody just now. Zero when it has no guns. */
 export const reachOf = (world, port) => (!(port.fortLevel > 0) || world.flags.burned?.[port.id] || !port.isPort || port.owner === 'Pirate' ? 0 : (world.isNight() || world.weather.storm > 0.4 ? FORT.dark : FORT.reach) * (0.8 + port.fortLevel * 0.1));
-/** Distance from the beach to a ship. */
+/** Distance from the edge of the town's own water to a ship. */
 export function offing(port, at) { const p = portPosition(port); return Math.hypot(at.x - p.x, at.z - p.z) - islandReach(port, Math.atan2(at.z - p.z, at.x - p.x)); }
 export function enemyOfTown(world, port, e) { return !e.engaged && !e.special && !e.convoy && e.nation !== port.owner && (e.kind === 'pirate' || (e.kind === 'navy' && factionsAtWar(world, port.owner, e.nation))); }
 

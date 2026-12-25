@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { World } from '../src/sim/world.js';
 import { preysOn, prospects, rescued, seaNews, way, might, the } from '../src/sim/chases.js';
 
-const sea = (seed = 11) => { const w = new World({ seed, player: { name: 'x', specialty: 'Navigation', nation: 'England' } }); w.giveStartingShip('sloop'); w.playerPos = { x: 5000, z: 3000 }; w.ai.peopled = true; w.ai.spawnClock = -1e9; w.politics.wars = []; w.weather.storm = 0; w.weather.windSpeed = 14; return w; };
-const at = (w, kind, nation, dx, dz, classId) => w.ai.spawnShip({ kind, nation, x: 6700 + dx, z: 3700 + dz, classId });
+const sea = (seed = 11) => { const w = new World({ seed, player: { name: 'x', specialty: 'Navigation', nation: 'England' } }); w.giveStartingShip('sloop'); w.playerPos = { x: 12300, z: 5000 }; w.ai.peopled = true; w.ai.spawnClock = -1e9; w.politics.wars = []; w.weather.storm = 0; w.weather.windSpeed = 14; return w; };
+const at = (w, kind, nation, dx, dz, classId) => w.ai.spawnShip({ kind, nation, x: 14040 + dx, z: 5504 + dz, classId });
 const run = (w, secs, until = () => false) => { for (let i = 0; i < secs * 30 && !until(); i++) w.ai.update(1 / 30); };
 
 describe('captains among themselves', () => {
@@ -28,7 +28,7 @@ describe('captains among themselves', () => {
     const w = sea(), p = at(w, 'pirate', 'Pirate', 0, 0), m = at(w, 'merchant', 'Spain', 80, 0); w.quests.active.push({ id: 'q', targetEntityId: m.id }); expect(prospects(w, p).length).toBe(0); w.quests.active.length = 0; m.engaged = true; expect(prospects(w, p).length).toBe(0);
   });
   it('traders run from a hostile captain and never hunt one', () => {
-    const w = sea(); w.addReputation('Spain', -80); const m = w.ai.spawnShip({ kind: 'merchant', nation: 'Spain', x: 5200, z: 3000, classId: 'sloop' }); run(w, 6); expect(m.ai.mode).toBe('flee');
+    const w = sea(); w.addReputation('Spain', -80); const m = w.ai.spawnShip({ kind: 'merchant', nation: 'Spain', x: 12500, z: 5000, classId: 'sloop' }); run(w, 6); expect(m.ai.mode).toBe('flee');
     for (const e of w.entities) if (e.kind === 'merchant') expect(e.ai.mode).not.toBe('hunt');
   });
   it('think better of it in a gale', () => {

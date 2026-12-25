@@ -26,10 +26,11 @@ import { armHoles } from '../render/architecture.js';
 import { buildPortVisuals, distantIslandSteps, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, prewarmCharacters } from '../render/character.js';
-import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
+import { loadTerrainTextures, groundAt } from '../render/terrain.js';
+import { Mainland } from '../render/mainland.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
-import { loadPeople } from '../render/people.js';
+import { loadPeople, personFor, hashSeed, kinOf, wardrobeDye, dyeColor } from '../render/people.js';
 import { ShipHands } from '../render/shipcrew.js';
 import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
@@ -48,6 +49,7 @@ import { setBreeze } from '../render/faces.js';
 import { Stunts } from '../render/stunts.js';
 import { NavalEffects } from '../render/naval.js';
 import { createFirstPersonArms } from '../render/fpArms.js';
+import { sailShown } from '../sim/topmen.js';
 import { hurricaneStrain, galeStrain } from '../sim/hurricane.js';
 import { Afloat } from './afloat.js';
 import { Soundscape } from './soundscape.js';
@@ -67,7 +69,7 @@ import { Settings } from '../core/settings.js';
 import { SaveManager, migrate, newCareer, autoSlot, newSlot } from '../core/save.js';
 import { RNG, clamp, fmt } from '../core/rng.js';
 import { World } from '../sim/world.js';
-import { portPosition, islandReach, toOpenWater } from '../sim/geography.js';
+import { portPosition, islandReach, toOpenWater, landDistance, isIsle, roadstead } from '../sim/geography.js';
 import { PLAYER, WORLD, TIME, SHIP, CREW, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
 import { GOOD_BY_ID,
   SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID,
@@ -82,7 +84,7 @@ import { CompanyDesk } from './companyDesk.js';
 import { askCrier, takePart, storyFor, GIFT, TIP } from '../sim/happenings.js';
 import { inCompany, forHire } from '../sim/company.js';
 import { SeaGuns } from './seaguns.js';
-import { DeckFight, mettleOf } from '../sim/deckfight.js';
+import { DeckFight, mettleOf, restingPlace } from '../sim/deckfight.js';
 import { battery } from '../sim/gunnery.js';
 import { lightWindows } from '../render/architecture.js';
 import { CONTEXTS, label } from '../core/keymap.js';
@@ -297,6 +299,10 @@ export class Game {
     this.world = world;
     world.events = world.events || new (class { on() {} emit() {} })();
     const bus = world.events;
+    bus.on('sailHandled', ({ entity: e, news }) => { // canvas gone in a gale, near enough to see
+      const v = this.aiVisuals.get(e.id); if (news !== 'split' || !v || Math.hypot(e.x - this.body.x, e.z - this.body.z) > 500) return;
+      for (const y of v.aloft?.yards || []) this.naval.tear(Vector3.TransformCoordinates(new Vector3(0, (y.y - 2) * v.aloft.scale.y, v.aloft.rig.sails[y.sail].u * v.aloft.scale.z), v.root.getWorldMatrix())); this.audio.sfx('creak', { pos: v.root.position });
+    });
     bus.on('worldEvent', ({ text, kind }) => ['sail', 'port'].includes(this.mode) && this.ui?.toast(text, kind === 'war' ? 'bad' : 'info', 6000));
     // Ships of state are news in the waters they cross, or when the captain paid for them.
     bus.on('specialShip', ({ id, message }) => queueMicrotask(() => { const e = this.world?.entities.find((x) => x.id === id), p = this.world?.playerPos, to = e && this.world.ports[e.goalPort]; if (!e || e.sponsored) return; const q = to && portPosition(to); if (p && (Math.hypot(p.x - e.x, p.z - e.z) < 900 || (q && Math.hypot(p.x - q.x, p.z - q.z) < 700))) this.ui?.toast(message, 'info', 7000); }));
@@ -399,7 +405,7 @@ export class Game {
     this.portVisuals.clear();
     // Dispose old scene content except ocean/sky.
     this.shipHands?.clear(); this.consorts.clear(); for (const key of [...this.aiVisuals.keys()]) { this.aiVisuals.get(key).dispose?.(); this.aiVisuals.delete(key); }
-    this.stopRaising(); for (const key of [...this.islandVisuals.keys()]) { this.islandVisuals.get(key).dispose(); this.islandVisuals.delete(key); }
+    this.mainland?.dispose(); this.mainland = null; this.stopRaising(); for (const key of [...this.islandVisuals.keys()]) { this.islandVisuals.get(key).dispose(); this.islandVisuals.delete(key); }
     if (this.portVisual) { this.portVisual.dispose(); this.portVisual = null; }
     if (this.playerVisual) { this.playerVisual.dispose(); this.playerVisual = null; }
     if (this.playerChar) { this.playerChar.dispose(); this.playerChar = null; }
@@ -415,7 +421,7 @@ export class Game {
     const layout = this.layoutFor(portId);
     const pos = portPosition(port);
     // Lying off the harbour mouth, bows to the open sea.
-    const dist = layout.islandRadius * 0.8 + 70 * offshore;
+    const dist = isIsle(portId) ? layout.islandRadius * 0.8 + 70 * offshore : 195;
     this.body = new ShipBody({ x: pos.x + 26, z: pos.z + dist, heading: 0.35, classId: this.world.ship.classId, ocean: this.ocean });
     this.world.playerPos = { x: this.body.x, z: this.body.z };
     this.world.playerHeading = this.body.heading;
@@ -922,12 +928,13 @@ export class Game {
   /** Behind a ballroom's walls the sea and the town are neither drawn, lit nor added to. */
   shutOut(on) {
     for (const v of [...this.islandVisuals.values(), ...this.aiVisuals.values(), this.portVisual]) v?.root.setEnabled(!on);
-    this.playerVisual?.root.setEnabled(!on); if (!on) this.setAllDistantIslandsVisible(false);
+    this.mainland?.show(!on); this.playerVisual?.root.setEnabled(!on); if (!on) this.setAllDistantIslandsVisible(false);
   }
 
   ensureIslandVisuals() {
     if (this.danceScene) return;
-    const pos = this.world.playerPos;
+    const pos = this.world.playerPos; if (!pos) return;
+    (this.mainland ||= new Mainland(this.scene, this.renderer.quality)).update(pos.x, pos.z, { hurry: !!this.crossing });
     const active = new Set(), due = [];
     for (const port of Object.values(this.world.ports)) {
       const pp = portPosition(port);
@@ -955,8 +962,9 @@ export class Game {
         this.islandVisuals.set(id, s.value); this._raising = null;
       }
     }
-    this._islandsDue = due.length - (due.length && !this._raising ? 1 : 0);
+    this._islandsDue = due.length - (due.length && !this._raising ? 1 : 0) + this.mainland.due;
     for (const [id, vis] of this.islandVisuals) {
+      vis.breachFort?.(this.world.ports[id]?.breach || 0); // knocked about since she was last in sight, or mended
       if (!active.has(id)) { vis.dispose(); this.islandVisuals.delete(id); }
     }
   }
@@ -966,9 +974,9 @@ export class Game {
     if (!this.world.playerPos) this.world.playerPos = { x: this.body.x, z: this.body.z }; // a save fresh off the shelf
     const frame = () => new Promise((r) => requestAnimationFrame(r)), was = this.crossing; this.crossing = this.crossing || 'dark'; this._loading = true;
     try {
-      if (this.mode === 'sail') for (let i = 0; i < 40; i++) { this.ensureIslandVisuals(); if (!this._islandsDue) break; await frame(); }
+      if (this.mode === 'sail') for (let i = 0; i < 120; i++) { this.ensureIslandVisuals(); if (!this._islandsDue) break; await frame(); }
       await frame(); const seen = new Set(), jobs = []; // new materials learn their light count as a frame begins
-      for (const v of this.islandVisuals.values()) for (const m of v.root.getChildMeshes()) {
+      for (const v of [...this.islandVisuals.values(), ...(this.mainland?.tiles.values() || [])]) for (const m of v.root.getChildMeshes()) {
         const key = m.material?.name.replace(/^terrain_.*/, 'terrain'); if (!key || seen.has(key)) continue; seen.add(key);
         jobs.push(m.material.forceCompilationAsync(m, { useInstances: !!m.hasThinInstances }).catch(() => {})); await frame();
       }
@@ -982,20 +990,8 @@ export class Game {
 
   // The sea samples real terrain depth for colour, surf and calm water.
   bindBathymetry() {
-    const near = [];
-    let cx = 1e9, cz = 1e9;
-    this.ocean.setBathymetry((x, z) => {
-      if (Math.hypot(x - cx, z - cz) > 60) {
-        cx = x; cz = z; near.length = 0;
-        for (const port of Object.values(this.world.ports)) {
-          const p = portPosition(port), t = this.layoutFor(port.id).terra;
-          if (Math.hypot(p.x - x, p.z - z) < t.islandRadius * 1.4 + 70) near.push({ p, t, r: t.islandRadius * 1.4 });
-        }
-      }
-      let d = null;
-      for (const n of near) if (Math.hypot(n.p.x - x, n.p.z - z) < n.r) { const v = -rawHeight(n.t, x - n.p.x, z - n.p.z); if (d == null || v < d) d = v; }
-      return d;
-    }, (x, z, reach) => this.rocksNear(x, z, reach));
+    const terra = (id) => this.layoutFor(id).terra;
+    this.ocean.setBathymetry((x, z) => (landDistance(x, z) < -420 ? null : -groundAt(x, z, terra)), (x, z, reach) => this.rocksNear(x, z, reach));
   }
 
   /** Rocks standing in the sea within reach, in world places. */
@@ -1035,42 +1031,27 @@ export class Game {
   }
 
   /** Is there less water here than a hull of this draught needs? */
-  shoals(x, z, draught) {
-    for (const port of Object.values(this.world.ports)) {
-      const p = portPosition(port), dx = x - p.x, dz = z - p.z; if (Math.abs(dx) > 900 || Math.abs(dz) > 900) continue;
-      const layout = this.layoutFor(port.id); if (Math.hypot(dx, dz) < layout.islandRadius * 1.3 && -rawHeight(layout.terra, dx, dz) < draught) return true;
-    }
-    return false;
-  }
+  shoals(x, z, draught) { return landDistance(x, z) > -420 && -groundAt(x, z, (id) => this.layoutFor(id).terra) < draught; }
 
   collideWithIslands() {
-    if (!this.world?.playerPos) return;
-    for (const port of Object.values(this.world.ports)) {
-      const pp = portPosition(port);
-      const layout = this.layoutFor(port.id);
-      const dx = this.body.x - pp.x, dz = this.body.z - pp.z;
-      if (Math.hypot(dx, dz) > layout.islandRadius * 1.3) continue;
-      // Ground on the real seabed: a ship's draught scales with her length.
-      const draught = 1 + this.body.cls.length * 0.035;
-      const depth = (x, z) => -rawHeight(layout.terra, x, z);
-      const reach = this.body.cls.length * 0.32, sx = Math.sin(this.body.heading) * reach, sz = Math.cos(this.body.heading) * reach;
-      let push = null;
-      for (const k of [1, 0, -1]) {
-        const x = dx + sx * k, z = dz + sz * k;
-        if (depth(x, z) >= draught) continue;
-        const gx = depth(x + 6, z) - depth(x - 6, z), gz = depth(x, z + 6) - depth(x, z - 6), gl = Math.hypot(gx, gz);
-        push = gl > 0.02 ? { x: gx / gl, z: gz / gl } : { x: dx / (Math.hypot(dx, dz) || 1), z: dz / (Math.hypot(dx, dz) || 1) };
-        break;
-      }
-      if (!push) continue;
-      this.body.x += push.x * 1.6; this.body.z += push.z * 1.6;
-      if (this.body.speed > 5) {
-        this.damagePlayer(Math.min(12, this.body.speed * 0.5), 'reef');
-        this.audio.sfx('hit');
-        this.ui.toast('She strikes the shoal!', 'bad', 3000);
-      }
-      this.body.speed = Math.min(this.body.speed, 1);
+    if (!this.world?.playerPos || landDistance(this.body.x, this.body.z) < -300) return;
+    // Ground on the real seabed: a ship's draught scales with her length.
+    const terra = (id) => this.layoutFor(id).terra, depth = (x, z) => -groundAt(x, z, terra), b = this.body, draught = 1 + b.cls.length * 0.035;
+    const reach = b.cls.length * 0.32, sx = Math.sin(b.heading) * reach, sz = Math.cos(b.heading) * reach; let push = null;
+    for (const k of [1, 0, -1]) {
+      const x = b.x + sx * k, z = b.z + sz * k; if (depth(x, z) >= draught) continue;
+      let gx = depth(x + 6, z) - depth(x - 6, z), gz = depth(x, z + 6) - depth(x, z - 6), gl = Math.hypot(gx, gz);
+      if (gl < 0.02) { gx = landDistance(x - 40, z) - landDistance(x + 40, z); gz = landDistance(x, z - 40) - landDistance(x, z + 40); gl = Math.hypot(gx, gz) || 1; } // flat ground: whichever way the sea lies
+      push = { x: gx / gl, z: gz / gl }; break;
     }
+    if (!push) return;
+    b.x += push.x * 1.6; b.z += push.z * 1.6;
+    if (b.speed > 5) {
+      this.damagePlayer(Math.min(12, b.speed * 0.5), 'reef');
+      this.audio.sfx('hit');
+      this.ui.toast('She strikes the shoal!', 'bad', 3000);
+    }
+    b.speed = Math.min(b.speed, 1);
   }
 
   damagePlayer(amount, reason) {
@@ -1523,8 +1504,8 @@ export class Game {
         this.aiVisuals.set(e.id, vis);
       }
       const cls = SHIP_BY_ID.get(e.shipClass) || { draft: 1 };
-      ride(vis, cls, e, dt, this.ocean, this.world.weather);
-      vis.update?.(dt, { time: now + e.id, sailState: 2, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
+      ride(vis, cls, e, dt, this.ocean, this.world.weather, 0.85 * (e.canvas ?? 1));
+      vis.update?.(dt, { time: now + e.id, sailState: sailShown(e), windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
     }
     for (const [id, vis] of this.aiVisuals) {
       if (vis.sinking) { // beaten ships leave the sim at once; the wreck takes its time
@@ -1543,14 +1524,15 @@ export class Game {
   /** Hands on the deck of every ship near enough to see. Boardings and duels people their own decks. */
   manShips(dt) {
     const w = this.world, hands = (this.shipHands ||= new ShipHands(this.scene)); if (!w || !this.scene.activeCamera) return;
-    if (!['sail', 'battle', 'port'].includes(this.mode) || this.room || this.renderer.quality === 'low') { if (hands.ships.size) hands.clear(); return; }
+    if (!['sail', 'battle', 'port'].includes(this.mode) || this.room || this.renderer.quality === 'low') { if (hands.ships.size) hands.clear(); hands.wake(dt, this.scene.activeCamera); return; }
     const mine = w.ship, list = [], pv = this.playerVisual, foe = this.mode === 'battle' ? w.entities.find((e) => e.id === this.combatTarget && e.alive) : null;
     const side = (vis, at) => { const p = vis.root.position, h = vis.root.rotation.y; return (at.x - p.x) * Math.cos(h) - (at.z - p.z) * Math.sin(h) > 0 ? 1 : -1; };
-    if (pv?.root.isEnabled()) list.push({ key: 'own', vis: pv, own: true, crew: mine.crew, max: mine.crewMax, nation: w.player.nation, fight: foe ? side(pv, foe) : 0 });
+    const under = this.mode !== 'port'; // at anchor nobody is wanted aloft
+    if (pv?.root.isEnabled()) list.push({ key: 'own', sail: under ? this.body.sailState ?? 2 : null, vis: pv, own: true, crew: mine.crew, max: mine.crewMax, nation: w.player.nation, fight: foe ? side(pv, foe) : 0 });
     if (this.mode === 'port') for (const [i, m] of (this.roads?.moored || []).entries()) { if (!m.own) list.push({ key: `road${i}`, vis: m.vis, crew: 6, max: 10, nation: w.ports[this.currentPortId]?.owner, fight: 0 }); }
     else {
-      for (const vis of this.aiVisuals.values()) { const e = vis.entity; if (e) list.push({ key: e.id, vis, crew: e.crew ?? 10, max: e.crewMax || e.crew || 20, nation: e.nation, navy: e.kind === 'navy' || e.kind === 'escort', fight: foe === e && pv ? side(vis, pv.root.position) : 0 }); }
-      for (const [e, vis] of this.consorts.vis) list.push({ key: `c${e.name}`, vis, crew: e.crew ?? 10, max: e.crewMax || 20, nation: w.player.nation, fight: foe && this.consorts.line.includes(e) ? side(vis, foe) : 0 });
+      for (const vis of this.aiVisuals.values()) { const e = vis.entity; if (e) list.push({ key: e.id, sail: sailShown(e), vis, crew: e.crew ?? 10, max: e.crewMax || e.crew || 20, nation: e.nation, navy: e.kind === 'navy' || e.kind === 'escort', fight: foe === e && pv ? side(vis, pv.root.position) : 0 }); }
+      for (const [e, vis] of this.consorts.vis) list.push({ key: `c${e.name}`, sail: this.consorts.sail(e, foe), vis, crew: e.crew ?? 10, max: e.crewMax || 20, nation: w.player.nation, fight: foe && this.consorts.line.includes(e) ? side(vis, foe) : 0 });
     }
     hands.update(dt, list, this.scene.activeCamera, { range: this.renderer.quality === 'medium' ? 120 : 230 });
   }
@@ -1657,7 +1639,7 @@ export class Game {
     const layout = this.layoutFor(port.id);
     const pp = portPosition(port);
     this.body.x = pp.x + 24;
-    this.body.z = pp.z + layout.islandRadius * 0.72;
+    this.body.z = pp.z + (isIsle(port.id) ? layout.islandRadius * 0.72 : 190);
     this.body.heading = 0.2;
     this.body.speed = 4;
     if (this.playerVisual) { this.playerVisual.root.setEnabled(true); }
@@ -2552,7 +2534,7 @@ export class Game {
         const z = c[1] + (k ? -0.7 : 0.7); ch.root.parent = vis.root; ch.setPosition(c[0], vis.floorAt?.(c[0], z) ?? c[2], z); ch.setRotation(k ? 0 : Math.PI);
         ch.root.setEnabled(true); ch.setAnimationActive?.(true); ch.drawWeapon?.('sword');
       });
-      return { pair, vis, x: c[0], y: c[2], z: [c[1] + 0.7, c[1] - 0.7], gone: [0, 0], in: [0, 0], fresh: true };
+      return { pair, kinds: ['crew', foe], who: [0, 1].map((k) => `boarder${i}${k}`), n: 0, vis, x: c[0], y: c[2], z: [c[1] + 0.7, c[1] - 0.7], gone: [0, 0], in: [0, 0], fresh: true };
     });
     // Grapnels hold her alongside.
     const L = Math.min(own?.cls?.length || 24, deckVis.cls?.length || 24) * 0.32;
@@ -2571,18 +2553,32 @@ export class Game {
       this.playerVisual.update(dt, { sailState: 0, time: performance.now() / 1000, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
     }
     for (const m of this.melee || []) m.pair.forEach((ch, k) => {
+      const lie = m.lie?.[k]; if (lie) { // he staggers, goes down, and there he stays
+        lie.t += dt; const u = Math.min(1, lie.t / 0.9), q = 1 - (1 - u) ** 2, x = m.x + (lie.x - m.x) * q, z = m.z[k] + (lie.z - m.z[k]) * q; ch.setPosition(x, m.vis.floorAt?.(x, z) ?? m.y, z); ch.setRotation((k ? 0 : Math.PI) + lie.yaw * q); ch.update(dt, 0);
+        if (lie.t < 1.75) return; this.layOut(m, k, lie); m.lie[k] = null;
+      }
       if (m.gone[k] > 0 && (m.gone[k] -= dt) <= 0) { if (!m.fresh) { m.gone[k] = 0.4; } else { m.in[k] = 1; ch.playAction?.('swordIdle'); } } // the next man steps over him
       if (m.in[k] > 0) m.in[k] = Math.max(0, m.in[k] - dt * 1.5);
       const z = m.z[k] + (k ? -1 : 1) * m.in[k] * 1.7; ch.setPosition(m.x, m.vis.floorAt?.(m.x, z) ?? m.y, z); ch.update(dt, m.in[k] > 0 ? 0.5 : 0);
     });
-    const q = this.raider; if (q?.on) { q.t += dt; const u = q.leaving ? Math.max(0, 1 - q.t * 1.2) : Math.min(1, q.t / 0.8), p = Vector3.Lerp(q.from, q.to, q.dead ? 1 : u); q.ch.setPosition(p.x, p.y, p.z); q.ch.update(dt, !q.dead && u < 1 ? 0.6 : 0); if ((q.leaving && q.t > 0.9) || (q.dead && q.t > 3)) { q.on = false; q.ch.root.setEnabled(false); q.ch.setAnimationActive?.(false); } }
+    const q = this.raider; if (q?.on) { q.t += dt; const u = q.leaving ? Math.max(0, 1 - q.t * 1.2) : Math.min(1, q.t / 0.8), p = Vector3.Lerp(q.from, q.to, q.dead ? 1 : u); q.ch.setPosition(p.x, p.y, p.z); q.ch.update(dt, !q.dead && u < 1 ? 0.6 : 0); if (q.dead && q.t > 1.75) { const p = q.to, r = q.ch.root; this.shipHands?.lay({ name: 'raider', kind: 'pirate', node: r.parent, x: p.x, y: p.y, z: p.z, yaw: r.rotation.y }, this.renderer.quality); } if ((q.leaving && q.t > 0.9) || (q.dead && q.t > 1.75)) { q.on = false; q.ch.root.setEnabled(false); q.ch.setAnimationActive?.(false); } }
   }
   /** The men you can see are the men who are fighting. */
   meleeEvent(e) {
     const m = this.melee?.[e.pair]; if (e.type === 'broken') { for (const x of this.melee || []) { const ch = x.pair[e.side ? 1 : 0], o = x.pair[e.side ? 0 : 1]; if (x.gone[e.side ? 1 : 0] <= 0) ch.playAction?.('hit'); if (x.gone[e.side ? 0 : 1] <= 0) o.playAction?.('cheer'); } return; }
     if (!m) return; if (e.type === 'meet') { m.fresh = true; return; }
     if (e.type === 'blow') { const a = m.pair[e.by], b = m.pair[1 - e.by]; if (m.gone[e.by] > 0 || m.gone[1 - e.by] > 0) return; a.playAction?.(['swordAttack', 'swordAttackB', 'swordHeavy'][Math.floor(Math.random() * 3)]); if (e.result !== 'down') b.playAction?.(e.result === 'parry' ? 'parry' : 'dodge'); if (e.result === 'parry' && Math.random() < 0.5) this.audio.sfx('clash', { pos: a.root.getAbsolutePosition() }); }
-    if (e.type === 'down') { const k = e.side; if (m.gone[k] > 0) return; m.pair[k].playAction?.('death'); m.gone[k] = 2.4; m.fresh = false; this.audio.sfx('hit', { pos: m.pair[k].root.getAbsolutePosition() }); }
+    if (e.type === 'down') { const k = e.side; if (m.gone[k] > 0) return; m.pair[k].playAction?.('death'); m.gone[k] = 2.4; m.fresh = false; (m.lie ||= [null, null])[k] = { ...this.fallsAt(m.vis, { x: m.x, z: m.z[k] }), t: 0, yaw: (Math.random() - 0.5) * 1.5 }; this.audio.sfx('hit', { pos: m.pair[k].root.getAbsolutePosition() }); }
+  }
+  /** Somewhere near `from` for a man to lie: not on another, nor under the captains' feet. */
+  fallsAt(vis, from) {
+    const near = (this.shipHands?.bodies || []).filter((b) => b.node === vis.root), on = vis.root === this.duelRoot; for (const m of this.melee || []) if (m.vis === vis) for (const l of m.lie || []) if (l) near.push(l);
+    return restingPlace(from, { floorAt: vis.floorAt, bodies: near, keep: on ? [...this.duelMarks, Vector3.Center(...this.duelMarks)] : [] });
+  }
+  /** The dead man is left on the deck, and somebody else comes up in his place: another coat, another face. */
+  layOut(m, k, lie) {
+    const ch = m.pair[k], first = `${m.who[k]}`.split('~')[0], person = personFor(m.kinds[k], false, hashSeed(first)); this.shipHands?.lay({ name: m.who[k], kind: m.kinds[k], person, node: m.vis.root, x: lie.x, y: m.vis.floorAt?.(lie.x, lie.z) ?? m.y, z: lie.z, yaw: (k ? 0 : Math.PI) + lie.yaw }, this.renderer.quality);
+    m.who[k] = `${first}~${++m.n}`; ch.setRotation(k ? 0 : Math.PI); const plug = ch.root.getChildMeshes().map((x) => x.material?.dyePlugin).find(Boolean); if (plug) { plug.kin = kinOf(person, hashSeed(m.who[k])); const cloth = wardrobeDye(m.kinds[k], m.who[k]); if (cloth) plug.dye = dyeColor(cloth); }
   }
   /** A sailor breaks from the press and comes at the captain. */
   raiderComes(side) {
@@ -2591,7 +2587,7 @@ export class Game {
     Object.assign(q, { on: true, t: 0, from, to, dead: false, leaving: false }); q.ch.root.parent = this.duelRoot; q.ch.root.setEnabled(true); q.ch.setAnimationActive?.(true); q.ch.equipWeapon?.('sword', 'cutlass'); q.ch.drawWeapon?.('sword'); q.ch.setRotation(Math.atan2(a.x - to.x, a.z - to.z)); q.ch.playAction?.('swordHeavy');
   }
   raiderGoes(dead) { const q = this.raider; if (!q?.on) return; q.t = 0; if (dead) { q.dead = true; q.ch.playAction?.('death'); } else q.leaving = true; }
-  grenadoAt() { const m = this.melee?.[0]; const p = m ? m.pair[1].root.getAbsolutePosition().add(new Vector3(0, 0.4, 0)) : null; if (p) { this.naval.blast(p); this.naval.shake = 0.8; } this.audio.sfx('cannon', p ? { pos: p } : undefined); }
+  grenadoAt() { const m = this.melee?.[0]; const p = m ? m.pair[1].root.getAbsolutePosition().add(new Vector3(0, 0.4, 0)) : null; if (p) { this.naval.blast(p); this.naval.shake = 0.8; for (let i = 0; i < 2; i++) { const at = this.fallsAt(m.vis, { x: m.x + (i ? 0.8 : -0.8), z: m.z[1] - 1 }); this.shipHands?.lay({ name: `burst${i}${Math.round(p.x)}`, kind: m.kinds[1], node: m.vis.root, x: at.x, y: at.y, z: at.z, yaw: Math.random() * 6.28, fresh: true }, this.renderer.quality); } } this.audio.sfx('cannon', p ? { pos: p } : undefined); }
   /** Where the enemy's chest is on the glass, for the guard rose. */
   duelAnchor() {
     if (!this.duelMarks || !this.scene.activeCamera) return null; const M = this.duelRoot?.getWorldMatrix(), p = this.duelMarks[1].add(new Vector3(0, 1.25, 0)), v = Vector3.TransformCoordinates(M ? Vector3.TransformCoordinates(p, M) : p, this.scene.getTransformMatrix());
@@ -2599,8 +2595,9 @@ export class Game {
   }
 
   endMelee() {
+    this.shipHands?.bury();
     if (this.raider) { this.raider.on = false; this.raider.ch.root.parent = null; this.raider.ch.root.setEnabled(false); this.raider.ch.setAnimationActive?.(false); }
-    for (const m of this.melee || []) for (const ch of m.pair) { ch.playAction?.('swordIdle'); ch.root.parent = null; ch.root.setEnabled(false); ch.setAnimationActive?.(false); }
+    for (const m of this.melee || []) for (const ch of m.pair) { ch.playAction?.('swordIdle'); ch.setRotation(0); ch.root.parent = null; ch.root.setEnabled(false); ch.setAnimationActive?.(false); }
     for (const m of this.grapnels || []) m.dispose();
     // Cast off with sea room between the hulls.
     if (this.grappled) { const h = this.body.heading; this.body.x += Math.cos(h) * 9; this.body.z -= Math.sin(h) * 9; this.body.sailState = 1; }
@@ -3374,7 +3371,7 @@ export class Game {
     if (paused) return;
     if (this.input.consume('pause')) { const won = run.status === 'cleared' && this._cityDone && !this._cityBack; this.cross(this.world.ship.name, 'The jungle closes behind you.', () => this.finishCity(won)); return; }
     const origin = this.cityScene.origin;
-    this.cityScene.update(dt, performance.now() / 1000, run.status);
+    this.cityScene.update(dt, performance.now() / 1000, run.status); this.cityScene.smoke(dt, this.naval);
     if (run.status === 'cleared') {
       this.updateRuinWalk(dt); this.updateWilds(dt, this.cityScene, this.cityCharPos, origin);
       // Walk to the altar and claim the treasury. After that the pyramid itself is there to be climbed.
@@ -3464,7 +3461,7 @@ export class Game {
       if (e.kind === 'arrived') this.ruinNotes();
       if (e.kind === 'fall') { this.audio.sfx('hit'); this.audio.sfx('strike', { pos: at(me.x, me.z) }); this.naval.shake = 1; this.ui.toast('The ledge goes from under you. Loose stones will bear a runner, not a walker. There is always another way round.', 'bad', 6500); if (this.ruinHurt(e.hit)) return; }
     }
-    if ((A.h > 17) !== this._onTop) { this._onTop = A.h > 17; this.ruinNotes(); }
+    if (A.up !== this._onTop) { this._onTop = A.up; this.ruinNotes(); }
     pos.x = me.x; pos.z = me.z + zz; if (A.climb) { say(null); return; }
     const vine = A.vineAt(me), i = A.standAt(me), lock = A.lock, go = this.input.consume('interact');
     if (vine) { say(vine.up ? '<b>Vines</b> \u2014 <kbd>E</kbd> climb' : '<b>Vines</b> \u2014 <kbd>E</kbd> climb down'); if (go && A.grab(me)) this.audio.sfx('hit', { volume: 0.3 }); return; }
@@ -3545,7 +3542,7 @@ export class Game {
   /** What the captain knows of the door, and how much more they can take. */
   ruinNotes() {
     const run = this.cityRun, el = document.getElementById('city-status'); if (!run || !el) return;
-    if (run.status === 'cleared' && this._cityDone) { const A = this.cityScene.ascent; el.innerHTML = `<div class="ruin-hp"><i style="width:${run.hp}%"></i></div>${A.taken ? 'There is nothing more to find here.' : A.h < 17 ? 'Find a way up the pyramid.' : A.lock.solved ? 'The temple stands open.' : { bowls: 'Carved over the door: \u201cLet none be dark. Each fire quarrels with its neighbours.\u201d', moons: 'Carved over the door: \u201cShe grows as you read, from the thinnest to the full.\u201d', weights: 'Carved over the door: \u201cGive back the weight of the stone, no more and no less.\u201d', chimes: 'Carved over the door: \u201cThe deepest voice speaks first, and the shrillest last.\u201d' }[A.lock.kind]}`; return; }
+    if (run.status === 'cleared' && this._cityDone) { const A = this.cityScene.ascent; el.innerHTML = `<div class="ruin-hp"><i style="width:${run.hp}%"></i></div>${A.taken ? 'There is nothing more to find here.' : !A.up ? 'Find a way up the pyramid.' : A.lock.solved ? 'The temple stands open.' : { bowls: 'Carved over the door: \u201cLet none be dark. Each fire quarrels with its neighbours.\u201d', moons: 'Carved over the door: \u201cShe grows as you read, from the thinnest to the full.\u201d', weights: 'Carved over the door: \u201cGive back the weight of the stone, no more and no less.\u201d', chimes: 'Carved over the door: \u201cThe deepest voice speaks first, and the shrillest last.\u201d' }[A.lock.kind]}`; return; }
     const known = doorNotes(this.world, run.city.id).map((g, i) => { const done = i < run.puzzle.input.length; return `<span class="${done ? 'cut' : ''}">${g ? `the ${g}` : 'unread'}</span>`; }).join(' \u2192 ');
     el.innerHTML = `<div class="ruin-hp"><i style="width:${run.hp}%"></i></div>${run.status === 'guardian' ? 'The door is open.' : `Your painted skins give the order: ${known}`}`;
   }
@@ -4482,8 +4479,7 @@ export class Game {
     }
     const layout = this.layoutFor(portId);
     const pp = portPosition(port);
-    this.body.x = pp.x + 60;
-    this.body.z = pp.z + layout.islandRadius * 1.25;
+    { const r = roadstead(port); this.body.x = r.x; this.body.z = r.z; }
     this.body.heading = Math.PI * 1.04;
     this.body.speed = 2;
     this.world.playerPos = { x: this.body.x, z: this.body.z };

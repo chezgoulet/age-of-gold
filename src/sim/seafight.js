@@ -87,7 +87,7 @@ export function sailFoe(e, foe, dt, { wind, skill = 0.5, rng, shoal = null }) {
     if (ahead(goal, 84) || ahead(e.heading, 48)) for (let k = 1; k <= 9; k++) { const s = e.shoalSign ||= 1, a = goal + s * k * 0.34, o = goal - s * k * 0.34; if (!ahead(a, 84)) { goal = a; break; } if (!ahead(o, 84)) { goal = o; e.shoalSign = -s; break; } }
   }
   const eff = pointOfSail(e.heading, wind.dir).efficiency, hull = clamp(0.5 + 0.5 * e.hull / Math.max(1, e.hullMax || e.hull), 0.35, 1);
-  const top = cls.speed * 0.95 * eff * drive * rigFactor(e) * clamp((wind.speed ?? 12) / 16, 0.35, 1.7) * hull * (1 - 0.45 * (e.lee || 0)) * (0.86 + 0.12 * skill);
+  const top = cls.speed * 0.95 * eff * drive * (e.canvas ?? 1) * rigFactor(e) * clamp((wind.speed ?? 12) / 16, 0.35, 1.7) * hull * (1 - 0.45 * (e.lee || 0)) * (0.86 + 0.12 * skill);
   e.way += (top - e.way) * (1 - Math.exp(-(top > e.way ? 0.55 : 0.9) * dt));
   const rate = cls.turn * (0.35 + 0.65 * clamp(e.way / (cls.speed * 0.8), 0, 1)) * 0.55 * (0.75 + 0.25 * skill);
   e.heading = wrap(e.heading + clamp(wrap(goal - e.heading) * 2.2, -1, 1) * rate * dt); e.speed = e.way;

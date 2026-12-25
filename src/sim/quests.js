@@ -154,7 +154,7 @@ export function acceptQuest(world, questId, { fromGovernor = false } = {}) {
       world.nemesisState[n.id].hunting = true;
       q.targetEntityId = null;
     } else {
-      const e = world.ai.spawnShip({ kind: 'pirate', nation: 'Pirate', x: (world.playerPos?.x ?? 2000) + world.rng.float(-350, 350), z: (world.playerPos?.z ?? 1400) + world.rng.float(-350, 350), name: q.targetName });
+      const e = world.ai.spawnShip({ kind: 'pirate', nation: 'Pirate', x: (world.playerPos?.x ?? 14040) + world.rng.float(-350, 350), z: (world.playerPos?.z ?? 5504) + world.rng.float(-350, 350), name: q.targetName });
       q.targetEntityId = e.id;
     }
   }
@@ -224,7 +224,7 @@ export function questTick(world, dt) {
       const t = world.entities.find((e) => e.id === q.targetEntityId);
       if (!t && q.type === 'intercept') startCourier(world, q);
       else if (!t) { // beaten ships are reported when they strike; this one only sailed out of sight
-        const p = world.playerPos || { x: 2000, z: 1400 }, a = world.rng.float(0, Math.PI * 2);
+        const p = world.playerPos || { x: 14040, z: 5504 }, a = world.rng.float(0, Math.PI * 2);
         const e = world.ai.spawnShip({ kind: 'pirate', nation: 'Pirate', x: p.x + Math.cos(a) * 900, z: p.z + Math.sin(a) * 900, name: q.targetName }); q.targetEntityId = e?.id ?? null;
       }
     }

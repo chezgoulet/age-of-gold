@@ -39,7 +39,7 @@ export function clashes(bindings, action, code) {
 /** The key now printed where the default used to be: `keyFor('R', 'sail', ...)`. Returns the text unchanged if it is not a key of that place. */
 export function keyFor(text, context, bindings, defaults) {
   const list = CONTEXTS[context]; if (!list) return text;
-  if (text === 'WASD') { const w = WALK.map((a) => label(bindings[a]?.[0])).join(''); return w.length <= 4 ? w : WALK.map((a) => label(bindings[a]?.[0])).join(' '); }
+  if (text === 'WASD') { const keys = ['forward', 'left', 'back', 'right'].map((a) => label(bindings[a]?.[0])), w = keys.join(''); return w.length <= 4 ? w : keys.join(' '); }
   const a = list.find((x) => defaults[x]?.some((c) => label(c) === text)); if (!a) return text;
   const i = defaults[a].findIndex((c) => label(c) === text), now = bindings[a] || []; return label(now[i] || now[0]) || '\u2014';
 }
