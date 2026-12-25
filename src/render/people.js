@@ -271,8 +271,12 @@ if (fract(${w ? 'uniforms.' : ''}gaKin.w)>0.46) {hue=${pick(`${v}(0.13,0.055,0.0
 ${f('ea')}=${w ? 'atan2' : 'atan'}(ed.y,ed.x);${f('fib')}=sin(ea*23.0+sin(ea*7.0)*2.2)*0.5+sin(ea*41.0+er*30.0)*0.3;
 ${f('inner')}=smoothstep(0.15,0.21,er)*(1.0-smoothstep(0.21,0.30,er));
 ${v3('ir')}=hue*(0.95+fib*0.38)*(1.0-0.78*smoothstep(0.32,0.41,er))+hue.r*${v}(0.40,0.20,0.05)*inner;
-${v3('sc')}=mix(${v}(0.40,0.365,0.335),${v}(0.34,0.19,0.16),smoothstep(0.62,0.98,er));
-surfaceAlbedo=mix(mix(ir,sc,smoothstep(0.405-soft,0.405+soft,er)),${v}(0.004),1.0-smoothstep(0.15-soft,0.15+soft,er));}}
+${v3('sc')}=mix(${v}(0.47,0.425,0.385),${v}(0.34,0.19,0.16),smoothstep(0.62,0.98,er));
+surfaceAlbedo=mix(mix(ir,sc,smoothstep(0.405-soft,0.405+soft,er)),${v}(0.004),1.0-smoothstep(0.15-soft,0.15+soft,er));
+// The upper lid and its lashes shade the ball beneath them, and the corners lie deep; the sky stands in the wet of it as one small light.
+surfaceAlbedo*=(1.0-0.66*smoothstep(0.02,0.40,ed.y))*(1.0-0.42*smoothstep(0.50,0.86,abs(ed.x)));
+${v3('vw')}=normalize(${w ? 'scene.vEyePosition.xyz-fragmentInputs.vPositionW' : 'vEyePosition.xyz-vPositionW'});${v3('rf')}=reflect(-vw,normalize(${w ? 'fragmentInputs.' : ''}vNormalW));${v3('gl')}=normalize(${v}(vw.x,0.0,vw.z)+${v}(vw.z,0.0,-vw.x)*0.30+${v}(0.0,0.27,0.0));
+surfaceAlbedo+=${v}(1.25,1.3,1.35)*smoothstep(0.976,0.990,dot(rf,gl))*(1.0-fine);}}
 #endif
 `; };
 // A beard's stubble is a second skin a hair's breadth over the first. Filtering its cut edge passes through every alpha between, which
