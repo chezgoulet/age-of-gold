@@ -68,7 +68,7 @@ export const ALOFT = {
   } },
   yardHaul: { frames: 66, at: (u) => { const k = 0.5 - 0.5 * Math.cos(u * TAU * 2), q = 0.5 - 0.5 * Math.cos(u * TAU * 2 + 0.7), h = (v, o) => ({ at: [0.2 + 0.03 * v, mix(0.66, 1.05, v), mix(0.6, 0.4, v) + o], ...YARD }); return { hips: [0.93, -0.05], tilt: 0.5, lean: mix(0.72, 0.42, k), turn: 0, nod: -0.1, fr: [0.17, 0, 0.05], fl: [0.17, 0, 0.05], l: h(k, 0), r: h(q, 0.02) }; } },
   yardTie: { frames: 80, at: (u) => { const a = u * TAU * 2; return { hips: [0.93, -0.05], tilt: 0.48, lean: 0.5 + 0.05 * Math.sin(u * TAU), turn: 0.12 * Math.sin(u * TAU), nod: 0.05, fr: [0.2, 0, 0.05], fl: [0.13, 0, 0.03], l: { at: [0.3, 1.09, 0.25], ...YARD }, r: { at: [0.12 + 0.05 * Math.sin(a), 0.88 + 0.2 * Math.sin(a), 0.47 + 0.09 * Math.cos(a)], ...YARD } }; } },
-  topWatch: { frames: 150, at: (u) => ({ hips: [0.955, 0], tilt: 0, lean: -0.04, turn: 0.55 * wave(u, 1), nod: -0.03, fr: [0.12, 0, 0.12], fl: [0.13, 0, 0.1], l: { at: [0.34, 1.3, 0.16], ...GRIP }, r: { at: [0.015, 1.635, 0.17], tip: [-0.85, 0.25, 0.3], thumb: [0.1, -0.35, -0.9] } }) },
+  topWatch: { frames: 150, at: (u) => ({ hips: [0.955, 0], tilt: 0, lean: -0.04, turn: 0.55 * wave(u, 1), nod: -0.03, fr: [0.12, 0, 0.12], fl: [0.13, 0, 0.1], l: { at: [0.34, 1.3, 0.16], ...GRIP }, r: { at: [0.03, 1.7, 0.2], tip: [-0.85, 0.25, 0.3], thumb: [0.1, -0.35, -0.9] } }) },
 };
 
 const along = (v) => { const a = [v.x, v.y, v.z], i = a.reduce((m, x, k) => (Math.abs(x) > Math.abs(a[m]) ? k : m), 0); return Vector3.FromArray([0, 1, 2].map((k) => (k === i ? Math.sign(a[i]) : 0))); }; // the rig's own axis nearest to a direction

@@ -280,6 +280,9 @@ class LiveRig {
           }
         } else {
           x += this.lee * fill * belly + wave * 0.8 + f * Math.sin(Math.PI * (roll ? u0 : v0) * 2) * 0.16;
+          if (roll && f > 0.7) { // brailed in to the mast, or bundled along her stay
+            const k = ((f - 0.7) / 0.3) ** 1.5, R = (0.12 + 0.03 * Math.sin(v0 * 22)) * (0.45 + 0.55 * Math.sin(Math.PI * (0.06 + v0 * 0.88))), g = u0 * 5.8, on = (q) => s.a[q] * (1 - v) + s.d[q] * v; x += (R * Math.sin(g) - x) * k; y += (on(1) - y) * k; z += (on(2) + R * Math.cos(g) - z) * k;
+          }
         }
         P[k++] = x * ca + z * sa; P[k++] = y; P[k++] = s.u + z * ca - x * sa;
       }
