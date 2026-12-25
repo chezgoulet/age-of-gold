@@ -185,6 +185,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Faces at rest | ✅ | Inner brows and the corners of the mouth are raised a few millimetres, most on women and children, so townsfolk look calm and not angry. |
 | Rounded faces | ✅ | Facial skin is split into a finer mesh that follows its own curve, with fresh normals, so light no longer breaks along large triangles. Heads ignore the shadow of their own hat, which used to smear the cheek, and still darken under awnings and trees. |
 | Fine skin | ✅ | Each of the 25 people has a chart of their own face, unrolled from the full-size source skin (2.3 MB in all): creases, lids and lip lines too small for the body atlas, plus pores and lip folds laid by rule, which catch the light. The raw red paint inside the lips no longer shows when a mouth opens wide. |
+| Mouths and beards | ✅ | Teeth are drawn one by one, dimmer towards the cheeks; lips take each person's own lip colour over the stray cheek-coloured patches; a beard's stubble fades into the cheek without a dark outline. |
 
 ## §6.9 Final gate
 
