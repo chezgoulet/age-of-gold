@@ -50,8 +50,9 @@ export class NavalEffects {
     this.vent = make('floorFire', 700, sheet, { add: true, life: [0.28, 0.72], spin: 2.2, gravity: 5, size: [[0, 0.35, 0.6], [0.35, 0.6, 1.1], [1, 0.12, 0.35]], color: [[0, [2.6, 1.5, 0.55, 0.85]], [0.4, [2.0, 0.75, 0.14, 0.7]], [0.8, [0.9, 0.18, 0.03, 0.35]], [1, [0.2, 0.03, 0.01, 0]]] });
     this.water = make('shotSplash', 620, soft, { life: [0.6, 1.7], gravity: -11, size: [[0, 0.3, 0.7], [1, 1.2, 2.4]], color: [[0, [0.9, 0.95, 1, 0.5]], [0.6, [0.88, 0.94, 0.98, 0.28]], [1, [0.85, 0.92, 0.97, 0]]] });
     this.surf = make('rockSpray', 360, sheet, { lit: true, life: [0.9, 1.9], spin: 0.8, gravity: -9, size: [[0, 0.5, 1.1], [0.3, 1.4, 2.8], [1, 2.8, 5.2]], color: [[0, [1.5, 1.55, 1.6, 0.75]], [0.45, [1.4, 1.46, 1.52, 0.42]], [1, [1.3, 1.36, 1.42, 0]]] });
+    this.scud = make('spindrift', 900, sheet, { lit: true, life: [0.9, 2.2], spin: 0.5, gravity: -3.2, size: [[0, 0.5, 1.2], [0.3, 1.8, 3.6], [1, 4.5, 8.5]], color: [[0, [1.35, 1.42, 1.48, 0.42]], [0.35, [1.3, 1.36, 1.42, 0.22]], [1, [1.2, 1.26, 1.32, 0]]] });
     this.wood = make('splinters', 420, chip, { life: [0.7, 1.7], spin: 13, gravity: -11, size: [[0, 0.16, 0.6], [1, 0.16, 0.6]], color: [[0, [0.34, 0.2, 0.1, 1]], [0.85, [0.28, 0.17, 0.09, 1]], [1, [0.28, 0.17, 0.09, 0]]] });
-    this.all = [this.haze, this.spark, this.smoke, this.soot, this.fire, this.flame, this.vent, this.water, this.surf, this.wood];
+    this.all = [this.haze, this.spark, this.smoke, this.soot, this.fire, this.flame, this.vent, this.water, this.surf, this.scud, this.wood];
     const iron = new PBRMaterial('shotIron', scene); iron.albedoColor = new Color3(0.02, 0.02, 0.022); iron.metallic = 0.4; iron.roughness = 0.6;
     this.ball = MeshBuilder.CreateSphere('shotBall', { diameter: 1, segments: 8 }, scene); this.ball.material = iron; this.ball.isVisible = false; this.pool = [];
   }
@@ -71,6 +72,11 @@ export class NavalEffects {
   breaker(x, z, a, k = 1) {
     const sx = -Math.sin(a), sz = Math.cos(a), at = new Vector3(), dir = new Vector3();
     for (let i = 0, n = 26 + 24 * k; i < n; i++) { const u = R(-1, 1), w = u * (2.6 + 2.2 * k), up = (1 - u * u) * R(4, 10) * k; at.set(x + sx * w, 0.4, z + sz * w); dir.set(Math.cos(a) * R(0.4, 2.2) + sx * u * 2.4 + this.wind.x * 0.12, up + 1, Math.sin(a) * R(0.4, 2.2) + sz * u * 2.4 + this.wind.z * 0.12); this._put(i % 3 ? this.surf : this.water, 1, at, dir, 0.7, 0.5); }
+  }
+  /** The top torn off a breaking sea and carried away down the wind. */
+  spindrift(x, y, z, k = 1) {
+    const l = Math.hypot(this.wind.x, this.wind.z) || 1, wx = this.wind.x / l, wz = this.wind.z / l, at = new Vector3(), dir = new Vector3();
+    for (let i = 0, n = 10 + 8 * k; i < n; i++) { const u = R(-1, 1), w = u * (5 + 4 * k); at.set(x - wz * w + wx * R(-1.5, 1.5), y + R(0, 0.5), z + wx * w + wz * R(-1.5, 1.5)); const v = l * R(0.45, 0.95); dir.set(wx * v, R(1.2, 3.6) * k, wz * v); this._put(this.scud, 1, at, dir, 0.8, 0.3); }
   }
   /** A thrown stone skittering to rest. */
   pebble(at) { this._put(this.wood, 5, at, new Vector3(0, 2.2, 0), 1.2, 0.05); this._put(this.haze, 2, at, new Vector3(0, 0.4, 0), 0.3, 0.05); }
@@ -147,7 +153,7 @@ export class NavalEffects {
     const L = sky ? smokeLight(sky) : [1, 1, 1], was = this._lit;
     if (!was || L.some((v, q) => Math.abs(v - was[q]) > 0.015)) { // smoke takes the light of the hour, and a gun lights its own from within
       this._lit = L; const dark = Math.max(0, 1 - Math.max(...L) * 1.6);
-      for (const s of [this.haze, this.smoke, this.soot, this.water]) s.p.getColorGradients().forEach((g, i) => { const c = s.base[i][1], w = i === 0 && (s === this.smoke || s === this.haze) ? dark * 0.8 : 0; g.color1.set(c[0] * L[0] + w, c[1] * L[1] + w * 0.52, c[2] * L[2] + w * 0.2, c[3]); });
+      for (const s of [this.haze, this.smoke, this.soot, this.water, this.scud]) s.p.getColorGradients().forEach((g, i) => { const c = s.base[i][1], w = i === 0 && (s === this.smoke || s === this.haze) ? dark * 0.8 : 0; g.color1.set(c[0] * L[0] + w, c[1] * L[1] + w * 0.52, c[2] * L[2] + w * 0.2, c[3]); });
     }
     if (this.later.length) this.later = this.later.filter((e) => { if (e.at > this.t) return true; e.run(); return false; });
     for (let i = this.shot.length - 1; i >= 0; i--) {

@@ -48,7 +48,7 @@ import { setBreeze } from '../render/faces.js';
 import { Stunts } from '../render/stunts.js';
 import { NavalEffects } from '../render/naval.js';
 import { createFirstPersonArms } from '../render/fpArms.js';
-import { hurricaneStrain } from '../sim/hurricane.js';
+import { hurricaneStrain, galeStrain } from '../sim/hurricane.js';
 import { Afloat } from './afloat.js';
 import { Soundscape } from './soundscape.js';
 import { seasonHand } from '../sim/hands.js';
@@ -797,6 +797,11 @@ export class Game {
       if ((this._galeClock = (this._galeClock || 0) - dt) <= 0) { this._galeClock = 25; this.ui.toast(this.body.sailState > 1 ? 'She is being torn apart! Strike the sails!' : 'Hold her head to the sea and pray.', 'bad', 5000); this.audio.sfx('thunder'); }
     }
 
+    else { // an ordinary gale only takes the sails of a captain who will not shorten them
+      const loss = galeStrain(w.weather.windSpeed, (this.body.sailState ?? 2) / 2) * (1 - Math.min(0.8, w.modifiers.stormResist || 0)); this._galeClock = (this._galeClock || 0) - dt;
+      if (loss > 0) { w.ship.sails = Math.max(0.25, (w.ship.sails ?? 1) - loss * dt); if (this._galeClock <= 0) { this._galeClock = 22; this.ui.toast('She is carrying too much canvas for this wind, and it is going at the seams. <kbd>F</kbd> shorten sail.', 'bad', 5000); this.audio.sfx('creak', { volume: 1 }); } }
+    }
+
     // Docking / dig / city prompts.
     this.dockCandidate = this.portInReach(this.body.x, this.body.z);
     this.digCandidate = null;
@@ -991,6 +996,7 @@ export class Game {
     const c = this.camera?.globalPosition; if (!c || !this.world) return;
     if (!this._breakers || Math.hypot(c.x - this._breakers.x, c.z - this._breakers.z) > 90) this._breakers = { x: c.x, z: c.z, rocks: this.rocksNear(c.x, c.z, 420).filter((q) => q.big) };
     const v = this.naval.wind, l = Math.hypot(v.x, v.z) || 1, blow = this.world.weather.windSpeed;
+    if (blow > 17) for (const q of this.ocean.breakers(c.x, c.z, 150)) if (Math.random() < 0.75 && this.ocean.seabed(q.x, q.z) > 14 && Math.hypot(q.x - c.x, q.z - c.z) > 26) this.naval.spindrift(q.x, this.ocean.sampleHeight(q.x, q.z), q.z, Math.min(1.5, (blow - 12) / 16));
     for (const q of this._breakers.rocks) {
       q.wait = (q.wait ?? Math.random() * 4) - dt; if (q.wait > 0) continue; q.wait = 2.2 + Math.random() * 4.5 * (12 / Math.max(8, blow));
       const a = Math.atan2(-v.z / l, -v.x / l) + (Math.random() - 0.5) * 1.8, k = (0.6 + blow * 0.035) * (0.55 + Math.random() * 0.6) * Math.min(1.5, q.r / 9.5), x = q.x + Math.cos(a) * q.r * 1.3, z = q.z + Math.sin(a) * q.r * 1.3;

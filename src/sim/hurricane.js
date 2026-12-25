@@ -55,6 +55,11 @@ export function hurricaneTick(world, dt, secondsPerDay) {
   return w.hurricane;
 }
 
+/** Knots of wind that go with a storm front, 0..1. */
+export const stormWind = (storm) => (storm > 0 ? 12 + storm * 26 : 0);
+/** Share of her canvas a ship loses each second by carrying too much of it: all sail is safe to 24 knots, half to 36 and past it. */
+export const galeStrain = (wind, sail) => Math.max(0, sail - (1 - 0.5 * Math.min(1, Math.max(0, (wind - 24) / 12)))) * 0.006;
+
 /** Damage per second to the player's ship, given how much canvas is set (0..1). */
 export function hurricaneStrain(force, sail) {
   if (force < 0.45) return { hull: 0, sails: 0 };

@@ -4,7 +4,7 @@
 // from the same solar model so ocean, ships and towns stay consistent.
 import {
   MeshBuilder, ShaderMaterial, Effect, Vector3, Color3, Color4,
-  ParticleSystem, DynamicTexture, Texture, TransformNode,
+  ParticleSystem, DynamicTexture, Texture, TransformNode, StandardMaterial,
 } from '@babylonjs/core';
 import { ATMOS_GLSL, ATMOS_UNIFORMS, noiseTexture } from './atmosphere.js';
 
@@ -163,35 +163,17 @@ export class SkySystem {
     this.state = { night: 0, sunDir: new Vector3(0, 1, 0), fogColor: new Color3(0.6, 0.7, 0.8), skyColor: new Color3(0.6, 0.7, 0.8) };
   }
 
+  /** Three sleeves of falling streaks about the eye, each farther, finer and slower than the last: hundreds of drops for three draws. */
   _makeRain() {
-    const dt = new DynamicTexture('rainTex', { width: 32, height: 64 }, this.scene, false);
-    const ctx = dt.getContext();
-    ctx.clearRect(0, 0, 32, 64);
-    const g = ctx.createLinearGradient(0, 0, 0, 64);
-    g.addColorStop(0, 'rgba(200,225,255,0)');
-    g.addColorStop(0.6, 'rgba(200,225,255,0.75)');
-    g.addColorStop(1, 'rgba(255,255,255,0.1)');
-    ctx.fillStyle = g;
-    ctx.fillRect(12, 0, 4, 64);
-    dt.update();
-    const ps = new ParticleSystem('rain', 6000, this.scene);
-    ps.particleTexture = dt;
-    ps.emitter = new Vector3(0, 0, 0);
-    ps.minEmitBox = new Vector3(-160, 20, -160);
-    ps.maxEmitBox = new Vector3(160, 60, 160);
-    ps.color1 = new Color4(0.7, 0.8, 0.95, 0.45);
-    ps.color2 = new Color4(0.8, 0.85, 1, 0.35);
-    ps.minSize = 0.25; ps.maxSize = 0.7;
-    ps.minLifeTime = 0.35; ps.maxLifeTime = 0.6;
-    ps.emitRate = 900;
-    ps.gravity = new Vector3(0, -90, 0);
-    ps.direction1 = new Vector3(-3, -30, -3);
-    ps.direction2 = new Vector3(3, -30, 3);
-    ps.minAngularSpeed = 0; ps.maxAngularSpeed = 0;
-    ps.blendMode = ParticleSystem.BLENDMODE_ADD;
-    ps.renderingGroupId = 1; ps.start();
-    ps.stop();
-    return { ps, dt };
+    const tex = new DynamicTexture('rainTex', { width: 512, height: 512 }, this.scene, true), g = tex.getContext(); g.clearRect(0, 0, 512, 512); let q = 7; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 190; i++) { const x = r() * 512, y = r() * 512, l = 34 + r() * 70, w = 0.9 + r() * 1.3, a = 0.25 + r() * 0.6; for (const o of [0, -512]) { const f = g.createLinearGradient(0, y + o, 0, y + o + l); f.addColorStop(0, 'rgba(255,255,255,0)'); f.addColorStop(0.75, `rgba(255,255,255,${a})`); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(x, y + o, w, l); } }
+    tex.hasAlpha = true; tex.update(); const root = new TransformNode('rain', this.scene);
+    const sleeves = [[2.6, 3, 1.1, 0.26], [6, 7, 1.25, 0.36], [15, 15, 1.5, 0.46]].map(([rad, turns, tall, strength], i) => {
+      const m = MeshBuilder.CreateCylinder(`rain${i}`, { diameter: rad * 2, height: rad * 7, tessellation: 24, cap: 0, sideOrientation: 1 }, this.scene), mat = new StandardMaterial(`rainMat${i}`, this.scene), t = i ? tex.clone() : tex; if (i) { t.getContext().drawImage(tex.getContext().canvas, 0, 0); t.update(); }
+      t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; t.uScale = turns; t.vScale = tall * 1.6; t.hasAlpha = true; mat.opacityTexture = t; mat.disableLighting = true; mat.emissiveColor = new Color3(0.7, 0.75, 0.8); mat.backFaceCulling = false; mat.disableDepthWrite = true; mat.fogEnabled = false;
+      m.material = mat; m.parent = root; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.renderingGroupId = 1; m.alphaIndex = 90 - i; m.metadata = { noMerge: true }; return { m, mat, t, strength, speed: 3.4 - i * 0.7 };
+    });
+    root.setEnabled(false); return { root, sleeves, tex };
   }
 
   _makeSpray() {
@@ -320,16 +302,16 @@ export class SkySystem {
     // infiniteDistance already keeps the dome centred on the camera.
 
     // Rain.
-    if (w.rain > 0.15) {
-      if (!this._rain) this._rain = this._makeRain();
-      this._rain.ps.emitter = camera.position.clone();
-      const blow = Math.max(0, w.windSpeed - 10) * 1.5, bx = -Math.sin(w.windDir) * blow, bz = -Math.cos(w.windDir) * blow, ps = this._rain.ps;
-      ps.emitRate = 1800 * w.rain * (1 + gale * 2.2); ps.minSize = 0.25 + gale * 0.25; ps.maxSize = 0.7 + gale * 0.7; ps.direction1.set(bx - 3, -30, bz - 3); ps.direction2.set(bx + 3, -30, bz + 3); ps.gravity.set(bx * 1.4, -90, bz * 1.4);
-      { const L = 0.22 + 0.78 * (1 - night) + this.flash; ps.color1.set(0.7 * L, 0.8 * L, 0.95 * L, 0.45); ps.color2.set(0.8 * L, 0.85 * L, L, 0.35); }
-      ps.emitter.x -= bx * 0.4; ps.emitter.z -= bz * 0.4;
-      if (!this._rain.ps.isStarted?.()) { /* started below */ }
-      this._rain.ps.start();
-    } else if (this._rain) this._rain.ps.stop();
+    const wet = w.rain > 0.15 && !this.indoors && camera.position.y > 0.2 ? Math.min(1, (w.rain - 0.15) * 1.6) : 0;
+    if (wet > 0 && !this._rain) this._rain = this._makeRain();
+    if (this._rain) {
+      const R = this._rain; R.root.setEnabled(wet > 0);
+      if (wet > 0) { // it leans with the wind, and shows by whatever light there is
+        const lean = Math.min(0.85, Math.max(0, w.windSpeed - 6) * 0.021), L = (0.16 + 0.72 * (1 - night)) * (1 - w.storm * 0.15) + this.flash * 0.8; R.root.position.copyFrom(camera.globalPosition || camera.position);
+        R.root.rotation.set(-Math.cos(w.windDir) * -lean, 0, Math.sin(w.windDir) * -lean);
+        R.sleeves.forEach((q, i) => { q.t.vOffset = (q.t.vOffset + dt * q.speed) % 1; q.t.uOffset = i * 0.37; q.mat.alpha = wet * q.strength * (0.75 + 0.25 * gale); q.mat.emissiveColor.set(L * 0.94, L, L * 1.05); });
+      }
+    }
 
     if (w.storm > 0.3) {
       if (!this._spray) this._spray = this._makeSpray();
@@ -343,11 +325,11 @@ export class SkySystem {
 
   setVisible(v) {
     this.dome.setEnabled(v);
-    if (this._rain) this._rain.ps.stop();
+    if (!v) this._rain?.root.setEnabled(false);
   }
   dispose() {
     this.dome.dispose();
-    this._rain?.ps.dispose();
+    this._rain?.root.dispose(false, true);
     this._spray?.ps.dispose();
   }
 }

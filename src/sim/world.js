@@ -3,7 +3,7 @@
 // renderer never mutates simulation state directly.
 import { fleetTick, troubleTick } from './company.js';
 import { RNG, clamp, lerp } from '../core/rng.js';
-import { hurricaneTick, hurricaneForce, hurricaneWind } from './hurricane.js';
+import { hurricaneTick, hurricaneForce, hurricaneWind, stormWind } from './hurricane.js';
 import { governorTick } from './governors.js';
 import { EventBus } from '../core/events.js';
 import { TIME, DIFFICULTY, FAME, SAVE_VERSION, RENOWN } from './config.js';
@@ -157,16 +157,15 @@ export class World {
     const seasonal = Math.sin((this.time.day / 360) * Math.PI * 2 + 1.2);
     const targetSpeed = clamp(12 + seasonal * 4 + Math.sin(this._simClock * 0.01) * 3, 2, 30);
     w.calm = Math.max(0, (w.calm || 0) - dt);
-    w.windSpeed = lerp(w.windSpeed, w.calm > 0 && !(w.storm > 0.2) ? targetSpeed * 0.22 : targetSpeed, clamp(dt * 0.02, 0, 1));
+    w.windSpeed = lerp(w.windSpeed, w.calm > 0 && !(w.storm > 0.2) ? targetSpeed * 0.22 : Math.max(targetSpeed, stormWind(w.storm)), clamp(dt * (w.storm > 0.2 ? 0.05 : 0.02), 0, 1));
     const g = this._simClock || 0; w.gust = (Math.sin(g * 0.23) * 0.5 + Math.sin(g * 0.57 + 1.3) * 0.32 + Math.sin(g * 1.31 + 4) * 0.18) * (0.12 + (w.storm || 0) * 0.3);
     w.frontTimer -= dt;
     if (w.frontTimer <= 0) {
       const roll = r.next();
       w.frontTimer = r.float(900, 2400);
       if (roll < 0.22) {
-        w.storm = clamp(r.float(0.55, 1), 0, 1);
-        w.cloud = Math.max(w.cloud, 0.85);
-        this.events.emit('storm', { intensity: w.storm });
+        w.rising = Math.max(w.storm, r.float(0.55, 1)); w.cloud = Math.max(w.cloud, 0.6);
+        this.events.emit('storm', { intensity: w.rising });
         pushLog(this, 'A storm front gathers on the horizon.', 'weather');
       } else if (roll < 0.5) {
         w.cloud = clamp(r.float(0.4, 0.85), 0, 1);
@@ -174,8 +173,11 @@ export class World {
         w.calm = r.float(120, 300); pushLog(this, 'The wind dies. The sails hang like washing.', 'weather'); this.events.emit('calm', {});
       }
     }
+    if (w.rising) { // it comes up over a minute or so, and there is that long to shorten sail
+      w.storm = Math.min(w.rising, w.storm + dt * 0.014); w.cloud = Math.max(w.cloud, Math.min(0.9, 0.6 + w.storm * 0.5)); if (w.storm >= w.rising) w.rising = 0;
+    }
     if (w.storm > 0) {
-      w.storm = Math.max(0, w.storm - dt * 0.0015);
+      if (!w.rising) w.storm = Math.max(0, w.storm - dt * 0.0015);
       w.rain = clamp(w.storm * 1.2 + r.float(-0.1, 0.1), 0, 1);
       w.lightning = r.next() < dt * 0.02 * w.storm ? 1 : Math.max(0, w.lightning - dt * 0.8);
       if (r.next() < dt * 0.01 * w.storm) this.events.emit('lightning', {});

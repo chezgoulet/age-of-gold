@@ -23,6 +23,7 @@ uniform sampler2D heightMap;
 uniform sampler2D depthMap;
 uniform vec4 uDepth;
 uniform float uAmp;
+uniform vec4 uGale;
 uniform float uTile;
 uniform float uRes;
 uniform float time;
@@ -49,7 +50,6 @@ float rockDist(vec2 p) {
   return mix(texture2DLodEXT(depthMap, q, 0.0).g * 25.0, 25.0, smoothstep(0.44, 0.495, e));
 }
 float shoaling(float d) { return mix(0.10, 1.0, smoothstep(0.0, 11.0, d)); }
-float swell(vec2 p) { return field(p, uTile).r + field(R2 * p, uTile * 0.137).r * 0.105; }
 `;
 
 Effect.ShadersStore['gaOceanVertexShader'] = `
@@ -65,9 +65,9 @@ void main() {
   vec2 p = position.xz + uOffset;
   float calm = shoaling(seaDepth(p)), far = 1.0 - smoothstep(2500.0, 7000.0, length(position.xz));
   vec4 s = field(p, uTile);
-  float h = (s.r + field(R2 * p, uTile * 0.137).r * 0.105) * uAmp * calm * far;
+  float h = (s.r + field(R2 * p, uTile * 0.137).r * uGale.z) * uAmp * calm * far;
   vRest = p; vHeight = h;
-  vWorld = vec3(p.x + s.g * 2.0 * uAmp * calm * far, h, p.y + s.b * 2.0 * uAmp * calm * far);
+  vWorld = vec3(p.x + s.g * uGale.x * uAmp * calm * far, h, p.y + s.b * uGale.x * uAmp * calm * far);
   gl_Position = viewProjection * vec4(vWorld, 1.0);
 }
 `;
@@ -102,11 +102,13 @@ void main() {
   // Wave normal: swell gradient plus two octaves of wind ripple.
   float e = 1.6 + dist * 0.004;
   // The short octave repeats every 85 m, so it bows out before that shows.
-  float oct = 0.105 * exp(-dist * 0.0055), cell = uTile * 0.137;
+  float oct = uGale.z * exp(-dist * 0.0055), cell = uTile * 0.137;
   vec2 ex = vec2(e, 0.0), ez = vec2(0.0, e), rp = R2 * p;
   float hx = field(p + ex, uTile).r - field(p - ex, uTile).r + (field(rp + R2 * ex, cell).r - field(rp - R2 * ex, cell).r) * oct;
   float hz = field(p + ez, uTile).r - field(p - ez, uTile).r + (field(rp + R2 * ez, cell).r - field(rp - R2 * ez, cell).r) * oct;
   vec2 g = vec2(hx, hz) * uAmp * calm / (2.0 * e);
+  vec4 here = field(p, uTile); float crested = smoothstep(0.5, 2.0, here.r) * uGale.y;
+  g *= 1.0 + crested * 0.55; // a sea about to break is steeper than its height field can say
   float near = exp(-dist * 0.0045), mid = exp(-dist * 0.0011), e2 = 0.35;
   vec2 q1 = p * 1.9 + uWindDir * time * 2.3, q2 = R2 * p * 5.3 - uWindDir.yx * time * 3.1, q3 = p * 0.52 + uWindDir * time * 1.2;
   vec2 rip = vec2(nz(q1 + vec2(e2, 0.0)) - nz(q1 - vec2(e2, 0.0)), nz(q1 + vec2(0.0, e2)) - nz(q1 - vec2(0.0, e2))) * 0.55 * near;
@@ -147,6 +149,8 @@ void main() {
   float back = pow(max(dot(V, -normalize(sunDir + N * 0.35)), 0.0), 3.0);
   float crestT = clamp(vHeight / max(uAmp * 2.4, 0.4) * 0.6 + 0.35, 0.0, 1.0);
   body += vec3(0.02, 0.26, 0.21) * (back * 0.95 + 0.10 * max(0.0, 1.0 - NoV)) * crestT * sunColor * day * sunUp;
+  // Under a storm sky there is no sun behind them, but the thin tops still let the daylight through.
+  body += vec3(0.012, 0.075, 0.066) * crested * (0.35 + 0.65 * max(0.0, 1.0 - NoV)) * day;
   if (depth < 7.0) { // caustic net on the sand
     vec2 c = p * 1.15 + g * 3.0; float ca = lace(c + time * 0.35) * lace(R2 * c * 1.2 - time * 0.3);
     body += vec3(0.55, 0.85, 0.72) * ca * ca * exp(-depth * 0.42) * sunUp * day * 1.1 * near;
@@ -211,9 +215,16 @@ void main() {
   }
   col *= 1.0 - shade * 0.5;
   // Spindrift: thin torn streaks laid down the wind in a gale.
-  float drift = smoothstep(0.54, 0.80, nz((along + 1.2 * nz(p * 0.11)) * vec2(0.16, 2.6) + 17.0) * 0.55 + nz(along * vec2(0.05, 0.7)) * 0.45) * smoothstep(17.0, 34.0, uWind) * calm * mid * smoothstep(0.35, 0.75, lf * 0.6 + lc * 0.4);
-  float foam = clamp(smoothstep(0.30, 0.95, cap * (0.15 + lc * 1.1)) * (0.30 + 0.70 * lf) * mid + drift * 0.34
+  float drift = smoothstep(0.54, 0.80, nz((along + 1.2 * nz(p * 0.11)) * vec2(0.42, 2.1) + 17.0) * 0.55 + nz((along + 3.0 * nz(p * 0.05 + 8.0)) * vec2(0.13, 0.55)) * 0.45) * smoothstep(17.0, 34.0, uWind) * calm * mid * smoothstep(0.35, 0.75, lf * 0.6 + lc * 0.4);
+  float foam = clamp(smoothstep(0.30, 0.95, cap * (0.15 + lc * 1.1)) * (0.30 + 0.70 * lf) * mid + drift * 0.24
     + surf * smoothstep(0.25, 0.75, lc * 0.75 + surf * 0.45) + clamp(wash, 0.0, 1.2) * smoothstep(0.22, 0.72, lc * 0.72 + wash * 0.36), 0.0, 1.0);
+  // Where a crest has gone over, the white water stays put while the sea rolls on, and tears into streaks down the wind.
+  float broke = here.a * calm;
+  if (broke > 0.02) {
+    float grain = lace(p * 0.34 + 5.0) * 0.55 + nz(along * vec2(0.10, 0.62) + 23.0) * 0.45, fresh = smoothstep(0.35, 0.95, broke);
+    float torn = smoothstep(0.78 - broke * 0.62, 1.0 - broke * 0.42, grain + 0.10 * lc);
+    foam = max(foam, torn * (0.35 + 0.65 * max(fresh, lc)) * smoothstep(0.02, 0.22, broke) * max(mid, 0.45) * 0.95);
+  }
   vec3 foamLit = (sunColor * (0.30 + 0.62 * max(dot(N, sunDir), 0.0)) + mix(zenith, horizon, 0.5) * 0.45) * mix(1.0, 0.5, storm);
   col = mix(col, foamLit, foam * 0.9);
 
@@ -227,6 +238,7 @@ void main() {
 }
 `;
 
+const clampUnit = (v) => Math.max(0, Math.min(1, v));
 /** Cubic B-spline weight of tap j (0..3), matching field() in the shader. */
 const spline = (f, j) => (j === 0 ? (1 - f) ** 3 : j === 1 ? 4 - 6 * f * f + 3 * f ** 3 : j === 2 ? 1 + 3 * f + 3 * f * f - 3 * f ** 3 : f ** 3) / 6;
 
@@ -244,6 +256,7 @@ export class FFTOcean {
     this.foam = new Float32Array(this.res * this.res);
     this.data = new Uint16Array(this.res * this.res * 4);
     this.wind = { dir: 0.8, speed: 12 };
+    this.wild = 0; this.octave = 0.105; this.trail = new Float32Array(this.res * this.res); this.breaking = [];
     this._allocSpectrum();
     this._initSpectrum(); this._normalise(); // or the sea has no height until the wind first shifts
     this.texture = new RawTexture(this.data, this.res, this.res, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT);
@@ -300,14 +313,8 @@ export class FFTOcean {
       this.worldHeight[i] = h;
       if (Math.abs(h) > maxH) maxH = Math.abs(h);
     }
-    for (let i = 0; i < n * n; i++) {
-      const h = c.latest.height[i];
-      const gx = c.latest.gx[i];
-      const gz = c.latest.gz[i];
-      const foam = c.latest.foam[i];
-      this.foam[i] = foam;
-      this._encode(i, h, gx, gz, foam);
-    }
+    this._break(this._lastDt);
+    for (let i = 0; i < n * n; i++) this._encode(i, c.latest.height[i], c.latest.gx[i], c.latest.gz[i], this.foam[i] = this.trail[i]);
     this.texture.update(this.data);
     this.maxHeight = maxH;
     this.computeFrames = c.frames;
@@ -330,6 +337,25 @@ export class FFTOcean {
       console.info(`[ocean] WebGPU readback latency ${Math.round(this.computeLatency)} ms — using CPU FFT for smoothness`);
     }
     return true;
+  }
+
+  /**
+   * Seas that go over. A crest breaks where it is high and bent sharply enough,
+   * and leaves white water behind it that lasts some seconds. `breaking` is the
+   * cells that went this time, for whoever throws the spray.
+   */
+  _break(dt) {
+    const n = this.res, H = this.worldHeight, T = this.trail, speed = this.wind.speed, limit = (3.3 - 1.35 * clampUnit((speed - 13) / 24)) * this.curl, keep = Math.exp(-dt / 5.5); this.breaking.length = 0;
+    for (let y = 0; y < n; y++) {
+      const up = ((y + 1) % n) * n, down = ((y + n - 1) % n) * n, row = y * n; for (let x = 0; x < n; x++) {
+        const i = row + x, h = H[i], bend = h > 0.55 && speed > 13 ? 4 * h - H[row + (x + 1) % n] - H[row + (x + n - 1) % n] - H[up + x] - H[down + x] : 0, was = T[i];
+        T[i] = Math.min(1, was * keep + (bend > limit ? Math.min(2, (bend / limit - 1) * 5 + 0.5) * dt * 2.4 : 0)); if (was < 0.3 && T[i] >= 0.3) this.breaking.push(i);
+      }
+    }
+  }
+  /** World places within `r` of (x, z) where a sea is going over just now. */
+  breakers(x, z, r) {
+    const n = this.res, L = this.tile, out = []; for (const i of this.breaking) { const u = ((i % n) / n - 0.5) * L, v = (Math.floor(i / n) / n - 0.5) * L, X = u + Math.round((x - u) / L) * L, Z = v + Math.round((z - v) / L) * L; if (Math.hypot(X - x, Z - z) < r) out.push({ x: X, z: Z }); } return out;
   }
 
   _encode(i, h, gx, gz, foam) {
@@ -378,6 +404,8 @@ export class FFTOcean {
     this._evolve(0); this._fft2(this.sre, this.sim, true);
     for (let i = 0; i < n * n; i++) e += (this.sre[i] / (n * n)) ** 2;
     this.gain = 1 / Math.sqrt(e / (n * n) || 1);
+    let b = 0; const H = this.sre, k = this.gain / (n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) b += ((4 * H[y * n + x] - H[y * n + (x + 1) % n] - H[y * n + (x + n - 1) % n] - H[((y + 1) % n) * n + x] - H[((y + n - 1) % n) * n + x]) * k) ** 2;
+    this.curl = Math.sqrt(b / (n * n)) || 1; // how sharply this sea bends, as a rule
   }
 
   _allocSpectrum() {
@@ -397,8 +425,8 @@ export class FFTOcean {
     const wdir = this.wind.dir;
     // Fixed phases: a wind shift reshapes the sea without teleporting waves.
     if (!this.phases) this.phases = Float32Array.from({ length: n * n }, () => this.rng.float(0, Math.PI * 2));
-    // Short-fetch seas: about 40 m from crest to crest in a breeze, 200 m in a gale.
-    const Lw = Math.max(4.6, (windSpeed * windSpeed * 0.22) / G);
+    // Short-fetch seas: about 40 m from crest to crest in a breeze, 130 m in a gale and no longer, or it would be only swell.
+    const Lw = Math.min(15, Math.max(4.6, (windSpeed * windSpeed * 0.22) / G));
     for (let iy = 0; iy < n; iy++) {
       for (let ix = 0; ix < n; ix++) {
         // Zero frequency first, as the FFT expects.
@@ -412,7 +440,7 @@ export class FFTOcean {
         if (k < 1e-6) { this.h0re[i] = 0; this.h0im[i] = 0; continue; }
         const dirDot = (kx * Math.sin(wdir) + ky * Math.cos(wdir)) / k;
         let P = Math.exp(-1 / (k2 * Lw * Lw)) / (k2 * k2) * dirDot * dirDot;
-        P *= Math.exp(-k2 * 0.0000004) * 0.02;
+        P *= Math.exp(-k2 * 0.0000004) * 0.02 * (dirDot > 0 ? 1 : 0.06); // seas run down the wind; equal both ways they would only bob
         P = Math.max(P, 0);
         const mag = Math.sqrt(P) * 0.5;
         const a = this.phases[i];
@@ -494,9 +522,10 @@ export class FFTOcean {
     // Wind builds the sea gradually: a breeze ripples, a gale stands up walls.
     const speed = wind?.speed ?? this.wind.speed, storm = this._storm || 0;
     const target = Math.min(2.2, 0.08 + Math.pow(speed / 24, 1.7) * 0.72 + storm * 1.1);
-    this.amp += (target - this.amp) * Math.min(1, dt * 0.25);
+    this.amp += (target - this.amp) * Math.min(1, dt * 0.12);
+    this.wild += (clampUnit((speed - 17) / 17) - this.wild) * Math.min(1, dt * 0.12); this.octave = 0.105 + 0.04 * this.wild;
     for (const m of this.materials) {
-      m.setFloat('time', this.time); m.setFloat('uAmp', this.amp); m.setFloat('uWind', speed);
+      m.setFloat('time', this.time); m.setFloat('uAmp', this.amp); m.setFloat('uWind', speed); m.setVector4('uGale', new Vector4(2 + 1.6 * this.wild, this.wild, this.octave, 0));
       m.setVector2('uWindDir', new Vector2(Math.sin(this.wind.dir), Math.cos(this.wind.dir)));
     }
     if (wind && (Math.abs(wind.dir - this.wind.dir) > 0.12 || Math.abs(wind.speed - this.wind.speed) > 2.5)) {
@@ -514,7 +543,7 @@ export class FFTOcean {
       }
     }
     if (this.acc < 1 / 20) return;
-    this.acc = 0;
+    const since = Math.min(0.5, this.acc); this.acc = 0;
     const n = this.res;
     this._evolve(this.time);
     this._fft2(this.sre, this.sim, true);
@@ -525,19 +554,17 @@ export class FFTOcean {
       if (Math.abs(h) > maxH) maxH = Math.abs(h);
     }
     const scale = this.gain;
+    for (let i = 0; i < n * n; i++) this.worldHeight[i] = this.height[i] * scale;
+    this._break(since);
     // Fill texture: height, choppy gradient, foam.
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
         const i = y * n + x;
         const h = this.height[i] * scale;
-        this.worldHeight[i] = h;
         const hx = this.height[y * n + ((x + 1) % n)] * scale;
         const hz = this.height[((y + 1) % n) * n + x] * scale;
         const gx = (hx - h) * 0.5, gz = (hz - h) * 0.5;
-        const slope = Math.hypot(gx, gz);
-        const foam = Math.min(1, Math.max(0, slope * 1.9 - 0.35));
-        this.foam[i] = foam;
-        this._encode(i, h, gx, gz, foam);
+        this._encode(i, h, gx, gz, this.foam[i] = this.trail[i]);
       }
     }
     this.texture.update(this.data);
@@ -576,12 +603,12 @@ export class FFTOcean {
     mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh.alphaIndex = 1; mesh.applyFog = false;
     const mat = new ShaderMaterial('oceanSheetMat', this.scene, { vertex: 'gaOcean', fragment: 'gaOcean' }, {
       attributes: ['position'], samplers: ['heightMap', 'depthMap', 'noiseTex'], needAlphaBlending: true,
-      uniforms: ['viewProjection', 'uOffset', 'cameraPosition', 'time', 'uAmp', 'uTile', 'uRes', 'uDepth', 'uFogDensity', 'uWind', 'uWindDir', 'uShips', 'uHulls', 'uMurk', ...ATMOS_UNIFORMS],
+      uniforms: ['viewProjection', 'uOffset', 'cameraPosition', 'time', 'uAmp', 'uGale', 'uTile', 'uRes', 'uDepth', 'uFogDensity', 'uWind', 'uWindDir', 'uShips', 'uHulls', 'uMurk', ...ATMOS_UNIFORMS],
     });
     mat.backFaceCulling = false; mat.needDepthPrePass = false; mat.forceDepthWrite = true;
     mat.setTexture('heightMap', this.texture); mat.setTexture('depthMap', this.depthTex); mat.setTexture('noiseTex', noiseTexture(this.scene));
     mat.setFloat('uAmp', this.amp); mat.setFloat('uTile', this.tile); mat.setFloat('uRes', this.res); mat.setFloat('uFogDensity', 0.00016); mat.setFloat('uWind', 12); mat.setFloat('time', 0);
-    for (const k of ['night', 'storm', 'uLdr']) mat.setFloat(k, 0);
+    for (const k of ['night', 'storm', 'uLdr']) mat.setFloat(k, 0); mat.setVector4('uGale', new Vector4(2, 0, 0.105, 0));
     mat.setVector4('uDepth', new Vector4(1e8, 1e8, 1, 0)); mat.setVector4('uMurk', new Vector4(0, 0, 0, 0));
     mat.setVector2('uOffset', new Vector2(0, 0)); mat.setArray4('uShips', new Array(32).fill(0)); mat.setArray4('uHulls', new Array(32).fill(0)); mat.setVector2('uWindDir', new Vector2(0, 1));
     mat.setVector3('sunDir', new Vector3(0.4, 0.8, 0.3).normalize()); mat.setColor3('sunColor', new Color3(1, 0.95, 0.86)); mat.setColor3('zenith', new Color3(0.075, 0.215, 0.56)); mat.setColor3('horizon', new Color3(0.5, 0.68, 0.86));
@@ -594,7 +621,7 @@ export class FFTOcean {
   sampleHeight(x, z) {
     const rx = 0.7986 * x - 0.6018 * z, rz = 0.6018 * x + 0.7986 * z;
     const d = this._depthSample(x, z), t = Math.min(1, d / 11), calm = 0.1 + 0.9 * t * t * (3 - 2 * t);
-    return (this._field(x, z, this.tile) + this._field(rx, rz, this.tile * 0.137) * 0.105) * this.amp * calm;
+    return (this._field(x, z, this.tile) + this._field(rx, rz, this.tile * 0.137) * this.octave) * this.amp * calm;
   }
   _field(x, z, tile) {
     const n = this.res;

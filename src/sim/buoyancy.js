@@ -47,9 +47,9 @@ export class HullFloat {
         const c = this.cells[i], foot = this.rest - c.deep, bottom = this.y + (c.side * sh + foot * ch) * cp - c.fwd * sp, wet = clamp(this.water[i] - bottom, 0, c.deep * 2.2), f = c.area * wet, centre = foot + wet / 2 - this.low;
         lift += f; roll += f * (c.side * ch - centre * sh); trim -= f * (c.fwd * cp + centre * sp);
       }
-      const g = G / mass, w = this.stiff;
+      const g = G / mass, w = this.stiff; const tilt = Math.abs(this.heel), over = tilt > 0.2 ? Math.sign(this.heel) * (tilt - 0.2) : 0; // past eleven degrees her topsides go in and push back
       this.vy += (g * lift - G - this.vy * this.heave * 0.7) * h;
-      this.heelV += (g * roll / this.kRoll + want * w * w - this.heelV * w * 0.6) * h;
+      this.heelV += (g * roll / this.kRoll + want * w * w - over * w * w * 2.6 - this.heelV * w * (0.6 + 2.2 * Math.abs(over))) * h;
       this.pitchV += (g * trim / this.kPitch - this.pitchV * this.heave * 0.9) * h;
       this.y += this.vy * h; this.heel = clamp(this.heel + this.heelV * h, -0.6, 0.6); this.pitch = clamp(this.pitch + this.pitchV * h, -0.4, 0.4);
     }
