@@ -55,9 +55,9 @@ export function useLandmark(world, portId, kind, share = 1) {
   if (kind === 'tower' || kind === 'mole') {
     const sails = sailsInSight(world, portId).slice(0, 4), foreign = (n) => (NATIONS.includes(n) ? n : n === 'Pirate' ? 'black-flagged' : 'unknown');
     const adjective = { England: 'English', France: 'French', Spain: 'Spanish', Netherlands: 'Dutch' };
-    const list = sails.map((s) => `${/^[aeiou]/i.test(adjective[s.nation] || foreign(s.nation)) ? 'an' : 'a'} ${adjective[s.nation] || foreign(s.nation)} ${s.ship.toLowerCase()} to the ${s.point}${s.d < 700 ? ', close in' : ''}`);
+    const list = sails.map((s) => `${s.ship.toLowerCase()}, ${adjective[s.nation] || foreign(s.nation)}, to the ${s.point}${s.d < 700 ? ' and close in' : ''}`);
     for (const s of sails) (used(world).sails ||= {})[s.id] = world.time.totalDays; // pricked on the chart for a few days
-    return { ok: true, sails, text: list.length ? `${kind === 'tower' ? 'The whole roads lie open under you.' : '“I write them all down, Captain. Nobody has ever asked before.”'} There is ${list.length > 1 ? `${list.slice(0, -1).join('; ')}; and ${list.at(-1)}` : list[0]}.` : 'Not a sail on the whole horizon.' };
+    return { ok: true, sails, text: list.length ? `${kind === 'tower' ? 'The whole roads lie open under you.' : '“I write them all down, Captain. Nobody has ever asked before.”'} Sails in sight: ${list.join('; ')}.` : 'Not a sail on the whole horizon.' };
   }
   if (!o.ready) return { ok: false, text: kind === 'wreck' ? 'She has nothing more to give until a storm turns her over.' : 'Come back when the season has turned.' };
   if (kind === 'wreck') {

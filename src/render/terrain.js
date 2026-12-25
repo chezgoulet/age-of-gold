@@ -154,12 +154,13 @@ class TerrainPlugin extends MaterialPluginBase {
   getSamplers(s) { s.push('terrAlb', 'terrNrm', 'terrMask'); }
   getAttributes(a) { a.push('terrInfo'); }
   getUniforms() {
-    return { ubo: [{ name: 'terrOrigin', size: 4, type: 'vec4' }, { name: 'terrNight', size: 4, type: 'vec4' }], fragment: 'uniform vec4 terrOrigin; uniform vec4 terrNight;' };
+    return { ubo: [{ name: 'terrOrigin', size: 4, type: 'vec4' }, { name: 'terrNight', size: 4, type: 'vec4' }, { name: 'terrLow', size: 4, type: 'vec4' }, { name: 'terrHigh', size: 4, type: 'vec4' }], fragment: 'uniform vec4 terrOrigin; uniform vec4 terrNight; uniform vec4 terrLow; uniform vec4 terrHigh;' };
   }
   bindForSubMesh(ubo, scene, engine, subMesh) {
     const m = subMesh.getMesh().getWorldMatrix().m;
     ubo.updateFloat4('terrOrigin', m[12], m[14], this.maskHalf, seaClock);
-    ubo.updateFloat4('terrNight', scene.__gaNight || 0, this.dry, 0, 0);
+    ubo.updateFloat4('terrNight', scene.__gaNight || 0, this.dry, scene.__gaWet || 0, scene.__gaRain || 0);
+    const k = scene.__gaSky; if (k) { ubo.updateFloat4('terrLow', k.low.r, k.low.g, k.low.b, 0); ubo.updateFloat4('terrHigh', k.high.r, k.high.g, k.high.b, 0); }
     ubo.setTexture('terrAlb', this.arrays.albedo);
     ubo.setTexture('terrNrm', this.arrays.normal);
     ubo.setTexture('terrMask', this.mask);
@@ -176,10 +177,12 @@ class TerrainPlugin extends MaterialPluginBase {
         uniform highp sampler2DArray terrAlb;
         uniform highp sampler2DArray terrNrm;
         uniform sampler2D terrMask;
-        vec3 gTAlb = vec3(0.5); float gTRough = 0.9;
+        vec3 gTAlb = vec3(0.5); float gTRough = 0.9; float gTPool = 0.0;
         float tHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float tNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(tHash(i), tHash(i+vec2(1,0)), f.x), mix(tHash(i+vec2(0,1)), tHash(i+vec2(1,1)), f.x), f.y); }
+        // Drops on standing water: a ring opens in each cell at its own moment.
+        vec2 tRings(vec2 p, float t) { vec2 c = floor(p), f = fract(p) - 0.5, o = vec2(tHash(c) - 0.5, tHash(c + 17.0) - 0.5) * 0.5; float k = fract(t + tHash(c + 5.0)), d = length(f - o); return (f - o) / max(d, 0.02) * sin((d - k * 0.45) * 42.0) * (1.0 - smoothstep(0.0, 0.09, abs(d - k * 0.45))) * (1.0 - k); }
         vec3 tToLin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
         // Two rotated scales hide the tile without a second material.
         void tLayer(vec2 uv, vec2 dx, vec2 dy, float far, float l, float w, inout vec3 alb, inout vec3 nr, inout float tot) {
@@ -255,11 +258,26 @@ class TerrainPlugin extends MaterialPluginBase {
         gTAlb = alb;
         gTRough = mix(clamp(nr.b * 1.05, 0.45, 1.0), 0.30, wet * step(-0.2, y));
         vec2 tn = (nr.rg * 2.0 - 1.0) * mix(1.15, 0.25, far);
+        // Rain: everything darkens as it soaks, stones shine, and the hollows of the street fill.
+        if (terrNight.z > 0.01 && y > 0.3) {
+          float W = terrNight.z, flat0 = 1.0 - smoothstep(0.03, 0.10, slope), hollow = n2 * 0.60 + n1 * 0.16 + tNoise(wp * 0.55 + 3.0) * 0.24 - (nr.b - 0.7) * 0.10;
+          float pool = (1.0 - smoothstep(0.355, 0.425, mix(1.0, hollow, W))) * flat0 * clamp(cob + dirtN * 1.1 + soft * (1.0 - sand) * 0.35, 0.0, 1.0) * (1.0 - far * 0.35);
+          float soak = W * (1.0 - 0.35 * soft * (1.0 - sand));
+          gTAlb *= mix(vec3(1.0), mix(vec3(0.60, 0.57, 0.54), vec3(0.56, 0.58, 0.60), cob), soak);
+          gTRough = mix(gTRough, mix(0.62, 0.34, cob), soak);
+          gTAlb = mix(gTAlb, gTAlb * 0.42, pool); gTRough = mix(gTRough, 0.05, pool);
+          vec2 rings = vec2(0.0); if (pool > 0.05 && terrNight.w > 0.0 && dist < 30.0) { float rt = floor(terrNight.w) * 0.01, ra = fract(terrNight.w); rings = (tRings(wp * 3.1, rt * 1.7) + tRings(wp * 4.7 + 9.0, rt * 2.1)) * 0.16 * ra * (1.0 - dist / 30.0); }
+          tn = mix(tn, rings, pool); gTPool = pool;
+        }
         normalW = normalize(normalW + vec3(tn.x, 0.0, tn.y));
       }
       albedoOpacityOutParams albedoOpacityOut;`,
       CUSTOM_FRAGMENT_UPDATE_ALBEDO: 'surfaceAlbedo = mix(gTAlb, mix(vec3(dot(gTAlb, vec3(0.2126, 0.7152, 0.0722))), gTAlb, 0.45) * 0.85, terrNight.x);',
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: 'metallicRoughness.g = gTRough;',
+      CUSTOM_FRAGMENT_BEFORE_FOG: `if (gTPool > 0.01) { // the sky lies in standing water, broken by the drops
+        vec3 pv = normalize(vEyePosition.xyz - vPositionW); float pf = 0.03 + 0.97 * pow(1.0 - clamp(dot(pv, normalize(normalW)), 0.0, 1.0), 4.0);
+        vec3 pr = reflect(-pv, normalize(normalW)); finalColor.rgb = mix(finalColor.rgb, finalColor.rgb * 0.5 + dot(mix(terrLow.rgb, terrHigh.rgb, smoothstep(0.1, 0.6, pr.y)), vec3(0.3, 0.5, 0.2)) * mix(vec3(0.16, 0.17, 0.16), vec3(0.72, 0.80, 0.90), smoothstep(0.06, 0.34, pr.y)), gTPool * pf);
+      }`,
     };
   }
 }
