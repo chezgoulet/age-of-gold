@@ -36,6 +36,10 @@ describe('the first voyage', () => {
     for (let i = 0; i < 2; i++) { g.mode = 'battle'; L.update(); expect(v.step).toBe('guns'); g.mode = 'sail'; L.update(); expect(v.step).toBe('rogue'); expect(v.done).toBeFalsy(); }
     g.mode = 'battle'; L.update(); g.mode = 'sail'; L.update(); expect(v.done).toBe(true); expect(v.won).toBeFalsy();
   });
+  it('does not send back a captain who went ashore early', () => {
+    const w = start(), g = gameOf(w), L = new Lessons(g); L.begin(true); const v = w.flags.voyage; g.mode = 'port'; w.flags.atPort = v.home; L.update(); expect(v.step).toBe('tavern'); expect(L.now.id).toBe('tavern');
+    w.ship.cargo[v.good] = 5; v.step = 'chart'; w.flags.atPort = v.dest; L.update(); expect(v.step).toBe('sell');
+  });
   it('shelters the captain, but not for ever, and can be declined or left', () => {
     const w = start(), L = new Lessons(gameOf(w)); L.begin(true); expect(sheltered(w)).toBe(true); w.flags.voyage.day -= SHELTER_DAYS; expect(sheltered(w)).toBe(false); w.flags.voyage.day += SHELTER_DAYS; L.dismiss(); expect(sheltered(w)).toBe(false); L.update(); expect(L.now).toBeNull();
     const w2 = start(), g2 = gameOf(w2), D = new Lessons(g2); D.begin(false); D.update(); expect(D.now).toBeNull(); expect(g2.body.sailState).toBe(1);

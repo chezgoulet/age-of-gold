@@ -95,6 +95,9 @@ export class Lessons {
   step(v) { return STEPS.find((s) => s.id === v.step); }
   voyage(v) {
     const g = this.g; if (panel(g) === 'map') v.charted ||= v.step === 'chart';
+    // Whoever is already there has learned to get there.
+    const at = g.mode === 'port' ? g.world.flags.atPort : null, on = STEPS.findIndex((q) => q.id === v.step), to = (id) => STEPS.findIndex((q) => q.id === id);
+    if (at === v.home && on >= 0 && on < to('tavern')) v.step = 'tavern'; else if (at === v.dest && on >= to('chart') && on < to('sell')) v.step = 'sell';
     for (let n = 0; n < STEPS.length; n++) {
       const s = this.step(v); if (!s) { this.finish(v); return; }
       if (FIGHT.has(s.id) && g.mode === 'sail') { // it is over, one way or another
