@@ -81,3 +81,10 @@ describe('a mark to windward', () => {
   });
   it('is left alone when it can be laid', () => { const g = { body: { x: 8000, z: 1500, heading: 0 }, world: { weather: { windDir: 1.4 }, _simClock: 0 } }, m = { x: 7000, z: 1500 }; expect(beat(g, m)).toBe(m); });
 });
+
+describe('a captain in the first few jobs', () => {
+  it('is left alone by ships that would sink them, until they start something or find their feet', async () => {
+    const { fledgling, spares } = await import('../src/sim/firstvoyage.js'); const { World } = await import('../src/sim/world.js'); const w = new World({ seed: 3, eraId: '1680', player: { name: 'A', specialty: 'Navigation', nation: 'Spain' } }); w.giveStartingShip('sloop');
+    const big = { kind: 'navy', nation: 'France', shipClass: 'frigate' }, small = { kind: 'pirate', nation: 'Pirate', shipClass: 'pinnace' }; expect(fledgling(w)).toBe(false); w.flags.voyage = { done: true, over: w.time.totalDays }; expect(spares(w, big)).toBe(true); expect(spares(w, small)).toBe(false); expect(spares(w, { ...big, wronged: true })).toBe(false); w.player.stats.questsDone = 4; expect(spares(w, big)).toBe(false);
+  });
+});

@@ -1,6 +1,7 @@
 // Courtship: three dances with a conversation between them. The steps are the
 // notes of the tune being played; what you say, what you bring and how you deal
 // with a rival matter as much as your feet. Pure state, driven by the ballroom.
+import { DAUGHTER_BY_ID } from './content.js';
 import { clamp } from '../core/rng.js';
 import { DAUGHTERS } from './content.js';
 import { TUNES } from '../core/score.js';
@@ -373,7 +374,7 @@ export function marry(world, daughterId) {
   world.player.marriedTo = daughter?.name || 'the governor\u2019s daughter';
   world.relations[daughterId].married = true;
   world.awardFame(6, 'Married into the colonial gentry');
-  world.log(`You married ${world.player.marriedTo}.`, 'romance');
+  world.log(`You married ${DAUGHTER_BY_ID.get(world.player.marriedTo)?.name || world.player.marriedTo}.`, 'romance');
   world.events?.emit?.('married', { daughterId });
   return { ok: true, name: world.player.marriedTo };
 }

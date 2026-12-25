@@ -2,7 +2,7 @@
 // available right now — trade, raid, hunt, escort, flee, patrol — from its own
 // strength, nation politics, the player's reputation and the weather, then
 // pursues the best. Ships physically traverse the world and change port stats.
-import { sheltered } from './firstvoyage.js';
+import { sheltered, spares } from './firstvoyage.js';
 import { clamp } from '../core/rng.js';
 import { AI, NATIONS } from './config.js';
 import { course } from './hunters.js';
@@ -203,7 +203,7 @@ export class AIDirector {
     if (hostile && dist < 900 * (1 - Math.min(0.8, w.modifiers?.evasion || 0))) {
       const odds = playerStrength > 0 ? strength / playerStrength : 2;
       if (e.kind === 'merchant' || e.kind === 'smuggler') { if (dist < 340 && odds < 1.6) scores.push({ mode: 'flee', score: 1.75 }); } // a trader has a cargo to think of
-      else if (!sheltered(w) || e.green) scores.push({ mode: 'hunt', score: (0.6 + Math.min(1.5, odds) * 0.8) * eager + (player.fame / 126) * 0.5 - storm * 0.3 - (dist / 900) * 0.5 });
+      else if ((!sheltered(w) && !spares(w, e)) || e.green) scores.push({ mode: 'hunt', score: (0.6 + Math.min(1.5, odds) * 0.8) * eager + (player.fame / 126) * 0.5 - storm * 0.3 - (dist / 900) * 0.5 });
       if (odds < 0.5) scores.push({ mode: 'flee', score: 1.6 - odds });
     }
     if (e.hull < e.hullMax * 0.35) scores.push({ mode: 'flee', score: 2.0 });

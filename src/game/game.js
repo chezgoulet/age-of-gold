@@ -93,7 +93,7 @@ import { CONTEXTS, label } from '../core/keymap.js';
 import { KeyCaps, listenForKey, nameOf } from '../ui/keys.js';
 import { PadNav } from '../ui/padnav.js';
 import { Lessons } from './lessons.js';
-import { firstHarbour, firstStanding } from '../sim/firstvoyage.js';
+import { firstHarbour, firstStanding, spares } from '../sim/firstvoyage.js';
 import { Waymark } from '../ui/waymark.js';
 import { face, answer } from './ruin.js';
 import { fortGuns } from './fortress.js';
@@ -347,7 +347,8 @@ export class Game {
     bus.on('shipSunk', ({ ship }) => this.onShipSunk(ship));
     bus.on('stores', ({ days }) => this.ui?.toast(days > 0 ? `The cook reports stores for ${days} days. Victual at the next port.` : 'The bread room is empty. The crew are on short commons.', 'bad', 7000));
     bus.on('treasureFound', () => { this.audio.sfx('treasure'); });
-    bus.on('questComplete', ({ quest }) => this.ui?.toast(quest.told || `Commission complete: ${quest.title} (+${quest.reward.gold}g)`, 'gold', 7000));
+    bus.on('questComplete', ({ quest }) => { if (quest.envoy) this.envoyAshore(quest); });
+    bus.on('questComplete', ({ quest }) => quest.envoy || this.ui?.toast(`Commission complete: ${quest.title} (+${quest.reward.gold}g)`, 'gold', 7000));
     bus.on('fragmentFound', ({ fragment, complete }) => this.ui?.toast(`Map fragment recovered: ${fragment.name}${complete ? ' — a city is charted!' : ''}`, 'gold', 7000));
     bus.on('cityDiscovered', ({ cityId }) => this.ui?.toast(`A lost city is charted: ${CITIES.find((c) => c.id === cityId)?.name}.`, 'gold', 8000));
     bus.on('nemesisHunt', ({ nemesis }) => this.ui?.toast(`${nemesis.name} is hunting you.`, 'bad', 7000));
@@ -606,6 +607,12 @@ export class Game {
   /** Run this once nothing else has the player's attention. */
   get dialogueOpen() { const d = this.ui?.dialogueEl; return !!d && !d.classList.contains('hidden'); }
   whenQuiet(fn, tries = 240) { if (!this.crossing && this.mode === 'sail' && !this.ui.currentPanel && !this.uiPaused && !this.dialogueOpen) fn(); else if (tries > 0) setTimeout(() => this.whenQuiet(fn, tries - 1), 500); }
+
+  /** The end of a war deserves better than a line in the corner of the screen. */
+  envoyAshore(q, tries = 60) {
+    if (this.crossing || this.uiPaused || this.dialogueOpen || this.ui.currentPanel) { if (tries) setTimeout(() => this.envoyAshore(q, tries - 1), 500); else this.ui.toast(q.told, 'gold', 9000); return; }
+    this.ui.banner('Peace', 3200); this.audio.sfx('bell'); this.ui.dialogue({ speaker: 'The envoy', text: q.told, choices: [{ text: `See him up the steps. (${fmt(q.reward.gold)} gold)` }] });
+  }
 
   /** Resolves once frames run smooth and nothing is left to compile, or after `limit` ms whatever happens. */
   settled({ calm = 24, least = 700, limit = 9000 } = {}) {
@@ -900,7 +907,7 @@ export class Game {
 
     // Combat.
     const enemies = nearbyShips(w, 900);
-    this.nearbyEnemy = enemies.find((e) => !e.waiting && this.isEnemyEntity(e) && !this.leftAstern(e)) || null; fortGuns(this, dt); if (this.mode !== 'sail') return;
+    this.nearbyEnemy = enemies.find((e) => !e.waiting && this.isEnemyEntity(e) && !this.leftAstern(e) && !spares(w, e)) || null; fortGuns(this, dt); if (this.mode !== 'sail') return;
     if (this.nearbyEnemy) {
       const d = Math.hypot(this.nearbyEnemy.x - this.body.x, this.nearbyEnemy.z - this.body.z);
       if (d < 780 && this.mode === 'sail' && !(w.ai.encounterCooldown > 0) && !this.lessons.teaching) { // a beginner chooses the first fight
@@ -1376,10 +1383,12 @@ export class Game {
   towedIn(reason) {
     const w = this.world, nearest = w.nearestPort(this.body.x, this.body.z, 1e9), port = nearest?.port;
     shipwreck(w, port);
+    // Whoever did it has gone home to tell people, and is not waiting outside the harbour.
+    if (port) { const at = portPosition(port); for (const e of w.entities) if (e.alive && !e.special && e.kind !== 'nemesis' && this.isEnemyEntity(e) && (Math.hypot(e.x - at.x, e.z - at.z) < 1600 || Math.hypot(e.x - this.body.x, e.z - this.body.z) < 1600)) { e.alive = false; this.aiVisuals.get(e.id)?.dispose?.(); this.aiVisuals.delete(e.id); } w.entities = w.entities.filter((e) => e.alive); this.combatTarget = null; }
     if (!port) { this._shipLost = false; return; }
     this.cross(port.name, reason === 'battle' ? 'They fish you out with a boathook. What is left of your ship is towed in behind.' : 'The sea gives you back, and most of your ship.', () => {
       this.placeShipAt(port.id); this.enterPort(port.id); this._shipLost = false;
-      this.ui.toast(`A third of your purse went to the men who towed you in. The shipwright at ${port.name} can make her whole.`, 'bad', 9000);
+      this.ui.toast(`A third of your purse went to the men who towed you in. The shipwright at ${port.name} can make her whole, and the tavern has hands.`, 'bad', 9000);
     });
   }
 

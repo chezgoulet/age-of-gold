@@ -2,6 +2,7 @@
 // turn of the trade: make sail, trade, passage, hire, fight, board. Each step
 // waits for the deed, however long it takes. Afterwards they speak up once, the
 // first time something new happens. All of it can be read again in the log.
+import { repairCost } from '../sim/combat.js';
 import { practiceCard } from './practice.js';
 import { FENCING } from '../sim/fencing.js';
 import { Drill, DRILLS } from './drill.js';
@@ -10,7 +11,7 @@ import { acceptQuest, localErrand } from '../sim/quests.js';
 import { portPosition, roadstead, avoidIslands, clearCourse } from '../sim/geography.js';
 import { GOODS } from '../sim/content.js';
 import { cargoFree } from '../sim/economy.js';
-import { QUARTERMASTERS, planVoyage, spawnRogue, sheltered } from '../sim/firstvoyage.js';
+import { QUARTERMASTERS, fledgling, planVoyage, spawnRogue, sheltered } from '../sim/firstvoyage.js';
 
 const WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -68,7 +69,8 @@ export const TIPS = [
   { id: 'errand', title: 'Commissions', when: (g) => g.world.quests.active.length > 0 && !panel(g), how: () => 'A commission is marked on the chart. <kbd>L</kbd> opens your log, with the terms and the days left.' },
   { id: 'hostile', title: 'Unfriendly harbours', when: (g) => g.mode === 'sail' && !!g.dockCandidate && g.world.shunned(g.dockCandidate.owner), how: () => 'This town would hang you. Go in quietly by night with <kbd>E</kbd>, or land your people and take it with <kbd>X</kbd>.' },
   { id: 'stores', title: 'Stores', when: (g) => g.mode === 'sail' && g.world.ship.food < g.world.ship.crew * 0.12, how: () => 'The bread is low. Any market or tavern will victual the ship. Hungry crews grumble, then worse.' },
-  { id: 'hurt', title: 'A damaged ship', when: (g) => g.mode === 'sail' && g.world.ship.hull < g.world.ship.hullMax * 0.55, how: () => 'She is badly knocked about, and slow with it. A shipwright in any friendly port will put her right.' },
+  { id: 'hurt', title: 'A damaged ship', when: (g) => ['sail', 'port'].includes(g.mode) && g.world.ship.hull < g.world.ship.hullMax * 0.55, how: () => 'She is badly knocked about, and slow with it. A shipwright in any friendly port will put her right.' },
+  { id: 'short', title: 'Short of hands', when: (g) => ['sail', 'port'].includes(g.mode) && g.world.ship.crew < g.world.ship.crewMax * 0.2, how: () => 'Too few people to work her, let alone fight her. Taverns have seamen who want a berth. If one town has none left, the next will.' },
   { id: 'morale', title: 'A sour crew', when: (g) => g.mode === 'sail' && g.world.ship.morale < 38, how: () => 'The crew is sour. Share out the plunder in a tavern, or stand them a round, before they choose another captain.' },
   { id: 'prize', title: 'Prizes', when: (g) => g.mode === 'sail' && g.world.fleet?.length > 0 && !panel(g), how: () => 'A prize needs a master and hands of yours. Then she can sail with you, cruise alone, or be sold at a shipwright.' },
   { id: 'dance', title: 'Dancing', when: (g) => g.mode === 'dance' && !g.dance?.novice, how: () => 'Step as the marks reach the line, in time with the music. A partner forgives one mistake and remembers three.' },
@@ -161,6 +163,10 @@ export class Lessons {
   /** The mark stays with a captain he has taught through the first few errands: the way there, or the tavern where the asking begins. */
   errand() {
     const g = this.g, w = g.world, v = w?.flags?.voyage; if (!v?.done || v.left || !['sail', 'port'].includes(g.mode)) return null;
+    if (g.mode === 'port' && fledgling(w)) { // she has to float, and somebody has to pull the ropes
+      const s = w.ship, yard = s.hull < s.hullMax * 0.55 && w.player.gold >= repairCost(s) && door(g, 'shipwright', 'The shipwright'); if (yard) return yard;
+      if (s.crew < s.crewMax * 0.25 && w.player.gold > 200) { const inn = door(g, 'tavern', 'Hands, at the tavern'); if (inn) return inn; }
+    }
     if (v.seek && KIN_IDS.some((id) => w.player.family[id]?.notes?.length || w.player.family[id]?.letters?.length)) v.seek = null; // asked, and answered
     if (v.seek) return g.mode === 'sail' ? seaway(g, v.seek) : w.flags.atPort === v.seek ? door(g, 'tavern', 'The tavern') : null;
     const q = g.mode === 'sail' && w.player.stats.questsDone < 3 && w.quests.active.find((e) => ['delivery', 'escort', 'smuggle'].includes(e.type) && w.ports[e.dest]); return q ? seaway(g, q.dest) : null;
