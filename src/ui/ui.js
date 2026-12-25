@@ -10,7 +10,8 @@ import { warningFor } from '../sim/history.js';
 import { legendAtPort } from '../sim/ai.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
-import { drawChart } from './chart.js';
+import { drawChart, coastline } from './chart.js';
+import { landMask, tinted, MASK } from './landmask.js';
 import { POLICIES } from '../sim/governors.js';
 import { Vector3, Matrix } from '@babylonjs/core';
 import { LOCALES } from '../core/i18n.js';
@@ -296,6 +297,7 @@ export class UI {
     const p = extras.playerPos || { x: 0, z: 0 };
     const heading = extras.heading || 0;
     ctx.rotate(-heading);
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, W / 2 - 1, 0, Math.PI * 2); ctx.clip(); { const l = tinted(landMask(coastline), '#6f7f4c'), q = scale / MASK; ctx.globalAlpha = 0.85; ctx.drawImage(l, -p.x * scale, (p.z - WORLD.zMax) * scale, l.width * q, l.height * q); } ctx.restore();
     const drawPort = (port, x, z, color, big = true) => {
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.arc(x, z, big ? 3.4 : 2.2, 0, Math.PI * 2); ctx.fill();
@@ -1066,7 +1068,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
   mapScreen(world) {
     return this.showScreen(`
       ${this.panelHeader('The Chart Table', 'Ports, politics, rumours and the places that are not on any map.')}
-      <div class="map-wrap"><canvas id="worldmap" width="1650" height="1084" aria-label="Caribbean chart"></canvas>
+      <div class="map-wrap"><canvas id="worldmap" width="1650" height="1188" aria-label="Caribbean chart"></canvas>
       <div class="map-legend">${['England', 'France', 'Spain', 'Netherlands', 'Pirate', 'Native'].map((n) => `<span><i style="background:${NATION_FLAG_LOCAL[n]}"></i>${n}</span>`).join('')}</div></div>
       <div class="actions"><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'map', className: 'map-screen', closeable: true });
   }
