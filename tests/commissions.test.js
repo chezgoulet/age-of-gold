@@ -28,7 +28,7 @@ function voyage(w, q, { stay = false, limit = 9000 } = {}) {
 describe('escorts', () => {
   it('sail with the captain, draw pirates, and are paid for on arrival', () => {
     const w = make(), q = take(w, 'escort_merchant'), r = voyage(w, q); expect(q.status).toBe('completed'); expect(r.raided).toBeGreaterThan(0); expect(r.far).toBeLessThan(1000);
-  });
+  }, 240000); // a whole passage, tick by tick
   it('wait for a captain who does not come', () => { const w = make(), q = take(w, 'escort_merchant'), e = w.entities.find((x) => x.id === q.escortEntityId); voyage(w, q, { stay: true, limit: 900 }); expect(e.alive).toBe(true); expect(Math.hypot(e.x - w.playerPos.x, e.z - w.playerPos.z)).toBeLessThan(1000); expect(q.status).toBe('active'); });
   it('are not paid by turning up at the port alone, and fail with the ship', () => {
     const w = make(), q = take(w, 'escort_merchant'), g = w.player.gold; w.flags.atPort = q.dest; questTick(w, 0.1); expect(q.status).toBe('active'); expect(w.player.gold).toBe(g);

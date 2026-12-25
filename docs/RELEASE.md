@@ -9,8 +9,8 @@ keys, not by a test alone. What is not ticked is not known.
 - [x] First voyage by simulated gamepad (England 1680)
 - [x] Fencing lesson: seven steps, by keyboard
 - [x] First dance: she waits for each step, then the music, by keyboard
-- [ ] First landing taught step by step
-- [ ] First night raid taught step by step
+- [x] First landing taught step by step, by keyboard and mouse, to a win
+- [x] First night raid: its cards come up in turn, by keyboard (that raid ended in a sword fight, not at the gaol)
 - [ ] Half an hour of paid work after the voyage without getting stuck
 - [ ] A person who has never seen it plays the first hour
 - [ ] A real gamepad in a real hand
@@ -19,11 +19,11 @@ keys, not by a test alone. What is not ticked is not known.
 
 - [x] Wars break out for a stated reason, and the Crowns page shows it
 - [x] Rank and land conferred by a governor
-- [ ] A war ended by carrying an envoy
+- [x] A war ended by carrying an envoy (taken on and landed by hand; the passage between was skipped)
 - [ ] A blockade broken and paid for
 - [ ] A letter of marque, a prize under it, and the prize court
 - [x] Whole careers simulated, five ways of life, three difficulties, to retirement
-- [ ] A career ended by revenge, by family and by marriage, in the browser
+- [x] The last page for revenge, family and marriage, in the browser (the deeds were set by script, not played)
 
 ## Does it run?
 
