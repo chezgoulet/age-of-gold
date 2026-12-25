@@ -1,7 +1,8 @@
 // The first voyage: where it starts, what is carried, and the small rogue at the
 // end of it. The quartermaster's words are in game/lessons.js.
 import { GOODS, SHIP_BY_ID } from './content.js';
-import { portPosition, passage, toOpenWater } from './geography.js';
+import { portPosition, passage, toOpenWater, roadstead, avoidIslands } from './geography.js';
+import { pointOfSail } from './seafight.js';
 import { settlementAt, unwelcome, homePort } from './settlements.js';
 import { quoteFor, recomputePrices, cargoFree } from './economy.js';
 
@@ -13,6 +14,24 @@ export const sheltered = (world) => { const v = world.flags?.voyage; if (!v || v
 /** The afternoon waits for a beginner: a first fight in the dark teaches nobody anything. A quarter of an hour of it, at most. */
 export const LINGER = 900;
 export function lingers(world, dt) { const v = world.flags?.voyage; if (!sheltered(world) || v.done || world.time.hour < 15 || world.time.hour > 17 || (v.held || 0) >= LINGER) return false; v.held = (v.held || 0) + dt; return true; }
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), KIND = 65 * Math.PI / 180;
+/** Of all the winds the trade might be that week, the one that makes the shortest work of the way there, corners and all. */
+export function kindWind(home, dest) {
+  let p = roadstead(home), best = null; const q = roadstead(dest), legs = [];
+  for (let i = 0; i < 40 && Math.hypot(q.x - p.x, q.z - p.z) > 40; i++) { const m = avoidIslands(p.x, p.z, q.x, q.z, dest.id), d = Math.hypot(m.x - p.x, m.z - p.z); if (d < 1) break; legs.push([Math.atan2(m.x - p.x, m.z - p.z), d]); p = m; }
+  for (let deg = 20; deg <= 140; deg += 5) { const wind = deg * Math.PI / 180, took = legs.reduce((s, [h, d]) => s + d / Math.max(0.08, pointOfSail(h, wind).efficiency), 0) * (1 + Math.abs(deg - 80) / 600); if (!best || took < best.took) best = { wind, took }; }
+  return best.wind;
+}
+/** The wind a beginner gets: off the bow on the way in to the first harbour, and then the best trade for the first passage, easing off the bow at every corner. */
+export const teachingWind = (world) => { const v = world.flags?.voyage; return !!v && !v.done && !v.left && sheltered(world); };
+export function fairFor(world, wind) {
+  const v = world.flags?.voyage; if (!v || v.done || v.left || !sheltered(world) || !v.home || !v.dest) return wind;
+  const at = world.playerPos, going = v.step === 'passage' && !world.flags.atPort; let to = null;
+  if (['tavern', 'market', 'chart', 'passage'].includes(v.step)) { wind = v.wind ?? wind; if (going && at) { const q = roadstead(world.ports[v.dest]); to = avoidIslands(at.x, at.z, q.x, q.z, v.dest); } } // the way out of a harbour has corners in it
+  else if (['sails', 'helm', 'shore'].includes(v.step)) to = portPosition(world.ports[v.home]);
+  if (!to || !at) return wind; const off = wrap(wind - Math.atan2(to.x - at.x, to.z - at.z)); return Math.abs(off) >= KIND ? wind : wind + (off < 0 ? -1 : 1) * (KIND - Math.abs(off));
+}
 
 const far = (a, b) => { const p = portPosition(a), q = portPosition(b); return Math.hypot(p.x - q.x, p.z - q.z); };
 const lets = (world, p) => !unwelcome(world, p) && !!settlementAt(world, p.id)?.services.market;
@@ -37,18 +56,18 @@ export function firstStanding(world, nation) {
 /** Plan it: the good that is cheapest here for what it fetches there. The other town really is short of it. */
 export function planVoyage(world, homeId) {
   const home = world.ports[homeId], short = neighbours(world, home, 1300, true), mid = short.length ? short : neighbours(world, home), near = mid.length ? mid : neighbours(world, home, 4200); if (!near.length) return null;
-  let best = null;
-  for (const { port, way } of near) for (const g of GOODS) {
+  const TEN = world.player.gold * 0.055; let best = null; // ten of it should leave something in the purse
+  for (const dear of [TEN, 90]) if (!best) for (const { port, way } of near) for (const g of GOODS) {
     if (g.id === 'food') continue; const buy = quoteFor(world, home, g.id, 'buy'), sell = quoteFor(world, port, g.id, 'sell');
-    if (!buy || !sell || buy > 90 || (home.market[g.id]?.stock || 0) < 24) continue;
-    const score = sell / buy - way / 1500; if (!best || score > best.score) best = { port, good: g, buy, score };
+    if (!buy || !sell || buy > dear || (home.market[g.id]?.stock || 0) < 24) continue;
+    const score = sell / buy - way / 1000; if (!best || score > best.score) best = { port, good: g, buy, score };
   }
   if (!best) return null;
   const m = best.port.market[best.good.id], qty = Math.max(4, Math.min(12, Math.floor(world.player.gold * 0.45 / best.buy), Math.floor(cargoFree(world.ship) / best.good.weight)));
   m.stock = Math.max(qty * 2 + 4, Math.min(m.stock, (m.target || 100) * 0.4));
   for (let i = 0; i < 14 && quoteFor(world, best.port, best.good.id, 'sell') < best.buy * 1.6; i++) { m.demand = Math.min(2.2, (m.demand || 1) + 0.12); m.stock = Math.max(qty * 2 + 4, m.stock * 0.9); recomputePrices(best.port, world); }
   for (let i = 0; i < 30 && quoteFor(world, best.port, best.good.id, 'sell') > best.buy * 2; i++) { m.demand = Math.max(0.5, (m.demand || 1) * 0.94); m.stock *= 1.06; recomputePrices(best.port, world); } // a good first bargain, and not a fortune
-  return { home: homeId, dest: best.port.id, good: best.good.id, qty, day: world.time.totalDays, step: 'sails', gold: world.player.gold };
+  return { home: homeId, dest: best.port.id, good: best.good.id, qty, day: world.time.totalDays, step: 'sails', gold: world.player.gold, wind: kindWind(home, best.port) };
 }
 
 /** A pinnace full of tired men, hostile to everybody: a match for whatever the captain has, and a little less. */

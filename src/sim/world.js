@@ -1,6 +1,7 @@
 // The living world: clock, weather, ports, politics, fleets, quests and the
 // player. This module owns state only; systems live in sibling modules and the
 // renderer never mutates simulation state directly.
+import { seasonWind, turnWind, veerFor } from './trades.js';
 import { fleetTick, troubleTick } from './company.js';
 import { RNG, clamp, lerp } from '../core/rng.js';
 import { sheltered, lingers } from './firstvoyage.js';
@@ -39,7 +40,7 @@ export class World {
     this.rng = new RNG(this.seed, 'world');
     this.time = { day: 1, year: this.era.startYear, hour: TIME.startHour, totalDays: 0, speed: 1 };
     this.weather = {
-      windDir: this.rng.float(0, Math.PI * 2), windSpeed: 12, gust: 0,
+      windDir: seasonWind(1) + this.rng.float(-0.35, 0.35), windSpeed: 12, gust: 0,
       cloud: 0.25, storm: 0, rain: 0, lightning: 0, visibility: 1,
       season: 'dry', frontTimer: this.rng.float(600, 1800),
     };
@@ -157,8 +158,7 @@ export class World {
     // `storm` is what the player feels: the passing front, or a hurricane laid
     // over it. Set the front aside so the eye of the storm can fall calm.
     if (w.storm === w.felt) w.storm = w.front;
-    // Trade winds drift slowly; storms build and pass in fronts.
-    w.windDir += Math.sin(this.time.totalDays * 0.05 + w.windDir) * 0.004 * dt + r.gauss(0, 0.002) * dt;
+    turnWind(this, dt);
     const seasonal = Math.sin((this.time.day / 360) * Math.PI * 2 + 1.2);
     const targetSpeed = clamp(12 + seasonal * 4 + Math.sin(this._simClock * 0.01) * 3, 2, 30);
     w.calm = Math.max(0, (w.calm || 0) - dt);
@@ -169,7 +169,7 @@ export class World {
       const roll = r.next();
       w.frontTimer = r.float(900, 2400);
       if (roll < 0.22 && !sheltered(this)) {
-        w.rising = Math.max(w.storm, r.float(0.55, 1)); w.cloud = Math.max(w.cloud, 0.6);
+        w.rising = Math.max(w.storm, r.float(0.55, 1)); w.veer = veerFor(this, r.next()); w.cloud = Math.max(w.cloud, 0.6);
         this.events.emit('storm', { intensity: w.rising });
         pushLog(this, 'A storm front gathers on the horizon.', 'weather');
       } else if (roll < 0.5) {

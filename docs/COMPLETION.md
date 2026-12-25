@@ -246,3 +246,4 @@ Counted from the data and read in the code, not taken from the rows above.
 - **Not yet checked in depth:** whether each mode's consequences and each AI goal behave as §6.2, §6.3 and §6.5 describe, beyond the automated tests.
 - **Mended:** gamepad play. Hints name the pad's own buttons, the left stick sets a guard and raises the guns, one button strikes on the line held, squads can be sent, and back closes a page before anything on it is chosen.
 - **Mended:** windows. Panes show a dim room, a curtain or a lit candle, each its own; bottles and jugs are of the period.
+- **Mended:** the wind. It used to start anywhere on the compass; now the trade blows from the east-north-east in winter and the east in summer (`src/sim/trades.js`), winter fronts come down as northers, and a beginner is never sent into the eye of it.
