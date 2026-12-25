@@ -27,6 +27,7 @@ import { buildPortVisuals, distantIslandSteps, generateTownLayout, islandHeightA
 import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, prewarmCharacters } from '../render/character.js';
 import { loadTerrainTextures, groundAt } from '../render/terrain.js';
+import { landfall } from '../sim/ranges.js';
 import { Mainland } from '../render/mainland.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
@@ -792,6 +793,7 @@ export class Game {
     this.playerVisual.update(dt, { sailState: this.body.sailState, time: performance.now() / 1000, windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, heel: this.body.heel });
     this.cameraFollowShip(dt);
     this.ocean.follow({ x: this.body.x, z: this.body.z, heading: this.body.heading });
+    if ((this._raiseIn = (this._raiseIn ?? 4) - dt) < 0) { this._raiseIn = 3; const at = !this.crossing && landfall(this.world); if (at) { this.ui?.toast(`Land! ${at.name}, standing up out of the haze.`, 'good', 7000); pushLog(this.world, `Raised ${at.name} from the sea.`, 'sail'); } }
     this.ensureIslandVisuals();
     this.collideWithIslands();
 

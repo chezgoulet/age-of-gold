@@ -57,8 +57,8 @@ export function drawChart(canvas, world) {
   const hills = new RNG('chart', 'hills'); c.lineWidth = 1.2;
   for (let z = 200; z < WORLD.zMax; z += 330) for (let x = 200; x < WORLD.xMax; x += 330) {
     const px = x + hills.float(-130, 130), pz = z + hills.float(-130, 130), roll = hills.next(), s0 = hills.float(0.8, 1.25); if (landDistance(px, pz) < 130) continue;
-    const q = countryAt(px, pz), hx = X(px), hy = Y(pz);
-    if (q.h > 26 && roll < 0.8) { const s = s0 * (4 + q.h * 0.055); c.strokeStyle = 'rgba(74,51,32,.62)'; c.beginPath(); c.moveTo(hx - s, hy + s * 0.6); c.quadraticCurveTo(hx - s * 0.2, hy - s * 0.95, hx + s, hy + s * 0.6); c.moveTo(hx + s * 0.15, hy - s * 0.15); c.lineTo(hx + s * 0.42, hy + s * 0.5); c.moveTo(hx + s * 0.35, hy); c.lineTo(hx + s * 0.62, hy + s * 0.52); c.stroke(); }
+    const q = countryAt(px, pz), up = q.up, hx = X(px), hy = Y(pz);
+    if (up > 45 || (q.h > 26 && roll < 0.8)) { const s = s0 * (up > 45 ? 6 + Math.min(420, up) * 0.03 : 4 + q.h * 0.055); c.strokeStyle = 'rgba(74,51,32,.62)'; c.beginPath(); c.moveTo(hx - s, hy + s * 0.6); c.quadraticCurveTo(hx - s * 0.2, hy - s * 0.95, hx + s, hy + s * 0.6); c.moveTo(hx + s * 0.15, hy - s * 0.15); c.lineTo(hx + s * 0.42, hy + s * 0.5); c.moveTo(hx + s * 0.35, hy); c.lineTo(hx + s * 0.62, hy + s * 0.52); c.stroke(); }
     else if (roll < 0.62) { c.strokeStyle = 'rgba(84,98,48,.6)'; c.beginPath(); c.arc(hx, hy - 2.4, 2.6 * s0, Math.PI * 0.85, Math.PI * 2.15); c.moveTo(hx, hy - 1); c.lineTo(hx, hy + 3.4); c.stroke(); }
   }
   c.lineWidth = 1.5; for (const p of ports) if (isIsle(p.id)) { const at = portPosition(p); c.fillStyle = '#d3bb82'; c.strokeStyle = INK; for (const q of coastline(p).islets) { c.beginPath(); c.ellipse(X(at.x) + q.x * k, Y(at.z) - q.y * k, q.r * k * q.s, q.r * k, q.t, 0, TAU); c.fill(); c.stroke(); } }
