@@ -234,7 +234,8 @@ Counted from the data and read in the code, not taken from the rows above.
 - **Mended:** other captains' ships no longer sail through one another; ships in harbour float on the water and lie head to wind.
 - **Mended:** relief on surfaces. The engine took a texture's direction from neighbouring pixel positions, which are too coarse in towns far from the map's middle, so hats rippled and gilt crawled. `render/relief.js` works it out from the camera instead, on both backends.
 - **Built:** upper eyelashes for all 25 bodies, which follow a blink (`tools/build-world-lashes.py`), shade under the lid, and a point of sky light in the eye.
-- **Known flaws in faces:** hard mouth corners, coarse eyebrows, ragged brims on soft caps, a dark sliver on the Kalinago's cheek.
+- **Mended:** mouths. Nobody's lips had ever quite met, so teeth showed at rest. `tools/build-world-lips.py` lays a fine new pair of lips on all 25 bodies, with their own patch of paint; they stay shut in a smile and part with the jaw (`tests/lashes.test.js`).
+- **Known flaws in faces:** pale specks at some mouth corners, a scrap of skin in the governor's open mouth, faint lines above the smith's lip, coarse eyebrows, ragged brims on soft caps, a dark sliver on the Kalinago's cheek.
 - **Partial:** localisation (above). Ships moored in port still sway on a clock.
 - **Not verified:** the ten-hour soak, Safari, a real gamepad, integrated graphics, balance by human playtest, frame spikes under 50 ms (rare longer ones are still seen).
 - **Not yet checked in depth:** whether each mode's consequences and each AI goal behave as §6.2, §6.3 and §6.5 describe, beyond the automated tests.
