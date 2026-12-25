@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { migrate, SaveManager } from '../src/core/save.js';
+import { migrate, SaveManager, newCareer, autoSlot, newSlot } from '../src/core/save.js';
 import { SAVE_VERSION } from '../src/sim/config.js';
 
 class FakeStorage {
@@ -90,5 +90,14 @@ describe('v5 chart migration', () => {
   it('leaves current saves where they are', () => {
     const d = migrate({ ...baseState(SAVE_VERSION), view: { x: 2000, z: 1400 } });
     expect(d.view).toEqual({ x: 2000, z: 1400 });
+  });
+});
+
+describe('careers side by side', () => {
+  it('gives each career its own autosave and each new save its own row', async () => {
+    const mgr = new SaveManager({ indexedDB: null, localStorage: new FakeStorage() }), one = baseState(SAVE_VERSION), two = baseState(SAVE_VERSION);
+    one.flags = { career: newCareer() }; two.flags = { career: newCareer() }; expect(autoSlot(one)).not.toBe(autoSlot(two)); expect(autoSlot({ flags: {} })).toBe('auto');
+    await mgr.save(one, { slot: autoSlot(one), name: 'Autosave' }); await mgr.save(two, { slot: autoSlot(two), name: 'Autosave' }); await mgr.save(two, { slot: newSlot(), name: 'x' }); await mgr.save(two, { slot: newSlot(), name: 'y' });
+    const rows = await mgr.list(); expect(rows.length).toBe(4); expect(rows.find((r) => r.id === autoSlot(one)).career).toBe(one.flags.career);
   });
 });

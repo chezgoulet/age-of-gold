@@ -64,7 +64,7 @@ import { captureNemesis, decideFate, captives, petition, intercepted, shiftFlag,
 import { Input, DEFAULT_BINDINGS } from '../core/input.js';
 import { AudioEngine } from '../core/audio.js';
 import { Settings } from '../core/settings.js';
-import { SaveManager, migrate } from '../core/save.js';
+import { SaveManager, migrate, newCareer, autoSlot, newSlot } from '../core/save.js';
 import { RNG, clamp, fmt } from '../core/rng.js';
 import { World } from '../sim/world.js';
 import { portPosition, islandReach, toOpenWater } from '../sim/geography.js';
@@ -342,7 +342,7 @@ export class Game {
     }
     // Start off the capital of your nation.
     const home = Object.values(world.ports).find((p) => p.isPort && p.owner === d.nation) || Object.values(world.ports).find((p) => p.isPort);
-    world.homePort = home.id;
+    world.homePort = home.id; world.flags.career = newCareer();
     this.bindWorld(world);
     this._panelReturn = null;
     this._prepareScene();
@@ -3723,7 +3723,7 @@ export class Game {
   // ---------- Save / load ----------
   async autosave() {
     if (!this.world) return;
-    try { await this.saves.save(this._saveState(), { slot: 'auto', name: 'Autosave' }); } catch (e) { console.warn('[autosave]', e); }
+    try { await this.saves.save(this._saveState(), { slot: autoSlot(this.world), name: 'Autosave' }); } catch (e) { console.warn('[autosave]', e); }
   }
 
   _saveState() {
@@ -3748,6 +3748,16 @@ export class Game {
       cameraYaw: this.cameraYaw ?? null, weaponDrawn: this.portCombat?.drawn || 'none',
     };
     return state;
+  }
+
+  /** True at the second press on the same button: some things are worth asking twice. */
+  sureOf(key, warning) {
+    if (this._sureKey === key && performance.now() - this._sureKeyAt < 6000) { this._sureKey = null; return true; }
+    this._sureKey = key; this._sureKeyAt = performance.now(); this.ui.toast(warning, 'bad', 5000); return false;
+  }
+  async deleteSlot(slot) {
+    if (!this.sureOf(`delete:${slot}`, 'Press again to burn that log. It cannot be mended.')) return;
+    await this.saves.remove(slot); this.ui.saveSlots(await this.saves.list(), this.ui.saveMode || 'load');
   }
 
   async saveToSlot(slot) {
@@ -3871,7 +3881,7 @@ export class Game {
     switch (action) {
       case 'new-game': this.ui.createScreen(ERAS, NATIONS); break;
       case 'continue': this.continueGame(); break;
-      case 'to-title': this.toTitle(); break;
+      case 'to-title': if (this.mode === 'sail' || this.mode === 'port') this.autosave(); this.toTitle(); break;
       case 'open-settings': this.openSettings(); break;
       case 'open-controls': this.openControls(); break;
       case 'open-codex': this.openCodex(); break;
@@ -4145,6 +4155,8 @@ export class Game {
       case 'log-tab': this.uiState.logTab = value; this.openLog(); break;
       case 'codex-tab': this.uiState.codexTab = value; this.ui.codexScreen(value); break;
       case 'save-slot': this.saveToSlot(value); break;
+      case 'save-new': this.saveToSlot(newSlot()); break;
+      case 'delete-slot': this.deleteSlot(value); break;
       case 'load-slot': this.loadFromSlot(value); break;
       case 'save-menu': this.openSaveMenu(); break;
       case 'close-settings': this.settings.applyAccessibility(); this.closePanel(); break;

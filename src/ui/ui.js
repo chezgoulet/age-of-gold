@@ -1096,11 +1096,12 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
   }
 
   saveSlots(saves, mode = 'load') {
-    const rows = saves.length ? saves.map((s) => `<div class="save-row"><div><strong>${esc(s.name)}</strong><span>${s.year} · ${s.port || 'At sea'} · Fame ${s.fame ?? 0} · ${s.ship || ''}</span></div><button class="btn small" data-action="${mode === 'save' ? 'save-slot' : 'load-slot'}" data-value="${s.id}">${mode === 'save' ? 'Overwrite' : 'Load'}</button></div>`).join('') : '<p class="muted">No saved careers yet.</p>';
+    this.saveMode = mode; const when = (t) => (t ? new Date(t).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
+    const rows = saves.length ? saves.map((s) => `<div class="save-row"><div><strong>${s.captain && !String(s.name).startsWith(s.captain) ? `<b translate="no">${esc(s.captain)}</b> · ` : ''}${esc(s.name)}</strong><span>${s.year} · ${esc(PORTS.find((p) => p.id === s.port)?.name || s.port || 'At sea')} · Fame ${Math.round(s.fame ?? 0)} · ${esc(s.ship || '')} · ${when(s.savedAt)}</span></div><div class="save-acts"><button class="btn small" data-action="${mode === 'save' ? 'save-slot' : 'load-slot'}" data-value="${s.id}">${mode === 'save' ? 'Overwrite' : 'Load'}</button><button class="btn small ghost" data-action="delete-slot" data-value="${s.id}">Delete</button></div></div>`).join('') : '<p class="muted">No saved careers yet.</p>';
     return this.showScreen(`
       ${this.panelHeader(mode === 'save' ? 'Save Career' : 'Load Career')}
       <div class="save-list">${rows}</div>
-      ${mode === 'save' ? `<div class="actions"><button class="btn primary" data-action="save-slot" data-value="auto">Save to autosave</button></div>` : ''}
+      ${mode === 'save' ? `<div class="actions"><button class="btn primary" data-action="save-new">New save</button></div>` : ''}
       <div class="actions"><button class="btn ghost" data-action="close-panel">Back</button></div>`, { id: 'saves', className: 'save-screen', closeable: true });
   }
 

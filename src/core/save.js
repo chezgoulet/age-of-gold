@@ -9,6 +9,12 @@ const DB_NAME = 'golden-age';
 const STORE = 'saves';
 const LOCAL_KEY = 'golden-age:saves:v1';
 
+const stamp = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, '0')}`;
+/** Every career writes its own autosave, so that beginning one never costs another. Careers begun before that share the old slot. */
+export const newCareer = () => `c${stamp()}`;
+export const autoSlot = (world) => (world.flags?.career ? `auto-${world.flags.career}` : 'auto');
+export const newSlot = () => `save-${stamp()}`;
+
 export class SaveManager {
   constructor({ indexedDB = globalThis.indexedDB, localStorage = globalThis.localStorage } = {}) {
     this.idx = indexedDB;
@@ -68,7 +74,7 @@ export class SaveManager {
       const rows = await this._tx('readonly', (store) => store.getAll());
       return (rows || []).sort((a, b) => b.savedAt - a.savedAt).map((r) => ({
         id: r.id, name: r.name, savedAt: r.savedAt, year: r.meta?.year, fame: r.meta?.fame,
-        age: r.meta?.age, gold: r.meta?.gold, port: r.meta?.port, ship: r.meta?.ship, version: r.version,
+        age: r.meta?.age, gold: r.meta?.gold, port: r.meta?.port, ship: r.meta?.ship, version: r.version, career: r.meta?.career || null, captain: r.meta?.captain || null,
       }));
     } catch (err) {
       console.warn('[save] list failed', err);
@@ -84,8 +90,8 @@ export class SaveManager {
     payload.name = name;
     payload.meta = {
       year: payload.time?.year, fame: payload.player?.fame, age: payload.player?.age,
-      gold: payload.player?.gold, port: payload.player?.atPort || 'At sea',
-      ship: payload.ship?.name, seed: payload.seed,
+      gold: payload.player?.gold, port: payload.flags?.atPort || 'At sea',
+      ship: payload.ship?.name, seed: payload.seed, career: payload.flags?.career || null, captain: payload.player?.name || null,
     };
     await this._tx('readwrite', (store) => store.put(payload));
     return payload.meta;
