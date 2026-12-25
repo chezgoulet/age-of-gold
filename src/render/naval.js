@@ -89,7 +89,7 @@ export class NavalEffects {
   broadside(from, to, { shots = 4, hits = 2, type = 'round', chase = false, angle = 'square', onHit = null, onShot = null } = {}) {
     const A = from.root, B = to.root, bx = B.position.x - A.position.x, bz = B.position.z - A.position.z, h = A.rotation.y;
     const side = bx * Math.cos(h) - bz * Math.sin(h) > 0 ? 1 : -1, cls = from.cls || { length: 24, beam: 6 }, tc = to.cls || cls;
-    const ports = from.gunPorts?.(side) || Array.from({ length: Math.max(1, Math.ceil((cls.maxGuns || 8) / 2)) }, (_, i, a) => [side * cls.beam * 0.5, 1.6, (a.length > 1 ? i / (a.length - 1) - 0.5 : 0) * cls.length * 0.55]);
+    const ports = from.gunPorts?.(side) || Array(Math.max(1, Math.ceil((cls.maxGuns || 8) / 2))).fill(0).map((_, i, a) => [side * cls.beam * 0.5, 1.6, (a.length > 1 ? i / (a.length - 1) - 0.5 : 0) * cls.length * 0.55]);
     const fire = chase ? ports.slice(0, 2) : ports, balls = Math.min(shots, 14), lands = Array.from({ length: balls }, (_, i) => i < hits).sort(() => Math.random() - 0.5);
     const n = Math.max(fire.length, balls);
     for (let i = 0; i < n; i++) this.later.push({ at: this.t + i * 0.075 + R(0, 0.05), run: () => {

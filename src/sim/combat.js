@@ -18,6 +18,9 @@ export function rigFactor(ship) { return (0.3 + 0.7 * clamp(ship?.sails ?? 1, 0,
 
 export function shipClassOf(ship) { return SHIP_BY_ID.get(ship?.classId || ship?.shipClass) || SHIP_BY_ID.get('sloop'); }
 
+/** Guns still on their carriages. Something can always be got to bear. */
+export function gunsLeft(ship) { const n = shipClassOf(ship).maxGuns; return n ? Math.max(Math.ceil(n * 0.3), n - Math.ceil(ship?.gunsLost || 0)) : 0; }
+
 export function effectiveStats(ship, modifiers = {}, wind = null) {
   const cls = shipClassOf(ship);
   const m = modifiers || {};
@@ -140,8 +143,8 @@ export function applyDamage(world, target, amount, shotType = 'round', opts = {}
     target.crew = Math.max(0, (target.crew ?? 0) - killed);
     out.crew = killed;
   }
-  if (shotType === 'round' && (opts.rng?.next?.() ?? Math.random()) < 0.18 * strike.guns) {
-    const destroyed = Math.min(2, cls.maxGuns - (target.gunsLost || 0));
+  if (shotType === 'round') { // the more balls come aboard, the more carriages are knocked over
+    const destroyed = Math.min(gunsLeft(target) - Math.ceil(cls.maxGuns * 0.3), Math.floor((opts.hits ?? 2.5) * 0.07 * strike.guns + (opts.rng?.next?.() ?? Math.random())));
     if (destroyed > 0) { target.gunsLost = (target.gunsLost || 0) + destroyed; out.guns = destroyed; }
   }
   if (target.hull <= 0) {
@@ -260,7 +263,7 @@ export function switchFlagship(world, index) {
 export function repairCost(ship) {
   const cls = shipClassOf(ship);
   const missing = clamp(1 - (ship.hull ?? 0) / Math.max(1, ship.hullMax ?? cls.hull), 0, 1);
-  return Math.round(cls.hull * 0.7 * missing) + 20;
+  return Math.round(cls.hull * 0.7 * missing + Math.ceil(ship.gunsLost || 0) * 18) + 20;
 }
 
 export function repairShip(world, ship = world.ship) {
@@ -272,7 +275,7 @@ export function repairShip(world, ship = world.ship) {
   ship.hullMax = cls.hull;
   ship.sails = 1;
   ship.flooding = 0;
-  ship.mastDown = false;
+  ship.mastDown = false; ship.gunsLost = 0;
   return { ok: true, cost };
 }
 
@@ -320,7 +323,7 @@ export function damageReport(ship) {
     hull: Math.round(ship.hull), hullMax: ship.hullMax || cls.hull,
     hullPct: Math.round((ship.hull / Math.max(1, ship.hullMax || cls.hull)) * 100),
     sailsPct: Math.round((ship.sails ?? 1) * 100),
-    crew: ship.crew, crewMax: ship.crewMax || cls.maxCrew,
+    crew: ship.crew, crewMax: ship.crewMax || cls.maxCrew, guns: gunsLeft(ship), gunsMax: cls.maxGuns,
     sinking: !!ship.sinking,
   };
 }

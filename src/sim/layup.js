@@ -43,7 +43,7 @@ export function layUp(world, kind) {
   }
   for (const p of Object.values(world.ports)) p.suspicion = 0;
   for (const x of [s, ...(world.fleet || [])]) if (x.hullMax) x.hull = x.hullMax;
-  Object.assign(s, { sails: 1, fatigue: 0, mastDown: false, jury: 0, unshared: 0 }); s.crew = Math.min(s.crewMax || s.crew, s.crew + Math.floor(s.wounded || 0)); s.wounded = 0;
+  Object.assign(s, { sails: 1, fatigue: 0, mastDown: false, gunsLost: 0, jury: 0, unshared: 0 }); s.crew = Math.min(s.crewMax || s.crew, s.crew + Math.floor(s.wounded || 0)); s.wounded = 0;
   s.morale = clamp(Math.max(s.morale, 72), 0, 100); s.food = Math.max(s.food || 0, Math.ceil(s.crew / 10));
   const log = world.player.log, start = old ? log.lastIndexOf(old) + 1 : 0;
   for (const p of Object.values(world.ports)) if (from.owners[p.id] !== p.owner) news.push(`${p.name} flies the ${{ England: 'English', France: 'French', Spain: 'Spanish', Netherlands: 'Dutch', Pirate: 'black', Native: 'islanders\u2019' }[p.owner] || p.owner} flag now.`);

@@ -3,13 +3,13 @@
 import { Vector3 } from '@babylonjs/core';
 import { SHIP } from '../sim/config.js';
 import { SHIP_BY_ID } from '../sim/content.js';
-import { resolveBroadside, effectiveStats } from '../sim/combat.js';
+import { resolveBroadside, effectiveStats, gunsLeft } from '../sim/combat.js';
 import { crewCasualties } from '../sim/crew.js';
 import { Volley, battery, lay, scatter, trace, hullOf, STEADY } from '../sim/gunnery.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), RUN_OUT = 1.5;
 const place = (s, p) => { const c = Math.cos(s.heading), n = Math.sin(s.heading); return { x: s.x + c * p[0] + n * p[2], y: (s.y || 0) + p[1], z: s.z - n * p[0] + c * p[2] }; };
-const portsOf = (vis, cls, side) => vis?.gunPorts?.(side) || Array.from({ length: Math.max(1, Math.ceil((cls.maxGuns || 8) / 2)) }, (_, i, a) => [side * cls.beam * 0.5, 1.8, (a.length > 1 ? i / (a.length - 1) - 0.5 : 0) * cls.length * 0.55]);
+const portsOf = (vis, cls, side) => vis?.gunPorts?.(side) || Array(Math.max(1, Math.ceil((cls.maxGuns || 8) / 2))).fill(0).map((_, i, a) => [side * cls.beam * 0.5, 1.8, (a.length > 1 ? i / (a.length - 1) - 0.5 : 0) * cls.length * 0.55]);
 const spreadOver = (ports, n) => Array.from({ length: n }, (_, i) => ports[n <= ports.length ? Math.floor((i + 0.5) * ports.length / n) : i % ports.length]);
 const chasers = (cls, rel, n) => { const end = Math.cos(rel) > 0 ? 1 : -1; return Array.from({ length: n }, (_, i) => [((i % 2) - 0.5) * cls.beam * 0.4, 2.2, end * cls.length * 0.45]); };
 
@@ -59,7 +59,7 @@ export class SeaGuns {
     const g = this.g, w = g.world, b = g.body, cls = b.cls, m = w.modifiers, type = g.shotType || 'round', at = battery(b, enemy), d = Math.hypot(enemy.x - b.x, enemy.z - b.z);
     if (this.load[at.side] > 0) { g.ui.toast('The guns are reloading.', 'bad', 1200); return false; }
     if (d > SHIP.cannonRange * (1 + (m.range || 0))) { g.ui.toast('Out of range.', 'bad', 1000); return false; }
-    const guns = cls.maxGuns || 6, n = at.bears ? Math.max(1, Math.floor(guns / 2)) : Math.max(1, Math.floor(guns / (m.rolling ? 3 : 4) / 1.5));
+    const guns = gunsLeft(w.ship) || 2, n = at.bears ? Math.max(1, Math.floor(guns / 2)) : Math.max(1, Math.floor(guns / (m.rolling ? 3 : 4) / 1.5));
     const ports = at.bears ? spreadOver(portsOf(g.playerVisual, cls, at.side), n) : chasers(cls, at.rel, n);
     const s = scatter({ accuracy: effectiveStats({ ...w.ship, heading: b.heading }, m, { dir: w.weather.windDir }).accuracy, steady: how.steady ?? 0.4 });
     this.full = this.load[at.side] = at.bears ? this.reloadSeconds() : this.reloadSeconds() * 0.6;
@@ -101,7 +101,7 @@ export class SeaGuns {
   }
   strikeHer(v) {
     const g = this.g, w = g.world, b = g.body, { enemy, range, bearing, n } = v.data;
-    const res = resolveBroadside(w, { ...w.ship, heading: b.heading, sailState: b.sailState, gunsLost: 0 }, enemy, v.type, { range, shots: n, landed: v.landed, rng: w.rng, modifiers: w.modifiers, bearing, wind: { dir: w.weather.windDir } });
+    const res = resolveBroadside(w, { ...w.ship, heading: b.heading, sailState: b.sailState }, enemy, v.type, { range, shots: n, landed: v.landed, rng: w.rng, modifiers: w.modifiers, bearing, wind: { dir: w.weather.windDir } });
     g.broadsideTold(enemy, res, v.type, n);
   }
   strikeMe(v) {

@@ -229,6 +229,9 @@ Counted from the data and read in the code, not taken from the rows above.
 - **Found broken and mended:** other captains' ships were all as thin-sided as a sloop, their class being looked up under the wrong name. A ship of the line now takes nearly twice the broadsides to sink, a frigate about a quarter more (`tests/gunnery.test.js`).
 - **Found missing and built:** buildings that can be damaged (§3, Destructible Environments). `sim/ruin.js`, `render/ruins.js`: salvos, fort guns and field pieces knock holes in houses, some burn, the town loses prosperity and grows restless, the holes are saved, and masons mend them from about thirty days on (`tests/ruin.test.js`). Native huts and market stalls cannot be damaged, and houses are holed, never levelled.
 - **Found broken and mended:** a town's people and animals stayed drawn, frozen, after the player had sailed.
+- **Found dead and wired in:** guns knocked out in battle were counted but went on firing, on both sides. Now each side fires only what still serves, the battle panel shows it, and carpenters or a shipyard put them back. `tests/seaguns.test.js` fights whole battles with the game's own guns: equals win or lose in 30 to 150 seconds, and a frigate loses to a ship of the line.
+- **Checked and sound (§6.3):** hunger, fatigue and morale weaken each man in a boarding; ramming, fleet orders and shot types all act.
+- **Mended:** other captains' ships no longer sail through one another; ships in harbour float on the water and lie head to wind.
 - **Partial:** localisation (above). Ships moored in port still sway on a clock.
 - **Not verified:** the ten-hour soak, Safari, a real gamepad, integrated graphics, balance by human playtest, frame spikes under 50 ms (rare longer ones are still seen).
 - **Not yet checked in depth:** whether each mode's consequences and each AI goal behave as §6.2, §6.3 and §6.5 describe, beyond the automated tests.

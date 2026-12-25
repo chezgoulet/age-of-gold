@@ -136,6 +136,7 @@ export function crewTick(world, days = 1, span = 1) {
   for (const h of musterHands(ship, world.rng)) h.loyalty = clamp(h.loyalty + (ship.morale - 50) * 0.02 * days, 0, 100);
   if (ship.fallen?.length) { const f = ship.fallen.splice(0); world.log(`Sewn into their hammocks and given to the sea: ${f.map((h) => `${h.name} of ${h.from}, ${h.trade.toLowerCase()}`).join('; ')}.`, 'crew'); }
   if (world.flags?.atPort && ship.morale < 40) { const gone = (ship.hands || []).find((h) => h.loyalty < 15); if (gone && ship.crew > 4) { ship.hands = ship.hands.filter((h) => h !== gone); ship.crew--; world.log(`${gone.name} went ashore and did not come back.`, 'crew'); } }
+  if (ship.gunsLost > 0) ship.gunsLost = Math.max(0, ship.gunsLost - days * 1.5 * (1 + (modifiers.repair || 0))); // the carpenter gets them back on their carriages
   if (ship.mastDown) { ship.jury = (ship.jury || 0) + days * (1 + (modifiers.repair || 0)); if (ship.jury >= 3) { ship.mastDown = false; ship.jury = 0; world.log('A jury mast is stepped. She will do until a yard can see to her.', 'crew'); } }
   if ((ship.sails ?? 1) < 0.8) ship.sails = Math.min(0.8, ship.sails + 0.06 * days);
 

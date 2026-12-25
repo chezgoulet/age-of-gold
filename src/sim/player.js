@@ -287,7 +287,7 @@ export function createHeir(world, { name, specialty, nation }) {
     world.ship.classId = 'sloop';
     world.ship.name = `${name}'s Folly`;
     const cls = SHIP_BY_ID.get('sloop'), s = world.ship;
-    Object.assign(s, { hull: cls.hull, hullMax: cls.hull, sails: 1, crewMax: cls.maxCrew, crew: Math.min(s.crew, Math.round(cls.maxCrew * 0.6)), wounded: 0, fatigue: 0, plunder: 0, unshared: 0, mastDown: false, morale: Math.max(65, s.morale || 0), food: Math.max(8, Math.min(s.food || 0, cls.cargo)) });
+    Object.assign(s, { hull: cls.hull, hullMax: cls.hull, sails: 1, crewMax: cls.maxCrew, crew: Math.min(s.crew, Math.round(cls.maxCrew * 0.6)), wounded: 0, fatigue: 0, plunder: 0, unshared: 0, mastDown: false, gunsLost: 0, morale: Math.max(65, s.morale || 0), food: Math.max(8, Math.min(s.food || 0, cls.cargo)) });
     s.cargo = {};
     world.ship.upgrades = [];
   }

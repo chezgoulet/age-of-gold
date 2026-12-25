@@ -885,7 +885,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
     const set = (id, w) => { const n = document.getElementById(id); if (n) n.style.width = `${w}%`; };
     set('enemy-hull', dmg.hullPct);
     set('enemy-sails', dmg.sailsPct);
-    const c = document.getElementById('enemy-crew'); if (c) c.textContent = `${dmg.crew} crew`;
+    const c = document.getElementById('enemy-crew'); if (c) c.textContent = `${dmg.crew} crew${dmg.gunsMax ? ` · ${dmg.guns} of ${dmg.gunsMax} guns` : ''}`;
     const r = document.getElementById('battle-range'); if (r) { r.textContent = `Range ${Math.round(range)} m${range > SHIP.cannonRange ? ' · too far for the guns' : { stern: ' · across her stern: rake her!', bow: ' · across her bows: rake her!', glancing: ' · at a slant' }[angle] || ''}`; r.classList.toggle('rake', range <= SHIP.cannonRange && (angle === 'stern' || angle === 'bow')); }
     for (const [id, k] of [['port', -1], ['star', 1]]) { const n = document.getElementById(`guns-${id}`), t = guns?.load[k] || 0; if (n) { n.style.width = `${Math.round(100 * (1 - Math.min(1, t / (guns?.full || 6))))}%`; n.parentElement.parentElement.classList.toggle('ready', t <= 0); } }
     const l = document.getElementById('battle-reload'); if (l) {

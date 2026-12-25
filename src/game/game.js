@@ -75,7 +75,7 @@ import { GOOD_BY_ID,
 import { addFame, derivedStats, learnSkill, retirementSummary, createHeir, pushLog } from '../sim/player.js';
 import { trade, priceFor, victual, borrow, repay, deposit, withdraw, investWarehouse, warehouseDeposit, warehouseWithdraw, cargoFree, buyItem, availabilityForShipyard, createTradeRoute, bestSellPorts } from '../sim/economy.js';
 import { hireCrew, crewReport, buyRound, adjustMorale, crewCasualties, tire, sharePlunder, crewVigour } from '../sim/crew.js';
-import { strikeAngle } from '../sim/combat.js';
+import { gunsLeft, strikeAngle } from '../sim/combat.js';
 import { Consorts } from './consorts.js';
 import { CompanyDesk } from './companyDesk.js';
 import { askCrier, takePart, storyFor, GIFT, TIP } from '../sim/happenings.js';
@@ -1153,6 +1153,7 @@ export class Game {
     else if (res.hits && res.through < 0.8) this.ui.toast('Shot is bouncing off her oak. Close the range, or find her stern.', 'info', 2600);
     else if (res.hits && res.angle === 'glancing' && type === 'round') this.ui.toast('Glancing hits. She is lying at a slant to our guns.', 'info', 2200);
     if (res.mast) this.ui.toast(`${enemy.name} loses a mast!`, 'gold', 2600);
+    if (res.destroyedGuns) this.ui.toast(`${res.destroyedGuns > 1 ? `${res.destroyedGuns} of her guns are` : 'One of her guns is'} knocked off the carriage.`, 'good', 2400);
     if (res.low >= Math.max(2, shots * 0.4)) this.ui.toast('Holed at the waterline. She is making water!', 'good', 2400);
     if (res.hits >= Math.max(2, shots * 0.7) && rng.next() < 0.45) { this.afloat?.spill(enemy, 1); this.ui.toast('That one knocked something loose. There are things in the water.', 'good', 2600); }
     this.ui.toast(res.hits ? `${res.hits} of ${shots} home: ${res.damage} damage${res.crew ? `, ${res.crew} crew down` : ''}` : 'Every ball in the sea. Hold the guns until the deck comes level.', res.hits ? 'good' : 'bad', 2200);
@@ -1166,6 +1167,7 @@ export class Game {
     const ship = this.world.ship;
     ship.hull = Math.max(0, ship.hull - res.hull); ship.sails = Math.max(0, (ship.sails ?? 1) - res.sails); this._battleLost = (this._battleLost || 0) + res.crewLost;
     if (res.mast) { ship.mastDown = true; ship.jury = 0; this.ui.toast('A mast goes by the board! She will hardly steer.', 'bad', 4500); }
+    if (res.destroyedGuns) { ship.gunsLost = (ship.gunsLost || 0) + res.destroyedGuns; this.ui.toast(`${res.destroyedGuns > 1 ? `${res.destroyedGuns} guns` : 'A gun'} dismounted! ${gunsLeft(ship)} still serve.`, 'bad', 2800); }
     // Shot between wind and water: she makes water until the pumps gain on it.
     ship.flooding = Math.min(1, (ship.flooding || 0) + res.hull / Math.max(1, ship.hullMax) * 0.6 * (1 - Math.min(0.8, this.world.modifiers.flooding || 0)));
     const what = type === 'round' ? '' : ` ${type} shot`;
@@ -1186,13 +1188,13 @@ export class Game {
       const range = Math.hypot(mark.x - enemy.x, mark.z - enemy.z);
       if (range < SHIP.cannonRange * 0.9) {
         enemy.fireTimer = reloadTime(enemy, skill, w.rng);
-        const res = resolveBroadside(w, { ...enemy, crewMax: cls?.maxCrew }, mark, 'round', { range, shots: Math.max(2, Math.floor((cls?.maxGuns || 6) / 2)), bearing: Math.atan2(mark.x - enemy.x, mark.z - enemy.z), rng: w.rng });
+        const res = resolveBroadside(w, { ...enemy, crewMax: cls?.maxCrew }, mark, 'round', { range, shots: Math.max(1, Math.floor(gunsLeft(enemy) / 2)), bearing: Math.atan2(mark.x - enemy.x, mark.z - enemy.z), rng: w.rng });
         this.consorts.struck(mark, enemy, res);
       }
     }
     if (this.guns.runOut(enemy, dist < SHIP.cannonRange * 0.9 && enemy.fireTimer <= 0 && bears(enemy, this.body), dt)) {
       enemy.fireTimer = Math.max(1, reloadTime(enemy, skill, w.rng) - 1.5);
-      this.guns.enemyFire(enemy, { skill, accuracy: w.difficultyData?.enemyAccuracy ?? 1, guns: Math.max(2, Math.floor((cls?.maxGuns || 6) / 2)) });
+      this.guns.enemyFire(enemy, { skill, accuracy: w.difficultyData?.enemyAccuracy ?? 1, guns: Math.max(1, Math.floor(gunsLeft(enemy) / 2)) });
     }
     // Enemy damage states.
     if (enemy.crew <= 0) this.onEnemyDefeated(enemy, false);

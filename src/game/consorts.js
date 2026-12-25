@@ -4,7 +4,7 @@ import { ride } from '../sim/buoyancy.js';
 import { buildSimpleShip } from './scenes.js';
 import { SHIP_BY_ID } from '../sim/content.js';
 import { sailFoe, bears, reloadTime } from '../sim/seafight.js';
-import { resolveBroadside } from '../sim/combat.js';
+import { gunsLeft, resolveBroadside } from '../sim/combat.js';
 import { inCompany } from '../sim/company.js';
 import { SHIP } from '../sim/config.js';
 import { clamp } from '../core/rng.js';
@@ -76,7 +76,7 @@ export class Consorts {
     sailFoe(e, { x: foe.x, z: foe.z, heading: foe.heading || 0, speed: foe.speed || 0, length: c.length, guns: c.maxGuns }, dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed }, skill: e.master ? 0.38 + e.master.skill * 0.09 : 0.3, rng: w.rng, shoal }); e.fleeing = false;
     e.fireTimer = Math.max(0, (e.fireTimer ?? 4) - dt); if (e.fireTimer > 0 || d > SHIP.cannonRange * 0.85 || !bears(e, foe) || !(foe.hull > 0)) return;
     const b = Math.atan2(foe.x - e.x, foe.z - e.z), mx = g.body.x - e.x, mz = g.body.z - e.z, md = Math.hypot(mx, mz); if (md < d && Math.abs(wrap(Math.atan2(mx, mz) - b)) < 0.2 + 14 / md) return; // the captain is in the way
-    e.fireTimer = reloadTime(e, e.master ? 0.3 + e.master.skill * 0.09 : 0.25, w.rng); const guns = SHIP_BY_ID.get(e.classId)?.maxGuns || 4, hands = clamp(0.5 + (e.crew || 1) / Math.max(1, e.crewMax || 1), 0.4, 1);
+    e.fireTimer = reloadTime(e, e.master ? 0.3 + e.master.skill * 0.09 : 0.25, w.rng); const guns = gunsLeft(e) || 2, hands = clamp(0.5 + (e.crew || 1) / Math.max(1, e.crewMax || 1), 0.4, 1);
     const res = resolveBroadside(w, { ...e }, foe, 'round', { range: d, shots: Math.max(1, Math.round(guns / 2 * hands)), rng: w.rng, bearing: b });
     g.showBroadside(v, g.aiVisuals.get(foe.id), res, { type: 'round', ally: true }); if (res.hits) g.ui.toast(res.angle === 'stern' ? `${e.name} rakes her! ${res.damage} damage.` : `${e.name} fires: ${res.hits} hits, ${res.damage} damage.`, 'good', 1800);
     g.replay?.event('fleet', `${e.name} fires: ${res.damage} damage`); if (foe.hull <= 0) g.onEnemyDefeated(foe, false);
