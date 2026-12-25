@@ -3,42 +3,27 @@
 // four stands of the city's mechanism before the door of the temple.
 // The rules are in sim/ascent.js.
 import { TransformNode } from '@babylonjs/core';
-import { Kit } from './architecture.js';
-import { TIERS, RISE, STEP_IN, OUT, FOOT, STAIR, TOP, STANDS, edge, onFace } from '../sim/ascent.js';
+import { STANDS, onFace } from '../sim/ascent.js';
 
 const mul = (c, k) => c.map((v) => v * k), GOLD = [1, 1, 1], PALE = [1.5, 1.48, 1.35], BLACK = [0.03, 0.03, 0.035];
 
 /** Ferns and scrub that have rooted on the ledges, thickest about the vines. For foliage.js. */
-export function ledgeGreen(plan, r, y, z0) {
-  const out = [], put = (q, u, p, tier, sp, s) => { const a = onFace(q, u, p); out.push({ sp, x: a.x, y: y + (tier + 1) * RISE - 0.06, z: a.z + z0, s, yaw: r.float(0, 6.28), c: [r.float(0.8, 1.05), r.float(0.9, 1.1), r.float(0.75, 0.95), 1] }); };
-  for (let i = 0; i < TIERS - 1; i++) for (let q = 0; q < 4; q++) for (let n = 0; n < 7; n++) {
-    const u = r.float(-edge(i) + 1, edge(i) - 1); if (q === 0 && Math.abs(u) < STAIR + 1) continue; if (plan.loose.some((s) => s.ledge === i && s.q === q && Math.abs(u - s.u) < 2)) continue;
-    put(q, u, edge(i + 1) + r.float(0.72, 0.95), i, r.next() < 0.75 ? 'fern' : 'shrub0', r.float(0.3, 0.55));
+export function ledgeGreen(shape, plan, r, y, z0, thick = 1) {
+  const { tiers: TIERS, rise: RISE, stair: STAIR, rail, edge } = shape, out = [], put = (q, u, p, tier, sp, s) => { const a = onFace(q, u, p); out.push({ sp, x: a.x, y: y + (tier + 1) * RISE - 0.06, z: a.z + z0, s, yaw: r.float(0, 6.28), c: [r.float(0.8, 1.05), r.float(0.9, 1.1), r.float(0.75, 0.95), 1] }); };
+  for (let i = 0; i < TIERS - 1; i++) for (let q = 0; q < 4; q++) for (let n = 0; n < Math.round(7 * thick); n++) {
+    const u = r.float(-edge(i) + 1, edge(i) - 1); if (q === 0 && Math.abs(u) < STAIR + rail + 0.4) continue; if (plan.loose.some((s) => s.ledge === i && s.q === q && Math.abs(u - s.u) < 2)) continue;
+    put(q, u, edge(i + 1) + r.float(0.5, 0.75), i, r.next() < 0.75 ? 'fern' : 'shrub0', r.float(0.3, 0.55));
   }
   for (const v of plan.vines) for (const e of [-1, 1]) for (let n = 0; n < 3; n++) { put(v.q, v.u + e * r.float(0.75, 1.7), edge(v.flight) + 0.62, v.flight - 1, 'fern', r.float(0.45, 0.75)); put(v.q, v.u + e * r.float(0.6, 1.5), edge(v.flight) - r.float(0.15, 0.5), v.flight, 'fern', r.float(0.4, 0.7)); }
   return out;
 }
 
-/** The great stair: steep, eight steps to a tier, with rubble where a flight has gone. */
-export function carveStair(k, plan, r, tone, mossy) {
-  const N = 8, d = STEP_IN / N;
-  for (let f = 0; f < TIERS; f++) {
-    const z0 = FOOT - f * STEP_IN, y0 = f * RISE;
-    if (plan.broken.includes(f)) {
-      for (let i = 0; i < 26; i++) { const s = r.float(0.18, 0.5), x = r.float(-STAIR + 0.2, STAIR - 0.2), z = z0 - STEP_IN + 0.12 + r.next() ** 1.6 * 1.1; k.beam(r.next() < 0.5 ? 'rubble' : 'ashlar', [x - s / 2, y0 + s * 0.3, z], [x + s / 2, y0 + s * r.float(0.25, 0.5), z + r.float(-0.2, 0.2)], s * 0.8, r.next() < 0.4 ? mossy() : tone()); }
-      for (const e of [-1, 1]) for (let i = 0; i < 3; i++) { const h = r.float(0.3, 1.5 - i * 0.4); k.box('ashlar', e * (STAIR - 0.25), y0 + h / 2, z0 - STEP_IN + 0.3 + i * 0.42, 0.5, h, 0.42, tone(), 'u'); }
-      continue;
-    }
-    for (let i = 0; i < N; i++) { const h = (i + 1) * RISE / N, z = z0 - (i + 0.5) * d; for (let c = 0; c < 4; c++) { const w = STAIR / 2, chip = r.next() < 0.12 ? 0.06 : 0; k.box('ashlar', -STAIR + (c + 0.5) * w, y0 + (h - chip) / 2, z, w - 0.012, h - chip, d + 0.01, r.next() < 0.28 ? mossy() : tone(), 'ub'); } }
-  }
-  for (const e of [-1, 1]) { k.box('ashlar', e * (STAIR + 0.6), 0.55, FOOT - 0.2, 1.1, 1.1, 1.5, tone(), 'u'); k.box('coral', e * (STAIR + 0.6), 1.45, FOOT - 0.1, 0.85, 0.75, 1.5, mossy()); k.box('coral', e * (STAIR + 0.6), 1.35, FOOT + 0.8, 0.7, 0.45, 0.5, tone()); } // serpents' heads
-}
-
 /** Vines, loose stones, stands, the temple door and the relic. */
-export function dressAscent(scene, parent, { ascent, y, z: z0, stone: S, r }) {
+export function dressAscent(scene, parent, { ascent, y, z: z0, stone: S, r, kit }) {
+  const RISE = ascent.rise, TOP = ascent.top, edge = (t) => ascent.edge(t);
   const root = new TransformNode('ascent', scene); root.parent = parent; root.position.set(0, y, z0); const plan = ascent.plan, lock = ascent.lock, tone = () => mul(S, r.float(0.75, 1.05));
-  const part = (name, x, h, z, draw, under = root) => { const n = new TransformNode(name, scene), q = new Kit(); n.parent = under; draw(q); q.build(scene, n, name); n.position.set(x, h, z); return n; };
-  const k = new Kit(); k.place(0, 0, 0);
+  const part = (name, x, h, z, draw, under = root) => { const n = new TransformNode(name, scene), q = kit(); n.parent = under; draw(q); q.build(scene, n, name); n.position.set(x, h, z); return n; };
+  const k = kit(); k.place(0, 0, 0);
   for (const v of plan.vines) {
     k.place(0, 0, 0, v.q); const base = v.flight * RISE, lip = edge(v.flight), bark = [0.95, 0.8, 0.5], leaf = () => mul([0.42, 0.85, 0.2], r.float(0.6, 1.2));
     for (let i = 0; i < 9; i++) { // stems let down over the lip, plaited
@@ -62,7 +47,7 @@ export function dressAscent(scene, parent, { ascent, y, z: z0, stone: S, r }) {
   STANDS.forEach((s, i) => {
     if (lock.kind === 'bowls') { part(`bowl${i}`, s.x, H, s.z, (q) => q.cyl('coral', 0, 0, 0, 0.22, 0.44, 0.2, 14, mul(S, 0.6))); lit.push([part(`fire${i}`, s.x, H + 0.16, s.z, (q) => { for (let j = 0; j < 5; j++) { const a = j * 1.26; q.cyl('flame', Math.cos(a) * 0.14 * (j > 0), 0, Math.sin(a) * 0.14 * (j > 0), 0.1, 0.01, j ? 0.42 : 0.8, 7); } })]); }
     if (lock.kind === 'moons') {
-      part(`disc${i}`, s.x, H + 0.55, s.z, (q) => { for (let j = 0; j < 24; j++) { const a = j / 24 * 6.2832, b = (j + 1) / 24 * 6.2832; q.poly('coral', [[0, 0, 0.05], [Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.05], [Math.cos(b) * 0.55, Math.sin(b) * 0.55, 0.05]], [0, 0, 1], [0.05, 0.055, 0.075]); q.poly('coral', [[Math.cos(a) * 0.55, Math.sin(a) * 0.55, -0.09], [Math.cos(b) * 0.55, Math.sin(b) * 0.55, -0.09], [Math.cos(b) * 0.55, Math.sin(b) * 0.55, 0.05], [Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.05]], [Math.cos(a), Math.sin(a), 0], mul(S, 0.7)); } });
+      part(`disc${i}`, s.x, H + 0.55, s.z, (q) => { for (let j = 0; j < 24; j++) { const a = j / 24 * 6.2832, b = (j + 1) / 24 * 6.2832; q.poly('slate', [[0, 0, 0.05], [Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.05], [Math.cos(b) * 0.55, Math.sin(b) * 0.55, 0.05]], [0, 0, 1], [0.05, 0.055, 0.075]); q.poly('coral', [[Math.cos(a) * 0.55, Math.sin(a) * 0.55, -0.09], [Math.cos(b) * 0.55, Math.sin(b) * 0.55, -0.09], [Math.cos(b) * 0.55, Math.sin(b) * 0.55, 0.05], [Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.05]], [Math.cos(a), Math.sin(a), 0], mul(S, 0.7)); } });
       lit.push([0.55, 0, -0.55, -1].map((c, m) => part(`moon${i}_${m}`, s.x, H + 0.55, s.z, (q) => { const R = 0.46; for (let j = 0; j < 20; j++) { const a = -Math.PI / 2 + j * Math.PI / 20, b = a + Math.PI / 20; q.poly('marble', [[Math.cos(a) * R, Math.sin(a) * R, 0.1], [Math.cos(b) * R, Math.sin(b) * R, 0.1], [Math.cos(b) * R * c, Math.sin(b) * R, 0.1], [Math.cos(a) * R * c, Math.sin(a) * R, 0.1]], [0, 0, 1], PALE); } })));
     }
     if (lock.kind === 'weights') {

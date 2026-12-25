@@ -3321,7 +3321,7 @@ export class Game {
     if (paused) return;
     if (this.input.consume('pause')) { const won = run.status === 'cleared' && this._cityDone && !this._cityBack; this.cross(this.world.ship.name, 'The jungle closes behind you.', () => this.finishCity(won)); return; }
     const origin = this.cityScene.origin;
-    this.cityScene.update(dt, performance.now() / 1000, run.status);
+    this.cityScene.update(dt, performance.now() / 1000, run.status); this.cityScene.smoke(dt, this.naval);
     if (run.status === 'cleared') {
       this.updateRuinWalk(dt); this.updateWilds(dt, this.cityScene, this.cityCharPos, origin);
       // Walk to the altar and claim the treasury. After that the pyramid itself is there to be climbed.
@@ -3411,7 +3411,7 @@ export class Game {
       if (e.kind === 'arrived') this.ruinNotes();
       if (e.kind === 'fall') { this.audio.sfx('hit'); this.audio.sfx('strike', { pos: at(me.x, me.z) }); this.naval.shake = 1; this.ui.toast('The ledge goes from under you. Loose stones will bear a runner, not a walker. There is always another way round.', 'bad', 6500); if (this.ruinHurt(e.hit)) return; }
     }
-    if ((A.h > 17) !== this._onTop) { this._onTop = A.h > 17; this.ruinNotes(); }
+    if (A.up !== this._onTop) { this._onTop = A.up; this.ruinNotes(); }
     pos.x = me.x; pos.z = me.z + zz; if (A.climb) { say(null); return; }
     const vine = A.vineAt(me), i = A.standAt(me), lock = A.lock, go = this.input.consume('interact');
     if (vine) { say(vine.up ? '<b>Vines</b> \u2014 <kbd>E</kbd> climb' : '<b>Vines</b> \u2014 <kbd>E</kbd> climb down'); if (go && A.grab(me)) this.audio.sfx('hit', { volume: 0.3 }); return; }
@@ -3492,7 +3492,7 @@ export class Game {
   /** What the captain knows of the door, and how much more they can take. */
   ruinNotes() {
     const run = this.cityRun, el = document.getElementById('city-status'); if (!run || !el) return;
-    if (run.status === 'cleared' && this._cityDone) { const A = this.cityScene.ascent; el.innerHTML = `<div class="ruin-hp"><i style="width:${run.hp}%"></i></div>${A.taken ? 'There is nothing more to find here.' : A.h < 17 ? 'Find a way up the pyramid.' : A.lock.solved ? 'The temple stands open.' : { bowls: 'Carved over the door: \u201cLet none be dark. Each fire quarrels with its neighbours.\u201d', moons: 'Carved over the door: \u201cShe grows as you read, from the thinnest to the full.\u201d', weights: 'Carved over the door: \u201cGive back the weight of the stone, no more and no less.\u201d', chimes: 'Carved over the door: \u201cThe deepest voice speaks first, and the shrillest last.\u201d' }[A.lock.kind]}`; return; }
+    if (run.status === 'cleared' && this._cityDone) { const A = this.cityScene.ascent; el.innerHTML = `<div class="ruin-hp"><i style="width:${run.hp}%"></i></div>${A.taken ? 'There is nothing more to find here.' : !A.up ? 'Find a way up the pyramid.' : A.lock.solved ? 'The temple stands open.' : { bowls: 'Carved over the door: \u201cLet none be dark. Each fire quarrels with its neighbours.\u201d', moons: 'Carved over the door: \u201cShe grows as you read, from the thinnest to the full.\u201d', weights: 'Carved over the door: \u201cGive back the weight of the stone, no more and no less.\u201d', chimes: 'Carved over the door: \u201cThe deepest voice speaks first, and the shrillest last.\u201d' }[A.lock.kind]}`; return; }
     const known = doorNotes(this.world, run.city.id).map((g, i) => { const done = i < run.puzzle.input.length; return `<span class="${done ? 'cut' : ''}">${g ? `the ${g}` : 'unread'}</span>`; }).join(' \u2192 ');
     el.innerHTML = `<div class="ruin-hp"><i style="width:${run.hp}%"></i></div>${run.status === 'guardian' ? 'The door is open.' : `Your painted skins give the order: ${known}`}`;
   }
