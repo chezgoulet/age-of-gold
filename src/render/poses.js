@@ -22,6 +22,16 @@ const WRIST = [HANDLE[0] * 1.17, HANDLE[1] + 0.075, HANDLE[2] - 0.005]; // palm 
 /** Arms and back laid over a standing or walking clip; the legs keep their own time. Hands are measured from the ground between the feet. */
 export const BEARING = { wheel: { on: 'walk', lean: 0.1, hands: WRIST }, workCarry: { on: 'walk', lean: -0.05, hands: [0.23, 1.02, 0.36] }, wheelStand: { on: 'idle', lean: 0.03, hands: WRIST } };
 const SECONDS = { row: 2.8, paddle: 2.2, angle: 7 };
+const wave = (u, n) => Math.sin(u * TAU * n), swell = (u, a, b, c, d) => ease(Math.max(0, Math.min(1, (u - a) / (b - a)))) * (1 - ease(Math.max(0, Math.min(1, (u - c) / (d - c)))));
+/** What people do with their hands while they talk. Each begins and ends as the standing clip has it, so any can follow any. For a hand: `at` as
+ * above from the ground, `tip` the way the fingers point, `thumb` the side the forefinger is on, all [out, up, forward]; a hand not named hangs as it was. */
+export const GESTURES = {
+  talkShow: { secs: 4, at: (u) => ({ k: swell(u, 0.06, 0.26, 0.66, 0.92), lean: 0.02, turn: 0.55 * swell(u, 0.16, 0.34, 0.5, 0.66), nod: 0.05 * wave(u, 3), r: { at: [0.42 + 0.05 * wave(u, 1), 1.24 + 0.03 * wave(u, 2), 0.36], tip: [0.6, 0.12, 0.8], thumb: [0.35, 0.9, 0] } }) },
+  talkShrug: { secs: 3.4, at: (u) => { const k = swell(u, 0.08, 0.3, 0.6, 0.9), h = { at: [0.33, 1.1 + 0.04 * k, 0.27], tip: [0.55, 0.15, 0.8], thumb: [0.85, 0.35, -0.5] }; return { k, lean: -0.05, turn: 0.16 * wave(u, 1.5), nod: -0.08, l: h, r: h }; } },
+  talkReckon: { secs: 4.4, at: (u) => { const beat = Math.abs(wave(u, 2.5)); return { k: swell(u, 0.06, 0.22, 0.78, 0.94), lean: 0.07, turn: 0, nod: 0.2 * swell(u, 0.1, 0.25, 0.5, 0.62) + 0.03 * wave(u, 5), l: { at: [0.07, 1.06, 0.3], tip: [-0.5, 0.05, 0.85], thumb: [0.8, 0.45, 0.4] }, r: { at: [0.09, 1.13 + 0.07 * beat, 0.31], tip: [-0.75, -0.2, 0.6], thumb: [0, 0.75, 0.65] } }; } },
+  talkHip: { secs: 5, at: (u) => ({ k: swell(u, 0.05, 0.2, 0.8, 0.95), lean: -0.02, turn: -0.2 * wave(u, 1), nod: 0.06 * wave(u, 4), l: { at: [0.175, 1.0, -0.01], tip: [-0.35, -0.6, 0.7], thumb: [-0.1, 0.7, 0.65] }, r: { at: [0.27 + 0.06 * wave(u, 2), 1.12 + 0.05 * wave(u, 3), 0.3], tip: [0.05, 0.35, 0.9], thumb: [0.1, 0.9, -0.3] } }) },
+  talkMuse: { secs: 5, at: (u) => ({ k: swell(u, 0.08, 0.26, 0.7, 0.92), lean: 0.03, turn: 0.22 * swell(u, 0.2, 0.36, 0.55, 0.7), nod: 0.1, l: { at: [-0.05, 1.1, 0.21], tip: [-0.9, 0, 0.35], thumb: [0, 0.95, 0.2] }, r: { at: [0.05, 1.475, 0.2], tip: [-0.5, 0.84, -0.15], thumb: [0.25, 0.3, -0.9] } }) },
+};
 
 const along = (v) => { const a = [v.x, v.y, v.z], i = a.reduce((m, x, k) => (Math.abs(x) > Math.abs(a[m]) ? k : m), 0); return Vector3.FromArray([0, 1, 2].map((k) => (k === i ? Math.sign(a[i]) : 0))); }; // the rig's own axis nearest to a direction
 const turnTo = (a, b) => { const x = a.normalizeToNew(), y = b.normalizeToNew(), d = Vector3.Dot(x, y); if (d > 0.99999) return Quaternion.Identity(); if (d < -0.9999) return Quaternion.RotationAxis(Vector3.Up(), Math.PI); const c = Vector3.Cross(x, y), q = new Quaternion(c.x, c.y, c.z, 1 + d); return q.normalize(); };
@@ -36,13 +46,13 @@ export function solveStrokes(sitting, gripping, fps, bodies = {}) {
   const inside = (n) => seat.has(n);
   const seated = Object.entries(STROKES).map(([name, stroke]) => ({ name, stroke, N: Math.round(SECONDS[name] * fps) })), borne = Object.entries(BEARING).filter(([, b]) => bodies[b.on]).map(([name, b]) => {
     const g = bodies[b.on]; return { name, g, b, N: Math.max(2, Math.round((g.to - g.from) / g.targetedAnimations[0].animation.framePerSecond * fps)) };
-  });
+  }), said = bodies.idle ? Object.entries(GESTURES).map(([name, say]) => ({ name, g: bodies.idle, b: say, say, N: Math.round(say.secs * fps) })) : [];
   let axes = null, square = null, level = null;
-  for (const { name, stroke, N, g, b } of [...seated, ...borne]) {
+  for (const { name, stroke, N, g, b, say } of [...seated, ...borne, ...said]) {
     const frames = []; level = null;
     for (let i = 0; i <= N; i++) {
       const pose = new Map([...base].map(([k, e]) => [k, { ...e, rotationQuaternion: e.rotationQuaternion.clone() }]));
-      if (g) for (const [n, e] of at(g, g.from + (g.to - g.from) * (i / N))) { const o = pose.get(n); if (!o || /thumb|index|middle|ring|pinky/.test(n)) continue; if (e.rotationQuaternion) o.rotationQuaternion = e.rotationQuaternion; if (e.position && /^(root|pelvis)$/i.test(n)) o.position = e.position; }
+      if (g) for (const [n, e] of at(g, g.from + (say ? (i / fps * g.targetedAnimations[0].animation.framePerSecond) % (g.to - g.from) : (g.to - g.from) * (i / N)))) { const o = pose.get(n); if (!o || (!say && /thumb|index|middle|ring|pinky/.test(n))) continue; if (e.rotationQuaternion) o.rotationQuaternion = e.rotationQuaternion; if (e.position && /^(root|pelvis)$/i.test(n)) o.position = e.position; }
       const world = (n) => { const node = nodes.get(n), e = pose.get(n), l = Matrix.Compose(Vector3.One(), e?.rotationQuaternion || node.rotationQuaternion, e?.position || node.position); return node.parent && inside(node.parent.name) ? l.multiply(world(node.parent.name)) : l; };
       const pos = (n) => world(n).getTranslation(), rot = (n) => { const q = new Quaternion(); world(n).decompose(undefined, q); return q; };
       const spin = (n, R) => { const p = nodes.get(n).parent, P = p && inside(p.name) ? rot(p.name) : Quaternion.Identity(), W = R.multiply(rot(n)); pose.get(n).rotationQuaternion = Quaternion.Inverse(P).multiply(W).normalize(); };
@@ -54,19 +64,27 @@ export function solveStrokes(sitting, gripping, fps, bodies = {}) {
         const sole = Math.min(Vector3.Dot(pos('ball_l'), up), Vector3.Dot(pos('ball_r'), up)); level = level === null ? sole : Math.min(level, sole);
         hips.copyFrom(pos('root')); hips.addInPlace(up.scale(level - Vector3.Dot(hips, up)));
       }
-      const { lean, l, r } = b ? { lean: b.lean, l: b.hands, r: b.hands } : stroke(i / N), sense = Vector3.Dot(Vector3.Cross(up, fwd), side) > 0 ? 1 : -1;
+      const plain = say && new Map([...pose].map(([n, e]) => [n, e.rotationQuaternion.clone()])), told = say?.at(i / N);
+      const { lean, l, r } = say ? { lean: told.lean, l: told.l?.at, r: told.r?.at } : b ? { lean: b.lean, l: b.hands, r: b.hands } : stroke(i / N), sense = Vector3.Dot(Vector3.Cross(up, fwd), side) > 0 ? 1 : -1;
       const tip = (n, a) => { const q = Quaternion.RotationAxis(side.scale(sense), a); spin(n, q); };
       tip('spine_01', lean * 0.55); tip('spine_02', lean * 0.45); tip('neck_01', -lean * 0.6);
+      if (say) { const q = Quaternion.RotationAxis(up, told.turn * 0.35 * sense); spin('neck_01', q); spin('Head', Quaternion.RotationAxis(up, told.turn * 0.65 * sense)); tip('Head', told.nod); }
       for (const [s, h, sg] of [['r', r, 1], ['l', l, -1]]) {
+        if (!h) continue;
         const A = pos(`upperarm_${s}`), E = pos(`lowerarm_${s}`), W = pos(`hand_${s}`), a = E.subtract(A).length(), b = W.subtract(E).length(), T = hips.add(side.scale(sg * h[0])).add(up.scale(h[1])).add(fwd.scale(h[2])), to = T.subtract(A), d = Math.min(a + b - 0.01, Math.max(0.12, to.length())), dir = to.normalizeToNew();
         const pole = up.scale(-1).add(side.scale(sg * 0.55)), perp = pole.subtract(dir.scale(Vector3.Dot(pole, dir))).normalize(), c = (a * a + d * d - b * b) / (2 * d), elbow = A.add(dir.scale(c)).add(perp.scale(Math.sqrt(Math.max(0, a * a - c * c))));
         spin(`upperarm_${s}`, turnTo(E.subtract(A), elbow.subtract(A)));
         spin(`lowerarm_${s}`, turnTo(pos(`hand_${s}`).subtract(pos(`lowerarm_${s}`)), A.add(dir.scale(d)).subtract(pos(`lowerarm_${s}`))));
         // Knuckles forward over a handle, or thumb uppermost round a rod.
+        if (say) {
+          const t = told[s], way = (v) => side.scale(sg * v[0]).add(up.scale(v[1])).add(fwd.scale(v[2])).normalize(), tipw = way(t.tip), th = way(t.thumb), nail = (f) => pos(`${f}_01_${s}`); spin(`hand_${s}`, turnTo(nail('middle').subtract(pos(`hand_${s}`)), tipw));
+          const now = nail('middle').subtract(pos(`hand_${s}`)).normalize(), flat = (v) => v.subtract(now.scale(Vector3.Dot(v, now))).normalize(); spin(`hand_${s}`, turnTo(flat(nail('index').subtract(nail('pinky'))), flat(th))); continue;
+        }
         const knuckle = (f) => pos(`${f}_01_${s}`), want = name === 'angle' || b ? up : side.scale(-sg);
         spin(`hand_${s}`, turnTo(knuckle('middle').subtract(pos(`hand_${s}`)), fwd.subtract(up.scale(0.25))));
         spin(`hand_${s}`, turnTo(knuckle('index').subtract(knuckle('pinky')), want));
       }
+      if (say) for (const [n, q] of plain) { const e = pose.get(n); Quaternion.SlerpToRef(q, e.rotationQuaternion.clone(), told.k, e.rotationQuaternion); }
       frames.push(pose);
     }
     out[name] = frames;

@@ -902,7 +902,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   if (life) for (const [i, h] of [...shoreHands(layout), ...(quality === 'low' ? harbour.hands.slice(-5) : harbour.hands)].entries()) peopleTasks.push(() => { // the hands who work the landmarks
     if (!h.posts.length) return; const kind = h.kind ? h.kind : h.role === 'lookout' ? 'guard' : layout.isVillage ? 'native' : h.role, p0 = h.posts[0], c = makePerson({ kind, name: `${port.id}_${h.role}${i}`, female: !!h.female, scale: h.scale || 1, quality, minimalGear: true, static: quality === 'low' });
     c.setPosition(p0.x, walkHeightAt(layout, p0.x, p0.z), p0.z); c.root.parent = root;
-    crowd.push(life.add({ character: c, role: h.role, kind, x: p0.x, z: p0.z, homeX: p0.x, homeZ: p0.z, stationary: true, posts: h.posts, awake: h.awake, hails: h.hails, basket: h.basket, keeps: h.kind, name: townName(prof.owner, !!h.female, i * 11 + 5) }));
+    c.laden = h.role === 'clerk' || !!h.basket; crowd.push(life.add({ character: c, role: h.role, kind, x: p0.x, z: p0.z, homeX: p0.x, homeZ: p0.z, stationary: true, posts: h.posts, awake: h.awake, hails: h.hails, basket: h.basket, keeps: h.kind, name: townName(prof.owner, !!h.female, i * 11 + 5) }));
   });
   const boats = life && quality !== 'low' ? new HarbourBoats({ scene, root, layout, plan: harbour, makePerson, heightAt: (x, z) => walkHeightAt(layout, x, z) }) : null;
   const fauna = createTownFauna(scene, root, layout, prof, { quality });

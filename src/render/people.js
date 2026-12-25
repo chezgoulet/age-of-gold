@@ -193,7 +193,9 @@ const EYE = (w) => `
 #if defined(REFLECTIVITY)
 {${w ? 'let' : 'float'} wet${w ? ': f32' : ''}=smoothstep(0.64,0.7,surfaceMetallicOrReflectivityColorMap.r)*(1.0-smoothstep(0.8,0.86,surfaceMetallicOrReflectivityColorMap.r));
 metallicRoughness.g=mix(metallicRoughness.g,0.07,wet);
-${w ? 'let' : 'float'} lock${w ? ': f32' : ''}=smoothstep(0.38,0.46,surfaceMetallicOrReflectivityColorMap.r)*(1.0-smoothstep(0.54,0.62,surfaceMetallicOrReflectivityColorMap.r));metallicRoughness.g=mix(metallicRoughness.g,0.86,lock);}
+${w ? 'let' : 'float'} lock${w ? ': f32' : ''}=smoothstep(0.38,0.46,surfaceMetallicOrReflectivityColorMap.r)*(1.0-smoothstep(0.54,0.62,surfaceMetallicOrReflectivityColorMap.r));metallicRoughness.g=mix(metallicRoughness.g,0.86,lock);
+${w ? 'let' : 'float'} hide${w ? ': f32' : ''}=smoothstep(0.87,0.96,surfaceMetallicOrReflectivityColorMap.r);${w ? 'let e: vec2f=fragmentInputs.vReflectivityUV*3770.0;' : 'vec2 e=vReflectivityUV*3770.0;'}
+metallicRoughness.g=clamp(metallicRoughness.g+hide*(0.09*sin(e.x*0.83+sin(e.y*0.37)*2.0)*sin(e.y*0.71+sin(e.x*0.29)*2.0)*(1.0-smoothstep(0.7,2.2,length(fwidth(e))))+0.10*sin(e.x*0.043+sin(e.y*0.031)*2.0)*sin(e.y*0.037+1.3)),0.05,1.0);}
 #endif
 `;
 const FLESH = (w) => {
@@ -208,9 +210,14 @@ kv=${w ? 'fragmentInputs.' : ''}vColor.a;
 ${f('own')}=step(kv,0.9999);${f('ka')}=fract((kv-0.9)*37.7)-0.5;${f('kb')}=fract((kv-0.9)*151.3)-0.5;${f('hairy')}=smoothstep(0.38,0.46,id)*(1.0-smoothstep(0.54,0.62,id));${f('sk')}=smoothstep(0.87,0.96,id);${f('wet')}=smoothstep(0.64,0.7,id)*(1.0-smoothstep(0.8,0.86,id));
 ${f('weave')}=sin(q.x+q.y)*0.55+sin(q.x)*sin(q.y)*0.45;${f('pore')}=sin(q.x*0.83+sin(q.y*0.37)*2.0)*sin(q.y*0.71+sin(q.x*0.29)*2.0);
 ${f('blot')}=sin(q.x*0.027+sin(q.y*0.019)*2.0)*sin(q.y*0.031+sin(q.x*0.023)*2.0);${f('rub')}=sin(q.x*0.11+blot*2.0)*sin(q.y*0.13-blot*1.7);
-${f('grain')}=(1.0+fine*(cloth*weave*0.10+sk*pore*0.05))*(1.0+cloth*(blot*0.11+rub*0.045));${f('sunned')}=cloth*smoothstep(0.35,0.95,normalW.y)*0.16;
+${f('grain')}=(1.0+fine*(cloth*weave*0.10+sk*pore*0.075))*(1.0+cloth*(blot*0.11+rub*0.045));${f('sunned')}=cloth*smoothstep(0.35,0.95,normalW.y)*0.16;
 finalDiffuse=mix(finalDiffuse*grain,${V3}(dot(finalDiffuse,${V3}(0.3,0.5,0.2)))*${V3}(1.12,1.08,0.98),sunned);finalAmbient*=grain;
 {${v3('felt')}=(1.0-hairy)*(1.0-sk)*(1.0-wet)*exp(-dot(surfaceAlbedo,${V3}(14.0)))*${V3}(0.018,0.0165,0.015)/max(surfaceAlbedo,${V3}(0.002));finalDiffuse+=finalDiffuse*felt;finalAmbient+=finalAmbient*felt;}
+// Blood near the surface here and there, a scatter of freckles, and the odd coarser patch: nobody is one colour.
+{${f('flush')}=sin(q.x*0.047+sin(q.y*0.033)*2.3)*sin(q.y*0.053+sin(q.x*0.041)*1.9);${f('coarse')}=sin(q.x*0.21+sin(q.y*0.17)*2.1)*sin(q.y*0.19+sin(q.x*0.13)*2.4);
+${v2('cell')}=floor(q*0.16);${v2('seed')}=fract(sin(${w ? 'vec2f' : 'vec2'}(dot(cell,${w ? 'vec2f' : 'vec2'}(12.9898,78.233)),dot(cell,${w ? 'vec2f' : 'vec2'}(39.346,11.135))))*43758.5453);
+${f('dots')}=(1.0-smoothstep(0.05,0.10+0.14*seed.x,length(fract(q*0.16)-0.3-seed*0.4)))*step(0.62,fract(seed.x*7.3+seed.y*3.1))*fine*smoothstep(0.1,0.45,kb)*own;
+${v3('live')}=(${V3}(1.0)+sk*(flush*${V3}(0.02,-0.055,-0.045)+coarse*${V3}(0.030,0.036,0.036)))*(${V3}(1.0)-sk*dots*${V3}(0.16,0.27,0.32));finalDiffuse*=live;finalAmbient*=live;}
 {${f('scalp')}=sk*(1.0-smoothstep(0.16,0.34,(surfaceAlbedo.r-surfaceAlbedo.b)/(surfaceAlbedo.r+0.003)));
 ${v3('tone')}=mix(${V3}(1.0),${V3}(1.0+ka*0.44+kb*0.10,1.0+ka*0.50-kb*0.07,1.0+ka*0.58-kb*0.14),own*step(0.9,id))*mix(${V3}(1.0),exp2(ka*3.8+0.35)*${V3}(1.0+max(kb,-0.08)*0.5,1.0,1.0-max(kb,-0.08)*0.5),own*max(hairy,scalp));finalDiffuse*=tone;finalAmbient*=tone;}
 {${f('hot')}=max(surfaceAlbedo.r/max(surfaceAlbedo.g,0.002),1.0);${f('tan')}=max(surfaceAlbedo.g/max(surfaceAlbedo.b,0.002),1.0);
@@ -356,6 +363,8 @@ export const CROWD_CLIPS = {
   workFix: 'Fixing_Kneeling', workCarry: 'Walk_Carry_Loop', workPush: 'Push_Loop', crouch: 'Crouch_Idle_Loop', crouchWalk: 'Crouch_Fwd_Loop', dance: 'Dance_Loop', drink: 'Consume', cheer: 'Yes', interact: 'Interact',
   aim: 'Pistol_Aim_Neutral', fire: 'Pistol_Shoot', guardUp: 'Sword_Idle', attack: 'Sword_Regular_A', death: 'Death01',
 };
+/** Ways of holding forth; somebody talking goes from one to another. */
+export const TALK = ['talk', 'talkShow', 'talk', 'talkShrug', 'talkHip', 'talk', 'talkReckon', 'talkMuse'];
 const ONCE = new Set(['drink', 'cheer', 'interact', 'fire', 'attack', 'death']);
 let sampled = null;
 
@@ -480,9 +489,11 @@ export class Crowd {
       weaponNodes: {}, activeWeapons: { type: null, node: null }, face: new Face(seed),
       setPosition(x, y, z) { root.position.set(x, y, z); }, setRotation(y) { root.rotation.y = y; }, setEnabled(v) { root.setEnabled(!!v); },
       _go(state, force) {
-        const c = T[state] || T.idle || a.clip; if (a.state === state && !force) return;
-        a.from = a.frame; a.fade = 1; a.state = state; if (c !== a.clip || !c.loop) a.t = c.loop ? (seed % 7) / 7 : 0; a.clip = c;
+        if (a.state === state && !force) return; const c = (state === 'talk' && a._say()) || T[state] || T.idle || a.clip;
+        a.from = a.frame; a.fade = 1; a.state = state; if (c !== a.clip || !c.loop) a.t = c.loop && c.n > 0 && state !== 'talk' ? (seed % 7) / 7 : 0; a.clip = c;
       },
+      /** The next gesture. Full hands stay as they are. */
+      _say() { a.said = (a.said ?? seed) + 1 + (a.said ?? seed) % 3; return a.laden ? T.talk : T[TALK[a.said % TALK.length]] || T.talk; },
       setBaseState(s) { a.auto = false; a.baseState = s; a._go(s); }, setState(s) { a._go(s); }, setIdleMode() { a.auto = true; a.baseState = 'idle'; a._go('idle'); },
       playAction(s) { a._go(s, true); return s; }, setAnimationActive() {}, get animationPaused() { return false; },
       update(dt, moving = 0, talking = 0) {
@@ -492,6 +503,7 @@ export class Crowd {
         if (dt > 1e-4) { const v = Math.hypot(px - a.px, pz - a.pz) / dt; if (v < 12) a.pace += (v - a.pace) * Math.min(1, dt * 10); a.px = px; a.pz = pz; }
         a.t += dt * (stride ? (a.pace > 0.15 ? Math.max(0.5, Math.min(2, a.pace / (stride * size))) : 0.75 + moving * 0.5) : a.speed);
         if (!a.clip.loop && a.state !== 'death' && a.t * FPS >= a.clip.n - 1) a._go(a.baseState); // the dead stay down
+        if (a.state === 'talk' && a.t * FPS >= a.clip.n) { a.from = a.frame; a.fade = 1; a.t = 0; a.clip = a._say(); }
         if (a.fade > 0) a.fade = Math.max(0, a.fade - dt / FADE);
         if (a.auto && a.clip.loop) a._go(talking > 0.5 ? 'talk' : moving > 0.7 ? 'run' : moving > 0.08 ? 'walk' : a.baseState);
         const n = a.clip.n; a.frame = a.clip.start + (a.clip.loop ? (a.t * FPS) % n : Math.min(n - 1, a.t * FPS));

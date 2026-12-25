@@ -215,7 +215,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   const k = new Kit(), f = new PropField(), throng = peopleReady() ? new Crowd(scene) : null, folk = [], walkers = [], own = [], lamps = [], fires = [];
   const person = (role, x, z, yaw, state, { host = false, female = false, y = 0, drinks = false, name = '' } = {}) => {
     const o = { kind: role, name: `${kind}_${port.id}_${name || folk.length}`, female }; let c; o.color = role === 'guard' || role === 'soldier' ? NATION_UNIFORMS[port.owner]?.coat : wardrobeDye(role, o.name);
-    if (host || !throng) { c = createCharacter(scene, { ...o, minimalGear: true }); own.push(c); } else c = throng.actor(o);
+    if (!throng || (host && kind === 'cabin')) { c = createCharacter(scene, { ...o, minimalGear: true }); own.push(c); } else c = throng.actor(o);
     c.root.parent = root; c.setPosition(x, y, z); c.setRotation(yaw); c.setBaseState?.(state === 'sitGround' ? 'workPlant' : state); folk.push({ c, role, host, drinks, state, next: 3 + rng.next() * 12, x, z, yaw }); return c;
   };
   const r = { k, f, rng, ...S, port, person, guest, fires, lamps, flags: [], spot() {}, walk: (c, path, state = 'walk') => walkers.push({ c, path, i: 0, x: path[0][0], z: path[0][1], yaw: 0, state, rest: 0 }),

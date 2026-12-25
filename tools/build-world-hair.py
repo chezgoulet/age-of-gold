@@ -150,13 +150,25 @@ def grow(P, N, U, T, albedo, rough, tag, comb, rng):
 
 
 def edge(P, N, U, T, img, mr):
-    """The paint goes nearly black where hair meets skin. Give it the colour of the hair just behind."""
+    """The paint goes nearly black where hair meets skin. Give it the colour of the hair just behind,
+    and the blended and cut-away texels along the join too: filtering drags their black into what is seen."""
     top = P[look(mr, U)[:, 0] > .9][:, 1].max(); T = T[P[T][..., 1].mean(1) > top - .34]; f, b = scatter(P, T, .0006, np.random.default_rng(3)); s, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), np.einsum('ij,ijk->ik', b, U[T[f]]); k, c = look(mr, uv)[:, 0], look(img, uv); hair = (np.abs(k - .5) < .1) & (c[:, 3] > .42); skin = (k > .9) & (c[:, 3] > .42)
     if hair.sum() < 500: return
-    d = cKDTree(s[skin]).query(s, distance_upper_bound=.03, workers=-1)[0]; deep = hair & (d > .008); fringe = hair & (d < .009); h, w = img.shape[:2]
+    d = cKDTree(s[skin]).query(s, distance_upper_bound=.03, workers=-1)[0]; join = ~hair & ~skin & (cKDTree(s[hair]).query(s, distance_upper_bound=.006, workers=-1)[0] < .006); deep = hair & (d > .008); fringe = (hair | join) & (d < .009); h, w = img.shape[:2]
     if deep.sum() < 300: return
     near = c[deep][cKDTree(s[deep]).query(s[fringe], k=32, workers=-1)[1]][..., :3]; lum = near.mean(2); fair = np.take_along_axis(near, np.argsort(lum, 1)[:, 20][:, None, None], 1)[:, 0]; k = np.clip((.009 - d[fringe]) / .004, 0, 1)[:, None] * .85; dark = c[fringe][:, :3].mean(1) < fair.mean(1)
     acc, n = np.zeros((h * w, 3)), np.zeros(h * w); i = (uv[fringe][:, 1] % 1 * h).astype(int) * w + (uv[fringe][:, 0] % 1 * w).astype(int); new = c[fringe][:, :3] * (1 - k) + fair * k; i, new = i[dark], new[dark]; np.add.at(acc, i, new); np.add.at(n, i, 1); hit = n > 0; img.reshape(-1, 4)[hit, :3] = acc[hit] / n[hit, None]
+
+
+def settle(P, N, U, T, img, mr, tag):
+    """The hair is a shell that stops a few millimetres clear of the brow, and one sees its dark inside along the edge. Lay the edge down on the skin."""
+    top = P[look(mr, U)[:, 0] > .9][:, 1].max(); T = T[(P[T][..., 1].mean(1) > top - .2) & (tag[T] != 1).all(1)]; k = look(mr, U[T].mean(1))[:, 0]; a = look(img, U[T].mean(1))[:, 3]; hair, skin = np.unique(T[np.abs(k - .5) < .1]), T[(k > .9) & (a > .42)]
+    if len(hair) < 50: return P
+    f, b = scatter(P, skin, .0009, np.random.default_rng(11)); s, n = np.einsum('ij,ijk->ik', b, P[skin[f]]), unit(np.einsum('ij,ijk->ik', b, N[skin[f]])); body = P[hair]
+    # Only the outside of the head counts: skin that no hair covers.
+    over = cKDTree(np.einsum('ij,ijk->ik', np.random.default_rng(2).dirichlet((1, 1, 1), 60000), P[(H := T[np.abs(k - .5) < .1])[np.random.default_rng(3).integers(0, len(H), 60000)]])); bare = np.ones(len(s), bool)
+    for lift in (.002, .004, .007, .011): bare &= over.query(s + n * lift, distance_upper_bound=.006, workers=-1)[0] > .0025
+    s, n = s[bare], n[bare]; d, i = cKDTree(s).query(body); w = np.clip((.0085 - d) / .004, 0, 1)[:, None] * (body[:, 1:2] > top - .11); P = P.copy(); P[hair] = body * (1 - w) + (s[i] + n[i] * .0003) * w; print('hairline laid down', int((w > .5).sum())); return P
 
 
 def brows(P, N, U, T, img, mr, tag, rng):
@@ -305,7 +317,7 @@ def main():
                 far4 = far.reshape(-1, 4); T1 = g.get(next(m for m in g.j['meshes'] if m['name'].startswith('lod1'))['primitives'][0]['indices']).reshape(-1, 3).astype(int)
                 for P_, U_, T_, t_ in ((P0, U0, tri, tag), (P1, U1, T1, far4[:, 3])):
                     q = T_[(np.abs(look(mr, U_[T_].mean(1))[:, 0] - .5) < .1) & (P_[T_][..., 2].min(1) < behind)].ravel(); t_[q[t_[q] == 0]] = 2
-            skin = g.image(pbr['baseColorTexture']); edge(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture'])); g.paint(pbr['baseColorTexture'], skin)
+            skin = g.image(pbr['baseColorTexture']); data['POSITION'] = settle(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture']), tag).astype('f4'); edge(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture'])); g.paint(pbr['baseColorTexture'], skin)
             got = grow(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, g.image(pbr['baseColorTexture']), g.image(pbr['metallicRoughnessTexture']), tag, COMB[name], np.random.default_rng(len(name) * 977 + n0)) if name in COMB else None
             skin = g.image(pbr['baseColorTexture']); mr = g.image(pbr['metallicRoughnessTexture']); hairs = None if name == 'captain' else brows(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, mr, tag, dice)
             if hairs: got = tuple(np.concatenate([a, b + (len(got[0]) if i == 3 else 0)]) for i, (a, b) in enumerate(zip(got, hairs))) if got else hairs; print(name, 'brow hairs', len(hairs[0]) // 8)

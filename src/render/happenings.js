@@ -43,7 +43,7 @@ export class Stage {
     const n = (this.now = { kind, name: H.name, x: G.x, z: G.z, left: H.last * (0.85 + this.rng.next() * 0.3), cast: [], watch: [], t: 0, line: 0 }), quarter = kind === 'story' || kind === 'sermon' ? 0.9 : 1.0;
     CAST[kind]().forEach((c, i) => {
       const x = G.x + (c.ring != null ? Math.cos(c.ring) * 2.2 : c.x), z = G.z + (c.ring != null ? Math.sin(c.ring) * 2.2 : c.z), female = !!c.female, ch = this.makePerson({ kind: c.kind, name: `${this.port.id}_${kind}${i}`, female, color: c.kind === 'soldier' || c.kind === 'guard' ? this.prof.ownerColors.coat : null, minimalGear: true });
-      ch.root.parent = this.root; const spot = { type: 'cast', x, z, yaw: c.yaw ?? 0, state: c.state, lift: c.lift || 0, user: null }, a = L.addCast({ character: ch, role: c.role, kind: c.kind, name: c.role === 'priest' ? 'The priest' : this.nameOf(c), spot }, first); a.part = c; n.cast.push(a);
+      ch.root.parent = this.root; ch.laden = !!c.prop; const spot = { type: 'cast', x, z, yaw: c.yaw ?? 0, state: c.state, lift: c.lift || 0, user: null }, a = L.addCast({ character: ch, role: c.role, kind: c.kind, name: c.role === 'priest' ? 'The priest' : this.nameOf(c), spot }, first); a.part = c; n.cast.push(a);
     });
     // The town gathers in a horseshoe, open towards the harbour, two deep if there are enough of them.
     const want = Math.round(H.crowd * Math.min(1, 0.45 + L.agents.length / 70)), R = Math.min(G.R, { areito: 3.9, fiddle: 3.5, drill: 3.9, crabs: 3.2 }[kind] || 2.9);

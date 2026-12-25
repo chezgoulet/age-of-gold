@@ -23,141 +23,141 @@
   },
   "topman": {
    "offset": 835664,
-   "count": 22717,
+   "count": 23407,
    "far": 3504,
    "kin": 1278608
   },
   "docker": {
-   "offset": 1199136,
-   "count": 22210,
+   "offset": 1210176,
+   "count": 23090,
    "far": 3353,
-   "kin": 1837832
+   "kin": 1854392
   },
   "pirate": {
-   "offset": 1554496,
-   "count": 24184,
+   "offset": 1579616,
+   "count": 24034,
    "far": 3337,
-   "kin": 2384284
+   "kin": 2421964
   },
   "buccaneer": {
-   "offset": 1941440,
-   "count": 24153,
+   "offset": 1964160,
+   "count": 23993,
    "far": 3514,
-   "kin": 2978048
+   "kin": 3012128
   },
   "merchant": {
-   "offset": 2327888,
+   "offset": 2348048,
    "count": 25312,
    "far": 3427,
-   "kin": 3571776
+   "kin": 3602016
   },
   "gentleman": {
-   "offset": 2732880,
+   "offset": 2753040,
    "count": 25602,
    "far": 3478,
-   "kin": 4192972
+   "kin": 4223212
   },
   "governor": {
-   "offset": 3142512,
+   "offset": 3162672,
    "count": 14652,
    "far": 2953,
-   "kin": 4821332
+   "kin": 4851572
   },
   "publican": {
-   "offset": 3376944,
-   "count": 21396,
+   "offset": 3397104,
+   "count": 21886,
    "far": 3102,
-   "kin": 5184792
+   "kin": 5215032
   },
   "smith": {
-   "offset": 3719280,
-   "count": 22670,
+   "offset": 3747280,
+   "count": 23390,
    "far": 3323,
-   "kin": 5710704
+   "kin": 5752704
   },
   "carpenter": {
-   "offset": 4082000,
+   "offset": 4121520,
    "count": 26574,
    "far": 3341,
-   "kin": 6268076
+   "kin": 6327356
   },
   "friar": {
-   "offset": 4507184,
+   "offset": 4546704,
    "count": 6733,
    "far": 1682,
-   "kin": 6919216
+   "kin": 6978496
   },
   "soldier": {
-   "offset": 4614912,
+   "offset": 4654432,
    "count": 23432,
    "far": 3450,
-   "kin": 7087536
+   "kin": 7146816
   },
   "fisher": {
-   "offset": 4989824,
+   "offset": 5029344,
    "count": 25485,
    "far": 3200,
-   "kin": 7663704
+   "kin": 7722984
   },
   "beggar": {
-   "offset": 5397584,
+   "offset": 5437104,
    "count": 22378,
    "far": 2452,
-   "kin": 8288144
+   "kin": 8347424
   },
   "kalinago": {
-   "offset": 5755632,
-   "count": 17171,
+   "offset": 5795152,
+   "count": 17211,
    "far": 2497,
-   "kin": 8835024
+   "kin": 8894304
   },
   "maid": {
-   "offset": 6030368,
-   "count": 22034,
+   "offset": 6070528,
+   "count": 22624,
    "far": 2708,
-   "kin": 9257116
+   "kin": 9317356
   },
   "market": {
-   "offset": 6382912,
-   "count": 18435,
+   "offset": 6432512,
+   "count": 19605,
    "far": 3533,
-   "kin": 9796764
+   "kin": 9871164
   },
   "goodwife": {
-   "offset": 6677872,
-   "count": 22196,
+   "offset": 6746192,
+   "count": 22976,
    "far": 2950,
-   "kin": 10253336
+   "kin": 10355816
   },
   "lady": {
-   "offset": 7033008,
-   "count": 22924,
+   "offset": 7113808,
+   "count": 23414,
    "far": 2811,
-   "kin": 10797840
+   "kin": 10919040
   },
   "daughter": {
-   "offset": 7399792,
-   "count": 24207,
+   "offset": 7488432,
+   "count": 25107,
    "far": 2459,
-   "kin": 11359260
+   "kin": 11492220
   },
   "islander": {
-   "offset": 7787104,
-   "count": 17586,
+   "offset": 7890144,
+   "count": 17546,
    "far": 2394,
-   "kin": 11950064
+   "kin": 12104624
   },
   "boy": {
-   "offset": 8068480,
-   "count": 17503,
+   "offset": 8170880,
+   "count": 17373,
    "far": 2801,
-   "kin": 12381704
+   "kin": 12535304
   },
   "girl": {
-   "offset": 8348528,
+   "offset": 8448848,
    "count": 6406,
    "far": 2135,
-   "kin": 12812980
+   "kin": 12963460
   }
  }
 }
