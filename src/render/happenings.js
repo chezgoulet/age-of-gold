@@ -47,7 +47,7 @@ export class Stage {
     });
     // The town gathers in a horseshoe, open towards the harbour, two deep if there are enough of them.
     const want = Math.round(H.crowd * Math.min(1, 0.45 + L.agents.length / 70)), R = Math.min(G.R, { areito: 3.9, fiddle: 3.5, drill: 3.9, crabs: 3.2 }[kind] || 2.9);
-    for (let i = 0; i < want; i++) { const row = i % 3 === 2 ? 0.95 : 0, k = (i + 0.5) / want, a = Math.PI / 2 + 0.62 + k * (TAU - 1.24) * quarter + this.rng.float(-0.06, 0.06), r = R + row * (G.R > 4 ? 1 : 0.4) + this.rng.float(-0.15, 0.15), x = G.x + Math.cos(a) * r, z = G.z + Math.sin(a) * r * 0.92; if (!L.nav.free(x, z)) continue; n.watch.push({ type: 'watch', x, z, yaw: Math.atan2(G.x - x, G.z - z), state: this.rng.next() < 0.45 ? 'armsFolded' : 'idle', user: null }); }
+    for (let i = 0; i < want; i++) { const row = i % 3 === 2 ? 0.95 : 0, k = (i + 0.5) / want, a = Math.PI / 2 + 0.62 + k * (TAU - 1.24) * quarter + this.rng.float(-0.06, 0.06), r = R + row * (G.R > 4 ? 1 : 0.4) + this.rng.float(-0.15, 0.15), x = G.x + Math.cos(a) * r, z = G.z + Math.sin(a) * r * 0.92; if (!L.nav.free(x, z)) continue; n.watch.push({ type: 'watch', x, z, yaw: Math.atan2(G.x - x, G.z - z), state: this.rng.next() < 0.3 ? 'armsFolded' : 'idle', user: null }); }
     L.gather(n.watch, first);
     if (kind === 'auction') n.sale = new Auction(L.ctx.world, this.port, this.rng); if (kind === 'crabs') { n.race = new CrabRace(this.rng); this.stockCrabs(); } if (kind === 'crier') n.news = headlines(L.ctx.world, this.port);
     if (first) n.t = 20; return n;

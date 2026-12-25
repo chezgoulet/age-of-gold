@@ -421,6 +421,16 @@ export const CROWD_CLIPS = {
 };
 /** Ways of holding forth; somebody talking goes from one to another. */
 export const TALK = ['talk', 'talkShow', 'talk', 'talkShrug', 'talkHip', 'talk', 'talkReckon', 'talkMuse'];
+/** How people carry themselves, by the sort of person: [walks, stands], the plain clip among them. */
+const GAIT = {
+  gentry: [['walkBehind', 'walk', 'walkBehind', 'walkBrisk', 'walkSwagger'], ['standBehind', 'standAkimbo', 'idle', 'standBelt', 'standLean']], women: [['walkClasp', 'walk', 'walkClasp', 'walkBrisk'], ['standClasp', 'standAkimbo', 'standClasp', 'idle', 'standLean']],
+  hands: [['walkSwagger', 'walk', 'walkBrisk', 'walkBelt', 'walk'], ['standBelt', 'standAkimbo', 'idle', 'standLean', 'standBehind']], old: [['walkStoop'], ['standLean', 'idle']], church: [['walkClasp', 'walkBehind'], ['standClasp']],
+};
+/** The walk and the stand of one person; children, soldiers and people of the islands keep the plain ones. */
+export function gaitOf(kind, female, seed) {
+  if (/child|guard|soldier|native/.test(kind)) return ['walk', 'idle'];
+  const g = GAIT[/beggar/.test(kind) || (seed >>> 5) % 13 === 0 ? 'old' : /priest/.test(kind) ? 'church' : female ? 'women' : /merchant|patrician|governor|courtier/.test(kind) ? 'gentry' : 'hands']; return [g[0][(seed >>> 3) % g[0].length], g[1][(seed >>> 7) % g[1].length]];
+}
 const ONCE = new Set(['drink', 'cheer', 'interact', 'fire', 'attack', 'death']);
 let sampled = null;
 
@@ -537,7 +547,7 @@ export class Crowd {
   /** A person with the same handle shape as createCharacter(). */
   actor({ kind = 'sailor', female = false, name = 'npc', color = null, scale = 1, person = null } = {}) {
     const seed = hashSeed(name), who = person || personFor(kind, female, seed), g = this._group(who), T = g.vat.table, crowd = this;
-    const root = new TransformNode(`char_${name}`, this.scene); root.metadata = { noMerge: true, character: true };
+    const [gait, stand] = gaitOf(kind, g.p.info.female, seed), root = new TransformNode(`char_${name}`, this.scene); root.metadata = { noMerge: true, character: true };
     const size = g.p.info.scale * scale * (0.97 + (seed % 61) / 1000);
     const worn = color || wardrobeDye(kind, name), dye = worn ? dyeColor(worn) : new Color3(1, 1, 1);
     const a = {
@@ -546,7 +556,7 @@ export class Crowd {
       weaponNodes: {}, activeWeapons: { type: null, node: null }, face: new Face(seed),
       setPosition(x, y, z) { root.position.set(x, y, z); }, setRotation(y) { root.rotation.y = y; }, setEnabled(v) { root.setEnabled(!!v); },
       _go(state, force) {
-        if (a.state === state && !force) return; const c = (state === 'talk' && a._say()) || T[state] || T.idle || a.clip;
+        if (a.state === state && !force) return; const c = (state === 'talk' ? a._say() : a.laden ? null : state === 'walk' ? T[gait] : state === 'idle' ? T[stand] : null) || T[state] || T.idle || a.clip;
         a.from = a.frame; a.fade = 1; a.state = state; if (c !== a.clip || !c.loop) a.t = c.loop && c.n > 0 && state !== 'talk' ? (seed % 7) / 7 : 0; a.clip = c;
       },
       /** The next gesture. Full hands stay as they are. */

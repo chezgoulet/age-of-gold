@@ -179,6 +179,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Living eyes | ✅ | Eyes turn in their sockets: people within seven metres meet the viewer's eye, look away for a moment and glance about, and the lid follows the eye down. Iris, pupil and rim are drawn in the shader, brown, hazel, blue, green or grey by person. |
 | Combed hair | ✅ | The shader splits each loose lock into four strands with their own length and shade, so close-up hair is fine rather than chunky. Resting faces are milder, and nobody walks into a conversation the captain is having. |
 | Grounded crowds | ✅ | The sharp shadow layer reaches 25 m instead of 14 and its offset is smaller, so people across a square no longer float. Beyond 4.5 m a close-up body casts its shadow with the simple mesh. Hair paint is evened out and black felt shows its shape. |
+| Carriage | ✅ | Six walks and five ways of standing are solved over the stock walk and stand: hands behind the back, folded, on the hips or in the belt, a swagger, a brisk pace and an old person's stoop. Each townsperson keeps one of each, chosen to suit them. |
 
 ## §6.9 Final gate
 
