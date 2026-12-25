@@ -16,7 +16,7 @@ export const HAPPENINGS = {
 /** How likely each is here at this hour. Nothing at all by night or in a storm. */
 export function likely(port, prof, hour, storm = 0) {
   if (storm > 0.5 || hour < 6.5 || hour >= 21.5) return {}; const eve = hour >= 16.5, morn = hour < 10;
-  if (prof.isVillage) return eve ? { areito: 3, story: 1 } : { story: 2, areito: 1 }; if (prof.isMission) return eve ? { story: 1, sermon: 1 } : { sermon: 3, story: 1 };
+  if (prof.folk) return {}; if (prof.isVillage) return eve ? { areito: 3, story: 1 } : { story: 2, areito: 1 }; if (prof.isMission) return eve ? { story: 1, sermon: 1 } : { sermon: 3, story: 1 };
   return { crier: eve ? 1 : 2.4, auction: eve ? 0 : prof.blockade ? 0 : 1 + prof.wealth * 0.5, crabs: prof.isHaven ? 3 : prof.wealth <= 2 ? 1.8 : 0.8, fiddle: eve ? 4 : 0.5, drill: prof.isHaven || eve ? 0 : 0.4 + prof.defense * 0.4 + (prof.atWar ? 1.4 : 0), sermon: prof.isHaven ? 0.3 : morn ? 2 : 0.6 };
 }
 export function choose(port, prof, hour, rng, { storm = 0, last = null } = {}) {

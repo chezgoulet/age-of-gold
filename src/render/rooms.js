@@ -3,6 +3,7 @@
 // built when its door is opened, lit by its own fire and windows, lived in by
 // its own people, and gone again when the captain steps back into the street.
 // Local frame: the camera stands by the -z wall looking towards +z.
+import { strangers } from '../sim/settlements.js';
 import { Vector3, Matrix, Quaternion, TransformNode, PointLight, Color3, MeshBuilder, StandardMaterial, DynamicTexture, Texture } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
@@ -185,7 +186,8 @@ const ROOMS = {
     for (const x of [-1.1, 1.15]) { k.cyl('mossrock', x, 0, 3.4, 0.28, 0.24, 0.7, 9, [1.1, 1.05, 0.95]); k.cyl('mossrock', x, 0.7, 3.4, 0.2, 0.25, 0.2, 9, [1.1, 1.05, 0.95]); k.cyl('mossrock', x, 0.9, 3.4, 0.25, 0.08, 0.34, 9, [1.15, 1.1, 1.0]); for (const e of [-0.09, 0.09]) k.cyl('gilt', x + e, 0.98, 3.17, 0.035, 0.035, 0.03, 8); }
     for (const s of [-1, 1]) { const A = [s * 2.9, 1.5, 1.9], B = [s * 2.9, 1.5, -1.9]; for (let i = 0; i < 12; i++) for (let j = 0; j < 4; j++) { const P = (i, j) => { const t = i / 12, w = Math.sin(t * Math.PI) ** 0.6 * 0.42, u = (j / 4 - 0.5) * 2; return [A[0] + u * w, 1.5 - Math.sin(t * Math.PI) * 0.85 + u * u * w * 0.5, A[2] + (B[2] - A[2]) * t]; }; k.poly('cloth', [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], [0, 1, 0], mul(i % 3 ? [0.75, 0.66, 0.48] : [0.55, 0.16, 0.09], 0.9)); } }
     f.add('pot', 0.95, 0, 0.35, 0); f.add('pot', 1.25, 0, 0.1, 1, 1.4); f.add('basket', -1.2, 0, 0.6, 0); f.add('bananas', -1.2, 0.05, 0.6, 1); f.add('bananas', -1.1, 0.05, 0.7, 3); f.add('bowl', 0.7, 0, -1.1, 0); f.add('basket', 1.6, 0, -0.8, 1); f.add('potato', 1.6, 0.05, -0.8, 1); f.add('potato', 1.68, 0.05, -0.75, 1);
-    person('native', 0, 1.75, Math.PI, 'talk', { host: true }); person('native', -1.7, 0.5, 2.1, 'sitGround', { female: true }); person('native', 1.9, 0.9, -2.2, 'armsFolded'); person('native', -1.9, 2.6, 2.6, 'armsFolded'); person('native', 1.7, -0.6, -1.1, 'workFix', { female: true });
+    const who = { hunters: 'scoundrel', castaways: 'beggar', cimarrons: 'dockworker', smugglers: 'smuggler', soldiers: 'soldier' }[strangers(port)] || 'native', own = who === 'native', few = (port.population ?? 99) < 25;
+    person(who, 0, 1.75, Math.PI, 'talk', { host: true }); person(who, 1.9, 0.9, -2.2, 'armsFolded'); if (!few) { person(who, -1.7, 0.5, 2.1, 'sitGround', { female: own }); person(who, -1.9, 2.6, 2.6, 'armsFolded'); person(who, 1.7, -0.6, -1.1, 'workFix', { female: own }); }
   },
 };
 const SPEC = {
@@ -258,7 +260,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   const lit = guest?.rising && throng ? new Held(scene, root) : null, blades = lit ? new Arms(scene, 'cutlass', 6) : null, mh = new Matrix(), at = new Vector3(), up = new Quaternion();
   let t = 0; const eye = new Vector3(...S.eye).addInPlace(AT), look = new Vector3(...S.look).addInPlace(AT);
   return {
-    root, kind, eye, look, folk, line: guest?.line || rng.pick(kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line),
+    root, kind, eye, look, folk, line: guest?.line || rng.pick(kind === 'bohio' && strangers(port) ? ['Mind the hammock. It has a man in it.', 'You are the first sail since the rains.', 'Eat. Then tell us who is king.'] : kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line),
     update(dt) {
       t += dt; scene.environmentIntensity = 0.2 + 0.16 * daylight; if (hemi) hemi.intensity = 0.14 + 0.24 * daylight; if (sun) sun.intensity = 0;
       for (const l of lights) { const { power, flick } = l.metadata; l.intensity = power * (1 + flick * (Math.sin(t * 9.1) * 0.06 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 41.3) * 0.03)); }

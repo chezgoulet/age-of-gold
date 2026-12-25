@@ -97,8 +97,12 @@ export function settlementAt(world, portId) {
 }
 /** Has this place been long enough what it became known as? Its old stories are not told before. */
 export function storied(world, port) { const base = PORT_BY_ID.get(port?.id); return !port?.stage || !base || (port.type === base.type && port.owner === base.nation && !(port.founded && yearOf(world) - port.founded < 25)); }
+/** Whoever is living here just now, where it is no village of its own people: hunters, castaways, cimarrons, smugglers or soldiers. */
+export const strangers = (p) => (p.type === 'village' && p.folk && p.folk !== 'natives' ? p.folk : null);
+/** Roofs on a shore nobody has built a town on, or null for a settled place. */
+export const hutsAt = (p) => (['shore', 'camp'].includes(p.stage) ? clamp(Math.round((p.population || 20) / 12), 1, 14) : null);
 /** The whole look of a place in one string: when it changes, the town has to be built again. */
-export const placeKey = (p) => `${p.type}|${p.style}|${p.isHaven ? 1 : 0}|${p.folk || ''}|${p.built ?? ''}`;
+export const placeKey = (p) => `${p.type}|${p.style}|${p.isHaven ? 1 : 0}|${p.folk || ''}|${p.built ?? ''}|${hutsAt(p) ?? ''}`;
 
 // ---- Friends in harbour ----
 /** A shared island: the other crown's quarter takes in its own. */

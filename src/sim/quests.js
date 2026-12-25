@@ -8,7 +8,7 @@ import { portPosition } from './geography.js';
 import { unfoundTreasures } from './treasure.js';
 import { TRAIL, giveChart, noteLead } from './clues.js';
 import { forecast } from './history.js';
-import { goodKnown, yearOf } from './settlements.js';
+import { goodKnown, yearOf, strangers } from './settlements.js';
 
 let seq = 0;
 /** Places with somebody in them to write a contract, or to sign for one. */
@@ -95,7 +95,7 @@ export function governorMissions(world, portId) {
   }
   if (port.wealth < 3) {
     const young = peopled(world).filter((p) => p.isPort && p.owner === port.owner && p !== port && p.population < 600).sort((a, b) => (b.founded || 0) - (a.founded || 0))[0]; // the newest colony wants hands most
-    out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: port, dest: young })));
+    out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: port, dest: young || ((l) => (l.length ? rng.pick(l) : null))(peopled(world).filter((p) => p !== port && p.type !== 'mission' && !world.unwelcome(p))) })));
   }
   if (world.politics.wars.some(([a, b]) => a === port.owner || b === port.owner)) {
     out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'intercept_dispatch'), { origin: port })));
@@ -105,7 +105,7 @@ export function governorMissions(world, portId) {
   }
   out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'smuggle_contraband'), { origin: port })));
   // A cacique and a friar have their own errands, and nobody offers the same one twice.
-  const own = { village: ['rescue_prisoner', 'treasure_voyage', 'chart_fragment'], mission: ['deliver_immigrants', 'rescue_prisoner', 'escort_merchant'] }[port.type];
+  const own = strangers(port) ? [['castaways', 'soldiers'].includes(port.folk) ? 'treasure_voyage' : 'rescue_prisoner'] : { village: ['rescue_prisoner', 'treasure_voyage', 'chart_fragment'], mission: ['deliver_immigrants', 'rescue_prisoner', 'escort_merchant'] }[port.type];
   if (own) out.length = 0;
   for (const id of own || ['bounty_pirate', 'escort_merchant']) if (own || out.length < 3) out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === id), { origin: port })));
   // Trim to three, deterministic per port/day.

@@ -657,7 +657,7 @@ export class Game {
           swordName: effectiveLoadout(this.world.player, this.world.modifiers).sword.name,
           firearmName: effectiveLoadout(this.world.player, this.world.modifiers).firearm.name,
           portLabel: this.world.ports[this.world.flags.atPort]?.name || 'Ashore',
-          townLine: this.portVisual?.profile ? `${this.portVisual.profile.wealthTier} ${this.portVisual.profile.owner} ${this.portVisual.profile.isHaven ? 'haven' : this.portVisual.profile.isVillage ? 'village' : 'port'} · ${this.portVisual.profile.dress}${this.portVisual.profile.atWar ? ' · war footing' : ''}` : '',
+          townLine: this.portVisual?.profile?.isVillage ? settlementAt(this.world, this.world.flags.atPort)?.label || 'village' : this.portVisual?.profile ? `${this.portVisual.profile.wealthTier} ${this.portVisual.profile.owner} ${this.portVisual.profile.isHaven ? 'haven' : this.portVisual.profile.isVillage ? 'village' : 'port'} · ${this.portVisual.profile.dress}${this.portVisual.profile.atWar ? ' · war footing' : ''}` : '',
         } : null,
       },
     });
@@ -2300,7 +2300,7 @@ export class Game {
       const lead = rumourLead(w, port.id); if (lead && noteLead(w, lead.id)) this.ui.toast('A rumour worth writing down. See Trails in your log.', 'info', 5000);
       lines.push(lead ? `There is a city in the jungle with steps that go down into water. The way was cut in pieces. ${lead.clue}` : 'A drunk claims he has seen a city in the jungle with steps that go down into water.');
     }
-    const poor = Object.values(w.ports).filter((p) => p.isPort && p.wealth <= 1)[0];
+    const poor = Object.values(w.ports).filter((p) => p.isPort && p !== port && p.wealth <= 1 && !p.makes?.food && !unwelcome(w, p)).sort((a, b) => priceFor(b, 'food', 'sell') - priceFor(a, 'food', 'sell'))[0];
     if (poor) lines.push(`${poor.name} is starving. A cargo of food would make a man a hero there.`);
     if (port.daughterId) lines.push('The governor\u2019s daughter is said to be cleverer than her father, and twice as dangerous.');
     return lines.slice(0, 6);

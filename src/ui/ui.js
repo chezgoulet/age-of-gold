@@ -688,10 +688,10 @@ export class UI {
         : port.owner === 'Pirate' ? ['The Captains\' Table', 'the council', `Somebody stole this desk from a viceroy, and somebody else has been carving it since. The black flag hangs above the mantel. ${cold ? 'Every pistol in the room is on the table.' : 'A bottle comes your way without being asked for.'}`]
           : ["The Governor's House", 'the governor', `The governor receives you in a room of dark wood and darker politics. ${port.owner === 'Netherlands' ? 'The colours of the Netherlands hang' : `The colours of ${port.owner} hang`} above the mantel. ${cold ? 'Your welcome is colder than the wine.' : 'You are offered wine and a chair.'}`];
     return this.showScreen(`
-      ${this.panelHeader(house, `${port.governor} of ${port.name}`)}
+      ${this.panelHeader(house, folk || / of /.test(port.governor) ? port.governor : `${port.governor} of ${port.name}`)}
       <div class="gov-wrap">
         <p class="flavor">${setting}</p>
-        ${POLICIES[port.policy] ? `<p class="flavor">This week ${who} ${POLICIES[port.policy].say}. Harbour dues stand at ${Math.round((port.taxRate ?? 0.05) * 100)}%.</p>` : ''}
+        ${POLICIES[port.policy] && !folk ? `<p class="flavor">This week ${who} ${POLICIES[port.policy].say}. Harbour dues stand at ${Math.round((port.taxRate ?? 0.05) * 100)}%.</p>` : ''}
         <div class="gov-grid">
           <div>
             ${captiveOffers(world, port).map((o) => `<div class="list-row"><div><strong>${esc(o.name)}, in your hold</strong><span>${o.fate === 'ransomed' ? `His friends will pay ${fmt(o.gold)} gold for him.` : 'This court would dearly like to try him.'}</span></div><button class="btn small" data-action="fate" data-value="${o.id}:${o.fate}">${o.fate === 'ransomed' ? 'Ransom' : 'Hand over'}</button></div>`).join('')}
@@ -700,15 +700,15 @@ export class UI {
             ${factor && port.owner !== factor ? this.factorHTML(world, port, factor) : ''}
             <h3>Missions</h3>
             ${missions.map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g · ${q.deadlineDays} weeks</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Accept</button></div>`).join('')}
-            ${this.actions([...(['Native', 'Pirate'].includes(port.owner) || port.type === 'mission' ? [] : [{ action: 'request-letter', label: world.flags.letterOfMarque === port.owner ? 'You hold her letter of marque' : 'Request a letter of marque' }]), { action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
+            ${this.actions([...(['Native', 'Pirate'].includes(port.owner) || port.type === 'mission' || folk ? [] : [{ action: 'request-letter', label: world.flags.letterOfMarque === port.owner ? 'You hold her letter of marque' : 'Request a letter of marque' }]), ...(folk ? [] : [{ action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])])}
           </div>
           <div>
-            <h3>The Household</h3>
+            ${folk ? `<p class="muted">${{ hunters: 'They have no flag, no priest and no debts that they remember.', castaways: 'Nobody is in charge here. It is discussed every evening.', cimarrons: 'They answer to no king, and have buried several of his captains.', smugglers: 'By next month there will be nobody here, and there never was.', soldiers: 'The flag is Spanish. So is the fever.' }[folk]}</p>` : `<h3>The Household</h3>
             ${daughter ? `<div class="daughter-card"><strong>${esc(daughter.name)}</strong><p>${esc(daughter.personality)} · likes ${esc(daughter.likes)}</p><p class="muted">${rel?.affection ? `Affection ${Math.round(rel.affection)}/100` : 'You have not been introduced.'}</p>
               ${this.actions([{ action: 'call-daughter', value: daughter.id, label: rel?.met ? 'Call on her again' : 'Ask to be introduced' }])}
             </div>` : '<p class="muted">There is no daughter in this house.</p>'}
             <h3>Disposition</h3>
-            <p class="muted">${port.owner === 'Native' ? 'The islanders' : port.owner === 'Pirate' ? 'The Brethren' : port.owner}: ${Math.round(world.reputation(port.owner))} reputation · town unrest ${Math.round((port.unrest || 0) * 100)}%</p>
+            <p class="muted">${port.owner === 'Native' ? 'The islanders' : port.owner === 'Pirate' ? 'The Brethren' : port.owner}: ${Math.round(world.reputation(port.owner))} reputation · town unrest ${Math.round((port.unrest || 0) * 100)}%</p>`}
             ${['village', 'mission'].includes(port.type) ? '' : this.councilHTML(world, port)}
           </div>
         </div>

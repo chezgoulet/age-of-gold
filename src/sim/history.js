@@ -11,7 +11,7 @@ import { launch, dated, declareWar, makePeace, factionsAtWar, capturePort, EUROP
 import { yearOf, abandon, turnTo, found, settlersLost, courseAt, unsettled } from './settlements.js';
 import { ADJECTIVE, theNation, TheNation } from './nations.js';
 
-const LEAD = 0.85; // years of warning
+const LEAD = 1; // years of warning
 const CROWN = new Set(['England', 'France', 'Spain', 'Netherlands']);
 /** What this world has made of the dates so far. A save from before there were any starts counting from today. */
 export const chronicle = (world) => (world.flags.hist ||= { from: yearOf(world), done: {}, heard: {}, warned: {}, plate: null, shocks: [], news: [] });
@@ -40,6 +40,7 @@ const shock = (world, good, k, years) => { const c = chronicle(world); c.shocks 
 export function shockOn(world, port, good) {
   const c = world?.flags?.hist, day = world?.time?.totalDays; if (!c) return 1; let k = 1; for (const s of c.shocks) if (s.good === good && s.until > day) k *= s.k;
   if (port.fair > day) k *= { cloth: 1.45, food: 1.5, guns: 1.25, rum: 1.3, silver: 0.72 }[good] || 1; // forty days of it, and a room costs a thousand pieces of eight
+  if (port.owner === 'Spain' && port.isPort && !galleonYear(world.time.year)) k *= { cloth: 1.15, rum: 1.1, guns: 1.1 }[good] || 1; // nothing came out from home
   if (port.sacked > day) k *= { food: 1.45, cloth: 1.3, guns: 1.4, cannons: 1.35, lumber: 1.35 }[good] || 1;
   return k;
 }
@@ -134,8 +135,10 @@ export function convoy(world, ai, at) {
 /** What anybody on this coast can tell you about the silver. */
 export function plateWord(world) {
   const y = world.time.year, d = world.time.day, day = world.time.totalDays; if (world.ports.puerto_bello?.fair > day) return 'The fair is open at Puerto Bello. Silver is stacked in the street like firewood, and a room costs more than a horse. They will buy cloth and flour at any price.';
-  if (chronicle(world).robbed === y) return null; if (!plateYear(y)) return plateYear(y + 1) && d > 240 ? 'They say Seville has found the money for a fleet, and that it will be out by the new year.' : null;
-  const L = LEGS.find((l) => l.d > d && l.d - d < 45 && l.id !== 'out' && l.id !== 'spain' && (galleonYear(y) || !GALLEONS.has(l.id))); if (!L) return null;
+  if (chronicle(world).robbed === y) return null; if (d > 240 && !plateYear(y)) return plateYear(y + 1) ? 'They say Seville has found the money for a fleet, and that it will be out by the new year.' : null;
+  const L = LEGS.find((l) => l.d > d && l.d - d < 75 && l.id !== 'out' && l.id !== 'spain' && (galleonYear(y) || !GALLEONS.has(l.id)));
+  if (d < 40 && galleonYear(y)) return 'The galleons are looked for from Spain any week. The whole year\u2019s cloth is in them, so sell yours before they reach Cartagena, and not after.';
+  if (!L) return !galleonYear(y) && d < 240 ? 'There are no galleons for the Main this year. Seville cannot find the money, or the masts. From Cuman\u00e1 to Puerto Bello they are wearing curtains, and nobody will ask where the cloth came from.' : null;
   return { fair: 'The galleons are at Cartagena, and go on to Puerto Bello for the fair within the month. Anybody with cloth or flour to sell should be there first.', flota: 'At Vera Cruz they are loading the flota. It will be off for Havana before the month is out.', main: 'The fair at Puerto Bello is nearly done. The galleons will be away to Havana any week, and they will not be sailing light.', home: 'The silver is all at Havana, and the captain-general wants it gone before the hurricanes. It will come out by the Florida strait, all together.' }[L.id];
 }
 

@@ -135,7 +135,15 @@ export function furnishCommons(k, layout, r, { heightAt, free, clutter, seats })
     if (cook) spot('plant', o, 0, -1.35, 0, 'workFix', { long: true });
   };
 
-  if (layout.isVillage) {
+  if (layout.folk) {
+    // Somebody else's fires: beef smoking on green sticks, hides pegged out, hammocks where there is shade.
+    const beef = layout.folk === 'hunters' || layout.folk === 'cimarrons' ? 3 : 1;
+    for (let i = 0; i < (layout.few ? 2 : 3); i++) { const o = site(5.4, 5.4, 7, 26); if (o) camp(o, i === 0); }
+    for (let i = 0; i < beef; i++) { const o = site(2.6, 2.4, 9, 28); if (o) { put(o, 0, 0, 0, () => barbacoa(k, r), 1.1); out.hearths.push({ x: o.x, y: heightAt(o.x, o.z) + 0.3, z: o.z, fire: 0.35, smoke: 1.8 }); if (!i) spot('plant', o, 0, 1.6, Math.PI, 'interact', { long: true }); } }
+    for (let i = 0; i < beef + 1; i++) { const o = site(3.6, 1.6, 10, 34); if (o) put(o, 0, 0, 0, () => dryingRack(k, r), 1.2); }
+    for (let i = 0; i < 4; i++) { const o = site(3.8, 1.4, 10, 30); if (o) { put(o, 0, 0, 0, () => hammock(k, [[0.42, 0.1, 0.06], [0.1, 0.17, 0.26], [0.45, 0.3, 0.08]][i % 3])); for (const x of [-1.2, 0, 1.2]) clutter.push({ ...at(o, x, 0), r: 0.6 }); } }
+    if (layout.folk === 'cimarrons') beds(['maize', 'cassava', 'maize'], 4, 20, layout.plateau * 0.8, true, false);
+  } else if (layout.isVillage) {
     // The batey: earth court between two files of standing stones.
     const c = site(11, 17, 8, 24, { yaws: [0, Math.PI / 2] }); out.court = c;
     if (c) {

@@ -207,7 +207,7 @@ export function townProfile(port, world = null) {
     signature,
     portId: port.id, name: port.name, owner, nation: owner, type, size, wealth, defense,
     wealthTier, dressTier, dressId: dressTier.id, dress: dressTier.label,
-    isVillage, isMission, isHaven, native, atWar, worldAtWar, warTension, unrest, blockade, prosperity,
+    isVillage, isMission, isHaven, folk, native, atWar, worldAtWar, warTension, unrest, blockade, prosperity,
     ownerColors: uniform, guards, stalls, lanternCount, animals, traits, roleCounts, ambient, budget,
     populationTarget: budget, ambientCount: ambient.length,
     rich, poor,

@@ -11,7 +11,9 @@ import { passNight } from '../src/sim/layup.js';
 import { petition, intercepted } from '../src/sim/fates.js';
 import { requestLetter } from '../src/sim/standing.js';
 import { priceFor, contrabandAt } from '../src/sim/economy.js';
-import { generateQuest } from '../src/sim/quests.js';
+import { generateQuest, governorMissions } from '../src/sim/quests.js';
+import { generateTownLayout } from '../src/render/port.js';
+import { planHarbour } from '../src/render/harbourlife.js';
 import { kinPlace, kinRows, KIN_IDS, askAfter, kinAct, letters } from '../src/sim/kin.js';
 import { legendAtPort } from '../src/sim/ai.js';
 import { townProfile } from '../src/sim/towns.js';
@@ -38,6 +40,11 @@ describe('places by date', () => {
     expect(make('1680').ports.barbados.built).toBe(4); expect(make('1630').ports.barbados.built).toBeLessThan(2); expect(typeof houses).toBe('function'); expect(placeKey(make('1630').ports.barbados)).not.toBe(placeKey(make('1680').ports.barbados));
   });
   it('peoples a camp with hunters, not with a cacique', () => { const w = make('1645'), p = townProfile(w.ports.petit_goave, w); expect(w.ports.petit_goave.governor).toBe('The oldest hunter'); expect(p.ambient?.includes?.('native') ?? false).toBe(false); expect(p.isHaven).toBe(false); });
+  it('raises few roofs on a shore with few people, and none of its own people\u2019s stones', () => {
+    const w = make('1600'), roofs = (id) => generateTownLayout(w.ports[id]).buildings.filter((b) => b.house).length; expect(roofs('barbados')).toBeLessThan(4); expect(roofs('yucatan_village')).toBeGreaterThan(9); expect(roofs('martinique')).toBeGreaterThan(roofs('nevis'));
+    const l = generateTownLayout(w.ports.barbados); expect(l.folk).toBe('castaways'); expect(l.buildings.some((b) => b.type === 'shaman')).toBe(false); expect(l.points.chief && l.points.market && l.points.dock).toBeTruthy(); expect(planHarbour(l).hands.length).toBeLessThan(3);
+  });
+  it('sends settlers only where they would be let in', () => { for (const era of IDS) { const w = make(era), p = w.ports.ile_a_vache; if (p.type !== 'haven') continue; for (let i = 0; i < 30; i++) for (const q of governorMissions(w, p.id)) if (q.type === 'delivery') expect(unwelcome(w, w.ports[q.dest]), `${era} ${q.dest}`).toBe(false); } });
   it('does not tell a town\u2019s old stories before it has any', () => { expect(storied(make('1630'), make('1630').ports.barbados)).toBe(false); const w = make('1680'); expect(storied(w, w.ports.barbados)).toBe(true); });
 });
 

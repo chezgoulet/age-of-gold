@@ -4,7 +4,7 @@ import lore from '../data/lore.json' with { type: 'json' };
 import { kinNews } from './kin.js';
 import { seaNews } from './chases.js';
 import { historyNews } from './history.js';
-import { storied } from './settlements.js';
+import { storied, strangers } from './settlements.js';
 import { GOODS, NEMESES, PORT_BY_ID, DAUGHTER_BY_ID } from './content.js';
 import { priceFor } from './economy.js';
 import { ADJECTIVE, ofNation, theNation, TheNation } from './nations.js';
@@ -103,7 +103,8 @@ export const warning = (rng, role) => pick(rng, role === 'guard' || role === 'so
 
 /** What the harbour officer has to tell a captain just off the boat: who is asking, then the most useful true thing about ship, hold or port. */
 export function harbourHail(world, port, village = false) {
-  const s = world.ship, owner = port.owner || port.nation, name = world.player?.name || 'Captain', out = [];
+  const s = world.ship, owner = port.owner || port.nation, name = world.player?.name || 'Captain', out = [], folk = strangers(port);
+  if (folk) return [{ hunters: 'Put the pistol up, we only shoot what we can smoke. Beef for powder, hides for cloth.', castaways: 'A ship! Is it a ship? It has been three before now, and they were all clouds.', cimarrons: 'Stand where you are. You are not Spanish? Say something in Spanish. Good, that was terrible. Come up.', smugglers: 'You never saw us, we never saw you, and the cocoa is thirty under the price at Cartagena.', soldiers: 'Are you the relief? No. They are never the relief.' }[folk] || 'What ship?'];
   out.push(village ? `You are the captain of the ${s.name}. The children saw your sails before the lookout did.` : `Captain ${name}, of the ${s.name}. Welcome to ${port.name}. I have you down in the book.`);
   const flag = world.player?.nation, war = (world.politics?.wars || []).some(([a, b]) => (a === owner && b === flag) || (b === owner && a === flag));
   const say = (weight, text) => out.push({ weight, text });
