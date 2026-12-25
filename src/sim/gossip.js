@@ -83,19 +83,21 @@ export function townLine(world, port, role, rng) {
 }
 
 const REPLY = {
+  sea: ['And the crew? Did anybody ask about the crew?', 'I told my brother: go into bread. Nobody boards a bakery.', 'That is somebody\u2019s winter, gone over the side.'],
   war: ['And who sold them the powder? We did.', 'My sister\u2019s boy enlisted. I told him boots don\u2019t stop bullets.'], blockade: ['Then marry the cod.', 'It\u2019ll break. They always run out of water first.'],
   unrest: ['Lower your voice. Walls have cousins.', 'You throw like a clerk.'], conquest: ['A tax is a tax. I only learn a new word for it.', 'I kept the old flag. It\u2019ll be back.'],
   trade: ['If you had a ship you\u2019d have sunk it.', 'And freight? And pirates? And worms?'], nemesis: ['Then talk about something else.', 'Somebody ought to put a rope to that one.'],
   history: ['They said that last year.', 'And who told you? The parrot?', 'It is a long way off. So was the last one.'], prize: ['Your cousin also saw a mermaid.', 'You didn\u2019t hear that from us, mind.'], weather: ['My knee knew yesterday.', 'You said that last week.'], player: ['Shh! They\u2019re looking.', 'Shorter than the song says.'],
   governor: ['He counts better than he rules.', 'I\u2019d count too, with that garrison.'], daughter: ['Sensible girl.', 'I heard it was four.'], lore: ['You tell that one every week.', 'My father told it better.', 'And I suppose you were there.', 'God\u2019s truth. I saw it myself, near enough.'],
 };
+export const REPLIES = Object.keys(REPLY);
 /** A short exchange to overhear: lines alternate between two speakers. */
 export function townTalk(world, port, rng) {
   const news = townNews(world, port), local = (storied(world, port) && lore.ports[port.id]) || [];
   if (news.length && (rng.next() < 0.6 || !local.length)) {
     const total = news.reduce((s, n) => s + n.weight, 0); let x = rng.next() * total, n = news[0];
     for (const c of news) { x -= c.weight; if (x <= 0) { n = c; break; } }
-    return [n.text, pick(rng, REPLY[n.topic])];
+    return [n.text, pick(rng, REPLY[n.topic] || REPLY.lore)];
   }
   return local.length ? [pick(rng, local), pick(rng, REPLY.lore)] : ['A quiet day.', 'Don\u2019t say that. You\u2019ll wake it.'];
 }
