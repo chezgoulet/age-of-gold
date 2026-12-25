@@ -22,7 +22,7 @@ from scipy.spatial import cKDTree
 
 GOWNED = {'maid', 'market', 'goodwife', 'lady', 'daughter', 'islander', 'girl', 'friar'}  # breeches also run from waist to knee in one piece
 KIND = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
-WIDE = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
+WIDE = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
 
 class Glb:

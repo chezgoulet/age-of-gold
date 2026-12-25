@@ -18,6 +18,24 @@ import { GAZE, Face, Drape, breeze } from './faces.js';
 
 // The CPU picks frames, so the stock time-driven include is replaced by one
 // that interpolates frame x and crossfades to frame y by z.
+// The shadow map overlooks anything nearer than a hand's breadth, and a hat brim stands right at that limit: its shadow came and
+// went over the cheek in feathers. Heads look this much further towards the sun, past the hat, so only others shade a face.
+const CLEAR = '0.16';
+const HATLESS = (w) => { const I = w ? 'vertexOutputs.' : ''; return `
+#if defined(GAFACE) && defined(SHADOWS)
+{${w ? 'let up: f32' : 'float up'}=smoothstep(1.38,1.48,positionUpdated.y)*${CLEAR};
+${[0, 1].flatMap((l) => [0, 1].map((c) => { const m = `lightMatrix${l}[${c}]`, L = !w ? m : `gaL${l}${c}`; return `#if defined(SHADOWCSM${l}) && SHADOWCSMNUM_CASCADES${l}>${c}
+${w ? `#ifdef SHADOWCSMUBO${l}
+let ${L}: mat4x4f=cascades${l}.lightMatrix[${c}];
+#else
+let ${L}: mat4x4f=uniforms.${m};
+#endif
+` : ''}${I}vPositionFromLight${l}${w ? `_${c}` : `[${c}]`}.z-=length(${w ? 'vec3f' : 'vec3'}(${L}[0].z,${L}[1].z,${L}[2].z))*up;
+#endif`; })).join('\n')}
+}
+#endif
+`; };
+
 // Most points hang on one bone or two, so empty influences are never looked up, nor is a second frame for those far enough off to do without.
 const READ = 'readMatrixFromRawSamplerVAT(bakedVertexAnimationTexture,', LIMBS = [0, 1, 2, 3], THIN = '0.004';
 const VAT = (w) => {
@@ -128,7 +146,7 @@ if (part>0) {var hat: bool=true;var chin: i32=3;
 if (pk<0.9999) {hat=fract((pk-0.9)*${LOOK[0]})>=${BARE};let grow: f32=fract((pk-0.9)*${LOOK[1]});chin=select(select(4,3,grow<0.72),0,grow<0.40);}
 if ((part==1&&!hat)||(part==2&&hat)||(part>2&&part!=chin)) {positionUpdated=vec3f(0.0,1.6,0.0);}}}
 #endif
-`, CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+`, CUSTOM_VERTEX_MAIN_END: HATLESS(true), CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 #ifdef GAFACE
 {var on: bool=uniforms.gaSway.w>0.0;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
@@ -190,7 +208,7 @@ if (part>0) {bool hat=true;int chin=3;
 if (pk<0.9999) {hat=fract((pk-0.9)*${LOOK[0]})>=${BARE};float grow=fract((pk-0.9)*${LOOK[1]});chin=grow<0.40?0:grow<0.72?3:4;}
 if ((part==1&&!hat)||(part==2&&hat)||(part>2&&part!=chin)) positionUpdated=vec3(0.0,1.6,0.0);}}
 #endif
-`, CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+`, CUSTOM_VERTEX_MAIN_END: HATLESS(false), CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 #ifdef GAFACE
 {bool on=gaSway.w>0.0;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)

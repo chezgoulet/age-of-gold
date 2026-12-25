@@ -183,6 +183,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Gowns | ✅ | Gowns, aprons and the friar's robe hang from two joints of their own. The hem barely stirs at a short step, is pushed once the shin reaches it, and drapes over a seated lap. Aprons move with the skirt beneath them. |
 | Town frame cost | ✅ | The engine is offered only the meshes that are switched on, a person's empty bone influences are never looked up, and stowed sails rest when seen from afar. Crowd skeletons are solved once, and new materials are introduced to the scene in one pass, so a ship coming over the horizon no longer stops the frame. |
 | Faces at rest | ✅ | Inner brows and the corners of the mouth are raised a few millimetres, most on women and children, so townsfolk look calm and not angry. |
+| Rounded faces | ✅ | Facial skin is split into a finer mesh that follows its own curve, with fresh normals, so light no longer breaks along large triangles. Heads ignore the shadow of their own hat, which used to smear the cheek, and still darken under awnings and trees. |
 
 ## §6.9 Final gate
 
