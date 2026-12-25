@@ -3,8 +3,7 @@
 import { Vector3 } from '@babylonjs/core';
 import { TIME } from '../sim/config.js';
 import { AFFRAY, struck, fineFor, payFine, resisted } from '../sim/affray.js';
-import { DuelState } from '../sim/duel.js';
-import { duelSkill } from '../sim/player.js';
+import { DuelState, duelSkill } from '../sim/duel.js';
 import { effectiveLoadout } from '../sim/weapons.js';
 
 export class Watchmen {

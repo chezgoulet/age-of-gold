@@ -10,7 +10,7 @@ export const describe = (e) => (e.legendId ? `<b translate="no">${LEGEND_BY_ID.g
 export const inHail = (world) => nearbyShips(world, HAIL_RANGE * 1.8).find((e) => !e.sunk && Math.hypot(e.x - world.playerPos.x, e.z - world.playerPos.z) < HAIL_RANGE * (e.special ? 1.8 : 1)) || null;
 
 /** The famous do not pass in silence. */
-export function hailed(game, e) { const g = e?.legendId ? greeting(game.world, e) : null; if (g) setTimeout(() => game.ui.toast(`<b translate="no">${g.name}</b> \u201c${g.text}\u201d`, 'gold', 9000), 900); }
+export function hailed(game, e) { const g = e?.legendId ? greeting(game.world, e) : null; if (g) setTimeout(() => game.ui.toast(`${g.name}: \u201c${g.text}\u201d`, 'gold', 9000), 900); }
 
 /** The prompt for her, and the two presses that begin a fight with somebody who had no quarrel with you. */
 export function hail(game) {
