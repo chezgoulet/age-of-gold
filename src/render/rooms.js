@@ -174,7 +174,7 @@ const ROOMS = {
       person(guest.kind, 0.1, 0.75, Math.PI, 'idle', { host: true }); person('crew', -0.75, 1.05, Math.PI - 0.6, 'armsFolded'); person('pirate', 1.0, 1.1, Math.PI + 0.5, 'armsFolded');
     } else person('crew', 0.2, 1.15, Math.PI, 'idle', { host: true });
   },
-  bohio(r) { // the great house: posts, thatch, a fire, carved seats and hammocks
+  bohio(r, port) { // the great house: posts, thatch, a fire, carved seats and hammocks
     const { k, f, rng, person } = r, R = 5.6; k.place(0, 0, 0); const N = 20;
     k.poly('plaster_worn', [[-R, 0, -R], [R, 0, -R], [R, 0, R], [-R, 0, R]], [0, 1, 0], [0.42, 0.29, 0.18]);
     for (let i = 0; i < N; i++) { const a = i / N * TAU, b = (i + 1) / N * TAU, A = [Math.cos(a) * R, Math.sin(a) * R], B = [Math.cos(b) * R, Math.sin(b) * R], m = (a + b) / 2, n = [-Math.cos(m), 0, -Math.sin(m)], door = i === 5; if (!door) for (let c = 0; c < 9; c++) { const t = (c + 0.5) / 9, x = A[0] + (B[0] - A[0]) * t, z = A[1] + (B[1] - A[1]) * t; k.cyl('timber', x, 0, z, 0.1, 0.09, 2.5, 6, mul([0.75, 0.56, 0.36], 0.75 + rng.next() * 0.5), false); } k.beam('timber', [A[0], 2.5, A[1]], [B[0], 2.5, B[1]], 0.16, DARK); k.poly('thatch', [[A[0], 2.45, A[1]], [B[0], 2.45, B[1]], [Math.cos(b) * 0.4, 6.4, Math.sin(b) * 0.4], [Math.cos(a) * 0.4, 6.4, Math.sin(a) * 0.4]], [n[0], -1, n[2]], [0.62, 0.46, 0.27]); k.beam('timber', [A[0], 2.5, A[1]], [Math.cos(a) * 0.4, 6.35, Math.sin(a) * 0.4], 0.09, OAK); }
@@ -222,7 +222,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   };
   const r = { k, f, rng, ...S, port, person, guest, fires, lamps, flags: [], spot() {}, walk: (c, path, state = 'walk') => walkers.push({ c, path, i: 0, x: path[0][0], z: path[0][1], yaw: 0, state, rest: 0 }),
     hang: (x, z, y) => { k.beam('iron', [x, S.H - 0.2, z], [x, y + 0.3, z], 0.015); f.add('lantern', x, y, z, 0.4); k.cyl('flame', x, y + 0.08, z, 0.018, 0.004, 0.09, 6); lamps.push([x, y + 0.05, z]); } };
-  ROOMS[kind](r); k.build(scene, root, `room_${kind}`); if (propsReady()) f.build(scene, root, `room_${kind}`);
+  ROOMS[kind](r, port); k.build(scene, root, `room_${kind}`); if (propsReady()) f.build(scene, root, `room_${kind}`);
 
   // Daylight behind the windows, and the shafts it throws across the room.
   const mats = [], sky = softMat(scene, 'roomSky', new Color3(0.95 * daylight + 0.01, 1.02 * daylight + 0.015, 1.05 * daylight + 0.03)); mats.push(sky);
