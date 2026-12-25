@@ -3,6 +3,7 @@ import { UI } from '../src/ui/ui.js';
 import { portPosition } from '../src/sim/geography.js';
 import { Game } from '../src/game/game.js';
 import { DEFAULT_BINDINGS } from '../src/core/input.js';
+import { LESSONS } from '../src/game/lessons.js';
 import { World } from '../src/sim/world.js';
 import { ERAS, NATIONS } from '../src/sim/content.js';
 
@@ -92,17 +93,7 @@ afterEach(() => {
   delete globalThis.document;
 });
 
-function tutorialHtml() {
-  const game = Object.create(Game.prototype);
-  Object.assign(game, {
-    settings: { data: { showTutorial: true } },
-    mode: 'sail', _tutorialStep: 0,
-  });
-  return [0, 1, 2, 3, 4].map((step) => {
-    game._tutorialStep = step;
-    return game._tutorialHtml();
-  }).join('\n');
-}
+const tutorialHtml = () => LESSONS.map((l) => l.text({})).join('\n');
 
 function sailPrompt({ hostile = true } = {}) {
   const prompts = [], at = portPosition({ id: 'havana' });

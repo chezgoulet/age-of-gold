@@ -166,7 +166,7 @@ export class Game {
     this.islandVisuals = new Map();
     this.paused = false;
     this.uiPaused = false;
-    this._tutorialStep = 0;
+    this._tutorialStep = 0; this.lessons = new Lessons(this); // 99 silences them, for scripts
     this._autosaveClock = 0;
     this._fps = 60;
     this.allowEscapeClose = true;
@@ -349,7 +349,7 @@ export class Game {
     const home = Object.values(world.ports).find((p) => p.isPort && p.owner === d.nation) || Object.values(world.ports).find((p) => p.isPort);
     world.homePort = home.id; world.flags.career = newCareer();
     this.bindWorld(world);
-    this._panelReturn = null;
+    this._panelReturn = null; this._tutorialStep = 0; this.lessons.seen = {};
     this._prepareScene();
     this.prewarmDuel(); this.prewarmShips();
     prewarmCharacters(this.scene);
@@ -578,7 +578,8 @@ export class Game {
     if (this.crossing) { this.input.pressedSet.clear(); dt = Math.min(dt, 0.001); }
     const uiOpen = !this.ui.overlay.classList.contains('hidden');
     const dialogueOpen = !!this.ui.dialogueEl && !this.ui.dialogueEl.classList.contains('hidden');
-    this.uiPaused = uiOpen || dialogueOpen;
+    this.uiPaused = uiOpen || dialogueOpen; const place = CONTEXTS[this.mode] ? this.mode : 'sail'; if (this.input.context !== place) { this.input.context = place; this.keyCaps?.refresh(); }
+    this.padNav?.update(dt); if (this.world) this.lessons.update();
     // The mouse steers the eye on foot and nowhere else, and is handed back the moment there is something to click.
     this.input.wantLock = !this.uiPaused && !this.crossing && !this.room && ['port', 'stealth', 'city', 'treasure', 'duel'].includes(this.mode); // not in a land battle: there the pointer gives the orders
     if (this.input.pointerLocked && !this.input.wantLock) this.input.releaseLock();
@@ -854,7 +855,6 @@ export class Game {
       }
     }
     this.handleCommonKeys();
-    this.updateTutorial();
   }
 
   controlsHint() {
@@ -3828,7 +3828,7 @@ export class Game {
       world.flags.atPort = null;
     }
     this.sky.setVisible(true);
-    this._tutorialStep = 99;
+    this.lessons.seen = {}; this.lessons.skipFor(world);
     this.prewarmDuel(); this.prewarmShips();
     this.lastReplay = data.replay ? BattleReplay.deserialize(data.replay) : null;
     if (data.mode === 'duel' && data.duel?.snapshot) this.restoreDuel(data.duel);
@@ -3868,7 +3868,8 @@ export class Game {
       return;
     }
     if (name === 'locale') { this.settings.set('locale', value); setLocale(value); return; }
-    if (name === 'colorblind' || name === 'reduceMotion' || name === 'screenReader' || name === 'showFps' || name === 'invertY') {
+    if (name === 'colorblind') { this.settings.set(name, value); return; }
+    if (name === 'reduceMotion' || name === 'screenReader' || name === 'showFps' || name === 'showTutorial' || name === 'invertY') {
       this.settings.set(name, value === 'on' ? true : value === 'off' ? false : value);
       return;
     }
@@ -4313,26 +4314,7 @@ export class Game {
     this.ui.toast('An hour passes.', 'info', 1200);
   }
 
-  _tutorialHtml() {
-    if (!this.settings.data.showTutorial || this._tutorialStep > 5 || !['sail', 'battle', 'port'].includes(this.mode)) return null; // nobody wants sailing lessons in a dark alley
-    const steps = [
-      'Sail with <kbd>A</kbd>/<kbd>D</kbd>. <kbd>R</kbd>/<kbd>F</kbd> raise/lower sails. Watch the point-of-sail gauge — green is fast.',
-      'Approach a port and press <kbd>E</kbd> to go ashore. The market, tavern, shipwright and governor are all in the town.',
-      'Press <kbd>M</kbd> for the chart, <kbd>L</kbd> for your log. Governors and taverns offer commissions.',
-      'In battle: <kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> choose round, chain or grape; <kbd>Space</kbd> fires the broadside. <kbd>E</kbd> boards a shattered enemy.',
-      'A duel is directional: match his guard or parry with <kbd>H</kbd>. Pistol <kbd>P</kbd>, kick <kbd>B</kbd>, feint <kbd>N</kbd>.',
-    ];
-    return `<p>${steps[Math.min(this._tutorialStep, steps.length - 1)]}</p>`;
-  }
-  updateTutorial() {
-    if (this._tutorialStep > 5) { this.ui.hideTutorial(); return; }
-    this._tutClock = (this._tutClock || 0) + 1;
-    if (this._tutClock > 180 && this._tutorialStep < 5) {
-      this._tutClock = 0;
-      this._tutorialStep++;
-      if (this._tutorialStep > 4) this.ui.hideTutorial();
-    }
-  }
+  _tutorialHtml() { return this.settings.data.showTutorial && this._tutorialStep <= 5 && !this.photoMode ? this.lessons.html() : null; }
 
   // ---------- Debug / QA API ----------
   exposeDebugAPI() {

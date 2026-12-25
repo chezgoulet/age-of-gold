@@ -347,7 +347,7 @@ export class UI {
       box.id = 'tutorial-box';
       this.hud.appendChild(box);
     }
-    const tut = `<div class="obj-title">Tutorial</div>${html}`;
+    const tut = `<div class="obj-title">First voyage</div>${html}`;
     if (box._lastHtml === tut) return;
     box._lastHtml = tut;
     box.innerHTML = tut;
