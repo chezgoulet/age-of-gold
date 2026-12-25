@@ -98,12 +98,12 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     const generator = new CascadedShadowGenerator(2048, sun, false, camera);
     generator.numCascades = 2;
     generator.shadowMaxZ = 95;
-    generator.lambda = 0.82;
+    generator.lambda = 0.55; // the sharp near layer reaches 25 m, so people across a square keep their shadows
     generator.stabilizeCascades = true;
     generator.cascadeBlendPercentage = 0.06;
     generator.usePercentageCloserFiltering = true;
     generator.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
-    generator.bias = 0.004; generator.normalBias = 0.012;
+    generator.bias = 0.0022; generator.normalBias = 0.02; // bias is a share of the layer’s depth: 12 cm in the near one, 46 in the far
     generator.transparencyShadow = false;
     for (const c of casters) if (!c.isDisposed()) generator.addShadowCaster(c, false);
     return generator;

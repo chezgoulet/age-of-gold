@@ -268,7 +268,7 @@ ${f('weave')}=sin(q.x+q.y)*0.55+sin(q.x)*sin(q.y)*0.45;${f('pore')}=sin(q.x*0.83
 ${f('blot')}=sin(q.x*0.027+sin(q.y*0.019)*2.0)*sin(q.y*0.031+sin(q.x*0.023)*2.0);${f('rub')}=sin(q.x*0.11+blot*2.0)*sin(q.y*0.13-blot*1.7);
 ${f('grain')}=(1.0+fine*(cloth*weave*0.10+sk*pore*0.075))*(1.0+cloth*(blot*0.11+rub*0.045));${f('sunned')}=cloth*smoothstep(0.35,0.95,normalW.y)*0.16;
 finalDiffuse=mix(finalDiffuse*grain,${V3}(dot(finalDiffuse,${V3}(0.3,0.5,0.2)))*${V3}(1.12,1.08,0.98),sunned);finalAmbient*=grain;
-{${v3('felt')}=(1.0-hairy)*(1.0-sk)*(1.0-wet)*exp(-dot(surfaceAlbedo,${V3}(14.0)))*${V3}(0.018,0.0165,0.015)/max(surfaceAlbedo,${V3}(0.002));finalDiffuse+=finalDiffuse*felt;finalAmbient+=finalAmbient*felt;}
+{${v3('felt')}=(1.0-hairy)*(1.0-sk)*(1.0-wet)*exp(-dot(surfaceAlbedo,${V3}(14.0)))*${V3}(0.036,0.033,0.030)/max(surfaceAlbedo,${V3}(0.002));finalDiffuse+=finalDiffuse*felt;finalAmbient+=finalAmbient*felt;}
 // Blood near the surface here and there, a scatter of freckles, and the odd coarser patch: nobody is one colour.
 {${f('flush')}=sin(q.x*0.047+sin(q.y*0.033)*2.3)*sin(q.y*0.053+sin(q.x*0.041)*1.9);${f('coarse')}=sin(q.x*0.21+sin(q.y*0.17)*2.1)*sin(q.y*0.19+sin(q.x*0.13)*2.4);
 ${v2('cell')}=floor(q*0.16);${v2('seed')}=fract(sin(${w ? 'vec2f' : 'vec2'}(dot(cell,${w ? 'vec2f' : 'vec2'}(12.9898,78.233)),dot(cell,${w ? 'vec2f' : 'vec2'}(39.346,11.135))))*43758.5453);
@@ -491,6 +491,7 @@ function gripRest(g, kind) {
 /** Somebody the camera has all but walked into: drawn, they would fill the view with the inside of a hat. */
 export const inLens = (m, c) => Math.hypot(m[12] - c.x, m[14] - c.z) < 0.6 && c.y > m[13] - 0.2 && c.y < m[13] + 2.1;
 const CLOSE = 14; // close-up bodies on screen at once
+const OWN_SHADOW = 4.5; // metres; nearer than this the shadow is cast by every last hair
 const NEAR = 12, FADE = 0.22;
 const gazeM = new Matrix(), gazeP = new Vector3(), tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
 
@@ -508,14 +509,14 @@ export class Crowd {
     const [p, vat] = this._lookup(name);
     const base = p.container.rootNodes[0]; base.computeWorldMatrix(true);
     const fix = base.getWorldMatrix().clone(), unfix = Matrix.Invert(fix);
-    const lods = [0, 1].map((k) => {
+    const lods = [0, 1, 0, 1].map((k, i) => { // full, simple; full but casting no shadow, and the simple body that casts it instead
       const src = p.container.meshes.find((m) => m.name.startsWith(`lod${k}`));
-      const m = src.clone(`crowd_${name}_${k}`, null, true); m.makeGeometryUnique();
+      const m = src.clone(`crowd_${name}_${i}`, null, true); m.makeGeometryUnique();
       if (!this.scene.meshes.includes(m)) this.scene.addMesh(m);
       m.parent = null; m.rotationQuaternion = new Quaternion(); m.position.setAll(0); m.scaling.setAll(1);
       fix.decompose(m.scaling, m.rotationQuaternion, m.position);
       m.material = p.material; m.isPickable = false; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; m.metadata = { noMerge: true, crowd: true };
-      m.bakedVertexAnimationManager = vat.mgr;
+      m.bakedVertexAnimationManager = vat.mgr; if (i === 3) m.layerMask = 0; // no camera sees it; shadow maps, which go by a list, do
       const l = { mesh: m, cap: 0, n: 0 }; this._grow(l, 24); m.thinInstanceCount = 0; m.setEnabled(false);
       return l;
     });
@@ -585,6 +586,12 @@ export class Crowd {
     return a;
   }
 
+  _put(l, a, w, near) {
+    if (l.n >= l.cap) this._grow(l, l.cap * 2);
+    const o = l.n * 4; w.copyToArray(l.mats, l.n * 16); l.anim[o] = a.frame; l.anim[o + 1] = Math.floor(a.from) + (near ? a.face.packGaze() : 0); l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = near ? a.face.pack() : 0;
+    l.dyes[o] = a.dye.r; l.dyes[o + 1] = a.dye.g; l.dyes[o + 2] = a.dye.b; l.dyes[o + 3] = a.kin; l.n++;
+  }
+
   /** Fill instance buffers for whoever can be seen (or can cast a shadow into view). */
   render(camera, range = 170) {
     for (const g of this.groups.values()) for (const l of g.lods) l.n = 0;
@@ -595,19 +602,16 @@ export class Crowd {
       const w = a._matrix(tmpM), m = w.m, d = Math.hypot(m[12] - c.x, m[13] - c.y, m[14] - c.z); a.distance = d;
       if (d > range || inLens(m, c)) continue;
       if (d > 22) { tmpP.set(m[12], m[13] + 1, m[14]); if (this.planes.some((p) => p.dotCoordinate(tmpP) < -2.2)) continue; }
-      const g = a.group, l = g.lods[d < this.near && g.close ? 0 : 1];
-      if (l.n >= l.cap) this._grow(l, l.cap * 2);
-      g.fix.multiplyToRef(w, w).multiplyToRef(g.unfix, w); w.copyToArray(l.mats, l.n * 16);
-      const o = l.n * 4, near = l === g.lods[0]; if (near) this._gaze(a, c); l.anim[o] = a.frame; l.anim[o + 1] = Math.floor(a.from) + (near ? a.face.packGaze() : 0); l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = l === g.lods[0] ? a.face.pack() : 0;
-      l.dyes[o] = a.dye.r; l.dyes[o + 1] = a.dye.g; l.dyes[o + 2] = a.dye.b; l.dyes[o + 3] = a.kin;
-      l.n++; drawn++;
+      const g = a.group, near = d < this.near && g.close, stand = near && d > OWN_SHADOW; if (near) this._gaze(a, c);
+      g.fix.multiplyToRef(w, w).multiplyToRef(g.unfix, w); drawn++;
+      this._put(g.lods[near ? (stand ? 2 : 0) : 1], a, w, near); if (stand) this._put(g.lods[3], a, w, false);
     }
     for (const g of this.groups.values()) for (const { mesh, n } of g.lods) {
       if (mesh.isEnabled() !== n > 0) mesh.setEnabled(n > 0);
       mesh.thinInstanceCount = n;
       if (n) for (const k of ['matrix', 'bakedVertexAnimationSettingsInstanced', 'color']) mesh.thinInstanceBufferUpdated(k);
     }
-    this.stats.drawn = drawn; this.stats.close = 0; for (const g of this.groups.values()) this.stats.close += g.lods[0].n; this._budget(this.stats.close);
+    this.stats.drawn = drawn; this.stats.close = 0; for (const g of this.groups.values()) this.stats.close += g.lods[0].n + g.lods[2].n; this._budget(this.stats.close);
   }
 
   /** Where the eyes go. People look at whoever is by them: the captain, who stands where `eye` is or just before it. */
@@ -619,7 +623,7 @@ export class Crowd {
     a.face.look(dt, x, y, a.state === 'talk');
   }
 
-  casters() { const out = []; for (const g of this.groups.values()) for (const l of g.lods) if (l.n) out.push(l.mesh); return out; }
+  casters() { const out = []; for (const g of this.groups.values()) out.push(g.lods[0].mesh, g.lods[1].mesh, g.lods[3].mesh); return out; }  // all of them, at work or not: the list is only refreshed now and then
 
   dispose() { for (const a of [...this.actors]) a.dispose(); for (const g of this.groups.values()) for (const l of g.lods) l.mesh.dispose(false, false); this.groups.clear(); }
 }

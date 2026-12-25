@@ -178,6 +178,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Talking hands and skin | ✅ | Five solved gestures (showing the way, a shrug, reckoning on the palm, hand on hip, hand to chin) join the stock talking clip, with the head turning to suit; townsfolk and hosts chain them, and anyone holding something keeps still. Skin has pores, uneven colour and shine, and freckles on some; hair edges lie on the brow and lose most of their dark line. |
 | Living eyes | ✅ | Eyes turn in their sockets: people within seven metres meet the viewer's eye, look away for a moment and glance about, and the lid follows the eye down. Iris, pupil and rim are drawn in the shader, brown, hazel, blue, green or grey by person. |
 | Combed hair | ✅ | The shader splits each loose lock into four strands with their own length and shade, so close-up hair is fine rather than chunky. Resting faces are milder, and nobody walks into a conversation the captain is having. |
+| Grounded crowds | ✅ | The sharp shadow layer reaches 25 m instead of 14 and its offset is smaller, so people across a square no longer float. Beyond 4.5 m a close-up body casts its shadow with the simple mesh. Hair paint is evened out and black felt shows its shape. |
 
 ## §6.9 Final gate
 

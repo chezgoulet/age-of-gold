@@ -178,6 +178,15 @@ def edge(P, N, U, T, img, mr):
     acc, n = np.zeros((h * w, 3)), np.zeros(h * w); i = (uv[fringe][:, 1] % 1 * h).astype(int) * w + (uv[fringe][:, 0] % 1 * w).astype(int); new = c[fringe][:, :3] * (1 - k) + fair * k; i, new = i[dark], new[dark]; np.add.at(acc, i, new); np.add.at(n, i, 1); hit = n > 0; img.reshape(-1, 4)[hit, :3] = acc[hit] / n[hit, None]
 
 
+def even(P, U, T, img, mr):
+    """The paint on the hair is patchy, with seams and dark slits. Bring each spot most of the way to the usual colour of the hair about it; the locks laid on top bring back the variety."""
+    top = P[look(mr, U)[:, 0] > .9][:, 1].max(); T = T[P[T][..., 1].mean(1) > top - .4]; f, b = scatter(P, T, .0006, np.random.default_rng(8)); s, uv = np.einsum('ij,ijk->ik', b, P[T[f]]), np.einsum('ij,ijk->ik', b, U[T[f]]); c = look(img, uv)
+    hair = (np.abs(look(mr, uv)[:, 0] - .5) < .1) & (c[:, 3] > .42); s, uv, c = s[hair], uv[hair], c[hair][:, :3]
+    if len(s) < 5000: return
+    few = np.random.default_rng(9).choice(len(s), min(len(s), 3000), replace=False); near = c[few][cKDTree(s[few]).query(s, k=150, workers=-1)[1]]; lum = near.mean(2); usual = np.take_along_axis(near, np.argsort(lum, 1)[:, 75:100, None], 1).mean(1)
+    h, w = img.shape[:2]; i = (uv[:, 1] % 1 * h).astype(int) * w + (uv[:, 0] % 1 * w).astype(int); acc, n = np.zeros((h * w, 3)), np.zeros(h * w); np.add.at(acc, i, c * .3 + usual * .7); np.add.at(n, i, 1); hit = n > 0; img.reshape(-1, 4)[hit, :3] = acc[hit] / n[hit, None]
+
+
 def settle(P, N, U, T, img, mr, tag):
     """The hair is a shell that stops a few millimetres clear of the brow, and one sees its dark inside along the edge. Lay the edge down on the skin."""
     top = P[look(mr, U)[:, 0] > .9][:, 1].max(); T = T[(P[T][..., 1].mean(1) > top - .2) & (tag[T] != 1).all(1)]; k = look(mr, U[T].mean(1))[:, 0]; a = look(img, U[T].mean(1))[:, 3]; hair, skin = np.unique(T[np.abs(k - .5) < .1]), T[(k > .9) & (a > .42)]
@@ -339,6 +348,8 @@ def main():
             if name in BLEMISH: skin = g.image(pbr['baseColorTexture']); data['POSITION'], data['NORMAL'] = mirror(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, mr, BLEMISH[name], dice); g.paint(pbr['baseColorTexture'], skin)
             l1 = next(m for m in g.j['meshes'] if m['name'].startswith('lod1'))['primitives'][0]; U1, T1 = g.get(l1['attributes']['TEXCOORD_0']), g.get(l1['indices']).reshape(-1, 3).astype(int); U2, T2 = np.concatenate([U1, data['TEXCOORD_0']]), np.concatenate([T1, tri + len(U1)])
             kinds = np.array([0, .25, .5, .75, 1.]); three = np.stack([look(mr, U2[T2].mean(1) * .5 + U2[T2][:, k] * .5)[:, 0] for k in range(3)] + [look(mr, U2[T2].mean(1))[:, 0]] * 2, 1); kind = kinds[np.abs(np.median(three, 1)[:, None] - kinds).argmin(1)]
+            # Halfway from skin to hair reads as eye. Only the eyeballs are eyes; the rest of it is hair.
+            ball = balls(data['POSITION'], data['TEXCOORD_0'], tri, mr)[0]; ball = data['TEXCOORD_0'][tri[(np.abs(ball[tri]).sum(2) > 0).all(1)]].mean(1); kind[(kind == .75) & (cKDTree(ball).query(U2[T2].mean(1))[0] > .008)] = .5
             mr[..., 0] = chart(U2, T2, kind, mr.shape[0]); g.paint(pbr['metallicRoughnessTexture'], mr, 95); mesh['extras'] = {**mesh.get('extras', {}), 'finished': 1}
             if name in CLUBBED: # the queue goes up under the cap with the rest
                 P0, U0 = data['POSITION'], data['TEXCOORD_0']; mr = g.image(pbr['metallicRoughnessTexture']); skin = P0[look(mr, U0)[:, 0] > .9]; top = skin[:, 1].max(); behind = skin[skin[:, 1] > top - .16][:, 2].min() - .006
@@ -347,7 +358,7 @@ def main():
                 far4 = far.reshape(-1, 4); T1 = g.get(next(m for m in g.j['meshes'] if m['name'].startswith('lod1'))['primitives'][0]['indices']).reshape(-1, 3).astype(int)
                 for P_, U_, T_, t_ in ((P0, U0, tri, tag), (P1, U1, T1, far4[:, 3])):
                     q = T_[(np.abs(look(mr, U_[T_].mean(1))[:, 0] - .5) < .1) & (P_[T_][..., 2].min(1) < behind)].ravel(); t_[q[t_[q] == 0]] = 2
-            skin = g.image(pbr['baseColorTexture']); data['POSITION'] = settle(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture']), tag).astype('f4'); bleed(data['POSITION'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture'])); edge(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture'])); g.paint(pbr['baseColorTexture'], skin)
+            skin = g.image(pbr['baseColorTexture']); data['POSITION'] = settle(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture']), tag).astype('f4'); bleed(data['POSITION'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture'])); edge(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture'])); even(data['POSITION'], data['TEXCOORD_0'], tri, skin, g.image(pbr['metallicRoughnessTexture'])); g.paint(pbr['baseColorTexture'], skin)
             got = grow(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, g.image(pbr['baseColorTexture']), g.image(pbr['metallicRoughnessTexture']), tag, COMB[name], np.random.default_rng(len(name) * 977 + n0)) if name in COMB else None
             combed = len(got[0]) if got else 0; skin = g.image(pbr['baseColorTexture']); mr = g.image(pbr['metallicRoughnessTexture']); hairs = None if name == 'captain' else brows(data['POSITION'], data['NORMAL'], data['TEXCOORD_0'], tri, skin, mr, tag, dice)
             if hairs: got = tuple(np.concatenate([a, b + (len(got[0]) if i == 3 else 0)]) for i, (a, b) in enumerate(zip(got, hairs))) if got else hairs; print(name, 'brow hairs', len(hairs[0]) // 8)
