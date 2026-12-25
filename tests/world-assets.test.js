@@ -21,6 +21,7 @@ describe('built world assets', () => {
       const g = json(path.join(ROOT, 'people', `${name}.glb`));
       const own = g.nodes.filter((n) => /^hem_[lr]$/.test(n.name)).length; expect(own, name).toBe(['maid', 'market', 'goodwife', 'lady', 'daughter', 'islander', 'girl', 'friar'].includes(name) ? 2 : 0); // gowns hang from joints of their own
       expect(g.skins[0].joints.length, name).toBe(65 + own);
+      expect(g.meshes.find((m) => m.name.startsWith('lod0')).extras.eased, `${name} has had the scowl taken off (tools/build-world-brows.py)`).toBe(1);
       expect(g.meshes.map((m) => m.name), name).toEqual(['lod0', 'lod1']);
       expect(info.height, name).toBeGreaterThan(1.2); expect(info.height, name).toBeLessThan(2.05);
     }

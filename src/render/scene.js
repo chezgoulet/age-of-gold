@@ -7,6 +7,12 @@ import {
   ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves,
 } from '@babylonjs/core';
 
+/** New materials, about to be drawn: light them for six lamps, let them speak up again, and refresh whatever wears them in one pass. */
+export function introduce(scene, fresh) {
+  const set = new Set(fresh); for (const m of set) { if (m.maxSimultaneousLights === 4) m.maxSimultaneousLights = 6; m._blockDirtyMechanism = false; }
+  for (const mesh of scene.meshes) if (mesh.material && (set.has(mesh.material) || mesh.material.subMaterials)) for (const sub of mesh.subMeshes || []) for (const w of sub._drawWrappers || []) w?.defines?.markAllAsDirty?.();
+}
+
 /** Meshes worth the engine's attention this frame: all that are enabled, and `warm` of the rest by rotation. */
 export function candidates(scene, warm = 24) {
   const live = { data: [], length: 0 }; let next = 0;
@@ -171,8 +177,9 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   scene.onNewParticleSystemAddedObservable?.add((p) => { p.renderingGroupId = 1; });
   // Sun, sky and four lamps. The engine's own notice of a new material comes a tick late, after it may have been
   // drawn: it would compile for four lights and again for six, a fifth of a second each time.
-  const fresh = [], enrol = scene.addMaterial; scene.addMaterial = function (m) { enrol.call(this, m); fresh.push(m); };
-  scene.onBeforeRenderObservable.add(() => { while (fresh.length) { const m = fresh.pop(); if (m.maxSimultaneousLights === 4) m.maxSimultaneousLights = 6; } });
+  const fresh = [], enrol = scene.addMaterial; scene.addMaterial = function (m) { enrol.call(this, m); m._blockDirtyMechanism = true; fresh.push(m); };
+  scene.onBeforeRenderObservable.add(() => { if (fresh.length) introduce(scene, fresh.splice(0)); });
+  // (Every setting of a new material would send the engine round all six thousand meshes to tell them. It keeps quiet until drawn, then tells them once.)
   // A town holds six thousand meshes with some seven hundred showing. The engine would ask every one whether it is ready
   // before asking whether it is on, so it is given the ones that are on, and a few of the others in turn to keep them warm.
   scene.getActiveMeshCandidates = candidates(scene);

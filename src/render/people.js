@@ -520,6 +520,9 @@ const OWN_SHADOW = 4.5; // metres; nearer than this the shadow is cast by every 
 const NEAR = 12, FADE = 0.22;
 const gazeM = new Matrix(), gazeP = new Vector3(), tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
 
+/** The crowd's poses come out of a texture, so the engine need not work out its bones afresh each frame: once, for the shader's sake, will do. */
+export function settle(skeleton) { if (skeleton && !skeleton.settled) { skeleton.prepare(true); skeleton.settled = true; skeleton.prepare = () => {}; } }
+
 export class Crowd {
   constructor(scene) { this.scene = scene; this.groups = new Map(); this.actors = new Set(); this.planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0)); this.stats = { drawn: 0 }; }
 
@@ -536,7 +539,7 @@ export class Crowd {
     const fix = base.getWorldMatrix().clone(), unfix = Matrix.Invert(fix);
     const lods = [0, 1, 0, 1].map((k, i) => { // full, simple; full but casting no shadow, and the simple body that casts it instead
       const src = p.container.meshes.find((m) => m.name.startsWith(`lod${k}`));
-      const m = src.clone(`crowd_${name}_${i}`, null, true); m.makeGeometryUnique();
+      settle(src.skeleton); const m = src.clone(`crowd_${name}_${i}`, null, true); m.makeGeometryUnique();
       if (!this.scene.meshes.includes(m)) this.scene.addMesh(m);
       m.parent = null; m.rotationQuaternion = new Quaternion(); m.position.setAll(0); m.scaling.setAll(1);
       fix.decompose(m.scaling, m.rotationQuaternion, m.position);
