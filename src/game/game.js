@@ -26,7 +26,8 @@ import { armHoles } from '../render/architecture.js';
 import { buildPortVisuals, distantIslandSteps, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, prewarmCharacters } from '../render/character.js';
-import { loadTerrainTextures, rawHeight } from '../render/terrain.js';
+import { loadTerrainTextures, groundAt } from '../render/terrain.js';
+import { Mainland } from '../render/mainland.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
 import { loadPeople } from '../render/people.js';
@@ -67,7 +68,7 @@ import { Settings } from '../core/settings.js';
 import { SaveManager, migrate } from '../core/save.js';
 import { RNG, clamp, fmt } from '../core/rng.js';
 import { World } from '../sim/world.js';
-import { portPosition, islandReach, toOpenWater } from '../sim/geography.js';
+import { portPosition, islandReach, toOpenWater, landDistance, isIsle, roadstead } from '../sim/geography.js';
 import { PLAYER, WORLD, TIME, SHIP, CREW, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
 import { GOOD_BY_ID,
   SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS,
@@ -379,7 +380,7 @@ export class Game {
     this.portVisuals.clear();
     // Dispose old scene content except ocean/sky.
     this.shipHands?.clear(); this.consorts.clear(); for (const key of [...this.aiVisuals.keys()]) { this.aiVisuals.get(key).dispose?.(); this.aiVisuals.delete(key); }
-    this.stopRaising(); for (const key of [...this.islandVisuals.keys()]) { this.islandVisuals.get(key).dispose(); this.islandVisuals.delete(key); }
+    this.mainland?.dispose(); this.mainland = null; this.stopRaising(); for (const key of [...this.islandVisuals.keys()]) { this.islandVisuals.get(key).dispose(); this.islandVisuals.delete(key); }
     if (this.portVisual) { this.portVisual.dispose(); this.portVisual = null; }
     if (this.playerVisual) { this.playerVisual.dispose(); this.playerVisual = null; }
     if (this.playerChar) { this.playerChar.dispose(); this.playerChar = null; }
@@ -395,7 +396,7 @@ export class Game {
     const layout = this.layoutFor(portId);
     const pos = portPosition(port);
     // Lying off the harbour mouth, bows to the open sea.
-    const dist = layout.islandRadius * 0.8 + 70 * offshore;
+    const dist = isIsle(portId) ? layout.islandRadius * 0.8 + 70 * offshore : 195;
     this.body = new ShipBody({ x: pos.x + 26, z: pos.z + dist, heading: 0.35, classId: this.world.ship.classId, ocean: this.ocean });
     this.world.playerPos = { x: this.body.x, z: this.body.z };
     this.world.playerHeading = this.body.heading;
@@ -905,12 +906,13 @@ export class Game {
   /** Behind a ballroom's walls the sea and the town are neither drawn, lit nor added to. */
   shutOut(on) {
     for (const v of [...this.islandVisuals.values(), ...this.aiVisuals.values(), this.portVisual]) v?.root.setEnabled(!on);
-    this.playerVisual?.root.setEnabled(!on); if (!on) this.setAllDistantIslandsVisible(false);
+    this.mainland?.show(!on); this.playerVisual?.root.setEnabled(!on); if (!on) this.setAllDistantIslandsVisible(false);
   }
 
   ensureIslandVisuals() {
     if (this.danceScene) return;
-    const pos = this.world.playerPos;
+    const pos = this.world.playerPos; if (!pos) return;
+    (this.mainland ||= new Mainland(this.scene, this.renderer.quality)).update(pos.x, pos.z, { hurry: !!this.crossing });
     const active = new Set(), due = [];
     for (const port of Object.values(this.world.ports)) {
       const pp = portPosition(port);
@@ -938,7 +940,7 @@ export class Game {
         this.islandVisuals.set(id, s.value); this._raising = null;
       }
     }
-    this._islandsDue = due.length - (due.length && !this._raising ? 1 : 0);
+    this._islandsDue = due.length - (due.length && !this._raising ? 1 : 0) + this.mainland.due;
     for (const [id, vis] of this.islandVisuals) {
       if (!active.has(id)) { vis.dispose(); this.islandVisuals.delete(id); }
     }
@@ -949,9 +951,9 @@ export class Game {
     if (!this.world.playerPos) this.world.playerPos = { x: this.body.x, z: this.body.z }; // a save fresh off the shelf
     const frame = () => new Promise((r) => requestAnimationFrame(r)), was = this.crossing; this.crossing = this.crossing || 'dark'; this._loading = true;
     try {
-      if (this.mode === 'sail') for (let i = 0; i < 40; i++) { this.ensureIslandVisuals(); if (!this._islandsDue) break; await frame(); }
+      if (this.mode === 'sail') for (let i = 0; i < 120; i++) { this.ensureIslandVisuals(); if (!this._islandsDue) break; await frame(); }
       await frame(); const seen = new Set(), jobs = []; // new materials learn their light count as a frame begins
-      for (const v of this.islandVisuals.values()) for (const m of v.root.getChildMeshes()) {
+      for (const v of [...this.islandVisuals.values(), ...(this.mainland?.tiles.values() || [])]) for (const m of v.root.getChildMeshes()) {
         const key = m.material?.name.replace(/^terrain_.*/, 'terrain'); if (!key || seen.has(key)) continue; seen.add(key);
         jobs.push(m.material.forceCompilationAsync(m, { useInstances: !!m.hasThinInstances }).catch(() => {})); await frame();
       }
@@ -965,20 +967,8 @@ export class Game {
 
   // The sea samples real terrain depth for colour, surf and calm water.
   bindBathymetry() {
-    const near = [];
-    let cx = 1e9, cz = 1e9;
-    this.ocean.setBathymetry((x, z) => {
-      if (Math.hypot(x - cx, z - cz) > 60) {
-        cx = x; cz = z; near.length = 0;
-        for (const port of Object.values(this.world.ports)) {
-          const p = portPosition(port), t = this.layoutFor(port.id).terra;
-          if (Math.hypot(p.x - x, p.z - z) < t.islandRadius * 1.4 + 70) near.push({ p, t, r: t.islandRadius * 1.4 });
-        }
-      }
-      let d = null;
-      for (const n of near) if (Math.hypot(n.p.x - x, n.p.z - z) < n.r) { const v = -rawHeight(n.t, x - n.p.x, z - n.p.z); if (d == null || v < d) d = v; }
-      return d;
-    }, (x, z, reach) => this.rocksNear(x, z, reach));
+    const terra = (id) => this.layoutFor(id).terra;
+    this.ocean.setBathymetry((x, z) => (landDistance(x, z) < -420 ? null : -groundAt(x, z, terra)), (x, z, reach) => this.rocksNear(x, z, reach));
   }
 
   /** Rocks standing in the sea within reach, in world places. */
@@ -1018,42 +1008,27 @@ export class Game {
   }
 
   /** Is there less water here than a hull of this draught needs? */
-  shoals(x, z, draught) {
-    for (const port of Object.values(this.world.ports)) {
-      const p = portPosition(port), dx = x - p.x, dz = z - p.z; if (Math.abs(dx) > 900 || Math.abs(dz) > 900) continue;
-      const layout = this.layoutFor(port.id); if (Math.hypot(dx, dz) < layout.islandRadius * 1.3 && -rawHeight(layout.terra, dx, dz) < draught) return true;
-    }
-    return false;
-  }
+  shoals(x, z, draught) { return landDistance(x, z) > -420 && -groundAt(x, z, (id) => this.layoutFor(id).terra) < draught; }
 
   collideWithIslands() {
-    if (!this.world?.playerPos) return;
-    for (const port of Object.values(this.world.ports)) {
-      const pp = portPosition(port);
-      const layout = this.layoutFor(port.id);
-      const dx = this.body.x - pp.x, dz = this.body.z - pp.z;
-      if (Math.hypot(dx, dz) > layout.islandRadius * 1.3) continue;
-      // Ground on the real seabed: a ship's draught scales with her length.
-      const draught = 1 + this.body.cls.length * 0.035;
-      const depth = (x, z) => -rawHeight(layout.terra, x, z);
-      const reach = this.body.cls.length * 0.32, sx = Math.sin(this.body.heading) * reach, sz = Math.cos(this.body.heading) * reach;
-      let push = null;
-      for (const k of [1, 0, -1]) {
-        const x = dx + sx * k, z = dz + sz * k;
-        if (depth(x, z) >= draught) continue;
-        const gx = depth(x + 6, z) - depth(x - 6, z), gz = depth(x, z + 6) - depth(x, z - 6), gl = Math.hypot(gx, gz);
-        push = gl > 0.02 ? { x: gx / gl, z: gz / gl } : { x: dx / (Math.hypot(dx, dz) || 1), z: dz / (Math.hypot(dx, dz) || 1) };
-        break;
-      }
-      if (!push) continue;
-      this.body.x += push.x * 1.6; this.body.z += push.z * 1.6;
-      if (this.body.speed > 5) {
-        this.damagePlayer(Math.min(12, this.body.speed * 0.5), 'reef');
-        this.audio.sfx('hit');
-        this.ui.toast('She strikes the shoal!', 'bad', 3000);
-      }
-      this.body.speed = Math.min(this.body.speed, 1);
+    if (!this.world?.playerPos || landDistance(this.body.x, this.body.z) < -300) return;
+    // Ground on the real seabed: a ship's draught scales with her length.
+    const terra = (id) => this.layoutFor(id).terra, depth = (x, z) => -groundAt(x, z, terra), b = this.body, draught = 1 + b.cls.length * 0.035;
+    const reach = b.cls.length * 0.32, sx = Math.sin(b.heading) * reach, sz = Math.cos(b.heading) * reach; let push = null;
+    for (const k of [1, 0, -1]) {
+      const x = b.x + sx * k, z = b.z + sz * k; if (depth(x, z) >= draught) continue;
+      let gx = depth(x + 6, z) - depth(x - 6, z), gz = depth(x, z + 6) - depth(x, z - 6), gl = Math.hypot(gx, gz);
+      if (gl < 0.02) { gx = landDistance(x - 40, z) - landDistance(x + 40, z); gz = landDistance(x, z - 40) - landDistance(x, z + 40); gl = Math.hypot(gx, gz) || 1; } // flat ground: whichever way the sea lies
+      push = { x: gx / gl, z: gz / gl }; break;
     }
+    if (!push) return;
+    b.x += push.x * 1.6; b.z += push.z * 1.6;
+    if (b.speed > 5) {
+      this.damagePlayer(Math.min(12, b.speed * 0.5), 'reef');
+      this.audio.sfx('hit');
+      this.ui.toast('She strikes the shoal!', 'bad', 3000);
+    }
+    b.speed = Math.min(b.speed, 1);
   }
 
   damagePlayer(amount, reason) {
@@ -1626,7 +1601,7 @@ export class Game {
     const layout = this.layoutFor(port.id);
     const pp = portPosition(port);
     this.body.x = pp.x + 24;
-    this.body.z = pp.z + layout.islandRadius * 0.72;
+    this.body.z = pp.z + (isIsle(port.id) ? layout.islandRadius * 0.72 : 190);
     this.body.heading = 0.2;
     this.body.speed = 4;
     if (this.playerVisual) { this.playerVisual.root.setEnabled(true); }
@@ -4448,8 +4423,7 @@ export class Game {
     }
     const layout = this.layoutFor(portId);
     const pp = portPosition(port);
-    this.body.x = pp.x + 60;
-    this.body.z = pp.z + layout.islandRadius * 1.25;
+    { const r = roadstead(port); this.body.x = r.x; this.body.z = r.z; }
     this.body.heading = Math.PI * 1.04;
     this.body.speed = 2;
     this.world.playerPos = { x: this.body.x, z: this.body.z };

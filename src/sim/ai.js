@@ -5,7 +5,7 @@
 import { clamp } from '../core/rng.js';
 import { AI, NATIONS } from './config.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
-import { portPosition, islandReach, avoidIslands, toOpenWater } from './geography.js';
+import { portPosition, islandReach, avoidIslands, toOpenWater, projectLonLat } from './geography.js';
 import { factionsAtWar } from './politics.js';
 import { rigFactor } from './combat.js';
 import { shunned, stationSquadrons } from './standing.js';
@@ -328,7 +328,7 @@ export class AIDirector {
 
 // Public helpers used by quests, governors and the world map.
 export function spawnEncounter(world, { kind = 'merchant', nation = 'Spain', distance = 260, bearing = null } = {}) {
-  const pos = world.playerPos || { x: 5000, z: 3400 };
+  const pos = world.playerPos || { ...projectLonLat(-75, 15) };
   const angle = bearing ?? world.rng.float(0, Math.PI * 2);
   const { x, z } = toOpenWater({ x: pos.x + Math.cos(angle) * distance, z: pos.z + Math.sin(angle) * distance });
   return world.ai.spawnShip({ kind, nation, x, z });

@@ -117,7 +117,7 @@ export const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'so
 export function directions(at) {
   let best = null, bd = Infinity; for (const p of PORTS) { const q = portPosition(p), d = Math.hypot(at.x - q.x, at.z - q.z); if (d < bd) { bd = d; best = { p, q }; } }
   const a = Math.atan2(at.x - best.q.x, at.z - best.q.z), point = POINTS[Math.round(a / (Math.PI / 4) + 8) % 8];
-  return { port: best.p.id, point, distance: bd, text: `${point} of ${best.p.name}, ${bd < 560 ? 'close under the land' : bd < 700 ? 'an hour off the beach' : 'well out to sea'}` };
+  return { port: best.p.id, point, distance: bd, text: `${point} of ${best.p.name}, ${bd < 850 ? 'close under the land' : bd < 1300 ? 'an hour off the beach' : 'well out to sea'}` };
 }
 export const hoardDirections = (t) => directions(treasureWorldPos(t));
 export const cityDirections = (c) => directions(cityWorldPos(c));

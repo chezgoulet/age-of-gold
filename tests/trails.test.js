@@ -43,7 +43,7 @@ describe('buried money', () => {
     const w = fresh(); visit(w, 'tortuga'); const r = buyChart(w, 'tortuga'); expect(r.ok).toBe(true); expect(r.price).toBeLessThan(r.treasure.gold * 0.3);
     expect(knownMaps(w)[0].treasure.id).toBe(r.treasure.id); expect(chartForSale(w, 'tortuga')).toBe(null); w.time.year++; expect(chartForSale(w, 'tortuga').treasure.id).not.toBe(r.treasure.id);
   });
-  it('lies where the clue says it does', () => { for (const t of TREASURES) { const d = hoardDirections(t); expect(d.port).toBe(t.nearPort); expect(t.clue).toContain(PORTS.find((p) => p.id === d.port).name); expect(d.distance).toBeLessThan(700); } expect(directions({ x: 0, z: 0 }).text).toMatch(/west/); });
+  it('lies where the clue says it does', () => { for (const t of TREASURES) { const d = hoardDirections(t); expect(d.port).toBe(t.nearPort); expect(t.clue).toContain(PORTS.find((p) => p.id === d.port).name); expect(d.distance).toBeLessThan(1300); } expect(directions({ x: 0, z: 0 }).text).toMatch(/west/); });
   it('comes up to a good eye much sooner than to a wild one', () => {
     const dig = (when) => { const d = new DigState({ depth: 2 }); let t = 0; while (d.status === 'digging' && t < 600) { d.update(1 / 30); t += 1 / 30; if (when(d, t)) d.strike(); } return [t, d.strikes]; };
     let next = 0; const eye = dig((d) => Math.abs(d.swing) < 0.2), wild = dig((d, t) => t >= next && (next = t + 0.31)); expect(eye[1]).toBeLessThan(10); expect(wild[1]).toBeGreaterThan(eye[1] * 1.5); expect(wild[0]).toBeLessThan(300);
