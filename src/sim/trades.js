@@ -2,8 +2,12 @@
 // north-east in winter, and round to the south of east in summer. So west is
 // easy and east is work, and a prize is chased from windward. Fronts turn it.
 import { fairFor, teachingWind } from './firstvoyage.js';
+import { pointOfSail } from './seafight.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), DEG = Math.PI / 180;
+const beating = 0.68 * Math.cos(52 * DEG);
+/** How long the way feels: metres, and more than twice as many of them when they lie to windward and have to be tacked for. */
+export function haul(from, to, wind) { const h = Math.atan2(to.x - from.x, to.z - from.z), d = Math.hypot(to.x - from.x, to.z - from.z), p = pointOfSail(h, wind); return d / (p.deg < 50 ? beating : p.efficiency); }
 /** Where the trade blows from on a day of the year, as a bearing: 66 degrees in January, 100 in July. */
 export const seasonWind = (day) => (83 - 17 * Math.cos((day - 15) / 360 * Math.PI * 2)) * DEG;
 /** Where it wants to blow from now, with its slow wandering of thirty degrees or so either way. */

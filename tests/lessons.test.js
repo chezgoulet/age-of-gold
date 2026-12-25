@@ -2,11 +2,12 @@ import { askAfter } from '../src/sim/kin.js';
 import { questMarkers } from '../src/sim/quests.js';
 import { describe, it, expect } from 'vitest';
 import { World } from '../src/sim/world.js';
-import { Lessons, STEPS, TIPS, lessonsHTML } from '../src/game/lessons.js';
+import { Lessons, STEPS, TIPS, lessonsHTML, beat } from '../src/game/lessons.js';
 import { planVoyage, firstHarbour, firstStanding, spawnRogue, sheltered, neighbours, SHELTER_DAYS, LINGER } from '../src/sim/firstvoyage.js';
 import { trade, quoteFor } from '../src/sim/economy.js';
 import { hireCrew } from '../src/sim/crew.js';
-import { portPosition } from '../src/sim/geography.js';
+import { portPosition, landDistance } from '../src/sim/geography.js';
+import { pointOfSail } from '../src/sim/seafight.js';
 import ERAS from '../src/data/eras.json';
 
 const eras = Object.values(ERAS.eras || ERAS).filter((e) => e && e.id);
@@ -70,4 +71,13 @@ describe('the Magpie', () => {
     const w = start(), at = portPosition(w.ports[w.homePort]); w.playerPos = { x: at.x, z: at.z + 700 }; const e = spawnRogue(w, w.playerPos); w.ai.think?.(e); w.ai.decide?.(e);
     const d0 = Math.hypot(e.x - w.playerPos.x, e.z - w.playerPos.z); for (let i = 0; i < 160; i++) w.advance(0.25); expect(e.ai.mode).toBe('hunt'); expect(Math.hypot(e.x - w.playerPos.x, e.z - w.playerPos.z)).toBeLessThan(d0 * 0.7);
   });
+});
+
+describe('a mark to windward', () => {
+  it('leads the tacks, and gets there a good deal sooner than pointing at it', () => {
+    const sail = (tacking) => { const g = { body: { x: 7600, z: 1500, heading: 0 }, world: { weather: { windDir: 1.4 }, _simClock: 0 } }, m = { x: 7600 + Math.sin(1.4) * 900, z: 1500 + Math.cos(1.4) * 900, label: 'There' }; let legs = 0, was = 0, s = 0;
+      for (; s < 1500 && Math.hypot(m.x - g.body.x, m.z - g.body.z) > 150; s++) { const q = tacking ? beat(g, m) : m; if (q.tack && q.tack !== was) { legs++; was = q.tack; } const b = g.body; b.heading = Math.atan2(q.x - b.x, q.z - b.z); const v = 11 * pointOfSail(b.heading, 1.4).efficiency; b.x += Math.sin(b.heading) * v; b.z += Math.cos(b.heading) * v; g.world._simClock++; } return { s, legs }; };
+    const a = sail(true), b = sail(false); expect(landDistance(7600 + Math.sin(1.4) * 900, 1500 + Math.cos(1.4) * 900)).toBeLessThan(-100); expect(a.legs).toBeGreaterThan(2); expect(a.s).toBeLessThan(320); expect(b.s).toBeGreaterThan(a.s * 3);
+  });
+  it('is left alone when it can be laid', () => { const g = { body: { x: 8000, z: 1500, heading: 0 }, world: { weather: { windDir: 1.4 }, _simClock: 0 } }, m = { x: 7000, z: 1500 }; expect(beat(g, m)).toBe(m); });
 });

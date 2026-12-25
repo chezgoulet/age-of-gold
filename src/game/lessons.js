@@ -15,8 +15,18 @@ const goodName = (id) => (GOODS.find((g) => g.id === id)?.name || id).toLowerCas
 const portName = (g, id) => g.world.ports[id]?.name || '';
 const towards = (g, id) => { const p = portPosition(g.world.ports[id]); return WINDS[((Math.round(Math.atan2(p.x - g.body.x, p.z - g.body.z) / (Math.PI / 4)) % 8) + 8) % 8]; };
 const harbour = (g, id) => { const p = g.world.ports[id], at = portPosition(p); return { x: at.x, y: 26, z: at.z, label: p.name }; };
+const LEG = 45, POINT = 0.92; // seconds on a tack, and how near the wind she still goes well
+/** A mark that lies to windward is worked up to: a leg to one side of the wind, then a leg to the other, and never towards the land. */
+export function beat(g, m) {
+  const b = g.body, wind = g.world.weather.windDir, t = (g._beat ||= { side: 0, until: 0 }), now = g.world._simClock || 0, off = angle(Math.atan2(m.x - b.x, m.z - b.z) - wind), far = Math.hypot(m.x - b.x, m.z - b.z);
+  if (far < 110 || Math.abs(off) > (t.side ? POINT : 0.78)) { t.side = 0; return m; }
+  const ahead = (side, d) => ({ x: b.x + Math.sin(wind + side * POINT) * d, z: b.z + Math.cos(wind + side * POINT) * d }), open = (side) => { const p = ahead(side, 210); return clearCourse(b.x, b.z, p.x, p.z, 30); };
+  if (!t.side || now > t.until || !open(t.side)) { let side = t.side ? -t.side : Math.sign(angle((b.heading || 0) - wind)) || 1; if (!open(side)) side = -side; if (!open(side)) { t.side = 0; return m; } t.side = side; t.until = now + LEG; }
+  return { ...m, ...ahead(t.side, 260), y: 14, d: m.d ?? far, tack: t.side };
+}
 /** The way there by water: the harbour itself when it can be reached in a straight line, or else the next corner to turn. */
-const seaway = (g, id) => {
+const seaway = (g, id) => beat(g, course(g, id));
+const course = (g, id) => {
   const h = harbour(g, id), b = g.body, q = roadstead(g.world.ports[id]), d = Math.hypot(h.x - b.x, h.z - b.z); if (d < 420 || clearCourse(b.x, b.z, q.x, q.z)) return h;
   const v = avoidIslands(b.x, b.z, q.x, q.z, id); return { x: v.x, y: 12, z: v.z, label: h.label, d };
 };
@@ -48,6 +58,7 @@ const FIGHT = new Set(['guns', 'shatter', 'board', 'duel']);
 /** Said once, the first time it matters. */
 export const TIPS = [
   { id: 'irons', title: 'Sailing too near the wind', when: (g, s, dt) => { s.t = g.mode === 'sail' && g.body.sailState > 0 && Math.abs(g.body.speed) < 2 && !g.dockCandidate ? (s.t || 0) + dt : 0; return s.t > 7; }, how: () => 'No ship sails straight into the wind. Turn until the needle leaves the red, then work your way there in slants.' },
+  { id: 'beat', title: 'Working to windward', when: (g) => g.mode === 'sail' && !!g._beat?.side, how: () => 'The wind blows from where we want to go, so we go there in a zigzag: a leg to one side of it, then a leg to the other. Follow the mark, and turn when it turns.' },
   { id: 'guns', title: 'The guns', when: (g) => g.mode === 'battle', how: () => 'Show her your side. Hold down <kbd>Space</kbd> to lay the guns and let go when the marks turn gold. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> choose the shot. To break off, outrun her.' },
   { id: 'duel', title: 'Swords', when: (g) => g.mode === 'duel', how: () => 'Hold a direction to set your guard. <kbd>Space</kbd> strikes on that line, <kbd>H</kbd> parries it. <kbd>P</kbd> fires a pistol, <kbd>B</kbd> lands a kick, <kbd>N</kbd> makes a feint.' },
   { id: 'errand', title: 'Commissions', when: (g) => g.world.quests.active.length > 0 && !panel(g), how: () => 'A commission is marked on the chart. <kbd>L</kbd> opens your log, with the terms and the days left.' },

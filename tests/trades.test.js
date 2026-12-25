@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import { localErrand } from '../src/sim/quests.js';
 import { World } from '../src/sim/world.js';
-import { seasonWind, tradeWind, veerFor } from '../src/sim/trades.js';
+import { seasonWind, tradeWind, veerFor, haul } from '../src/sim/trades.js';
 import { planVoyage, firstHarbour, fairFor } from '../src/sim/firstvoyage.js';
-import { roadstead, avoidIslands } from '../src/sim/geography.js';
+import { roadstead, avoidIslands, portPosition } from '../src/sim/geography.js';
 import { pointOfSail } from '../src/sim/seafight.js';
 
 const deg = (a) => ((a * 180 / Math.PI) % 360 + 360) % 360;
@@ -21,4 +22,11 @@ describe('the trade wind', () => {
       let p = roadstead(w.ports[v.home]), len = 0, time = 0; const q = roadstead(w.ports[v.dest]); for (let i = 0; i < 40 && Math.hypot(q.x - p.x, q.z - p.z) > 40; i++) { const m = avoidIslands(p.x, p.z, q.x, q.z, v.dest), d = Math.hypot(m.x - p.x, m.z - p.z); if (d < 1) break; len += d; w.playerPos = { x: p.x, z: p.z }; time += d / Math.max(0.05, pointOfSail(Math.atan2(m.x - p.x, m.z - p.z), fairFor(w, 0)).efficiency); p = m; }
       expect(len / time, n).toBeGreaterThan(0.7); v.done = true; expect(fairFor(w, 1)).toBe(1); }
   });
+});
+
+describe('work for a new captain', () => {
+  it('is never a long beat to windward', () => {
+    for (const n of ['England', 'France', 'Spain', 'Netherlands']) for (const seed of [1, 2, 3, 4]) { const w = make(n, seed), id = firstHarbour(w, n).id, q = localErrand(w, id), way = haul(portPosition(w.ports[id]), portPosition(w.ports[q.dest]), seasonWind(1)); expect(way, `${n} ${id} ${q.dest}`).toBeLessThan(4200); expect(w.quests.available[0]).toBe(q); expect(localErrand(w, id)).toBe(q); }
+  });
+  it('counts a mile to windward as more than two', () => { expect(haul({ x: 0, z: 0 }, { x: 1000, z: 0 }, Math.PI / 2)).toBeGreaterThan(2000); expect(haul({ x: 0, z: 0 }, { x: -1000, z: 0 }, Math.PI / 2)).toBeLessThan(1300); });
 });
