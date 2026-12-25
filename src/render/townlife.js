@@ -360,7 +360,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     /** Ground taken by a performance: people walk round it until it is given back (null). */
     keepOff(ring) { ctx.ring = ring; if (ring) for (const a of agents) if (a.mode === 'walk' && !a.cast && !a.posts && a.spot && !inRing(a.spot) && a.path?.length) a.path = nav.path(a, a.spot, ring) || a.path; },
     /** Heads under cover, out in it and indoors, for tests and photographs. */
-    get weatherCount() { const n = { sky: ctx.sky, out: 0, sheltering: 0, running: 0, hooded: 0, inside: 0, total: agents.length }; for (const a of agents) { if (a.inside) { n.inside++; continue; } n.out++; if (a.mode === 'do' && a.spot?.type === 'shelter') n.sheltering++; if (a.mode === 'walk' && a.run) n.running++; if (a.hood) n.hooded++; } return n; },
+    get weatherCount() { const n = { sky: ctx.sky, out: 0, sheltering: 0, running: 0, hooded: 0, inside: 0, total: agents.length }; for (const a of agents) { if (a.inside) { n.inside++; continue; } n.out++; if (a.mode === 'do' && a.spot?.type === 'shelter') n.sheltering++; if (a.mode === 'walk' && a.run) n.running++; if (a.hood && a.spot?.type !== 'shelter' && !(a.hood === 'cowl' && BRIMMED.test(a.character.person))) n.hooded++; } return n; },
     scatter(places) { for (const s of places) { const i = spots.indexOf(s); if (i >= 0) spots.splice(i, 1); if (s.user) { const a = s.user; leave(a); a.mode = 'think'; } } },
     dispose() { held.dispose(); },
   };

@@ -3479,7 +3479,7 @@ export class Game {
     if (e.kind === 'threat') { if (e.call) this.audio.sfx(e.call, { pos: at, rate: 0.85 }); if (WARNED[kind] && !told.has(kind)) { told.add(kind); this.ui.toast(WARNED[kind], 'bad', 6000); } }
     if (e.kind === 'brace' && e.call) this.audio.sfx(e.call, { pos: at, rate: 0.7 });
     if (e.kind === 'charge') this.audio.sfx(kind === 'dog' ? 'bark' : 'snarl', { pos: at, rate: kind === 'dog' ? 1.1 : 0.75 });
-    if ((e.kind !== 'bite' && e.kind !== 'gore') || !pos) return;
+    if ((e.kind !== 'bite' && e.kind !== 'gore') || !pos || (e.kind === 'gore' && this._limp > 0)) return; // two sows do not queue for the same leg
     this.audio.sfx('hit'); this.naval.shake = 1; this._limp = { gore: 14 }[e.kind] || 25; const d = Math.hypot(pos.x - e.x, pos.z - e.z) || 1; Object.assign(pos, resolve({ x: pos.x + (pos.x - e.x) / d * 1.8, z: pos.z + (pos.z - e.z) / d * 1.8 }));
     this.ui.toast((e.kind === 'gore' && GORED[kind]) || 'It has your boot, and most of the calf inside it. You will not be running for a while.', 'bad', 6500); if (this.cityRun) this.ruinHurt(12);
   }
