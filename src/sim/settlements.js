@@ -106,16 +106,19 @@ export function unwelcome(world, port) {
   const no = (n) => (world.shunned ? world.shunned(n) : shunned(world, n)); if (!no(port.owner)) return false; const s = port.shared, mine = s && (world.player.nation === s || world.flags.letterOfMarque === s);
   return !(mine && !no(s));
 }
-/** Before a crown has a town out here, its merchants keep a man in the free ports who can sign for it. */
+const FAR = 6000, gap = (a, b) => { const p = portPosition(a), q = portPosition(b); return Math.hypot(p.x - q.x, p.z - q.z); };
+/** Where a crown has no town within two nights' sail, its merchants keep a man in the free ports who can sign for it. */
 export function factorAt(world, port) {
   const n = world.player?.nation; if (!CROWNS.includes(n) || !port || !(port.type === 'haven' || port.shared === n)) return null;
-  return Object.values(world.ports).some((p) => p.isPort && p.owner === n) ? null : n;
+  return Object.values(world.ports).some((p) => p.isPort && p.owner === n && gap(p, port) < FAR) ? null : n;
 }
-/** Where a captain of this flag starts out: her own town, her half of somebody's, or a harbour that asks nothing. */
+/** The busiest harbour of a crown that year, where it is not simply the first on the list. */
+const SEAT = { 1630: { England: 'st_kitts' }, 1660: { England: 'port_royale' } };
+/** Where a captain of this flag starts out: her own town, her half of somebody's, or a harbour that asks nothing. A rock in the middle of the Atlantic is no place to begin. */
 export function homePort(world, nation) {
-  const all = Object.values(world.ports), old = PORT_BY_ID.get(world.eraId === '1680' && nation !== 'Pirate' ? 'antigua' : '')?.id;
-  if (nation === 'Spain' && world.ports.havana?.owner === 'Spain') return world.ports.havana;
-  return all.find((p) => p.isPort && p.owner === nation) || all.find((p) => p.isPort && p.shared === nation) || all.find((p) => p.type === 'haven') || all.find((p) => p.isHaven) || all.find((p) => p.id === old) || all.find((p) => p.isPort);
+  const all = Object.values(world.ports), seat = world.ports[nation === 'Spain' ? 'havana' : SEAT[world.eraId]?.[nation]]; if (seat?.isPort && seat.owner === nation) return seat;
+  const busy = (p) => all.some((q) => q !== p && gap(p, q) < FAR && (q.isPort || q.type === 'haven') && !unwelcome(world, q));
+  return all.find((p) => p.isPort && p.owner === nation && busy(p)) || all.find((p) => p.isPort && p.shared === nation) || all.find((p) => p.type === 'haven') || all.find((p) => p.isHaven) || all.find((p) => p.isPort && p.owner === nation) || all.find((p) => p.isPort);
 }
 
 // ---- Governors' daughters ----

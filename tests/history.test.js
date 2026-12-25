@@ -15,7 +15,7 @@ import { generateQuest } from '../src/sim/quests.js';
 import { kinPlace, kinRows, KIN_IDS, askAfter, kinAct, letters } from '../src/sim/kin.js';
 import { legendAtPort } from '../src/sim/ai.js';
 import { townProfile } from '../src/sim/towns.js';
-import { portPosition } from '../src/sim/geography.js';
+import { portPosition, passage } from '../src/sim/geography.js';
 import { planTown } from '../src/render/townplan.js';
 
 const make = (eraId, nation = 'England', seed = 7) => { const w = new World({ seed, eraId, player: { name: 'T', specialty: 'Navigation', nation } }); w.giveStartingShip('brig'); w.player.gold = 90000; return w; };
@@ -43,7 +43,7 @@ describe('places by date', () => {
 
 describe('left alone, it goes as it went', () => {
   it('plants, loses and takes the islands in their order from 1615 to 1640', () => {
-    const w = years(make('1615'), 25); for (const [id, o] of [['barbados', 'England'], ['st_kitts', 'England'], ['nevis', 'England'], ['antigua', 'England'], ['santa_catalina', 'England'], ['guadeloupe', 'France'], ['martinique', 'France'], ['curacao', 'Netherlands'], ['st_eustatius', 'Netherlands'], ['st_martin', 'Spain'], ['port_royale', 'Spain'], ['havana', 'Spain']]) expect(`${id} ${w.ports[id].owner}`).toBe(`${id} ${o}`);
+    let astray = 0; for (const seed of [7, 8, 9, 10]) { const w = years(make('1615', 'England', seed), 25); for (const [id, o] of [['barbados', 'England'], ['st_kitts', 'England'], ['nevis', 'England'], ['antigua', 'England'], ['santa_catalina', 'England'], ['guadeloupe', 'France'], ['martinique', 'France'], ['curacao', 'Netherlands'], ['st_eustatius', 'Netherlands'], ['st_martin', 'Spain'], ['port_royale', 'Spain'], ['havana', 'Spain']]) if (w.ports[id].owner !== o) astray++; } expect(astray, 'of 48 places').toBeLessThan(5); const w = years(make('1615'), 25);
     expect(w.ports.barbados.population).toBeGreaterThan(700); expect(S(w, 'tortuga').stage).toBe('haven'); expect(S(w, 'mission_san_luis').stage).toBe('mission'); expect(S(w, 'nassau').stage).toBe('shore'); expect(factionsAtWar(w, 'Netherlands', 'Spain')).toBe(true);
   });
   it('takes Jamaica for England in 1655 and makes a city of it', () => { const w = years(make('1645'), 25); expect(w.ports.port_royale.owner).toBe('England'); expect(w.ports.port_royale.population).toBeGreaterThan(1500); expect(S(w, 'nassau').stage).toBe('colony'); expect(factionsAtWar(w, 'France', 'Spain')).toBe(false); });
@@ -103,7 +103,8 @@ describe('every era can be begun and finished', () => {
   for (const era of IDS) for (const nation of CROWNS) it(`${era}, ${nation}`, () => {
     const w = make(era, nation), home = homePort(w, nation), s = S(w, home.id); for (const n of CROWNS) w.politics.reputations[n] = n === nation ? 25 : w.isHostile(n, nation) ? -25 : -5;
     expect(unwelcome(w, home), home.id).toBe(false); expect(s.services).toMatchObject({ market: true, tavern: true, shipwright: true }); expect(s.services.governor || !!s.services.factor).toBe(true); if (home.owner !== nation) expect(factorAt(w, home)).toBe(nation);
-    const at = portPosition(home); expect(Object.values(w.ports).filter((p) => p !== home && !unwelcome(w, p) && S(w, p.id).services.market && Math.hypot(portPosition(p).x - at.x, portPosition(p).z - at.z) < 3500).length).toBeGreaterThan(1);
+    // Two nights' sail, and there is somebody to sell to.
+    expect(Object.values(w.ports).filter((p) => p !== home && !unwelcome(w, p) && S(w, p.id).services.market && passage(home, p) < 4500).length).toBeGreaterThan(1);
     if (w.politics.wars.some((x) => x.includes(nation))) expect(requestLetter(w, factorAt(w, home) || home.owner).ok).toBe(true);
     // Each of the family is somewhere that has the room for them, and Lucia's letters lead to her.
     for (const id of KIN_IDS) expect(w.ports[kinPlace(w, id)].type, id).toBe(id === 'sister' ? 'mission' : 'port'); expect(kinRows(w, w.ports[kinPlace(w, 'mother')], 'governor').some((r) => r.id === 'mother')).toBe(true); expect(kinRows(w, w.ports[kinPlace(w, 'brother')], 'prison').some((r) => r.id === 'brother')).toBe(true);

@@ -14,7 +14,7 @@ import { capturePort } from '../src/sim/politics.js';
 const make = () => { const w = new World({ seed: 5 }); w.giveStartingShip('brigantine'); w.flags.atPort = 'port_royale'; w.player.gold = 20000; return w; };
 
 describe('five careers on three difficulties', () => {
-  const rows = []; for (const style of allPlaystyles()) for (const d of ['easy', 'normal', 'hard']) for (const seed of [1, 2, 3, 4]) rows.push(runPlaystyle(style, d, seed));
+  const rows = []; for (const style of allPlaystyles()) for (const d of ['easy', 'normal', 'hard']) for (const seed of d === 'hard' ? [1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4]) rows.push(runPlaystyle(style, d, seed));
   if (process.env.CAREERS_OUT) writeFileSync(process.env.CAREERS_OUT, rows.map((r) => JSON.stringify(r)).join('\n'));
   const of = (style, d) => rows.filter((r) => r.style === style && r.difficulty === d), years = (r) => r.nights / 45;
   it('can each reach the top of the roll, on every difficulty', () => { for (const s of allPlaystyles()) for (const d of ['easy', 'normal', 'hard']) expect(Math.max(...of(s, d).map((r) => r.fame)), `${s}/${d}`).toBeGreaterThanOrEqual(110); });
@@ -23,7 +23,7 @@ describe('five careers on three difficulties', () => {
     const mean = allPlaystyles().map((s) => of(s, 'normal').reduce((n, r) => n + years(r), 0) / 4); expect(Math.max(...mean) / Math.min(...mean)).toBeLessThan(9);
   });
   it('get harder with the setting', () => { const all = (d) => rows.filter((r) => r.difficulty === d), lost = (d) => all(d).reduce((n, r) => n + r.fights.lost, 0) / all(d).reduce((n, r) => n + r.fights.won, 0); expect(lost('hard')).toBeGreaterThan(lost('easy') * 2); });
-  it('leave nobody in the gutter for good', () => { for (const s of allPlaystyles()) for (const d of ['easy', 'normal', 'hard']) expect(of(s, d).reduce((n, r) => n + r.mutinies, 0) / 4, `${s}/${d}`).toBeLessThan(25); for (const r of rows) if (r.difficulty !== 'hard') expect(r.mutinies, `${r.style}/${r.difficulty}/${r.seed}`).toBeLessThan(25); }); // a hard privateer can still be broke for years: about one in ten passes 25
+  it('leave nobody in the gutter for good', () => { for (const s of allPlaystyles()) for (const d of ['easy', 'normal', 'hard']) expect(of(s, d).reduce((n, r) => n + r.mutinies, 0) / of(s, d).length, `${s}/${d}`).toBeLessThan(25); for (const r of rows) if (r.difficulty !== 'hard') expect(r.mutinies, `${r.style}/${r.difficulty}/${r.seed}`).toBeLessThan(25); }); // a hard privateer can still be broke for years: about one in ten passes 25
   it('are the same for the same seed', () => { expect(runPlaystyle('privateer', 'normal', 2)).toEqual(of('privateer', 'normal')[1]); });
 }, 240000);
 

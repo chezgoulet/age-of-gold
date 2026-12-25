@@ -14,12 +14,13 @@ import { acceptQuest, governorMissions, completeQuest, questSummary } from '../s
 import { learnSkill, addFame, retirementSummary, createHeir, derivedStats, hallOfFame } from '../src/sim/player.js';
 import { declareWar, politicsTick, factionsAtWar, spawnSpecial, capturePort } from '../src/sim/politics.js';
 import { RNG } from '../src/core/rng.js';
+import { projectLonLat } from '../src/sim/geography.js';
 
 let world;
 beforeEach(() => {
   world = new World({ seed: 99, eraId: '1680', player: { name: 'Test', specialty: 'Navigation', nation: 'England' } });
   world.giveStartingShip('sloop');
-  world.playerPos = { x: 2500, z: 1400 };
+  world.playerPos = projectLonLat(-75, 15);
 });
 
 describe('world simulation', () => {

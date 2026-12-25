@@ -144,6 +144,7 @@ export function townProfile(port, world = null) {
     if (atWar) put('refugee', Math.min(counts.refugee || 0, 1 + (unrest > 0.4 ? 1 : 0) + (blockade ? 1 : 0)));
     put('merchant', Math.min(counts.merchant || 0, 1));
     put('vendor', Math.min(counts.vendor || 0, 1 + (wealth >= 3 ? 1 : 0)));
+    if (wealth >= 4) put('patrician', Math.min(counts.patrician || 0, 1)); // a rich town with nobody showing it is not one
   } else if (folk) {
     // as they come
   } else if (isVillage) {

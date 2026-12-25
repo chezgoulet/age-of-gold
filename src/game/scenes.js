@@ -172,7 +172,7 @@ export function buildSimpleShip(scene, classId, { nation = 'Spain', key = 0, qua
       sailMat.diffuseTexture = sailTexture(scene, n);
     },
     update(dt, { time = 0, sailState = 2, windDir = 0.8 } = {}) {
-      const billow = 0.25 + [0.1, 0.65, 1][sailState] * 0.75;
+      const billow = 0.25 + [0.1, 0.65, 1][Math.round(sailState)] * 0.75;
       for (const s of sails) {
         s.scaling.x = billow;
         s.rotation.z += Math.sin(time * 2.2 + (s.metadata?.phase || 0)) * 0.004;

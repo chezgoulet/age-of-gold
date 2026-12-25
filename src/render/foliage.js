@@ -557,7 +557,7 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
     for (let gz = -R; gz < R; gz += M) for (let gx = -R; gx < R; gx += M) {
     if (gx === -R) yield;
       const x = gx + r.float(0, M), z = gz + r.float(0, M), k = r.next(), yaw = r.float(0, 6.28), s = coastDistance(t, x, z);
-      if (s < -7 || s > 7 || (Math.abs(x) < 95 && z > 0)) continue;
+      if (s < -7 || s > 7 || (!t.tile && Math.abs(x) < 95 && z > 0)) continue;
       if (Math.sin(x * 0.045 + t.p1) + Math.sin(z * 0.052 + t.p2) < -0.35 || k > 0.8) continue;
       out.push({ sp: 'mangrove', x, y: Math.max(-1.1, height(x, z)) - 0.05, z, s: r.float(0.75, 1.3), sy: r.float(0.85, 1.15), yaw, c: tint(r, 0.95) });
     }

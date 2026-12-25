@@ -4,15 +4,15 @@
 // pursues the best. Ships physically traverse the world and change port stats.
 import { clamp } from '../core/rng.js';
 import { AI, NATIONS } from './config.js';
-import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS } from './content.js';
-import { portPosition, islandReach, avoidIslands, toOpenWater } from './geography.js';
-import { factionsAtWar } from './politics.js';
+import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
+import { portPosition, islandReach, avoidIslands, toOpenWater, projectLonLat } from './geography.js';
+import { factionsAtWar, EUROPE } from './politics.js';
 import { rigFactor } from './combat.js';
 import { shunned, stationSquadrons } from './standing.js';
 import { classFor } from './fleets.js';
 import { convoy } from './history.js';
 import { goodKnown, yearOf } from './settlements.js';
-import { EUROPE } from './politics.js';
+import { minding, canvasPower } from './topmen.js';
 import { prospects, errand, engage, chaseTick, underWind, way } from './chases.js';
 
 const NAMES = ['Sea Sprite', 'Morning Star', 'Gilded Drake', 'Le Soleil', 'Santa Ana', 'De Vergulde Draeck',
@@ -64,6 +64,7 @@ export class AIDirector {
       this.updateNemeses();
     }
 
+    for (const e of w.entities) if (e.alive && e.shipClass) { const news = minding(e, w.weather, dt); if (news) w.events.emit('sailHandled', { entity: e, news }); }
     chaseTick(w, dt);
     for (const e of w.entities) {
       if (!e.alive) continue;
@@ -106,7 +107,7 @@ export class AIDirector {
   traffic(at, kind) {
     const w = this.world, r = w.rng, y = yearOf(w), d = (p) => { const q = portPosition(p); return Math.hypot(q.x - at.x, q.z - at.z); }, pick = (l) => { const s = l.map((p) => (0.4 + p.wealth) / (500 + d(p))); let t = r.next() * s.reduce((a, b) => a + b, 0); return l[s.findIndex((x) => (t -= x) <= 0)] || l[0]; };
     if (kind === 'pirate') return { nation: 'Pirate' };
-    const near = Object.values(w.ports).filter((p) => d(p) < 2600), towns = near.filter((p) => p.isPort), local = w.nearestPort(at.x, at.z, 900)?.port;
+    const near = Object.values(w.ports).filter((p) => d(p) < 4500), towns = near.filter((p) => p.isPort), local = w.nearestPort(at.x, at.z, 900)?.port;
     if (local?.stage === 'native' && r.next() < 0.45) return { nation: 'Native' };
     if (!towns.length) return { nation: local?.nation && local.nation !== 'Pirate' && !local.folk ? local.nation : 'Spain' };
     const shut = towns.filter((p) => p.owner === 'Spain'), crowns = ['Netherlands', 'England', 'France'];
@@ -274,8 +275,7 @@ export class AIDirector {
     while (diff < -Math.PI) diff += Math.PI * 2;
     const turnRate = 0.35 + cls.turn * 0.2;
     e.heading += clamp(diff, -turnRate * dt, turnRate * dt);
-    const stormPenalty = 1 - w.weather.storm * 0.4;
-    if ((e.sails ?? 1) < 1) e.sails = Math.min(1, e.sails + dt * 0.001);
+    const stormPenalty = (1 - w.weather.storm * 0.15) * canvasPower(e.canvas); // a head sea, and what she dares to carry in it
     const speed = baseSpeed * speedMult * stormPenalty * rigFactor(e) * way(w, e) * (w.weather.calm > 0 ? 0.55 : 1);
     e.x += Math.sin(e.heading) * speed * dt;
     e.z += Math.cos(e.heading) * speed * dt;
@@ -344,7 +344,7 @@ export class AIDirector {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     e.heading += clamp(diff, -0.5 * dt, 0.5 * dt);
-    const speed = (SHIP_BY_ID.get(e.shipClass)?.speed || 8) * 0.85 * rigFactor(e);
+    const speed = (SHIP_BY_ID.get(e.shipClass)?.speed || 8) * 0.85 * rigFactor(e) * canvasPower(e.canvas);
     if (d > 70) {
       e.x += Math.sin(e.heading) * speed * dt;
       e.z += Math.cos(e.heading) * speed * dt;
@@ -356,7 +356,7 @@ export class AIDirector {
 
 // Public helpers used by quests, governors and the world map.
 export function spawnEncounter(world, { kind = 'merchant', nation = 'Spain', distance = 260, bearing = null } = {}) {
-  const pos = world.playerPos || { x: 5000, z: 3400 };
+  const pos = world.playerPos || { ...projectLonLat(-75, 15) };
   const angle = bearing ?? world.rng.float(0, Math.PI * 2);
   const { x, z } = toOpenWater({ x: pos.x + Math.cos(angle) * distance, z: pos.z + Math.sin(angle) * distance });
   return world.ai.spawnShip({ kind, nation, x, z });

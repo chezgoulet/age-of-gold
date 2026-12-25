@@ -87,10 +87,13 @@ export function politicsTick(world, days = 1) {
     }
   }
   const loose = p.wars.filter(([a, b]) => !p.dated?.includes(pair(a, b)));
-  if (loose.length && rng.next() < 0.024 * night) {
+  if (loose.length && rng.next() < 0.012 * night) {
     const [a, b] = loose[Math.floor(rng.next() * loose.length)];
     makePeace(world, a, b);
   }
+
+  // What was taken in a passing quarrel is seldom kept: whoever lost it comes back for it.
+  for (const q of Object.values(world.ports)) if (q.heldFrom && q.id !== world.flags?.atPort && !q.playerGovernor && factionsAtWar(world, q.heldFrom, q.owner) && rng.next() < 0.025 * night) capturePort(world, q.id, q.heldFrom, { note: 'Retaken' });
 
   // Ports change hands.
   for (const [a, b] of p.wars) {
