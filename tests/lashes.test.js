@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore.js';
@@ -38,6 +39,16 @@ describe('eyebrows and caps', () => {
       if (all < 60) continue; combed++; expect(all, name).toBe(420); expect(Math.min(left, right) / all, name).toBeGreaterThan(0.3); expect(flat / all, `${name} on end`).toBeGreaterThan(0.75);
     }
     expect(combed).toBeGreaterThanOrEqual(20);
+  });
+  it('go with moustaches grown from strands, and lips whose neighbours vary alike', () => {
+    const kin = gunzipSync(readFileSync(`${DIR}kin.bin`)); let grown = 0;
+    for (const [name, f] of Object.entries(faces.people)) {
+      const { n } = open(name), own = (row, i, k) => kin.readInt8(f.kin + (n * row + i) * 4 + k); let strands = 0;
+      for (let i = f.bare; i < n; i++) if (own(0, i, 3) === 4 && shapes.readInt8(f.offset + (n + i) * 4 + 3) >= 94) strands++;
+      if (strands) { grown++; expect(strands, name).toBe(240 * 8); }
+      for (let r = 4; r < 11; r++) for (let c = 2; c < 41; c++) { const i = n - 1118 + r * 43 + c; for (let k = 0; k < 6; k++) expect(Math.abs(own(k, i, 2) - own(k, i - 1, 2)), `${name} ${r} ${c}`).toBeLessThan(6); }
+    }
+    expect(grown).toBe(8);
   });
 });
 describe('relief far from the middle of the map', () => {

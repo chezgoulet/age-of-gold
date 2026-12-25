@@ -93,7 +93,7 @@ class DyePlugin extends MaterialPluginBase {
   bindForSubMesh(ubo) {
     ubo.updateFloat4('gaDye', this.dye.r, this.dye.g, this.dye.b, this.face?.count || 0); const w = this.weights; ubo.updateFloat4('gaFace', w[0], w[1], w[2], w[3]); const v = this.sway; ubo.updateFloat4('gaSway', v[0], v[1], v[2], v[3]); ubo.updateFloat4('gaKin', this.kin, this.gaze[0], this.gaze[1], (this.face?.bare ?? 1e6) + this.tone); ubo.updateFloat4('gaTalk', portraitLight[0], portraitLight[1], portraitLight[2], portraitLight[3]);
     if (this.face) ubo.setTexture('gaFaceTex', this.face.tex);
-    if (this.face?.skin) { const c = this.face.chart; ubo.updateFloat4('gaChart', c[0], c[1], c[2], c[3]); ubo.updateFloat4('gaLip', ...this.face.lips, 0); ubo.setTexture('gaSkinTex', this.face.skin); }
+    if (this.face?.skin) { const c = this.face.chart; ubo.updateFloat4('gaChart', c[0], c[1], c[2], c[3]); ubo.updateFloat4('gaLip', ...this.face.lips, COMB[this.face.name] || 0); ubo.setTexture('gaSkinTex', this.face.skin); }
   }
   getCustomCode(type, lang) {
     if (type === 'vertex') return lang === ShaderLanguage.WGSL ? { CUSTOM_VERTEX_DEFINITIONS: `
@@ -226,13 +226,13 @@ worldPos.xyz+=vec3(gaSway.x*cw+sin(ph)*fl,length(gaSway.xy)*cw*0.3,gaSway.y*cw+c
 #endif
 ` };
     if (type !== 'fragment') return null;
-    return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_DEFINITIONS: '\n#ifdef GAFACE\nvarying vGaEye: vec3f;\n#endif\n#ifdef GASKIN\nvar gaSkinTexSampler: sampler;\nvar gaSkinTex: texture_2d<f32>;\n#endif\n', CUSTOM_FRAGMENT_BEFORE_LIGHTS: PORES(true), CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(true), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(true), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+    return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_DEFINITIONS: `\n#ifdef GAFACE\nvarying vGaEye: vec3f;\n#endif\n#ifdef GASKIN\nvar gaSkinTexSampler: sampler;\nvar gaSkinTex: texture_2d<f32>;${STRANDS(true)}#endif\n`, CUSTOM_FRAGMENT_BEFORE_LIGHTS: PORES(true), CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(true), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(true), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
       let dm: f32=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);var dc: vec3f=uniforms.gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=fragmentInputs.vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3f(0.01));
       #endif
       surfaceAlbedo=surfaceAlbedo*mix(vec3f(1.0),dc,dm);surfaceAlbedo+=vec3f(0.003)*exp(-dot(surfaceAlbedo,vec3f(14.0)));}${RIM(true)}${IRIS(true)}` }
-      : { CUSTOM_FRAGMENT_DEFINITIONS: '\n#ifdef GAFACE\nvarying vec3 vGaEye;\n#endif\n#ifdef GASKIN\nuniform sampler2D gaSkinTex;\n#endif\n', CUSTOM_FRAGMENT_BEFORE_LIGHTS: PORES(false), CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(false), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(false), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+      : { CUSTOM_FRAGMENT_DEFINITIONS: `\n#ifdef GAFACE\nvarying vec3 vGaEye;\n#endif\n#ifdef GASKIN\nuniform sampler2D gaSkinTex;${STRANDS(false)}#endif\n`, CUSTOM_FRAGMENT_BEFORE_LIGHTS: PORES(false), CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(false), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(false), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
       float dm=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);vec3 dc=gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3(0.01));
@@ -291,13 +291,32 @@ if (${w ? 'fragmentInputs.' : ''}vGaEye.z<-30.0 && albedoTexture.a<0.97 && ${w ?
 // (vGaEye serves three masters, for there is no room for another: skin puts its place on the unposed head there, twenty metres back.)
 // No skin is redder than 3.6 to 1; the paint inside the lips is, and shows at the corners of an open mouth.
 // The slope of vPositionW from pixel to pixel is mostly rounding this far from the origin and speckles the face, so the pixel's
-// footprint is built from the camera's axes and the unposed head; vPositionW only says which way is up.
+// footprint is built from the camera's axes and the unposed head (as in relief.js).
+/** How each head is combed; as in tools/build-world-hair.py. */
+const COMB = { captain: 1, sailor: 1, merchant: 1, gentleman: 1, soldier: 1, maid: 1, goodwife: 1, lady: 1, daughter: 1, girl: 1, pirate: 2, buccaneer: 2, kalinago: 2, islander: 2, governor: 2, topman: 3, docker: 3, smith: 3, publican: 3, carpenter: 3, fisher: 3, beggar: 3, boy: 3, friar: 3, market: 4 };
+/** Strands: noise across the comb of the hair at three widths, each fading out before it is finer than a pixel (`d`: cells to a pixel). */
+const STRANDS = (w) => { const fn = (n, a, body) => (w ? `fn ${n}(${a.map((k) => `${k}: f32`).join(',')})->f32{${body}}` : `float ${n}(${a.map((k) => `float ${k}`).join(',')}){${body}}`), f = (n) => (w ? `let ${n}: f32` : `float ${n}`); return `
+${fn('gaTuft', ['s'], `${f('i')}=floor(s);${f('t')}=s-i;return mix(fract(sin(i*127.1)*4375.85),fract(sin((i+1.0)*127.1)*4375.85),t*t*(3.0-2.0*t))-0.5;`)}
+${fn('gaComb', ['s', 'd'], 'return 0.26*gaTuft(s)*(1.0-smoothstep(0.35,1.0,d))+0.42*gaTuft(s*3.7+9.0)*(1.0-smoothstep(0.35,1.0,d*3.7))+0.46*gaTuft(s*10.3+5.0)*(1.0-smoothstep(0.35,1.0,d*10.3));')}
+`; };
 const PORES = (w) => {
   const V2 = w ? 'vec2f' : 'vec2', V3 = w ? 'vec3f' : 'vec3', I = w ? 'fragmentInputs.' : '', cam = w ? 'scene.' : '', dx = w ? 'dpdx' : 'dFdx', dy = w ? 'dpdy' : 'dFdy', f = (n) => (w ? `let ${n}: f32` : `float ${n}`), v = (n, k = 3) => (w ? `let ${n}: vec${k}f` : `vec${k} ${n}`), chart = w ? 'uniforms.gaChart' : 'gaChart', look = (uv) => (w ? `textureSampleGrad(gaSkinTex,gaSkinTexSampler,${uv},ux,uy)` : `textureGrad(gaSkinTex,${uv},ux,uy)`);
   return `
 #if defined(GASKIN) && defined(REFLECTIVITY)
 {${f('kind')}=${w ? 'textureSample(reflectivitySampler,reflectivitySamplerSampler,fragmentInputs.vReflectivityUV)' : 'texture2D(reflectivitySampler,vReflectivityUV)'}.r;${v('rp')}=${I}vGaEye+${V3}(0.0,0.0,${w ? 'select(20.0,40.0,fragmentInputs.vGaEye.z< -30.0)' : '(vGaEye.z<-30.0?40.0:20.0)'});${f('turn')}=${w ? 'atan2' : 'atan'}(rp.x,rp.z-${chart}.x);${v('uv', 2)}=${V2}(turn/3.5+0.5,(rp.y-${chart}.y)/${chart}.z);
-${v('ux', 2)}=${dx}(uv);${v('uy', 2)}=${dy}(uv);${v('qx')}=${dx}(${I}vPositionW);${v('qy')}=${dy}(${I}vPositionW);${f('lx')}=length(${dx}(rp));${f('ly')}=length(${dy}(rp));
+${v('ux', 2)}=${dx}(uv);${v('uy', 2)}=${dy}(uv);${f('lx')}=length(${dx}(rp));${f('ly')}=length(${dy}(rp));
+// Hair that is not a loose lock: strands drawn along the way it is combed (gaLip.w: 1 tied back, 2 hanging, 3 short from the whorl, 4 curled).
+${f('comb')}=${w ? 'uniforms.gaLip' : 'gaLip'}.w;${f('mane')}=smoothstep(0.38,0.46,kind)*(1.0-smoothstep(0.54,0.62,kind))*step(${I}vGaEye.z,-10.0)*step(0.5,comb);
+${v('hd')}=rp-${V3}(0.0,${chart}.y+0.187,${chart}.x-0.11);${f('tail')}=smoothstep(0.0,0.02,-hd.z);
+${f('fan')}=${w ? 'atan2' : 'atan'}(rp.x-${w ? 'select(0.0,0.012,comb>2.5)' : '(comb>2.5?0.012:0.0)'},rp.z-${chart}.x+${w ? 'select(0.02,0.055,comb>2.5)' : '(comb>2.5?0.055:0.02)'});
+${f('swept')}=mix(${w ? 'atan2' : 'atan'}(hd.x,hd.y+0.02),rp.x*14.0,tail);${f('wave')}=sin(rp.y*61.0+rp.x*23.0)*0.05+sin(rp.y*173.0-rp.z*90.0)*0.012;
+${f('hs')}=(${w ? 'select(fan,swept,comb<1.5)' : '(comb<1.5?swept:fan)'}+wave*${w ? 'select(0.35,2.6,comb>3.5)' : '(comb>3.5?2.6:0.35)'})*24.0;${f('hsx')}=${dx}(hs);${f('hsy')}=${dy}(hs);
+if (mane>0.01) {${f('hw')}=abs(hsx)+abs(hsy);${f('c0')}=gaComb(hs,hw);${f('gx')}=clamp(gaComb(hs+hsx,hw)-c0,-0.3,0.3);${f('gy')}=clamp(gaComb(hs+hsy,hw)-c0,-0.3,0.3);
+surfaceAlbedo*=1.0+mane*clamp(c0*(1.75+0.55*sin(rp.y*83.0+hs*1.7))-0.05,-0.6,0.9);
+${v('hto')}=normalize(${cam}vEyePosition.xyz-${I}vPositionW);${f('hn')}=dot(normalW,hto);${f('hq')}=${w ? 'select(1.0,-1.0,hn<0.0)' : '(hn<0.0?-1.0:1.0)'}*max(abs(hn),0.2);
+${v('hr')}=${V3}(${cam}view[0][0],${cam}view[1][0],${cam}view[2][0]);${v('hu')}=${V3}(${cam}view[0][1],${cam}view[1][1],${cam}view[2][1]);${v('hax')}=hr-hto*(dot(normalW,hr)/hq);${v('hay')}=hu-hto*(dot(normalW,hu)/hq);
+${v('hpx')}=hax*(lx/max(length(hax),0.01));${v('hpy')}=hay*(ly/max(length(hay),0.01));${v('h1')}=cross(hpy,normalW);${v('h2')}=cross(normalW,hpx);${f('hdet')}=dot(hpx,h1);
+normalW=normalize(abs(hdet)*normalW-sign(hdet)*(gx*h1+gy*h2)*0.0009*mane+normalW*1e-9);}
 if (kind>0.9) {surfaceAlbedo.r=min(surfaceAlbedo.r,surfaceAlbedo.g*3.6+0.01);}
 ${f('on')}=smoothstep(0.87,0.96,kind)*(1.0-smoothstep(1.5,1.72,abs(turn)))*smoothstep(0.0,0.05,uv.y)*(1.0-smoothstep(0.93,1.0,uv.y))*step(0.0,rp.z-${chart}.x+0.08)*step(${I}vGaEye.z,-10.0);
 if (on>0.01) {${v('here')}=${look('uv')}.xyz;${f('hx')}=${look('uv+ux')}.y-here.y;${f('hy')}=${look('uv+uy')}.y-here.y;
@@ -305,7 +324,7 @@ surfaceAlbedo*=mix(1.0,here.x*2.0,on);surfaceAlbedo=mix(surfaceAlbedo,${w ? 'uni
 ${v('to')}=normalize(${cam}vEyePosition.xyz-${I}vPositionW);${f('nv')}=dot(normalW,to);${f('square')}=${w ? 'select(1.0,-1.0,nv<0.0)' : '(nv<0.0?-1.0:1.0)'}*max(abs(nv),0.2);
 ${v('cr')}=${V3}(${cam}view[0][0],${cam}view[1][0],${cam}view[2][0]);${v('cu')}=${V3}(${cam}view[0][1],${cam}view[1][1],${cam}view[2][1]);
 ${v('ax')}=cr-to*(dot(normalW,cr)/square);${v('ay')}=cu-to*(dot(normalW,cu)/square);
-${v('px')}=ax*(lx*sign(dot(ax,qx))/max(length(ax),0.01));${v('py')}=ay*(ly*sign(dot(ay,qy))/max(length(ay),0.01));
+${v('px')}=ax*(lx/max(length(ax),0.01));${v('py')}=ay*(ly/max(length(ay),0.01));
 ${v('r1')}=cross(py,normalW);${v('r2')}=cross(normalW,px);${f('det')}=dot(px,r1);${v('lean')}=sign(det)*(hx*r1+hy*r2)*${RELIEF}*on;
 normalW=normalize(abs(det)*normalW-lean+normalW*1e-9);}
 else if (${I}vGaEye.z<-10.0 && kind>0.2 && kind<0.3 && surfaceAlbedo.g>0.3 && abs(turn)<0.45 && abs(rp.y-${chart}.w)<0.014) { // teeth: each its own width, rounded at the edges, dimmer towards the cheeks and the gums
@@ -419,7 +438,7 @@ export async function loadPeople(scene) {
         const rows = Math.ceil((fc.count * 10 + (fc.far || 0)) / 256), px = new Uint8Array(rows * 1024).fill(128), src = new Int8Array(shapes, fc.offset, fc.count * 16);
         for (let i = 0; i < src.length; i++) px[i] = src[i] + 128;
         if (kin) { const own = new Int8Array(kin, fc.kin, fc.count * 24 + fc.far * 4); for (let i = 0; i < own.length; i++) px[src.length + i] = own[i] + 128; }
-        const tex = RawTexture.CreateRGBATexture(px, 256, rows, scene, false, false, Texture.NEAREST_NEAREST); tex.name = `face_${name}`; mat.dyePlugin.face = { tex, count: fc.count, bare: fc.bare ?? 1e6, skin: await complexion(scene, name, fc), chart: fc.chart, lips: fc.lips }; mat.dyePlugin.tone = Math.min(0.99, fc.tone ?? 0.9);
+        const tex = RawTexture.CreateRGBATexture(px, 256, rows, scene, false, false, Texture.NEAREST_NEAREST); tex.name = `face_${name}`; mat.dyePlugin.face = { name, tex, count: fc.count, bare: fc.bare ?? 1e6, skin: await complexion(scene, name, fc), chart: fc.chart, lips: fc.lips }; mat.dyePlugin.tone = Math.min(0.99, fc.tone ?? 0.9);
         mat.dyePlugin.markAllDefinesAsDirty?.(); mat.markDirty?.(true);
       }
       for (const t of c.textures) t.anisotropicFilteringLevel = 4;
