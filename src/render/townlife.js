@@ -244,6 +244,8 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     }
     // Never share a spot with the captain: give ground.
     if (p && !a.spot?.seat) { const e = Math.hypot(a.x - p.x, a.z - p.z); if (e < 1.1) { const k = (1.1 - e) * Math.min(1, dt * (e < 0.7 ? 14 : 3.5)), ux = e > 0.01 ? (a.x - p.x) / e : 1, uz = e > 0.01 ? (a.z - p.z) / e : 0; if (nav.free(a.x + ux * k, a.z + uz * k)) { a.x += ux * k; a.z += uz * k; } else if (nav.free(a.x - uz * k, a.z + ux * k)) { a.x -= uz * k; a.z += ux * k; } } }
+    // Nor crowd somebody the captain is talking to.
+    const other = agents.find((q) => q.facing != null); if (other && other !== a && !a.spot?.seat && a.spot?.type !== 'cast') { const dx = a.x - other.x, dz = a.z - other.z, e = Math.hypot(dx, dz); if (e < 1.3 && e > 0.01) { const k = (1.3 - e) * Math.min(1, dt * 4), x = a.x + dx / e * k, z = a.z + dz / e * k; if (nav.free(x, z)) { a.x = x; a.z = z; } } }
     if (a.facing != null && !a.spot?.seat) a.yawTo = a.facing; // held in conversation
     a.yaw = turn(a.yaw, a.yawTo, Math.min(1, dt * 7));
     const floor = heightAt(a.x, a.z); a.floor = Math.abs(floor - (a.floor ?? 1e9)) > 1.5 ? floor : a.floor + (floor - a.floor) * Math.min(1, dt * 12); // a stride takes a step smoothly

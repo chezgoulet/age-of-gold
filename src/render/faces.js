@@ -10,7 +10,7 @@ export const viseme = (ch) => VISEME[ch.toLowerCase()] ?? 0.18;
 export const GAZE = [0.34, 0.22];
 
 export class Face {
-  constructor(seed = 0) { this.w = new Float32Array(4); this.t = (seed % 97) / 10; this.next = 0.6 + (seed % 41) / 10; this.shut = 0; this.line = null; this.mood = 0; this.off = false; this.r = seed || 1; this.eye = new Float32Array(2); this.aim = [0, 0]; this.hold = this.next * 0.5; this.meet = false; }
+  constructor(seed = 0) { this.w = new Float32Array(4); this.t = (seed % 97) / 10; this.next = 0.6 + (seed % 41) / 10; this.shut = 0; this.line = null; this.mood = 0; this.off = false; this.r = seed || 1; this.eye = new Float32Array(2); this.aim = [0, 0]; this.hold = this.next * 0.5; this.meet = false; this.rest = 0.24 + (seed % 23) / 110; }
   _rnd() { this.r = Math.imul(this.r ^ (this.r >>> 15), 2246822519) + 374761393 | 0; return ((this.r ^ (this.r >>> 13)) >>> 0) / 4294967296; }
   /** Speak a line over `dur` seconds. */
   say(text, dur = 1 + text.length * 0.062) { this.line = { text, at: 0, dur: Math.min(dur, 1 + text.length * 0.075) }; }
@@ -30,7 +30,7 @@ export class Face {
   /** `talking` murmurs without words; `state` is the body clip being played. */
   update(dt, talking = false, state = '') {
     if (this.off) { this.w.fill(0); return this.w; }
-    this.t += dt; let jaw = 0, brow = 0, smile = this.mood, lid = 0;
+    this.t += dt; let jaw = 0, brow = 0, smile = Math.max(this.mood, this.rest), lid = 0;
     if (this.line) {
       const l = this.line; l.at += dt; const k = l.at / l.dur * l.text.length, i = Math.floor(k);
       if (i >= l.text.length) this.line = null;

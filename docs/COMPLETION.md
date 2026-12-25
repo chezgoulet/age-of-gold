@@ -177,6 +177,7 @@ Legend: **✅ implemented and tested** · **🟡 implemented, partially verified
 | Mouths and hosts | ✅ | All 25 people have a mouth that opens: lips part, with teeth, a tongue and a dark hollow behind (`mouth()` in `tools/build-world-hair.py`). Indoors the camera holds the wide view, then moves up to the host beside the panel while they say their line (`hostShot` in `src/game/converse.js`). Washing hangs in folds. |
 | Talking hands and skin | ✅ | Five solved gestures (showing the way, a shrug, reckoning on the palm, hand on hip, hand to chin) join the stock talking clip, with the head turning to suit; townsfolk and hosts chain them, and anyone holding something keeps still. Skin has pores, uneven colour and shine, and freckles on some; hair edges lie on the brow and lose most of their dark line. |
 | Living eyes | ✅ | Eyes turn in their sockets: people within seven metres meet the viewer's eye, look away for a moment and glance about, and the lid follows the eye down. Iris, pupil and rim are drawn in the shader, brown, hazel, blue, green or grey by person. |
+| Combed hair | ✅ | The shader splits each loose lock into four strands with their own length and shade, so close-up hair is fine rather than chunky. Resting faces are milder, and nobody walks into a conversation the captain is having. |
 
 ## §6.9 Final gate
 

@@ -57,6 +57,15 @@ describe('faces', () => {
   it('knows where the middle of everybody\u2019s eyes is', () => {
     const { people } = JSON.parse(fs.readFileSync(`${DIR}faces.json`)); for (const [n, p] of Object.entries(people)) { expect(Math.abs(p.eyes?.[0]), n).toBeLessThan(0.002); expect(p.eyes[1]).toBeGreaterThan(1.6); expect(p.eyes[2]).toBeGreaterThan(0.1); }
   });
+  it('tells the shader where on its ribbon every point of loose hair lies, and never takes an eye for hair', () => {
+    const { people } = JSON.parse(fs.readFileSync(`${DIR}faces.json`)), bin = fs.readFileSync(`${DIR}faces.bin`);
+    for (const [n, f] of Object.entries(people)) {
+      const px = new Int8Array(bin.buffer, bin.byteOffset + f.offset, f.count * 16), w = (k, i) => px[(f.count * k + i) * 4 + 3]; let hair = 0, eye = 0;
+      for (let i = 0; i < f.bare; i++) { if (w(1, i) || w(2, i) || w(3, i)) eye++; expect(Math.abs(w(1, i))).toBeLessThan(94); }
+      for (let i = f.bare; i < f.count; i++) if (w(1, i) >= 94) { hair++; if (Math.abs(w(2, i)) !== 127 || w(3, i) < 0) throw new Error(`${n} ${i}`); }
+      expect(eye, `${n} eyes`).toBeGreaterThan(60); expect(hair % 10, n).toBe(0); if (['sailor', 'merchant', 'docker', 'lady'].includes(n)) expect(hair, n).toBeGreaterThan(2000);
+    }
+  });
   it('packs into a float32 without loss', () => {
     const f = new Face(1); f.w.set([1, 0.5, 0.25, 1]); const p = f.pack(); expect(Math.fround(p)).toBe(p); expect(unpack(p)).toEqual([63, 32, 16, 31]); expect(p).toBeGreaterThan(8388607);
   });
@@ -71,9 +80,9 @@ describe('camera in a crowd', () => {
 
 describe('close-up budget', () => {
   it('draws in when the street is packed and opens out again', () => {
-    const c = Object.create(Crowd.prototype); expect(c.near).toBe(15);
+    const c = Object.create(Crowd.prototype); expect(c.near).toBe(12);
     for (let i = 0; i < 200; i++) c._budget(40); expect(c.near).toBe(5);
-    c._budget(14); expect(c.near).toBe(5); for (let i = 0; i < 200; i++) c._budget(3); expect(c.near).toBe(15);
+    c._budget(14); expect(c.near).toBe(5); for (let i = 0; i < 200; i++) c._budget(3); expect(c.near).toBe(12);
   });
 });
 
