@@ -129,7 +129,7 @@ export function plateTick(world) {
 export function convoy(world, ai, at) {
   for (const e of world.entities) if (e.alive && ['treasure', 'armada', 'raiders'].includes(e.special) && !e.guarded && !e.engaged && Math.hypot(e.x - at.x, e.z - at.z) < 1000) {
     e.guarded = true; const pirate = e.nation === 'Pirate', n = e.special === 'treasure' && e.leg !== 'home' ? 1 : e.laden ? 1 : 2;
-    for (let i = 0; i < n; i++) { const g = ai.spawnShip({ kind: pirate ? 'pirate' : 'navy', nation: e.nation, x: e.x + (i ? 120 : -120), z: e.z - 60, goalPort: e.goalPort }); if (g) g.convoy = e.id; }
+    for (let i = 0; i < n; i++) { const g = ai.spawnShip({ kind: pirate ? 'pirate' : 'navy', nation: e.nation, x: e.x + (i ? 120 : -120), z: e.z - 60, goalPort: e.goalPort }); if (g) g.guards = e.id; }
   }
 }
 /** What anybody on this coast can tell you about the silver. */

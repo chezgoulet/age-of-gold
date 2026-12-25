@@ -227,7 +227,7 @@ export class Rising {
 export function maroon(world, rising) {
   const c = SHIP_BY_ID.get('sloop') || SHIP_BY_ID.get('pinnace'), loyal = rising.sides.filter((x) => x.with).map((x) => x.h), old = world.ship;
   world.ship = { id: `ship_${Math.floor(world.rng.next() * 1e9)}`, classId: c.id, name: 'Second Chance', hull: Math.round(c.hull * 0.55), hullMax: c.hull, sails: 0.8, sailsMax: 1, crew: Math.max(6, loyal.length + 5), crewMax: c.maxCrew, food: 6, morale: 62, powder: 10, shot: 10, cargo: {}, costBasis: {}, upgrades: [], specialists: {}, hands: loyal, gold: 0, sailState: 2, reload: 0, flooding: 0, trouble: { stage: 0, quiet: day(world) + 20 } };
-  world.awardFame(-6, `Lost ${old.name} to her own crew`); world.log(`${old.name} was taken by her own crew. You begin again in a sloop called Second Chance.`, 'crew'); return world.ship;
+  world.awardFame(-6, `Lost ${old.name} to her own crew`); world.flags.marooned = { fame: world.player.fame, year: world.time.year }; world.log(`${old.name} was taken by her own crew. You begin again in a sloop called Second Chance.`, 'crew'); return world.ship;
 }
 
 /** People struck down are felt in proportion to how many are left to feel it. */

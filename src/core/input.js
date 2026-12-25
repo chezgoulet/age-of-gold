@@ -1,5 +1,7 @@
 // Central input: keyboard, mouse (with pointer-lock look), and gamepad.
 // Bindings are remappable and persisted by settings.
+import { PAD, clashes } from './keymap.js';
+
 export const DEFAULT_BINDINGS = {
   forward: ['KeyW', 'ArrowUp'],
   back: ['KeyS', 'ArrowDown'],
@@ -42,18 +44,12 @@ export const DEFAULT_BINDINGS = {
   taunt: ['KeyT'],
   takeDown: ['KeyE'],
   dig: ['KeyE'],
-  photo: ['KeyF2'],
+  photo: ['F2'],
   lookOver: ['KeyC'],
   danceUp: ['KeyW', 'ArrowUp'],
   danceDown: ['KeyS', 'ArrowDown'],
   danceLeft: ['KeyA', 'ArrowLeft'],
   danceRight: ['KeyD', 'ArrowRight'],
-};
-
-const GAMEPAD_MAP = {
-  0: 'interact', 1: 'parry', 2: 'fire', 3: 'attackMid', 4: 'raiseSails', 5: 'lowerSails',
-  6: 'map', 7: 'pause', 8: 'pause', 9: 'radial', 10: 'sprint', 11: 'crouch', 12: 'attackHigh', 13: 'attackLow',
-  14: 'dodge', 15: 'pistol',
 };
 
 export class Input {
@@ -71,6 +67,7 @@ export class Input {
     this.sensitivity = 0.0022;
     this.axis = { x: 0, y: 0 };
     this.gamepadConnected = false;
+    this.context = 'sail'; // where the captain is: a pad button means different things at sea and on the dance floor
     this._gpPrev = new Set();
     this._install();
   }
@@ -126,11 +123,12 @@ export class Input {
   }
   releaseLock() { if (document.pointerLockElement) document.exitPointerLock(); }
   emit() {}
+  get pad() { return PAD[this.context] || PAD.sail; }
   isDown(action) {
     if (!this.enabled) return false;
     const codes = this.bindings[action];
     if (codes?.some((c) => this.down.has(c))) return true;
-    for (const i of this._gpPrev) if (GAMEPAD_MAP[i] === action) return true; // a pad button held
+    for (const i of this._gpPrev) if (this.pad[i] === action) return true; // a pad button held
     return false;
   }
   pressed(action) {
@@ -169,13 +167,12 @@ export class Input {
       this.axis.y = dz(gp.axes[1] || 0);
       const lx = dz(gp.axes[2] || 0), ly = dz(gp.axes[3] || 0);
       if (lx || ly) { this.look.x -= lx * 0.045; this.look.y = Math.max(-1.2, Math.min(1.2, this.look.y - ly * 0.04)); }
-      for (const [idx, action] of Object.entries(GAMEPAD_MAP)) {
-        const b = gp.buttons[idx];
-        const isDown = b && (b.pressed || b.value > 0.5);
-        if (isDown && !this._gpPrev.has(idx)) { this.pressedSet.add(action); this.down.add(`GP${idx}`); }
-        if (!isDown && this._gpPrev.has(idx)) this.releasedSet.add(action);
+      this.pad.forEach((action, idx) => {
+        const b = gp.buttons[idx], isDown = b && (b.pressed || b.value > 0.5);
+        if (action && isDown && !this._gpPrev.has(idx)) this.pressedSet.add(action);
+        if (action && !isDown && this._gpPrev.has(idx)) this.releasedSet.add(action);
         if (isDown) this._gpPrev.add(idx); else this._gpPrev.delete(idx);
-      }
+      });
     }
   }
   endFrame() {
@@ -184,16 +181,15 @@ export class Input {
     this.mouse.wheel = 0;
     this.releasedSet.clear();
   }
+  /** Give an order a new key. An order that loses its only key to it takes the old one in exchange. Returns the orders disturbed. */
   setBinding(action, code) {
-    for (const [a, codes] of Object.entries(this.bindings)) {
-      const i = codes.indexOf(code);
-      if (i >= 0 && a !== action) codes.splice(i, 1);
-    }
-    this.bindings[action] = [code];
+    const old = this.bindings[action]?.[0], hit = clashes(this.bindings, action, code);
+    for (const a of hit) { const left = this.bindings[a].filter((c) => c !== code); this.bindings[a] = left.length ? left : old && old !== code ? [old] : []; }
+    this.bindings[action] = [code]; return hit;
   }
   serialize() { return { bindings: this.bindings, sensitivity: this.sensitivity }; }
   load(data = {}) {
-    if (data.bindings) this.bindings = { ...structuredClone(DEFAULT_BINDINGS), ...data.bindings };
+    if (data.bindings) this.bindings = { ...structuredClone(DEFAULT_BINDINGS), ...structuredClone(data.bindings) }; if (this.bindings.photo?.[0] === 'KeyF2') this.bindings.photo = ['F2']; // a key no browser ever sent
     if (data.sensitivity) this.sensitivity = data.sensitivity;
   }
 }

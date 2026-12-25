@@ -4,16 +4,22 @@
 // pursues the best. Ships physically traverse the world and change port stats.
 import { clamp } from '../core/rng.js';
 import { AI, NATIONS } from './config.js';
+import { course } from './hunters.js';
+import { legendAfloat, tableOf } from './legends.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
-import { portPosition, islandReach, avoidIslands, toOpenWater, projectLonLat } from './geography.js';
+import { portPosition, islandReach, avoidIslands, toOpenWater, landDistance, projectLonLat } from './geography.js';
 import { factionsAtWar, EUROPE } from './politics.js';
 import { rigFactor } from './combat.js';
 import { shunned, stationSquadrons } from './standing.js';
 import { classFor } from './fleets.js';
 import { convoy } from './history.js';
 import { goodKnown, yearOf } from './settlements.js';
+import { commissioned } from './convoy.js';
 import { minding, canvasPower } from './topmen.js';
 import { prospects, errand, engage, chaseTick, underWind, way } from './chases.js';
+
+/** Off the beach. Only a ship that is nearly ashore is moved: a pilot's shallow is still water, and pushing her out of it held her there for ever. */
+const afloat = (e) => { if (landDistance(e.x, e.z) > -25) toOpenWater(e, 25); };
 
 const NAMES = ['Sea Sprite', 'Morning Star', 'Gilded Drake', 'Le Soleil', 'Santa Ana', 'De Vergulde Draeck',
   'Black Tern', 'Wandering Gull', 'Lucky Martha', 'San Cristóbal', 'Revenge', 'Nuestra Señora',
@@ -59,7 +65,7 @@ export class AIDirector {
     if (this.thinkClock > AI.thinkInterval) {
       this.thinkClock = 0;
       for (const e of w.entities) {
-        if (e.alive && !e.special && e.kind !== 'nemesis') this.decide(e);
+        if (e.alive && !e.special && e.kind !== 'nemesis' && !e.convoy && !e.courier) this.decide(e);
       }
       this.updateNemeses();
     }
@@ -78,7 +84,7 @@ export class AIDirector {
     // Cull far ships.
     if (player) {
       w.entities = w.entities.filter((e) => e.alive && (!e.special && e.kind !== 'nemesis'
-        ? Math.hypot(e.x - player.x, e.z - player.z) < AI.despawnRadius || e.engaged
+        ? Math.hypot(e.x - player.x, e.z - player.z) < AI.despawnRadius || e.engaged || e.convoy || e.courier
         : true));
     }
   }
@@ -98,6 +104,7 @@ export class AIDirector {
     const angle = r.float(0, Math.PI * 2);
     const dist = r.float(450, 1100);
     const { x, z } = toOpenWater({ x: player.x + Math.cos(angle) * dist, z: player.z + Math.sin(angle) * dist });
+    const famous = legendAfloat(w, (o) => this.spawnShip(o), { kind, x, z }); if (famous) return famous;
     const e = this.spawnShip({ kind, nation, x, z, goalPort: goal, cargo: from ? this.lading(from, kind) : null });
     if (out && e) { e.goalPort = null; e.bound = { ...EUROPE }; e.out = true; } // a planter's ship, going home full
     return e;
@@ -212,7 +219,7 @@ export class AIDirector {
 
   isHostileToPlayer(e) {
     const w = this.world;
-    if (e.kind === 'pirate') return true;
+    if (e.kind === 'pirate' || e.wronged) return true; // she has been fired on
     if (!e.nation || e.nation === 'Pirate') return false;
     return shunned(w, e.nation);
   }
@@ -232,7 +239,7 @@ export class AIDirector {
     let tx, tz, speedMult = 1;
     if (e.ai.mode === 'struck') { e.speed = 0; return; }
     if (engage(w, e, dt)) return;
-    const job = ['chase', 'evade', 'escort', 'shelter'].includes(e.ai.mode) ? errand(w, e, dt) : null; e.ai.mode ||= e.kind === 'navy' ? 'patrol' : e.kind === 'pirate' ? 'raid' : 'trade';
+    const job = e.convoy || e.courier ? commissioned(w, e) : ['chase', 'evade', 'escort', 'shelter'].includes(e.ai.mode) ? errand(w, e, dt) : null; e.ai.mode ||= e.kind === 'navy' ? 'patrol' : e.kind === 'pirate' ? 'raid' : 'trade';
     if (job) { tx = job.x; tz = job.z; speedMult = job.k; }
     else if (e.ai.mode === 'hunt' || e.ai.mode === 'flee') {
       const dx = e.x - pos.x, dz = e.z - pos.z;
@@ -243,7 +250,7 @@ export class AIDirector {
       const p = w.ports[e.station], q = portPosition(p), a = Math.atan2(e.z - q.z, e.x - q.x) + 0.45, r = islandReach(p) + 170;
       tx = q.x + Math.cos(a) * r; tz = q.z + Math.sin(a) * r; speedMult = 0.45;
     } else {
-      const goal = e.goalPort && w.ports[e.goalPort], lead = e.convoy && w.entities.find((q) => q.id === e.convoy && q.alive && !q.engaged);
+      const goal = e.goalPort && w.ports[e.goalPort], lead = e.guards && w.entities.find((q) => q.id === e.guards && q.alive && !q.engaged);
       if (lead) { const s = Math.sin(lead.heading || 0), c = Math.cos(lead.heading || 0), side = e.id % 2 ? 1 : -1; tx = lead.x + c * side * 95 - s * 25; tz = lead.z - s * side * 95 - c * 25; speedMult = clamp((lead.pace || 11) * (Math.hypot(tx - e.x, tz - e.z) > 40 ? 1.5 : 1) / (baseSpeed * 0.8), 0.4, 3); }
       else if (e.out) { tx = e.bound.x; tz = e.bound.z; if (Math.hypot(tx - e.x, tz - e.z) < 90) { e.alive = false; return; } }
       else if (!goal) {
@@ -279,7 +286,7 @@ export class AIDirector {
     const speed = baseSpeed * speedMult * stormPenalty * rigFactor(e) * way(w, e) * (w.weather.calm > 0 ? 0.55 : 1);
     e.x += Math.sin(e.heading) * speed * dt;
     e.z += Math.cos(e.heading) * speed * dt;
-    toOpenWater(e, 25);
+    afloat(e);
     e.speed = speed;
   }
 
@@ -316,7 +323,7 @@ export class AIDirector {
       const n = NEMESIS_BY_ID.get(id);
       if (!n) continue;
       const active = w.entities.find((e) => e.alive && e.kind === 'nemesis' && e.nemesisId === id);
-      if (st.hunting && !active && w.playerPos) {
+      if (st.hunting && !active && w.playerPos && !(st.lostUntil > w.time.totalDays)) {
         const angle = w.rng.float(0, Math.PI * 2);
         const dist = 700 + w.rng.float(0, 200);
         const cls = SHIP_BY_ID.get(n.flagship), might = n.strength * (1 + 0.12 * (st.grudge || 0)); // a man with a grudge refits
@@ -337,18 +344,20 @@ export class AIDirector {
   moveHunter(e, dt) {
     const w = this.world;
     const pos = w.playerPos || { x: 0, z: 0 };
-    const dx = pos.x - e.x, dz = pos.z - e.z;
-    const d = Math.hypot(dx, dz) || 1;
+    const to = course(w, e, pos); e.waiting = to.waiting; if (to.gone) { e.alive = false; const st = w.nemesisState[e.nemesisId]; if (st) st.lostUntil = w.time.totalDays + 3; return; }
+    if (e.pounced) { e.pounced = false; w.log(`${NEMESIS_BY_ID.get(e.nemesisId).name} has seen enough, and is coming down on you.`, 'danger'); w.events.emit('nemesisPounces', { nemesis: NEMESIS_BY_ID.get(e.nemesisId) }); }
+    if (!(e.pilot?.t > 0)) { const v = avoidIslands(e.x, e.z, to.x, to.z); e.pilot = v.x === to.x && v.z === to.z ? { t: 0.5 } : { t: 1.2, x: v.x, z: v.z }; } e.pilot.t -= dt; // round the headland, not through it
+    const d = Math.hypot(to.x - e.x, to.z - e.z) || 1, dx = (e.pilot.x ?? to.x) - e.x, dz = (e.pilot.z ?? to.z) - e.z;
     const desired = Math.atan2(dx, dz);
     let diff = desired - e.heading;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     e.heading += clamp(diff, -0.5 * dt, 0.5 * dt);
     const speed = (SHIP_BY_ID.get(e.shipClass)?.speed || 8) * 0.85 * rigFactor(e) * canvasPower(e.canvas);
-    if (d > 70) {
+    if (d > (e.waiting ? 20 : 70) || e.pilot.x != null) {
       e.x += Math.sin(e.heading) * speed * dt;
       e.z += Math.cos(e.heading) * speed * dt;
-      toOpenWater(e, 25);
+      afloat(e);
     }
     e.speed = speed;
   }
@@ -377,8 +386,4 @@ export function nearbyShips(world, radius = 500) {
     .sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z));
 }
 
-export function legendAtPort(world, portId) {
-  // A legend drinks where there is a tavern: her own town, or the free port that came before it.
-  const wet = (id) => { const p = world.ports[id]; return p?.isPort || p?.type === 'haven' || p?.stage === undefined; }, bar = Object.values(world.ports).filter((p) => p.type === 'haven' || p.isHaven); const near = (l) => (wet(l.port) ? l.port : (bar[LEGENDS.indexOf(l) % (bar.length || 1)] || Object.values(world.ports).find((p) => p.isPort))?.id);
-  return LEGENDS.filter((l) => near(l) === portId);
-}
+export const legendAtPort = (world, portId) => LEGENDS.filter((l) => tableOf(world, l) === portId);

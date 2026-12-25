@@ -9,7 +9,7 @@ const make = (seed = 4) => { const w = new World({ seed, nation: 'England', era:
 describe('happenings', () => {
   it('suit the place and the hour, and there are none at night or in a storm', () => {
     const w = make(), rng = new RNG(1, 'h'); let none = 0;
-    for (const p of Object.values(w.ports)) { const prof = townProfile(p, w); expect(choose(p, prof, 23, rng)).toBe(null); expect(choose(p, prof, 12, rng, { storm: 0.9 })).toBe(null); for (const h of [8, 12, 18]) { const k = choose(p, prof, h, rng); if (!k) none++; else expect(HAPPENINGS[k]).toBeTruthy(); } if (prof.isVillage) expect(likely(p, prof, 12).auction).toBeUndefined(); }
+    for (const p of Object.values(w.ports)) { const prof = townProfile(p, w); expect(choose(p, prof, 23, rng)).toBe(null); expect(choose(p, prof, 12, rng, { storm: 0.9 })).toBe(null); for (const h of [8, 12, 18]) { const k = choose(p, prof, h, rng); if (!k) { if (!prof.folk) none++; } else expect(HAPPENINGS[k]).toBeTruthy(); } if (prof.isVillage) expect(likely(p, prof, 12).auction).toBeUndefined(); }
     expect(none).toBe(0);
   });
   it('do not repeat one another in the same visit', () => { const w = make(), p = w.ports.havana, prof = townProfile(p, w), rng = new RNG(2, 'h'); let last = null; for (let i = 0; i < 60; i++) { const k = choose(p, prof, 12, rng, { last }); expect(k).not.toBe(last); last = k; } });

@@ -9,11 +9,11 @@ import { EventBus } from '../core/events.js';
 import { TIME, DIFFICULTY, FAME, SAVE_VERSION, RENOWN } from './config.js';
 import {
   PORTS, PORT_BY_ID, ERA_BY_ID, ERAS, SHIPS, SHIP_BY_ID, NEMESES, CITIES,
-  TREASURES, FRAGMENTS, DAUGHTERS,
+  TREASURES, FRAGMENTS, DAUGHTERS, GOODS,
 } from './content.js';
 import { createPlayer, pushLog, ageTick, derivedStats, addFame } from './player.js';
-import { initPortState, portTick } from './economy.js';
-import { settleTick, adopt, placeDaughters, unwelcome } from './settlements.js';
+import { initPortState, portTick, recomputePrices } from './economy.js';
+import { settleTick, adopt, placeDaughters, unwelcome, goodKnown, yearOf } from './settlements.js';
 import { historyTick, chronicle, arrive } from './history.js';
 import { placeKin } from './kin.js';
 import { fateTick } from './fates.js';
@@ -419,6 +419,7 @@ export class World {
     for (const p of Object.values(w.ports)) adopt(p, w); // from before places had dates: they stay the towns they were
     chronicle(w);
     for (const p of PORTS) w.ports[p.id] ||= initPortState(p, w); // ports charted since the save was made
+    for (const p of Object.values(w.ports)) for (const g of GOODS) if (p.market && !p.market[g.id] && goodKnown(g.id, yearOf(w))) { p.market[g.id] = { stock: 60, demand: 1, price: g.base, target: 60 }; recomputePrices(p, w); } // and goods a mod has brought
     return w;
   }
 }

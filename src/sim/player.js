@@ -7,6 +7,7 @@ import { SPECIALIST_BY_ID } from './crew.js';
 import { handEffects } from './hands.js';
 import { postEffects } from './company.js';
 import { kinBoons, EPILOGUE } from './kin.js';
+import { failure, ENDING_TITLE } from './endings.js';
 
 export function createPlayer({ name = 'Diego Valdez', specialty = 'Swordfighting', nation = 'England', era, seed }) {
   return {
@@ -204,7 +205,7 @@ export function endingType(world) {
   const p = world.player;
   const family = Object.values(p.family).filter((f) => f.rescued).length;
   const defeated = Object.values(world.nemesisState || {}).filter((n) => n.defeated).length;
-  if (p.stats?.shipLost || p.stats?.mutinied) return 'failure';
+  if (failure(world)) return 'failure';
   if (family === 4 && defeated >= 4) return 'revenge';
   if (p.marriedTo) return 'romance';
   if (family === 4) return 'family';
@@ -226,7 +227,8 @@ export function retirementSummary(world) {
   const defeated = Object.entries(nemeses).filter(([, v]) => v.defeated).map(([k]) => k);
   const fame = p.fame;
   const parts = [];
-  parts.push(`${p.name}, ${fameTitle(fame)}, retired in ${world.time.year} at the age of ${p.age}.`);
+  const why = failure(world);
+  parts.push(why === 'death' ? `${p.name}, ${fameTitle(fame)}, died in ${world.time.year} at the age of ${p.age}.` : `${p.name}, ${fameTitle(fame)}, retired in ${world.time.year} at the age of ${p.age}.`);
   if (familyRescued.length) parts.push(`You rescued ${familyRescued.length} of your family: ${familyRescued.join(', ')}.`);
   else parts.push('Your family was never found. The sea keeps its own.');
   for (const id of familyRescued) if (EPILOGUE[id]) parts.push(EPILOGUE[id]);
@@ -240,6 +242,7 @@ export function retirementSummary(world) {
   if (p.stats.citiesFound) parts.push(`You walked in ${p.stats.citiesFound} cities that no living map remembers.`);
   return {
     ending: endingType(world),
+    failure: why, heading: ENDING_TITLE[why || endingType(world)], epilogue: why ? failureEpilogue(why) : null,
     fame,
     title: fameTitle(fame),
     age: p.age,
@@ -280,7 +283,7 @@ export function createHeir(world, { name, specialty, nation }) {
   world.flags.retirementDue = false;
   world.flags.forcedRetirement = false;
   // The letter was signed to the old captain; his prisoners walked when he did. The family stays found.
-  world.flags.letterOfMarque = null; heir.family = old.family;
+  world.flags.letterOfMarque = null; world.flags.ruin = world.flags.marooned = null; heir.family = old.family;
   for (const st of Object.values(world.nemesisState || {})) if (st.fate === 'captive') Object.assign(st, { captured: false, fate: 'escaped', returnDay: world.time.totalDays + 40 });
   if (world.ship) {
     // The heir inherits a modest sloop, not the legendary flagship.

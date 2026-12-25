@@ -7,9 +7,9 @@ import { SHIP, ECONOMY } from '../sim/config.js';
 import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
 import { storied, factorAt, unsettled, unwelcome } from '../sim/settlements.js';
 import { warningFor } from '../sim/history.js';
-import { legendAtPort } from '../sim/ai.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
+import { keysHTML } from './keys.js';
 import { drawChart, coastline } from './chart.js';
 import { landMask, tinted, MASK } from './landmask.js';
 import { POLICIES } from '../sim/governors.js';
@@ -17,7 +17,7 @@ import { Vector3, Matrix } from '@babylonjs/core';
 import { LOCALES } from '../core/i18n.js';
 import { fmt } from '../core/rng.js';
 import { WORLD, FAME, dateParts, fameTitle } from '../sim/config.js';
-import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, LEGENDS, CODEX, CITIES, TREASURES } from '../sim/content.js';
+import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, CODEX, CITIES, TREASURES } from '../sim/content.js';
 import { musterHands } from '../sim/hands.js';
 import { bestKnown, runOffers } from '../sim/smuggle.js';
 import { contrabandAt, quoteFor, victualOffer, loanOffer, cargoFree, bestSellPorts, sundriesStock, availabilityForShipyard } from '../sim/economy.js';
@@ -29,6 +29,9 @@ import { knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { KIN, KIN_IDS, reunionOf, kinRows, kinNotes, kinDesc, kinKnown, isHome } from '../sim/kin.js';
 import { fragmentsAt, termsFor, chartForSale, knownLeads, doorNotes, hoardDirections, cityDirections } from '../sim/clues.js';
 import { portPosition, cityPosition } from '../sim/geography.js';
+import { pageOpened, promptRead } from './reader.js';
+import { modsHTML } from './mods.js';
+import { legendsHTML } from './legends.js';
 import { weaponStockFor, weaponSummaryText, weaponLoadout, RARITY_LABEL, slotForItem, allWeapons } from '../sim/weapons.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -73,7 +76,7 @@ export class UI {
       this.game.onUIAction(action, value, btn);
     });
     this.overlay.addEventListener('input', (e) => {
-      if (e.target.dataset.input) this.game.onUIInput(e.target.dataset.input, e.target.value);
+      const t = e.target; if (t.dataset.input) this.game.onUIInput(t.dataset.input, t.type === 'checkbox' ? (t.checked ? 'on' : 'off') : t.value); // a box says "on" whether it is ticked or not
     });
     this.dialogueEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-action]');
@@ -156,20 +159,23 @@ export class UI {
     if (f.textContent !== facing) f.textContent = facing; if (s.textContent !== text) { s.textContent = text; s.classList.toggle('on', !!sight); }
   }
 
+  get subtitles() { return this.game?.settings?.data?.subtitles !== false; }
   /** Talk on deck, set like a subtitle: who, and what they said. */
   overhear(name, text, ms) {
+    if (!this.subtitles) return;
     const n = this._overheard ||= (document.getElementById('hud') || document.body).appendChild(el('p')); n.id = 'overheard'; n.setAttribute('aria-live', 'polite');
     n.innerHTML = `<b>${esc(name)}</b> ${esc(text)}`; n.classList.add('show'); clearTimeout(this._overheardT); this._overheardT = setTimeout(() => n.classList.remove('show'), ms);
   }
 
   /** What the person facing you is saying, set along the foot of the picture. A dialogue box carries its own words. */
   caption(s) {
-    if (s && !this.dialogueEl.classList.contains('hidden')) s = null; if (s === this._captioned) return; this._captioned = s;
+    if (s && (!this.subtitles || !this.dialogueEl.classList.contains('hidden'))) s = null; if (s === this._captioned) return; this._captioned = s;
     if (!this._caption) { this._caption = document.createElement('div'); this._caption.id = 'caption'; this._caption.setAttribute('aria-live', 'polite'); (document.getElementById('hud') || document.body).appendChild(this._caption); }
     this._caption.classList.toggle('show', !!s); if (s) this._caption.innerHTML = `<b>${esc(s.agent.name || '')}</b><span>${esc(s.text)}</span>`;
   }
 
   speech(list, origin, scene, camera) {
+    if (!this.subtitles) list = [];
     if (!this._speech) { this._speech = document.createElement('div'); this._speech.id = 'speech'; this._speech.setAttribute('aria-live', 'polite'); (document.getElementById('hud') || document.body).appendChild(this._speech); this._speechNodes = new Map(); }
     const live = new Set(), eng = scene.getEngine(), W = eng.getRenderWidth(), H = eng.getRenderHeight(), vp = camera.viewport.toGlobal(W, H);
     for (const s of list) {
@@ -187,7 +193,7 @@ export class UI {
   prompt(text) {
     if (!text) { this.promptEl.classList.remove('show'); this._promptText = null; return; }
     if (this._promptText !== text) {
-      this.promptEl.innerHTML = text;
+      this.promptEl.innerHTML = text; promptRead(this, text);
       this._promptText = text;
       this.promptEl.classList.add('show');
     }
@@ -352,7 +358,7 @@ export class UI {
       box.id = 'tutorial-box';
       this.hud.appendChild(box);
     }
-    const tut = `<div class="obj-title">Tutorial</div>${html}`;
+    const tut = `<div class="obj-title">First voyage</div>${html}`;
     if (box._lastHtml === tut) return;
     box._lastHtml = tut;
     box.innerHTML = tut;
@@ -368,7 +374,7 @@ export class UI {
     const same = before && before.tab === page(this.overlay.firstElementChild); this.overlay.scrollTop = same ? before.o : 0; if (same) this.overlay.firstElementChild.scrollTop = before.y;
     this.currentPanel = id;
     this._escapeAction = escapeAction || (closeable ? closeAction : null);
-    this.game.setUIPaused(true);
+    this.game.setUIPaused(true); pageOpened(this, this.overlay.firstElementChild, !!was);
     return this.overlay.firstElementChild;
   }
   hideScreen() {
@@ -414,7 +420,7 @@ export class UI {
       </div>`, { id: 'title', className: 'title-screen' });
   }
 
-  createScreen(eras, nations) {
+  createScreen(eras, nations, draft = {}, heir = null) {
     const specialties = [
       ['Swordfighting', 'Duel advantage, faster stamina recovery.'],
       ['Navigation', 'Faster ship, tighter turns, better windward sailing.'],
@@ -424,21 +430,21 @@ export class UI {
     ];
     return this.showScreen(`
       <div class="create-wrap">
-        ${this.panelHeader('A Career Begins', 'Your family is gone. Your name is not. Take it back.')}
+        ${heir ? this.panelHeader('The Next in Line', heir) : this.panelHeader('A Career Begins', 'Your family is gone. Your name is not. Take it back.')}
         <div class="create-grid">
-          <label class="field"><span>Captain's name</span><input data-input="name" maxlength="24" value="Diego Valdez" aria-label="Captain name" /></label>
+          <label class="field"><span>Captain's name</span><input data-input="name" maxlength="24" value="${esc(draft.name ?? 'Diego Valdez')}" aria-label="Captain name" /></label>
           <div class="field"><span>Specialty</span><div class="choice-row" data-choice="specialty">
-            ${specialties.map(([id, d], i) => `<button class="choice ${i === 0 ? 'active' : ''}" data-action="choose-create" data-value="specialty:${id}" title="${esc(d)}">${id}</button>`).join('')}
-          </div><p class="hint" id="specialty-hint">${specialties[0][1]}</p></div>
-          <div class="field"><span>Allegiance</span><div class="choice-row" data-choice="nation">
-            ${['England', 'France', 'Spain', 'Netherlands'].map((n, i) => `<button class="choice ${i === 0 ? 'active' : ''}" data-action="choose-create" data-value="nation:${n}" style="--c:${nations[n].color}">${nations[n].flag} ${n}</button>`).join('')}
+            ${specialties.map(([id, d], i) => `<button class="choice ${id === (specialties.find(([s]) => s === draft.specialty) || specialties[0])[0] ? 'active' : ''}" data-action="choose-create" data-value="specialty:${id}" title="${esc(d)}">${id}</button>`).join('')}
+          </div><p class="hint" id="specialty-hint">${(specialties.find(([s]) => s === draft.specialty) || specialties[0])[1]}</p></div>
+          ${heir ? '' : `<div class="field"><span>Allegiance</span><div class="choice-row" data-choice="nation">
+            ${['England', 'France', 'Spain', 'Netherlands'].map((n, i) => `<button class="choice ${n === (draft.nation || 'England') ? 'active' : ''}" data-action="choose-create" data-value="nation:${n}" style="--c:${nations[n].color}">${nations[n].flag} ${n}</button>`).join('')}
           </div></div>
           <div class="field"><span>Era</span><div class="era-list" data-choice="era">
-            ${eras.map((e, i) => `<button class="era ${e.id === '1680' ? 'active' : ''}" data-action="choose-create" data-value="era:${e.id}">
+            ${eras.map((e, i) => `<button class="era ${e.id === (draft.era || '1680') ? 'active' : ''}" data-action="choose-create" data-value="era:${e.id}">
               <strong>${esc(e.label)}</strong><span>${esc(e.desc)}</span><em>${esc(e.politics)}</em></button>`).join('')}
-          </div></div>
+          </div></div>`}
         </div>
-        <div class="actions"><button class="btn primary" data-action="start-career">Set Sail</button><button class="btn ghost" data-action="to-title">Back</button></div>
+        <div class="actions"><button class="btn primary" data-action="${heir ? 'heir-sails' : 'start-career'}">Set Sail</button>${heir ? '' : '<button class="btn ghost" data-action="to-title">Back</button>'}</div>
       </div>`, { id: 'create', className: 'create-screen', escapeAction: 'to-title' });
   }
 
@@ -455,16 +461,17 @@ export class UI {
         <button class="btn" data-action="open-log">Captain's Log</button>
         <button class="btn" data-action="open-map">Chart Table</button>
         <button class="btn" data-action="open-theatre">Battle Theatre</button>
+        <button class="btn" data-action="photo">Photo mode</button>
         <button class="btn" data-action="retire-confirm">Retire</button>
         <button class="btn ghost" data-action="to-title">Abandon to Title</button>
       </div>`, { id: 'pause', className: 'pause-screen', escapeAction: 'close-panel' });
   }
 
-  controlsScreen() {
+  controlsScreen(waiting = null) {
     return this.showScreen(`
       ${this.panelHeader('Controls', 'Keyboard and mouse — everything needed for a first voyage.')}
       <div class="controls-grid">
-        <section>
+        <section data-keys="sail">
           <h3>Sailing &amp; steering</h3>
           <ul class="controls-list">
             <li><span><kbd>R</kbd> / <kbd>F</kbd></span><span>Raise / lower sails (W/S do not trim sails)</span></li>
@@ -476,7 +483,7 @@ export class UI {
             <li><span><kbd>Esc</kbd> · <kbd>T</kbd> · <kbd>F2</kbd></span><span>Pause · wait an hour at sea · photo mode (at sea or ashore)</span></li>
           </ul>
         </section>
-        <section>
+        <section data-keys="battle">
           <h3>Combat &amp; boarding</h3>
           <ul class="controls-list">
             <li><span><kbd>Space</kbd></span><span>Hold to lay the guns, let go to fire. Wait for gold rings: the deck is level and the shot will strike</span></li>
@@ -486,12 +493,12 @@ export class UI {
             <li><span><kbd>R</kbd> / <kbd>F</kbd></span><span>Raise / lower sails in battle</span></li>
             <li><span><kbd>E</kbd></span><span>Board a battered enemy when alongside</span></li>
             <li><span><kbd>G</kbd></span><span>Fleet hold / engage</span></li>
-            <li><span>Deck duel</span><span>Hold down <kbd>WASD</kbd> or flick the mouse to set your guard; let go for the middle · <kbd>Space</kbd> or click strikes on that line · <kbd>H</kbd> or right click parries it, and only it · <kbd>V</kbd> dodge · <kbd>N</kbd> feint · <kbd>B</kbd> kick · <kbd>P</kbd> pistol · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt (<kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> still strike directly)</span></li>
+            <li data-keys="duel"><span>Deck duel</span><span>Hold down <kbd>WASD</kbd> or flick the mouse to set your guard; let go for the middle · <kbd>Space</kbd> or click strikes on that line · <kbd>H</kbd> or right click parries it, and only it · <kbd>V</kbd> dodge · <kbd>N</kbd> feint · <kbd>B</kbd> kick · <kbd>P</kbd> pistol · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt (<kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> still strike directly)</span></li>
             <li><span>The colours</span><span>Gold is your guard, white is the enemy's, red is a blow coming. Orange blows break a guard: parry or dodge. Purple is another sailor coming at you</span></li>
-            <li><span>Boarding orders</span><span><kbd>1</kbd> press · <kbd>2</kbd> close up, or steady · <kbd>3</kbd> throw a grenado</span></li>
+            <li data-keys="duel"><span>Boarding orders</span><span><kbd>1</kbd> press · <kbd>2</kbd> close up, or steady · <kbd>3</kbd> throw a grenado</span></li>
           </ul>
         </section>
-        <section>
+        <section data-keys="port">
           <h3>On foot &amp; ashore</h3>
           <ul class="controls-list">
             <li><span><kbd>WASD</kbd> / arrows · <kbd>Shift</kbd></span><span>Walk · run (camera-relative on foot)</span></li>
@@ -499,9 +506,9 @@ export class UI {
             <li><span>Mouse drag</span><span>Look around in port (orbit camera collides with buildings)</span></li>
             <li><span><kbd>Q</kbd> · <kbd>Space</kbd> · <kbd>F</kbd> · <kbd>R</kbd></span><span>Draw sword / firearm · strike or shoot · shoot firearm · reload firearm</span></li>
             <li><span><kbd>E</kbd></span><span>Talk / trade / enter / dig / takedown / free prisoner</span></li>
-            <li><span>Stealth</span><span><kbd>Ctrl</kbd> / <kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach your boat, then <kbd>E</kbd> to leave</span></li>
-            <li><span>Land battle</span><span><kbd>1</kbd>–<kbd>4</kbd> select squad · click sends it · <kbd>F</kbd> follow me · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd> / <kbd>C</kbd> hold · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike</span></li>
-            <li><span>Dance</span><span><kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye</span></li>
+            <li data-keys="stealth"><span>Stealth</span><span><kbd>Ctrl</kbd> / <kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach your boat, then <kbd>E</kbd> to leave</span></li>
+            <li data-keys="land"><span>Land battle</span><span><kbd>1</kbd>–<kbd>4</kbd> select squad · click sends it · <kbd>F</kbd> follow me · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd> / <kbd>C</kbd> hold · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike</span></li>
+            <li data-keys="dance"><span>Dance</span><span><kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye</span></li>
           </ul>
         </section>
         <section>
@@ -513,6 +520,7 @@ export class UI {
           </ul>
         </section>
       </div>
+      ${keysHTML(this.game.input, waiting)}
       <div class="actions"><button class="btn primary" data-action="close-panel">Back</button></div>`, { id: 'controls', className: 'controls-screen', closeable: true });
   }
 
@@ -603,7 +611,7 @@ export class UI {
 
   tavernPanel(game, world, port) {
     const crew = crewReport(world.ship, world.modifiers);
-    const legends = legendAtPort(world, port.id).filter((l) => !world.flags[`recruited_${l.id}`]);
+
     const gossip = game.getGossip(port);
     return this.showScreen(`
       ${this.panelHeader(port.tavern || 'The Tavern', `${port.name} · Morale ${crew.morale} · ${crew.mutinyRisk === 'high' ? 'Mutiny is close!' : crew.mutinyRisk === 'brewing' ? 'The crew is grumbling.' : 'The crew is content.'}`, !!port.tavern)}
@@ -630,7 +638,7 @@ export class UI {
           ${taleOf(port.id) && storied(world, port) ? this.actions([{ action: 'hear-tale', label: hasHeard(world, port.id) ? `Hear “${esc(taleOf(port.id).title)}” again` : `Ask for a story of ${esc(port.name)}` }]) : ''}
           ${this.askHTML(world, port, 'tavern')}
           ${((c) => (c ? `<div class="list-row"><div><strong>A chart to ${esc(c.treasure.name)}</strong><span>The man selling it has a cough, one eye and no doubts. “${esc(c.treasure.clue)}”</span></div><button class="btn small" data-action="buy-chart" ${world.player.gold < c.price ? 'disabled' : ''}>${fmt(c.price)}g</button></div>` : ''))(chartForSale(world, port.id))}
-          ${legends.length ? `<h3>Legends Ashore</h3>${legends.map((l) => `<div class="legend-card"><strong>${esc(l.name)}</strong><p>${esc(l.desc)}</p><button class="btn small" data-action="recruit-legend" data-value="${l.id}">Recruit · ${fmt(l.recruitCost)}g</button></div>`).join('')}` : ''}
+          ${legendsHTML(world, port)}
           ${this.loanHTML(world, port)}
           <h3>Commissions</h3>
           ${world.quests.available.slice(0, 5).map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Take</button></div>`).join('')}
@@ -977,7 +985,8 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       <div class="tabs">${tabs.map((x) => `<button class="tab ${x === tab ? 'active' : ''}" data-action="log-tab" data-value="${x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div>
       <div class="log-body">${content}</div>
       <div class="actions"><button class="btn" data-action="open-map">Chart Table</button>
-        <button class="btn" data-action="open-theatre">Battle Theatre</button><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'log', className: 'log-screen', closeable: true });
+        <button class="btn" data-action="open-theatre">Battle Theatre</button>
+        <button class="btn" data-action="photo">Photo mode</button><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'log', className: 'log-screen', closeable: true });
   }
 
   familyHTML(world) {
@@ -1091,6 +1100,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
           <label class="check"><input type="checkbox" data-input="reduceMotion" ${s.reduceMotion ? 'checked' : ''}/> Reduce motion</label>
           <label class="check"><input type="checkbox" data-input="screenReader" ${s.screenReader ? 'checked' : ''}/> Screen-reader friendly menus</label>
           <label class="check"><input type="checkbox" data-input="showFps" ${s.showFps ? 'checked' : ''}/> Show FPS</label>
+          <label class="check"><input type="checkbox" data-input="showTutorial" ${s.showTutorial !== false ? 'checked' : ''}/> Lessons for a new captain</label>
         </div>
         <div>
           <h3>Audio</h3>
@@ -1101,20 +1111,22 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
           <label class="field"><span>Graphics</span><select data-input="quality">${['Auto', 'Low', 'Medium', 'High'].map((n) => { const q = n.toLowerCase(); return `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${n}</option>`; }).join('')}</select></label>
           <label class="check"><input type="checkbox" data-input="invertY" ${s.invertY ? 'checked' : ''}/> Invert look Y</label>
           <h3>Controls</h3>
-          <p class="muted">Keyboard and mouse are fully remappable; gamepad is supported for sailing, combat, duels and menus. Movement WASD, raise/lower sails R/F, interact E, in battle Space fires broadside, chart M, log L, radial G, pause Esc.</p>
+          <p class="muted">Every key can be changed under View all controls. A gamepad works at sea, in a fight, ashore and in menus.</p>
           <button class="btn small" data-action="open-controls">View all controls</button>
           <button class="btn small" data-action="reset-bindings">Reset bindings</button>
+          ${modsHTML(s.mods)}
         </div>
       </div>
       <div class="actions"><button class="btn primary" data-action="close-settings">Done</button></div>`, { id: 'settings', className: 'settings-screen', closeable: true });
   }
 
   saveSlots(saves, mode = 'load') {
-    const rows = saves.length ? saves.map((s) => `<div class="save-row"><div><strong>${esc(s.name)}</strong><span>${s.year} · ${s.port || 'At sea'} · Fame ${s.fame ?? 0} · ${s.ship || ''}</span></div><button class="btn small" data-action="${mode === 'save' ? 'save-slot' : 'load-slot'}" data-value="${s.id}">${mode === 'save' ? 'Overwrite' : 'Load'}</button></div>`).join('') : '<p class="muted">No saved careers yet.</p>';
+    this.saveMode = mode; const when = (t) => (t ? new Date(t).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
+    const rows = saves.length ? saves.map((s) => `<div class="save-row"><div><strong>${s.captain && !String(s.name).startsWith(s.captain) ? `<b translate="no">${esc(s.captain)}</b> · ` : ''}${esc(s.name)}</strong><span>${s.year} · ${esc(PORTS.find((p) => p.id === s.port)?.name || s.port || 'At sea')} · Fame ${Math.round(s.fame ?? 0)} · ${esc(s.ship || '')} · ${when(s.savedAt)}</span></div><div class="save-acts"><button class="btn small" data-action="${mode === 'save' ? 'save-slot' : 'load-slot'}" data-value="${s.id}">${mode === 'save' ? 'Overwrite' : 'Load'}</button><button class="btn small ghost" data-action="delete-slot" data-value="${s.id}">Delete</button></div></div>`).join('') : '<p class="muted">No saved careers yet.</p>';
     return this.showScreen(`
       ${this.panelHeader(mode === 'save' ? 'Save Career' : 'Load Career')}
       <div class="save-list">${rows}</div>
-      ${mode === 'save' ? `<div class="actions"><button class="btn primary" data-action="save-slot" data-value="auto">Save to autosave</button></div>` : ''}
+      ${mode === 'save' ? `<div class="actions"><button class="btn primary" data-action="save-new">New save</button></div>` : ''}
       <div class="actions"><button class="btn ghost" data-action="close-panel">Back</button></div>`, { id: 'saves', className: 'save-screen', closeable: true });
   }
 
@@ -1131,7 +1143,8 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
   retirementScreen(summary, world) {
     return this.showScreen(`
       <div class="retire-wrap">
-        <div class="retire-head"><div class="crest">⚓</div><h1>The Sun Sets</h1><p>${esc(summary.title)}</p></div>
+        <div class="retire-head"><div class="crest">⚓</div><h1>${esc(summary.heading || 'The Sun Sets')}</h1><p>${esc(summary.title)}</p></div>
+        ${summary.epilogue ? `<p class="retire-narrative epilogue">${esc(summary.epilogue)}</p>` : ''}
         <p class="retire-narrative">${esc(summary.narrative)}</p>
         <div class="retire-stats">
           <div><span>Final fame</span><strong>${Math.round(summary.fame)} / ${FAME.max}</strong></div>
