@@ -208,7 +208,7 @@ try {
   await calm(); console.log('• lost-city traversal on foot');
   const traverse = await page.evaluate(async () => {
     const g = window.__GAME__.game, w = g.world;
-    w.cityState.xibalba.discovered = true;
+    w.cityState.xibalba = { discovered: true };
     g.startCity('xibalba');
     const zones = [];
     for (const z of [27, 22, 12]) {
@@ -230,11 +230,17 @@ try {
     await new Promise((r) => setTimeout(r, 1600));
     g.cityCharPos = { x: 0, z: 0 };
     await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 5);
-    await new Promise((r) => setTimeout(r, 1600));
-    return { zones, puzzleOpen, status2, duelMode, cleared: w.cityState.xibalba.cleared, mode: g.mode };
+    // Up the great stair as far as it goes, then the mechanism on the summit and what it guards.
+    const A = g.cityScene.ascent; g.cityCharPos = { x: 0, z: -30 + 19.8 }; g.cameraYaw = Math.PI; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' })); await window.__GAME__.step(1 / 30, 60); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'w' })); const stair = A.h;
+    A.h = 17.5; const stands = [-3.8, -1.7, 1.7, 3.8]; for (const n of [4, 3, 2, 1]) { const i = A.lock.sizes.indexOf(n); g.cityCharPos = { x: stands[i], z: -30 + 4.4 }; await window.__GAME__.step(1 / 30, 1); await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 2); }
+    g.cityCharPos = { x: 0, z: -30 + 3.4 }; await window.__GAME__.step(1 / 30, 1); await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 2);
+    const relic = w.cityState.xibalba.relic === true && w.player.items.owl_of_xibalba === 1; g.finishCity(true);
+    return { zones, puzzleOpen, status2, duelMode, stair, relic, cleared: w.cityState.xibalba.cleared, mode: g.mode };
   });
   check('walks through all ruin rooms', traverse.zones.map((z) => z.room).join(',') === '1,2,3', JSON.stringify(traverse.zones));
   check('the glyph wall cannot be walked round', traverse.puzzleOpen === true, JSON.stringify(traverse));
+  check('the broken stair stops a climber at the third ledge', Math.abs(traverse.stair - 7.5) < 0.6, JSON.stringify(traverse.stair));
+  check('summit mechanism opens and gives its relic', traverse.relic === true && traverse.mode === 'sail', JSON.stringify(traverse));
   check('guardian duel and altar claim', traverse.status2 === 'guardian' && traverse.duelMode === 'duel' && traverse.cleared === true, JSON.stringify(traverse));
 
   await calm(); console.log('• stealth to completion');

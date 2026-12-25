@@ -763,6 +763,51 @@
       "type": "gift",
       "price": 260,
       "desc": "The bay at evening, by a hand that knew it."
+    },
+    {
+      "id": "owl_of_xibalba",
+      "name": "Obsidian Owl",
+      "type": "curio",
+      "price": 4000,
+      "unique": true,
+      "desc": "A messenger of the lords below, black glass and no bigger than a fist. Watchmen look at whoever carries it and remember something else.",
+      "effect": {
+        "disguise": 0.12
+      }
+    },
+    {
+      "id": "mirror_of_the_sun",
+      "name": "Mirror of the Sun",
+      "type": "curio",
+      "price": 4000,
+      "unique": true,
+      "desc": "Polished pyrite in a gold rim. Held to the noon light it lays a gunner's eye exactly on the mark.",
+      "effect": {
+        "accuracy": 0.06
+      }
+    },
+    {
+      "id": "golden_weights",
+      "name": "Golden Weights",
+      "type": "curio",
+      "price": 4000,
+      "unique": true,
+      "desc": "Four little gods of gold, true to a grain. Nobody who has seen them on the scale argues about a price again.",
+      "effect": {
+        "haggle": 0.08
+      }
+    },
+    {
+      "id": "tide_stone",
+      "name": "Tide Stone",
+      "type": "curio",
+      "price": 4000,
+      "unique": true,
+      "desc": "A grey stone that sweats before the wind shifts. The people who carried it here had good reason to watch the sea.",
+      "effect": {
+        "windward": 0.06,
+        "speed": 0.04
+      }
     }
   ]
 }

@@ -185,6 +185,13 @@ export class LostCityRun {
     return { ok: true, correct: false, hp: this.hp };
   }
 
+  /** What the temple on the summit keeps, once its door is open. */
+  takeRelic(world, item) {
+    const st = world.cityState[this.city.id] || (world.cityState[this.city.id] = {}); if (st.relic || !item) return { ok: false };
+    st.relic = true; world.player.items[item] = (world.player.items[item] || 0) + 1; world.awardFame(4, `Climbed to the temple of ${this.city.name}`);
+    world.log(`You brought a relic down from the summit of ${this.city.name}.`, 'treasure'); return { ok: true, item };
+  }
+
   // The guardian is resolved by a duel in the 3D scene; this reports state.
   defeatGuardian() {
     if (this.status !== 'guardian') return { ok: false };

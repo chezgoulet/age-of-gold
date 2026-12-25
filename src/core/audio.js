@@ -205,7 +205,7 @@ export class AudioEngine {
       case 'coin': this._tone({ freq: 1320, dur: 0.1, type: 'triangle', gain: 0.14 }); setTimeout(() => this._tone({ freq: 1760, dur: 0.12, type: 'triangle', gain: 0.1 }), 60); break;
       case 'ui': this._tone({ freq: 660, dur: 0.05, type: 'sine', gain: 0.06 }); break;
       case 'error': this._tone({ freq: 180, dur: 0.2, type: 'sawtooth', gain: 0.1 }); break;
-      case 'ding': this._tone({ freq: 880, dur: 0.4, type: 'sine', gain: 0.12 }); break;
+      case 'ding': this._tone({ freq: 880 * (opts.rate || 1), dur: opts.rate ? 1.1 : 0.4, type: 'sine', gain: 0.12 }); break;
       case 'bell': this._tone({ freq: 523, dur: 1.6, type: 'sine', gain: 0.16 }); setTimeout(() => this._tone({ freq: 784, dur: 1.4, type: 'sine', gain: 0.1 }), 200); break;
       case 'thunder':
         this._noiseBurst({ dur: 2.4, freq: 90, sweep: 40, gain: 0.45 });

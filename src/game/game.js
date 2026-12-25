@@ -19,6 +19,7 @@ import { overheard } from '../sim/banter.js';
 import { Hunt, compassPoint, degrees } from '../sim/hunt.js';
 import { GAME, inSights, shotChance, Jaguar } from '../sim/wilds.js';
 import { RuinTraps, ROOMS } from '../sim/ruins.js';
+import { RELICS, onFace } from '../sim/ascent.js';
 import { advance, finish } from '../core/steps.js';
 import { Ruins } from '../render/ruins.js';
 import { armHoles } from '../render/architecture.js';
@@ -809,7 +810,7 @@ export class Game {
         }
       }
       for (const c of CITIES) {
-        if (!w.cityState[c.id]?.discovered || w.cityState[c.id]?.cleared) continue;
+        if (!w.cityState[c.id]?.discovered || (w.cityState[c.id].cleared && w.cityState[c.id].relic)) continue;
         const p = cityWorldPos(c);
         if (Math.hypot(p.x - this.body.x, p.z - this.body.z) < 110) this.cityCandidate = c;
       }
@@ -3256,7 +3257,7 @@ export class Game {
     if (!this.world.cityState[cityId]?.discovered) { this.ui.toast('You have not charted this city.', 'bad'); return; }
     this.cityRun = new LostCityRun(city, { rng: this.world.rng.next.bind(this.world.rng), difficulty: (this.world.difficulty === 'hard' ? 1.3 : 1) * [1, 1, 0.65, 0.35][cityChainStatus(this.world, cityId).sets], player: this.world.player, door: doorOf(this.world, cityId) });
     this.mode = 'city';
-    this.cityScene = buildRuinScene(this.scene, city, { quality: this.renderer.quality }); this.wildGun = null; this._limp = 0;
+    const been = this.world.cityState[cityId]; this.cityScene = buildRuinScene(this.scene, city, { quality: this.renderer.quality, relicTaken: !!been.relic }); this.wildGun = null; this._limp = 0;
     this.jaguar = city.culture === 'Inca' ? null : new Jaguar(Math.random, { side: Math.random() < 0.5 ? -1 : 1, hurt: 13 + city.danger, ground: (x, z) => this.cityScene?.heightAt(x, z) > 0.7 }); this.ruinTraps = new RuinTraps(city, { difficulty: this.cityRun.difficulty });
     this.ui.clearModeHud();
     this.ui.banner(city.name, 3000);
@@ -3273,13 +3274,14 @@ export class Game {
     this.playerChar.setRotation(Math.PI);
     this.audio.setMode('tense', 0.4);
     this._guardianDuel = false;
-    this._cityDone = false;
+    this._nearest ??= this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 1; this._cityDone = this._cityBack = !!been.cleared; this._ruinY = null;
+    if (been.cleared) { this.cityRun.status = 'cleared'; this.ruinTraps.asleep = true; this.jaguar = null; this.ruinNotes(); this.ui.toast('The door still stands open. Behind the altar, the stair goes up.', 'info', 7000); }
   }
 
   updateRuinWalk(dt, site = this.cityScene, pos = this.cityCharPos, origin = site.origin) {
     const input = this.input;
     input.invertY = !!this.settings.data.invertY;
-    const look = input.lookDelta(dt);
+    const look = input.lookDelta(dt), A = site.ascent, was = { x: pos.x, z: pos.z };
     this.cameraYaw += look.dx;
     this.cameraPitch = clamp(this.cameraPitch + look.dy * 0.6, -0.4, 0.5);
     let mx = 0, mz = 0;
@@ -3289,7 +3291,7 @@ export class Game {
     if (input.isDown('right')) mx += 1;
     if (Math.abs(input.axis.y) > 0.1) mz -= input.axis.y;
     if (Math.abs(input.axis.x) > 0.1) mx += input.axis.x;
-    const len = Math.hypot(mx, mz);
+    const len = A?.climb ? 0 : Math.hypot(mx, mz);
     let moving = 0;
     const low = this._sneak = input.isDown('crouch'); this._limp = Math.max(0, (this._limp || 0) - dt);
     this._pace = (this._pace || 0) + ((len > 0.01 ? (low ? 2.1 : this._limp ? 2.8 : input.isDown('sprint') ? 7.5 : 5) : 0) - (this._pace || 0)) * (1 - Math.exp(-dt * 11)); const speed = this._pace;
@@ -3299,23 +3301,35 @@ export class Game {
       const right = { x: Math.cos(this.cameraYaw), z: -Math.sin(this.cameraYaw) };
       pos.x += (fwd.x * mz + right.x * mx) * speed * dt;
       pos.z += (fwd.z * mz + right.z * mx) * speed * dt;
-      Object.assign(pos, site.resolve(pos, this.cityRun?.status));
+      const zz = site.summit?.z || 0, from = { x: was.x, z: was.z - zz }, to = { x: pos.x, z: pos.z - zz };
+      if (A && this.cityRun?.status === 'cleared' && A.holds(from, to)) { const q = A.walk(from, to); pos.x = q.x; pos.z = q.z + zz; } else Object.assign(pos, site.resolve(pos, this.cityRun?.status));
       this.playerChar.setRotation(Math.atan2(fwd.x * mz + right.x * mx, fwd.z * mz + right.z * mx));
       moving = low || this._limp ? 0.35 : input.isDown('sprint') ? 0.92 : 0.7;
     }
-    { const pose = low ? (moving ? 'crouchWalk' : 'crouch') : null; if (pose !== this._ruinPose) { this._ruinPose = pose; if (pose) this.playerChar.setBaseState?.(pose); else this.playerChar.setIdleMode?.(); } }
-    const ground = site.heightAt(pos.x, pos.z);
+    { const pose = A?.climb ? 'walk' : low ? (moving ? 'crouchWalk' : 'crouch') : null; if (A?.climb) { const o = onFace(A.climb.q, 0, -1); this.playerChar.setRotation(Math.atan2(o.x, o.z)); } if (pose !== this._ruinPose) { this._ruinPose = pose; if (pose) this.playerChar.setBaseState?.(pose); else this.playerChar.setIdleMode?.(); } }
+    const floor = site.heightAt(pos.x, pos.z), stand = A?.h > 0.01 ? Math.max(site.summit.y + A.h, A.h < 1 ? floor : -9) : floor; this._ruinY = A && this._ruinY != null && !A.climb ? this._ruinY + (stand - this._ruinY) * (1 - Math.exp(-dt * 16)) : stand; const ground = this._ruinY;
     this.playerChar.setPosition(origin.x + pos.x, ground, origin.z + pos.z);
     this.playerChar.update(dt, moving);
+    if (A) { // hand over hand: each takes a rung and holds it while the body goes by
+      const c = A.climb && A.climb.t < 0.86 ? onFace(A.climb.q, 0, -1) : null;
+      for (const [k, e, off] of [['l', -1, 0], ['r', 1, 0.36]]) this.playerChar.reach?.(k, c && new Vector3(origin.x + pos.x + c.x * 0.4 + c.z * e * 0.19, Math.floor((ground + 1.95 - off) / 0.72) * 0.72 + off, origin.z + pos.z + c.z * 0.4 - c.x * e * 0.19));
+    }
     const cam = this.camera;
     if (this.freeCamera) return moving;
-    const target = new Vector3(origin.x + pos.x + Math.cos(this.cameraYaw) * 0.75, ground + 1.5, origin.z + pos.z - Math.sin(this.cameraYaw) * 0.75); // over the shoulder: what is straight ahead must be in plain sight
+    const inWall = (k) => A?.h > 0.01 && [0.5, 1.15].some((m) => A.mass(pos.x + Math.cos(this.cameraYaw) * k * m, pos.z - site.summit.z - Math.sin(this.cameraYaw) * k * m) > A.h + 0.9), side = !inWall(0.75) ? 0.75 : !inWall(-0.75) ? -0.75 : 0; // the other shoulder, with a wall on this one
+    this._shoulder = (this._shoulder ?? 0.75) + (side - (this._shoulder ?? 0.75)) * (1 - Math.exp(-dt * 7));
+    const target = new Vector3(origin.x + pos.x + Math.cos(this.cameraYaw) * this._shoulder, ground + 1.5, origin.z + pos.z - Math.sin(this.cameraYaw) * this._shoulder); // over the shoulder: what is straight ahead must be in plain sight
     if (!cam.target) cam.target = target.clone();
     cam.target.copyFrom(target);
     cam.alpha = -this.cameraYaw - Math.PI / 2;
     { const q = this.naval.shake ** 2 * 0.35; if (q > 0.001) cam.target.addInPlaceFromFloats((Math.random() - 0.5) * q, (Math.random() - 0.5) * q, (Math.random() - 0.5) * q); }
     cam.beta = clamp(1.42 + this.cameraPitch, 0.5, 1.62);
     cam.radius = 5.4;
+    if (A && this.cityRun?.status === 'cleared') { // the lens keeps out of the masonry
+      const out = Math.sin(cam.beta), up = Math.cos(cam.beta), dx = Math.cos(cam.alpha) * out, dz = Math.sin(cam.alpha) * out; let far = 5.4;
+      for (let d = 0.4; d <= 5.4; d += 0.2) if (A.mass(target.x + dx * d - origin.x, target.z + dz * d - origin.z - site.summit.z) + site.summit.y > target.y + up * d - 0.25) { far = Math.max(1, d - 0.3); break; }
+      this._ruinFar = far < (this._ruinFar ?? 5.4) ? far : (this._ruinFar ?? 5.4) + (far - (this._ruinFar ?? 5.4)) * (1 - Math.exp(-dt * 3)); cam.radius = this._ruinFar;
+    }
     this.ocean.follow({ x: origin.x + pos.x, z: origin.z + pos.z });
     return moving;
   }
@@ -3324,21 +3338,22 @@ export class Game {
     const run = this.cityRun;
     if (!run) { this.mode = 'sail'; return; }
     if (paused) return;
-    if (this.input.consume('pause')) { this.cross(this.world.ship.name, 'The jungle closes behind you.', () => this.finishCity(false)); return; }
+    if (this.input.consume('pause')) { const won = run.status === 'cleared' && this._cityDone && !this._cityBack; this.cross(this.world.ship.name, 'The jungle closes behind you.', () => this.finishCity(won)); return; }
     const origin = this.cityScene.origin;
     this.cityScene.update(dt, performance.now() / 1000, run.status);
     if (run.status === 'cleared') {
       this.updateRuinWalk(dt); this.updateWilds(dt, this.cityScene, this.cityCharPos, origin);
-      // Walk to the altar and claim the treasury.
+      // Walk to the altar and claim the treasury. After that the pyramid itself is there to be climbed.
       const d = Math.hypot(this.cityCharPos.x - this.cityScene.points.altar.x, this.cityCharPos.z - this.cityScene.points.altar.z);
+      if (this._cityDone) { this.updateAscent(dt); return; }
       this.ui.prompt(d < 9 ? '<b>The altar</b> — <kbd>E</kbd> take the treasury' : 'The guardian is broken. The treasury waits at the altar.');
-      if (d < 9 && this.input.consume('interact') && !this._cityDone) {
+      if (d < 9 && this.input.consume('interact')) {
         this._cityDone = true;
         const res = run.finish(this.world);
         this.ui.banner(`The treasury of ${run.city.name}!`);
         this.ui.toast(`${fmt(res.gold)} gold and ${res.item ? ITEM_BY_ID.get(res.item)?.name : 'a relic'}.`, 'gold', 9000);
-        this.audio.sfx('treasure');
-        setTimeout(() => { if (this.cityRun === run) this.cross(this.world.ship.name, 'The jungle closes behind you.', () => this.finishCity(true)); }, 1600);
+        this.audio.sfx('treasure'); this.ruinNotes();
+        setTimeout(() => { if (this.cityRun === run && !this.crossing) this.ui.toast('Behind the altar a stair goes up the pyramid, broken in places. There is a temple at the top, and its door is shut.', 'info', 9000); }, 3500);
       }
       return;
     }
@@ -3406,6 +3421,38 @@ export class Game {
     }
   }
 
+  /** The climb: vines, loose stones, and the mechanism before the temple. */
+  updateAscent(dt) {
+    const run = this.cityRun, s = this.cityScene, A = s.ascent, zz = s.summit.z, pos = this.cityCharPos, me = { x: pos.x, z: pos.z - zz }, say = (t) => this.ui.prompt(t);
+    const at = (x, z) => ({ x: s.origin.x + x, y: s.summit.y + A.h, z: s.origin.z + z + zz });
+    for (const e of A.update(dt, me)) {
+      if (e.kind === 'crack') this.audio.sfx('hit', { volume: 0.4, pos: at(me.x, me.z) });
+      if (e.kind === 'arrived') this.ruinNotes();
+      if (e.kind === 'fall') { this.audio.sfx('hit'); this.audio.sfx('strike', { pos: at(me.x, me.z) }); this.naval.shake = 1; this.ui.toast('The ledge goes from under you. Loose stones will bear a runner, not a walker. There is always another way round.', 'bad', 6500); if (this.ruinHurt(e.hit)) return; }
+    }
+    if ((A.h > 17) !== this._onTop) { this._onTop = A.h > 17; this.ruinNotes(); }
+    pos.x = me.x; pos.z = me.z + zz; if (A.climb) { say(null); return; }
+    const vine = A.vineAt(me), i = A.standAt(me), lock = A.lock, go = this.input.consume('interact');
+    if (vine) { say(vine.up ? '<b>Vines</b> \u2014 <kbd>E</kbd> climb' : '<b>Vines</b> \u2014 <kbd>E</kbd> climb down'); if (go && A.grab(me)) this.audio.sfx('hit', { volume: 0.3 }); return; }
+    if (A.relicAt(me)) {
+      const it = ITEM_BY_ID.get(RELICS[run.city.id]); say(`<b>${it.name}</b> \u2014 <kbd>E</kbd> take it`);
+      if (go && run.takeRelic(this.world, it.id).ok) { A.taken = true; this.audio.sfx('treasure'); this.ui.banner(it.name); this.ui.toast(it.desc, 'gold', 10000); this.ruinNotes(); this.autosave(); }
+      return;
+    }
+    if (i >= 0 && !lock.solved) {
+      say({ bowls: '<b>A bowl of oil</b> \u2014 <kbd>E</kbd> touch it', moons: '<b>A moon of stone</b> \u2014 <kbd>E</kbd> turn it', weights: lock.state[i] ? '<b>An empty stand</b> \u2014 <kbd>E</kbd> take the idol back' : '<b>A golden idol</b> \u2014 <kbd>E</kbd> put it in the pan', chimes: '<b>A hanging stone</b> \u2014 <kbd>E</kbd> strike it' }[lock.kind]);
+      if (go) {
+        const res = lock.press(i); s.climb.touch(i);
+        if (lock.kind === 'chimes') this.audio.sfx('ding', { rate: [1.5, 1.2, 0.95, 0.72][lock.sizes[i] - 1] }); else this.audio.sfx(lock.kind === 'weights' ? 'coin' : 'anvil');
+        if (res.solved) { this.audio.sfx('strike'); this.ui.toast('Something heavy lets go inside the wall. The temple door sinks into its sill.', 'gold', 7000); }
+        else if (!res.good) this.ui.toast('It rings wrong, and the others fall quiet.', 'bad', 3500);
+        this.ruinNotes();
+      }
+      return;
+    }
+    say(A.nearLoose(me) ? 'These stones are loose. <kbd>Shift</kbd> run across, or go round the other way.' : A.taken ? '<kbd>Esc</kbd> go back to the ship' : null);
+  }
+
   /** A wound taken in the ruins. True if it was one too many. */
   ruinHurt(hit) {
     const out = this.cityRun.wound(hit); this.ruinNotes(); if (!out) return false; this.ui.banner('Your men drag you out');
@@ -3463,6 +3510,7 @@ export class Game {
   /** What the captain knows of the door, and how much more they can take. */
   ruinNotes() {
     const run = this.cityRun, el = document.getElementById('city-status'); if (!run || !el) return;
+    if (run.status === 'cleared' && this._cityDone) { const A = this.cityScene.ascent; el.innerHTML = `<div class="ruin-hp"><i style="width:${run.hp}%"></i></div>${A.taken ? 'There is nothing more to find here.' : A.h < 17 ? 'Find a way up the pyramid.' : A.lock.solved ? 'The temple stands open.' : { bowls: 'Carved over the door: \u201cLet none be dark. Each fire quarrels with its neighbours.\u201d', moons: 'Carved over the door: \u201cShe grows as you read, from the thinnest to the full.\u201d', weights: 'Carved over the door: \u201cGive back the weight of the stone, no more and no less.\u201d', chimes: 'Carved over the door: \u201cThe deepest voice speaks first, and the shrillest last.\u201d' }[A.lock.kind]}`; return; }
     const known = doorNotes(this.world, run.city.id).map((g, i) => { const done = i < run.puzzle.input.length; return `<span class="${done ? 'cut' : ''}">${g ? `the ${g}` : 'unread'}</span>`; }).join(' \u2192 ');
     el.innerHTML = `<div class="ruin-hp"><i style="width:${run.hp}%"></i></div>${run.status === 'guardian' ? 'The door is open.' : `Your painted skins give the order: ${known}`}`;
   }
@@ -3472,6 +3520,7 @@ export class Game {
     this._guardianDuel = false;
     this.ui.clearModeHud();
     this.ui.prompt(null);
+    if (this._nearest != null) { this.camera.lowerRadiusLimit = this._nearest; this._nearest = null; }
     this.cityScene?.dispose();
     this.cityScene = null;
     this.cityRun = null;

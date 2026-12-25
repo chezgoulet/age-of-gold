@@ -418,7 +418,7 @@ export function itemStock(port) {
   // Ports with wealth 3-4 stock the finer things.
   const rngish = (id) => (Math.abs(hashCode(port.id + id)) % 100) / 100;
   return [...ITEM_BY_ID.values()].filter((i) => {
-    if (i.type === 'map' || i.type === 'treasure') return false;
+    if (i.type === 'map' || i.type === 'treasure' || i.unique) return false;
     if (i.price > 2000) return port.wealth >= 3;
     if (i.price > 800) return port.wealth >= 2 || rngish(i.id) > 0.5;
     return rngish(i.id) > 0.25;
