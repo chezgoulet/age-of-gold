@@ -228,7 +228,7 @@ export class Game {
     this.input = new Input(this.canvas);
     this.input.sensitivity = this.settings.data.sensitivity;
     this.input.load({ bindings: this.settings.data.bindings, sensitivity: this.settings.data.sensitivity });
-    this.ui = new UI(this);
+    this.ui = new UI(this); this.keyCaps = new KeyCaps(this.input); this.padNav = new PadNav(this.ui);
     this.settings.applyAccessibility();
     this.audio.setVolumes({
       music: this.settings.data.musicVolume,
@@ -1103,10 +1103,7 @@ export class Game {
       if (this.input.consume('shotRound')) this.setShot('round');
       if (this.input.consume('shotChain')) this.setShot('chain');
       if (this.input.consume('shotGrape')) this.setShot('grape');
-      // Number keys for shot type.
-      if (this.input.down.has('Digit1')) this.shotType = 'round';
-      if (this.input.down.has('Digit2')) this.shotType = 'chain';
-      if (this.input.down.has('Digit3')) this.shotType = 'grape';
+
       if (this.input.consume('raiseSails')) this.body.sailState = Math.min(2, (this.body.sailState ?? 2) + 1);
       if (this.input.consume('lowerSails')) this.body.sailState = Math.max(0, (this.body.sailState ?? 2) - 1);
       let rudder = 0;
@@ -2695,11 +2692,8 @@ export class Game {
     if (this.crossing) { this.danceScene?.update(dt, dance); this.danceCamera(1, dance); return; } // nobody strikes up until the card lifts
     if (dance.phase === 'dancing') {
       this.keepTime(dt, dance);
-      const inp = this.input, pad = (this._padSteps ||= {});
-      for (const [dir, act, b] of [['up', 'danceUp', 12], ['down', 'danceDown', 13], ['left', 'danceLeft', 14], ['right', 'danceRight', 15]]) {
-        const held = !!inp._gpPrev?.has(b), press = held && !pad[dir]; pad[dir] = held;
-        if (inp.consume(act) || press) this.danceHit(dir); else if (dance.holding?.dir === dir && !held && !inp.isDown(act)) dance.release(dir);
-      }
+      const inp = this.input;
+      for (const [dir, act] of [['up', 'danceUp'], ['down', 'danceDown'], ['left', 'danceLeft'], ['right', 'danceRight']]) { if (inp.consume(act)) this.danceHit(dir); else if (dance.holding?.dir === dir && !inp.isDown(act)) dance.release(dir); }
       if (inp.consume('fire') || inp.consumeMouse(0)) dance.hit('look');
       dance.update(dt);
       for (const e of dance.events.splice(0)) { this.ui.danceEvent(e); if (e.type === 'miss' || e.type === 'wrong') { this.danceScene.stumble(); this.audio.sfx('miss'); } else if (e.type === 'look' || e.type === 'turned') this.audio.sfx('dance'); }
@@ -3647,7 +3641,7 @@ export class Game {
 
   // ---------- Menus / panels ----------
   openPause() {
-    if (this.mode === 'title') return;
+    if (this.mode === 'title') return; if (this.photoMode) { this.togglePhotoMode(); return; }
     this.ui.hideDialogue();
     this.audio.sfx('ui');
     this.ui.pauseMenu(this.world);
@@ -3724,6 +3718,7 @@ export class Game {
       { action: 'close-panel', label: 'Resume' },
       { action: 'fleet-screen', label: 'Fleet' },
       { action: 'trade-routes', label: 'Routes' },
+      { action: 'photo', label: 'Photo mode' },
     ];
     this.ui.showScreen(`<div class="radial-wrap"><h2>Captain's Wheel</h2><div class="radial">${items.map((i) => `<button class="btn" data-action="${i.action}">${i.label}</button>`).join('')}</div></div>`, { id: 'radial', className: 'radial-screen', closeable: true });
   }
@@ -3769,7 +3764,8 @@ export class Game {
   }
 
   async saveToSlot(slot) {
-    const mode = this.mode;
+    const mode = this.mode, row = (await this.saves.list()).find((r) => r.id === slot);
+    if (row && row.career !== (this.world.flags.career || null) && !this.sureOf(`over:${slot}`, 'That is another captain\u2019s career. Press again to write over it.')) return;
     await this.saves.save(this._saveState(), { slot, name: `${this.world.player.name} — ${this.world.time.year}` });
     this.ui.toast('Game saved', 'good');
     if (mode === 'title') return;
@@ -4108,7 +4104,7 @@ export class Game {
         if (w.player.gold < fee) { this.ui.toast('Not enough gold.', 'bad'); break; }
         w.player.gold -= fee;
         freed[w.flags.atPort] = w.time.year; w.awardFame(Object.keys(freed).length <= 6 ? 1 : 0, 'Freed a debtor');
-        this.ui.toast('A cell door opens. A debtor slips into the night.', 'good');
+        this.ui.toast('A cell door opens. A debtor slips into the night.', 'good'); if (wanted) notifyQuest(w, 'prisonerFreed', { portId: w.flags.atPort });
         this.closePanel();
         break;
       }
@@ -4186,10 +4182,19 @@ export class Game {
       case 'reset-bindings': {
         this.settings.data.bindings = structuredClone(DEFAULT_BINDINGS);
         this.settings.save();
-        this.input.load({ bindings: this.settings.data.bindings });
+        this.input.load({ bindings: this.settings.data.bindings }); this.keyCaps.refresh(); if (this.ui.currentPanel === 'controls') this.ui.controlsScreen();
         this.ui.toast('Bindings reset.', 'good');
         break;
       }
+      case 'bind-key':
+        this._unhear?.(); this.ui.controlsScreen(value);
+        this._unhear = listenForKey((code) => {
+          this._unhear = null; const lost = code ? this.input.setBinding(value, code).filter((a) => !this.input.bindings[a].length) : [];
+          if (code) { this.settings.data.bindings = structuredClone(this.input.bindings); this.settings.save(); this.keyCaps.refresh(); } if (this.ui.currentPanel === 'controls') this.ui.controlsScreen();
+          if (lost.length) this.ui.toast(`No key left for: ${lost.map(nameOf).join(', ')}.`, 'bad', 6000);
+        });
+        break;
+      case 'photo': this._panelReturn = null; this.closePanel(); if (!this.photoMode) this.togglePhotoMode(); break;
       case 'dialogue-choice': this.handleDialogueChoice(Number(value)); break;
       default: break;
     }
@@ -4305,7 +4310,7 @@ export class Game {
   togglePhotoMode() {
     this.photoMode = !this.photoMode;
     document.body.classList.toggle('photo', this.photoMode); if (!this.photoMode && this.mode === 'sail') this.camera.upperBetaLimit = 1.52;
-    this.ui.toast(this.photoMode ? 'Photo mode — HUD hidden. The camera will go under water. Press F2 to return.' : 'Photo mode off.', 'info', 2500);
+    this.ui.toast(this.photoMode ? `Photo mode. Drag to look round, and under water. ${label(this.input.bindings.photo?.[0]) || 'Esc'} or Esc brings everything back.` : 'Photo mode off.', 'info', 2500);
   }
 
   skipHours(n) {

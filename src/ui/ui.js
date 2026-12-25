@@ -8,6 +8,7 @@ import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
 import { drawChart } from './chart.js';
+import { keysHTML } from './keys.js';
 import { POLICIES } from '../sim/governors.js';
 import { Vector3, Matrix } from '@babylonjs/core';
 import { LOCALES } from '../core/i18n.js';
@@ -69,7 +70,7 @@ export class UI {
       this.game.onUIAction(action, value, btn);
     });
     this.overlay.addEventListener('input', (e) => {
-      if (e.target.dataset.input) this.game.onUIInput(e.target.dataset.input, e.target.value);
+      const t = e.target; if (t.dataset.input) this.game.onUIInput(t.dataset.input, t.type === 'checkbox' ? (t.checked ? 'on' : 'off') : t.value); // a box says "on" whether it is ticked or not
     });
     this.dialogueEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-action]');
@@ -450,16 +451,17 @@ export class UI {
         <button class="btn" data-action="open-log">Captain's Log</button>
         <button class="btn" data-action="open-map">Chart Table</button>
         <button class="btn" data-action="open-theatre">Battle Theatre</button>
+        <button class="btn" data-action="photo">Photo mode</button>
         <button class="btn" data-action="retire-confirm">Retire</button>
         <button class="btn ghost" data-action="to-title">Abandon to Title</button>
       </div>`, { id: 'pause', className: 'pause-screen', escapeAction: 'close-panel' });
   }
 
-  controlsScreen() {
+  controlsScreen(waiting = null) {
     return this.showScreen(`
       ${this.panelHeader('Controls', 'Keyboard and mouse — everything needed for a first voyage.')}
       <div class="controls-grid">
-        <section>
+        <section data-keys="sail">
           <h3>Sailing &amp; steering</h3>
           <ul class="controls-list">
             <li><span><kbd>R</kbd> / <kbd>F</kbd></span><span>Raise / lower sails (W/S do not trim sails)</span></li>
@@ -471,7 +473,7 @@ export class UI {
             <li><span><kbd>Esc</kbd> · <kbd>T</kbd> · <kbd>F2</kbd></span><span>Pause · wait an hour at sea · photo mode (at sea or ashore)</span></li>
           </ul>
         </section>
-        <section>
+        <section data-keys="battle">
           <h3>Combat &amp; boarding</h3>
           <ul class="controls-list">
             <li><span><kbd>Space</kbd></span><span>Hold to lay the guns, let go to fire. Wait for gold rings: the deck is level and the shot will strike</span></li>
@@ -481,12 +483,12 @@ export class UI {
             <li><span><kbd>R</kbd> / <kbd>F</kbd></span><span>Raise / lower sails in battle</span></li>
             <li><span><kbd>E</kbd></span><span>Board a battered enemy when alongside</span></li>
             <li><span><kbd>G</kbd></span><span>Fleet hold / engage</span></li>
-            <li><span>Deck duel</span><span>Hold down <kbd>WASD</kbd> or flick the mouse to set your guard; let go for the middle · <kbd>Space</kbd> or click strikes on that line · <kbd>H</kbd> or right click parries it, and only it · <kbd>V</kbd> dodge · <kbd>N</kbd> feint · <kbd>B</kbd> kick · <kbd>P</kbd> pistol · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt (<kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> still strike directly)</span></li>
+            <li data-keys="duel"><span>Deck duel</span><span>Hold down <kbd>WASD</kbd> or flick the mouse to set your guard; let go for the middle · <kbd>Space</kbd> or click strikes on that line · <kbd>H</kbd> or right click parries it, and only it · <kbd>V</kbd> dodge · <kbd>N</kbd> feint · <kbd>B</kbd> kick · <kbd>P</kbd> pistol · <kbd>G</kbd> crate · <kbd>Y</kbd> swing · <kbd>T</kbd> taunt (<kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> still strike directly)</span></li>
             <li><span>The colours</span><span>Gold is your guard, white is the enemy's, red is a blow coming. Orange blows break a guard: parry or dodge. Purple is another sailor coming at you</span></li>
-            <li><span>Boarding orders</span><span><kbd>1</kbd> press · <kbd>2</kbd> close up, or steady · <kbd>3</kbd> throw a grenado</span></li>
+            <li data-keys="duel"><span>Boarding orders</span><span><kbd>1</kbd> press · <kbd>2</kbd> close up, or steady · <kbd>3</kbd> throw a grenado</span></li>
           </ul>
         </section>
-        <section>
+        <section data-keys="port">
           <h3>On foot &amp; ashore</h3>
           <ul class="controls-list">
             <li><span><kbd>WASD</kbd> / arrows · <kbd>Shift</kbd></span><span>Walk · run (camera-relative on foot)</span></li>
@@ -494,9 +496,9 @@ export class UI {
             <li><span>Mouse drag</span><span>Look around in port (orbit camera collides with buildings)</span></li>
             <li><span><kbd>Q</kbd> · <kbd>Space</kbd> · <kbd>F</kbd> · <kbd>R</kbd></span><span>Draw sword / firearm · strike or shoot · shoot firearm · reload firearm</span></li>
             <li><span><kbd>E</kbd></span><span>Talk / trade / enter / dig / takedown / free prisoner</span></li>
-            <li><span>Stealth</span><span><kbd>Ctrl</kbd> / <kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach your boat, then <kbd>E</kbd> to leave</span></li>
-            <li><span>Land battle</span><span><kbd>1</kbd>–<kbd>4</kbd> select squad · click sends it · <kbd>F</kbd> follow me · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd> / <kbd>C</kbd> hold · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike</span></li>
-            <li><span>Dance</span><span><kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye</span></li>
+            <li data-keys="stealth"><span>Stealth</span><span><kbd>Ctrl</kbd> / <kbd>C</kbd> crouch · <kbd>E</kbd> takedown / free prisoner · reach your boat, then <kbd>E</kbd> to leave</span></li>
+            <li data-keys="land"><span>Land battle</span><span><kbd>1</kbd>–<kbd>4</kbd> select squad · click sends it · <kbd>F</kbd> follow me · <kbd>Q</kbd> charge · <kbd>Ctrl</kbd> / <kbd>C</kbd> hold · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike</span></li>
+            <li data-keys="dance"><span>Dance</span><span><kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye</span></li>
           </ul>
         </section>
         <section>
@@ -508,6 +510,7 @@ export class UI {
           </ul>
         </section>
       </div>
+      ${keysHTML(this.game.input, waiting)}
       <div class="actions"><button class="btn primary" data-action="close-panel">Back</button></div>`, { id: 'controls', className: 'controls-screen', closeable: true });
   }
 
@@ -970,7 +973,8 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       <div class="tabs">${tabs.map((x) => `<button class="tab ${x === tab ? 'active' : ''}" data-action="log-tab" data-value="${x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div>
       <div class="log-body">${content}</div>
       <div class="actions"><button class="btn" data-action="open-map">Chart Table</button>
-        <button class="btn" data-action="open-theatre">Battle Theatre</button><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'log', className: 'log-screen', closeable: true });
+        <button class="btn" data-action="open-theatre">Battle Theatre</button>
+        <button class="btn" data-action="photo">Photo mode</button><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'log', className: 'log-screen', closeable: true });
   }
 
   familyHTML(world) {
@@ -1077,6 +1081,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
           <label class="check"><input type="checkbox" data-input="reduceMotion" ${s.reduceMotion ? 'checked' : ''}/> Reduce motion</label>
           <label class="check"><input type="checkbox" data-input="screenReader" ${s.screenReader ? 'checked' : ''}/> Screen-reader friendly menus</label>
           <label class="check"><input type="checkbox" data-input="showFps" ${s.showFps ? 'checked' : ''}/> Show FPS</label>
+          <label class="check"><input type="checkbox" data-input="showTutorial" ${s.showTutorial !== false ? 'checked' : ''}/> Lessons for a new captain</label>
         </div>
         <div>
           <h3>Audio</h3>
@@ -1087,7 +1092,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
           <label class="field"><span>Graphics</span><select data-input="quality">${['Auto', 'Low', 'Medium', 'High'].map((n) => { const q = n.toLowerCase(); return `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${n}</option>`; }).join('')}</select></label>
           <label class="check"><input type="checkbox" data-input="invertY" ${s.invertY ? 'checked' : ''}/> Invert look Y</label>
           <h3>Controls</h3>
-          <p class="muted">Keyboard and mouse are fully remappable; gamepad is supported for sailing, combat, duels and menus. Movement WASD, raise/lower sails R/F, interact E, in battle Space fires broadside, chart M, log L, radial G, pause Esc.</p>
+          <p class="muted">Every key can be changed under View all controls. A gamepad works at sea, in a fight, ashore and in menus.</p>
           <button class="btn small" data-action="open-controls">View all controls</button>
           <button class="btn small" data-action="reset-bindings">Reset bindings</button>
         </div>

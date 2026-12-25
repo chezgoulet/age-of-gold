@@ -152,7 +152,7 @@ describe('controls help tells the truth', () => {
     expect(ui.overlay.innerHTML).not.toContain('<kbd>Space</kbd> fire broadside');
 
     ui.settingsScreen(settingsStub);
-    expect(ui.overlay.innerHTML).toContain('in battle Space fires broadside');
+    expect(ui.overlay.innerHTML).toContain('Every key can be changed');
     expect(ui.overlay.innerHTML).not.toContain('fire Space,');
     expect(ui.overlay.innerHTML).not.toContain('<kbd>W</kbd>/<kbd>S</kbd>');
 
