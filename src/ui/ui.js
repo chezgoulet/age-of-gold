@@ -7,7 +7,6 @@ import { SHIP, ECONOMY } from '../sim/config.js';
 import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
-import { drawChart } from './chart.js';
 import { keysHTML } from './keys.js';
 import { drawChart, coastline } from './chart.js';
 import { landMask, tinted, MASK } from './landmask.js';

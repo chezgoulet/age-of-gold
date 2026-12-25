@@ -3,8 +3,7 @@
 import { LEGENDS, SHIP_BY_ID } from './content.js';
 
 export const LEGEND_BY_ID = new Map(LEGENDS.map((l) => [l.id, l]));
-const VESSEL = { blackbeard: 'Queen Anne\u2019s Revenge', morgan: 'Satisfaction', brasiliano: 'Rotterdam', kidd: 'Adventure Galley', bonny: 'Vanity', read: 'Ranger', roberts: 'Royal Fortune', rackham: 'William' };
-export const vesselOf = (l) => VESSEL[l.id] || l.name;
+export const vesselOf = (l) => l.shipName || l.name;
 /** What each is best at, in the trades of the lower deck. */
 export const tradeOf = (l) => (l.gunnery > Math.max(l.sword, l.charm + 1) ? 'Gunner' : l.charm >= 7 ? 'Fiddler' : l.sword >= 7 ? 'Fighter' : 'Helmsman');
 export const consortPrice = (l) => l.recruitCost + Math.round((SHIP_BY_ID.get(l.ship)?.price || 4000) * 0.4 / 100) * 100;
