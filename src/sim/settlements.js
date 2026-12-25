@@ -117,7 +117,7 @@ export function factorAt(world, port) {
   return Object.values(world.ports).some((p) => p.isPort && p.owner === n && gap(p, port) < FAR) ? null : n;
 }
 /** The busiest harbour of a crown that year, where it is not simply the first on the list. */
-const SEAT = { 1630: { England: 'st_kitts' }, 1660: { England: 'port_royale' } };
+const SEAT = { 1630: { England: 'st_kitts' }, 1645: { France: 'martinique' }, 1660: { England: 'port_royale', France: 'martinique' }, 1680: { France: 'martinique' } };
 /** Where a captain of this flag starts out: her own town, her half of somebody's, or a harbour that asks nothing. A rock in the middle of the Atlantic is no place to begin. */
 export function homePort(world, nation) {
   const all = Object.values(world.ports), seat = world.ports[nation === 'Spain' ? 'havana' : SEAT[world.eraId]?.[nation]]; if (seat?.isPort && seat.owner === nation) return seat;

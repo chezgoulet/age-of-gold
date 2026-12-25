@@ -115,7 +115,7 @@ export function governorMissions(world, portId) {
   }
   if (port.wealth < 3) {
     const young = peopled(world).filter((p) => p.isPort && p.owner === port.owner && p !== port && p.population < 600).sort((a, b) => (b.founded || 0) - (a.founded || 0))[0]; // the newest colony wants hands most
-    out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: port, dest: young || ((l) => (l.length ? rng.pick(l) : null))(peopled(world).filter((p) => p !== port && p.type !== 'mission' && !world.unwelcome(p))) })));
+    out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: port, dest: young || ((l) => (l.length ? rng.pick(l) : null))(peopled(world).filter((p) => p !== port && ['port', 'haven'].includes(p.type) && !world.unwelcome(p))) })));
   }
   if (world.politics.wars.some(([a, b]) => a === port.owner || b === port.owner)) {
     out.push(copy(generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'intercept_dispatch'), { origin: port })));

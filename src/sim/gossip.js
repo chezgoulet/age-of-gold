@@ -51,7 +51,7 @@ export function townNews(world, port) {
   }
   out.push(...seaNews(world, port).slice(0, 2), ...historyNews(world, port));
   const rich = world.entities?.find((e) => e.alive && e.kind === 'merchant' && e.valuable && e.goalPort);
-  if (rich) add('prize', 1.6, `A fat ${rich.nation} merchantman is bound for ${PORT_BY_ID.get(rich.goalPort)?.name}. Low in the water, my cousin says.`);
+  if (rich) add('prize', 1.6, `A fat ${ADJECTIVE[rich.nation] || rich.nation} merchantman is bound for ${PORT_BY_ID.get(rich.goalPort)?.name}. Low in the water, my cousin says.`);
   const blow = w.hurricane;
   if (blow) add('weather', 5, `${blow.name}, they're calling it. The pelicans went inland on Tuesday and they are not stupid birds.`);
   if (port.stormDay != null && world.time.totalDays - port.stormDay < 60) add('weather', 4, 'We found the church bell in a mango tree. The rest of the church is still travelling.');

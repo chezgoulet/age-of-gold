@@ -6,7 +6,7 @@ import { ERAS, HISTORY, SETTLEMENTS, PORTS, GOODS, QUEST_TEMPLATES, validateCont
 import { settlementAt, courseAt, homePort, factorAt, unwelcome, unsettled, sendSettlers, homeOfDaughter, yearOf, placeKey, storied } from '../src/sim/settlements.js';
 import { HISTORY as _H } from '../src/sim/content.js';
 import { forecast, happen, strike, forestall, tavernWord, warningFor, warn, chronicle, plateYear, galleonYear, plateWord, shockOn, historyTick, planters } from '../src/sim/history.js';
-import { declareWar, makePeace, factionsAtWar, capturePort, POLITICS_NIGHT, politicsTick } from '../src/sim/politics.js';
+import { EUROPE, declareWar, makePeace, factionsAtWar, capturePort, POLITICS_NIGHT, politicsTick } from '../src/sim/politics.js';
 import { passNight } from '../src/sim/layup.js';
 import { petition, intercepted } from '../src/sim/fates.js';
 import { requestLetter } from '../src/sim/standing.js';
@@ -142,6 +142,10 @@ describe('every era can be begun and finished', () => {
     }
     expect(paid).toBe(60);
     for (const f of TRAIL) { const room = askAt(f, w.ports[f.port].type), s = S(w, f.port).services; expect(room === 'quay' || room === 'governor' || s[room], f.id).toBe(true); expect(termsFor(w, f).ask).toBeTruthy(); }
+  });
+  it('sends a loaded ship home without charting her way again every tick', () => {
+    const w = make('1680'), e = w.ai.spawnShip({ kind: 'merchant', nation: 'England', ...roadstead(w.ports.barbados) }); e.goalPort = null; e.out = true; e.bound = { ...EUROPE }; const marks = new Set(), d0 = Math.hypot(e.x - EUROPE.x, e.z - EUROPE.z);
+    for (let i = 0; i < 2400; i++) { w.ai.move(e, 0.25); marks.add(e.mark); } expect(marks.size).toBeLessThan(40); expect(Math.hypot(e.x - EUROPE.x, e.z - EUROPE.z)).toBeLessThan(d0 - 1000);
   });
   it('lets a captain plant his flag on a shore before the settlers come', () => { const w = make('1615'), p = w.ports.st_kitts; capturePort(w, 'st_kitts', 'England', { player: true }); years(w, 11); expect(p.isPort).toBe(true); expect(p.owner).toBe('England'); });
   it('tells of something coming, in most years of every era', () => { for (const era of IDS) { const w = make(era); let n = 0; for (let y = 0; y < 24; y++) { w.time.year = Number(era) + y; w.time.day = 100; if (forecast(w).length || planters(w) || plateWord(w)) n++; } expect(n, era).toBeGreaterThan(9); } });
