@@ -9,7 +9,7 @@ import {
 } from '@babylonjs/core';
 import { RNG, clamp } from '../core/rng.js';
 import { byQuay } from './quays.js';
-import { forestDensity, coastDistance, rawHeight } from './terrain.js';
+import { forestDensity, coastDistance, countryAt, rawHeight } from './terrain.js';
 
 const A = 2048, IN = 6;
 const cell = (x, y, w, h) => ({ u0: (x + IN) / A, u1: (x + w - IN) / A, v0: 1 - (y + h - IN) / A, v1: 1 - (y + IN) / A });
@@ -508,7 +508,9 @@ export function treeFor(land, k, yaw, wet, s) {
 
 export function plantIsland(layout, o) { return finish(plantSteps(layout, o)); }
 export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
-  const t = layout.terra, land = t.land || 'high', dry = land === 'dry', r = new RNG(layout.portId, distant ? 'floraFar' : 'flora'), out = [];
+  const t = layout.terra, r = new RNG(layout.portId, distant ? 'floraFar' : 'flora'), out = [];
+  let land = t.land || 'high', dry = land === 'dry'; // in open country one kind of forest runs raggedly into the next, wherever the tiles meet
+  const country = (x, z) => { if (t.tile) { land = countryAt(t.main.x + x + Math.sin(z * 0.043) * 40 + r.float(-60, 60), t.main.z + z + Math.sin(x * 0.037) * 40 + r.float(-60, 60)).land; dry = land === 'dry'; } };
   const R = t.islandRadius * 1.1, height = layout.heightAt || ((x, z) => rawHeight(t, x, z));
   const blocked = (x, z, pad) => layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad)
     || (layout.clear || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + pad)
@@ -521,7 +523,7 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
     const x = gx + r.float(0, step), z = gz + r.float(0, step), roll = r.next(), f = forestDensity(t, x, z);
     const s = coastDistance(t, x, z);
     if (s < 5) continue;
-    const y = height(x, z), rad = Math.hypot(x, z);
+    const y = height(x, z), rad = Math.hypot(x, z); if (t.main && y > 250 + r.next() * 75) continue; country(x, z); // no tree stands on the high moors
     const scale = r.float(0.75, 1.25), yaw = r.float(0, 6.28), c = dry ? tone(tint(r), DUSTY) : tint(r);
     if (f > 0.12 && roll < f * 0.96) {
       const steep = slopeAt(x, z); if (steep > 1.5 && (steep > 2.7 || ((roll * 91) % 1) < (steep - 1.5) * 0.7)) continue;
@@ -548,11 +550,11 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
   for (let gz = -R; gz < R; gz += C) for (let gx = -R; gx < R; gx += C) {
     if (gx === -R) yield;
     const x = gx + r.float(0, C), z = gz + r.float(0, C), k = r.next(), size = r.float(1.1, 2.5), yaw = r.float(0, 6.28), c = dry ? tone(tint(r, 0.95), STRAW) : tint(r, 0.92);
-    if (Math.hypot(x, z) < t.plateau * 0.98 || coastDistance(t, x, z) < 20) continue; const slope = slopeAt(x, z); if (slope < 0.75) continue;
+    if (Math.hypot(x, z) < t.plateau * 0.98 || coastDistance(t, x, z) < 20) continue; const slope = slopeAt(x, z); if (slope < 0.75 || (t.main && height(x, z) > 250 + k * 90)) continue;
     if (k > cliffCover(x, z, slope) * (dry ? 0.45 : 1)) continue;
     out.push({ sp: k * 53 % 1 < 0.55 ? 'scrub0' : 'scrub1', x, y: height(x, z) - 0.25 * size, z, s: size * (distant ? 1.7 : 1), sy: 0.8 + (k * 17 % 1) * 0.5, yaw, c });
   }
-  if (land === 'low') { // mangrove closes in along every shore but the harbour's
+  if ((t.land || 'high') === 'low') { // mangrove closes in along every shore but the harbour's
     const M = distant ? 5.5 : 3.6;
     for (let gz = -R; gz < R; gz += M) for (let gx = -R; gx < R; gx += M) {
     if (gx === -R) yield;

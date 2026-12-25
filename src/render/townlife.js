@@ -7,6 +7,8 @@ import { RNG } from '../core/rng.js';
 import { propParts, stallSpots } from './dressing.js';
 import { harbourHail, townLine, townTalk, warning } from '../sim/gossip.js';
 import { TOOLS, pieceFor, toolFor, toolParts } from './tools.js';
+import { REMARKS, Skies, covering, nearestCover, notice, refuge } from '../sim/shelter.js';
+import { giveWay, steer } from '../sim/steer.js';
 
 const CELL = 1.25;
 
@@ -28,10 +30,15 @@ export class NavGrid {
     }
     return best;
   }
-  clear(a, b) { const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / (CELL * 0.4)); for (let i = 0; i <= n; i++) if (!this.free(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; }
-  path(a, b) {
+  clear(a, b, ring = null) {
+    if (ring) { const dx = b.x - a.x, dz = b.z - a.z, u = Math.max(0, Math.min(1, ((ring.x - a.x) * dx + (ring.z - a.z) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(a.x + dx * u - ring.x, a.z + dz * u - ring.z) < ring.r) return false; }
+    const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / (CELL * 0.4)); for (let i = 0; i <= n; i++) if (!this.free(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true;
+  }
+  /** Round the houses from a to b, and round `ring` ({ x, z, r }), ground that is taken for a while. */
+  path(a, b, ring = null) {
+    if (ring && [a, b].some((p) => Math.hypot(p.x - ring.x, p.z - ring.z) < ring.r + 0.05)) ring = null;
     const s = this.nearest(a.x, a.z), t = this.nearest(b.x, b.z); if (s < 0 || t < 0) return null;
-    if (this.free(a.x, a.z) && this.free(b.x, b.z) && this.clear(a, b)) return [{ x: b.x, z: b.z }];
+    if (this.free(a.x, a.z) && this.free(b.x, b.z) && this.clear(a, b, ring)) return [{ x: b.x, z: b.z }];
     const run = ++this.run, { g, from, mark, w } = this, goal = this.pos(t), heap = [[0, s]]; g[s] = 0; from[s] = -1; mark[s] = run;
     const push = (e) => { let i = heap.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[i], heap[c]] = [heap[c], heap[i]]; i = c; } } return top; };
@@ -41,7 +48,7 @@ export class NavGrid {
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue; const n = c + dj * w + di;
         if (n < 0 || n >= this.open.length || Math.abs((n % w) - ci) > 1 || !this.open[n]) continue;
-        if (di && dj && (!this.open[c + di] || !this.open[c + dj * w])) continue;
+        if (di && dj && (!this.open[c + di] || !this.open[c + dj * w])) continue; if (ring && n !== t) { const p = this.pos(n); if (Math.hypot(p.x - ring.x, p.z - ring.z) < ring.r) continue; }
         const k = g[c] + (di && dj ? 1.414 : 1);
         if (mark[n] !== run || k < g[n]) { mark[n] = run; g[n] = k; from[n] = c; const p = this.pos(n); push([k + Math.hypot(p.x - goal.x, p.z - goal.z) / CELL, n]); }
       }
@@ -49,7 +56,7 @@ export class NavGrid {
     if (mark[t] !== run) return null;
     const cells = []; for (let c = t; c >= 0; c = from[c]) cells.push(this.pos(c)); cells.reverse();
     const out = []; let at = a;
-    for (let i = 0; i < cells.length;) { let j = cells.length - 1; while (j > i && !this.clear(at, cells[j])) j--; at = cells[j]; out.push(at); i = j + 1; }
+    for (let i = 0; i < cells.length;) { let j = cells.length - 1; while (j > i && !this.clear(at, cells[j], ring)) j--; at = cells[j]; out.push(at); i = j + 1; }
     if (this.free(b.x, b.z)) out.push({ x: b.x, z: b.z });
     return out;
   }
@@ -120,7 +127,7 @@ export class Held {
 
 const turn = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
 const mL = new Matrix(), mR = new Matrix(), mO = new Matrix(), vS = new Vector3(), vP = new Vector3(), qR = new Quaternion();
-const SEAT_Y = 0.0;
+const SEAT_Y = 0.0, BRIMMED = /captain|buccaneer|merchant|soldier|gentleman|fisher|lady|governor|daughter/; // a good hat is all the hood they need
 /** A rod held out over the water, and the line down to it. `sea` is the height of the surface. */
 export function castLine(held, c, yaw, sea) {
   c.handMatrix('r', mR); mR.getTranslationToRef(vP); vS.setAll(1); Quaternion.RotationYawPitchRollToRef(yaw, -0.42, 0, qR); Matrix.ComposeToRef(vS, qR, vP, mO); held.put('rod', mO);
@@ -128,30 +135,52 @@ export function castLine(held, c, yaw, sea) {
 }
 const TIP = new Vector3(0, -0.16, 3.15), LEVEL = Quaternion.Identity();
 
-export function createTownLife({ scene, root, layout, prof, port, seats, heightAt, hits, pieces = [] }) {
+export function createTownLife({ scene, root, layout, prof, port, seats, heightAt, hits, pieces = [], cover = [] }) {
   const rng = new RNG(layout.portId, 'life'), market = layout.buildings.find((b) => b.open), stalls = market ? stallSpots(market, prof.stalls) : [];
   const nav = new NavGrid((x, z) => heightAt(x, z) > 1.2 && !hits(x, z, 0.35)
     && !(layout.clutter || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.2)
     && !(z > 61.2 && Math.abs(x) > 4.4) && !stalls.some((s) => Math.abs(x - s.x) < 2.2 && z > s.z - 0.1 && z < s.z + 1.25) && Math.hypot(x + 10, z - 18) > 1.6 && !(prof.wealth >= 3 && Math.hypot(x, z - 6) < 2.7));
   const spots = townSpots(layout, prof, seats, nav, rng), agents = [], held = new Held(scene, root), speech = [];
-  const ctx = { hour: 10, storm: 0, night: false, player: null, armed: false, world: null };
+  const ctx = { hour: 10, storm: 0, rain: 0, sky: 'dry', wet: false, night: false, player: null, armed: false, world: null, others: [], ring: null }, skies = new Skies(), homes = spots.filter((s) => s.type === 'home');
   let paths = 0, clock = 0;
 
   const say = (a, text, dur = 2.6 + text.length * 0.045) => { const o = speech.findIndex((s) => s.agent === a); if (o >= 0) speech.splice(o, 1); a.character.face?.say(text, dur); speech.push({ agent: a, text, left: dur }); a.quiet = 14 + rng.next() * 18; };
   const leave = (a) => { if (a.spot && a.spot.user === a) a.spot.user = null; a.spot = null; a.character.setState('idle'); };
+  const WET = new Set(['cargo', 'store', 'yard', 'plant', 'stroll', 'sea', 'home']); // what is still worth doing in the rain
+  const door = (a) => homes.reduce((p, q) => (p && Math.hypot(p.x - a.x, p.z - a.z) < Math.hypot(q.x - a.x, q.z - a.z) ? p : q), null);
+  // Whether there is footing at a point the map of the streets leaves out: piers, decks, the edges of things.
+  const firm = (x, z, a) => nav.free(x, z) || (Math.abs(heightAt(x, z) - (a.floor ?? heightAt(a.x, a.z))) < 0.45 && !hits(x, z, 0.1) && !(layout.clutter || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.12));
 
-  const abed = (a) => (ctx.night || ctx.storm > 0.55) && !(a.awake && ctx.storm <= 0.55);
+  /** What somebody does about the weather, `sky` being what they have noticed of it. */
+  const plan = (a) => { const p = a.fixed && a.sky === 'wet' && a.role !== 'guard' ? 'cover' : refuge(a.role, a.roll, a.sky); return p === 'cover' && (a.hails || a.keeps && !nearestCover(a, cover, 14)) ? 'work' : p; };
+  const dry = (s) => !!s && (s.type === 'shelter' || s.type === 'stall');
+  function weather(a, dt) {
+    if (a.sky !== ctx.sky && a.due !== ctx.sky) { a.due = ctx.sky; a.lag = notice(rng.next(), a.sky, ctx.sky) * (a.spot?.type === 'shelter' && ctx.sky === 'storm' ? 1.6 : 1); }
+    if (a.due == null || (a.lag -= dt) > 0) return; const was = a.sky; a.sky = a.due; a.due = null; if (a.sky === was || a.cast || a.mode === 'flee' || a.mode === 'hail') return;
+    if (a.sky === 'dry') { a.hood = null; if (a.spot?.type === 'shelter') { a.left = 0; if (a.playerDistance < 12 && rng.next() < 0.12) say(a, rng.pick(REMARKS.clear)); } if (a.mode === 'inside') a.left = Math.min(a.left, rng.next() * 25); return; }
+    const p = plan(a); if (a.mode === 'inside') return;
+    if (a.gone) { a.run = true; return; }
+    if (p === 'work') { if (a.posts || !a.spot || dry(a.spot) || WET.has(a.spot.type)) { if (!a.fixed && a.mode === 'do') a.hood = covering(a.role, a.roll, true); return; } }
+    else if ((p === 'cover' && (dry(a.spot) || a.spot?.type === 'home'))) return;
+    if (was === 'dry' && a.playerDistance < 14 && rng.next() < 0.16) say(a, rng.pick(REMARKS.onset));
+    leave(a); a.path = null; a.mode = 'think';
+  }
+
+  const gale = (a) => (a.sky === 'storm' ? 1 : 0), abed = (a) => (ctx.night && !a.awake) || a.sky === 'storm';
   function choose(a) {
-    if (a.cast) return a.cast; if (a.gone) return spots.filter((s) => s.type === 'home').sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0] || null;
+    if (a.cast) return a.cast; if (a.gone) return door(a);
+    const p = a.sky === 'dry' ? 'work' : plan(a);
+    if (a.posts && ctx.night && abed(a)) return a.away && door(a) || a.posts[0].door; if (p === 'indoors') return a.fixed || !door(a) ? (a.posts ? a.posts[0].door : null) : door(a);
+    if (p === 'cover' && !(ctx.night && !a.posts && appetite(a.role, 'home', ctx.hour) > 20)) { const s = nearestCover(a, cover, a.fixed ? 9 : a.keeps ? 14 : 62, () => rng.next()), h = a.fixed || a.keeps ? null : door(a), d = (q) => Math.hypot(q.x - a.x, q.z - a.z); if (s && !(h && d(h) * 1.5 + 3 < d(s))) return s; if (h) return h; if (a.fixed) return a.posts[0].door; }
     if (a.posts) { // hands at a landmark keep to their own ground
-      if (abed(a)) return a.posts[0].door;
+      if (abed(a)) return a.posts[0].door; if (a.fixed) return a.posts[0];
       const free = a.posts.filter((s) => s !== a.last && (!s.load || !a.loaded) && (!s.unload || a.loaded)); return free[Math.floor(rng.next() * free.length)] || a.posts[1];
     }
     if (a.loaded) { const t = spots.filter((s) => s.unload && !s.user); if (t.length) return t[Math.floor(rng.next() * t.length)]; }
     let best = null, bs = 0;
     for (const s of spots) {
       if ((s.user && !s.many) || s === a.last) continue;
-      let u = appetite(a.role, s.type, ctx.hour, ctx.storm); if (!u) continue;
+      let u = appetite(a.role, s.type, ctx.hour, gale(a)); if (!u || (a.sky === 'wet' && !s.many && !dry(s) && !WET.has(s.type))) continue;
       if (s.group?.slots.some((o) => o.user)) u *= 3; // company draws company
       const d = Math.hypot(s.x - a.x, s.z - a.z);
       u *= (0.35 + rng.next()) / (1 + d / 45); if (s.many) u /= Math.max(1, d / 12);
@@ -159,29 +188,32 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     }
     return best;
   }
+  const inRing = (s) => ctx.ring && Math.hypot(s.x - ctx.ring.x, s.z - ctx.ring.z) < ctx.ring.r;
   function go(a, s, run = false) {
     leave(a); a.spot = s; a.last = s; if (!s.many) s.user = a;
-    a.path = (a.posts ? null : nav.path(a, s)) || [{ x: s.x, z: s.z }]; paths++; a.mode = 'walk'; a.run = run || a.role === 'child' && rng.next() < 0.7;
+    const off = a.posts && !(s.type === 'post' || s === a.posts[0].door); if (off) a.away = true; // hands at a landmark know their own ground, and take the streets only when they leave it
+    const wet = ctx.sky !== 'dry' && (s.type === 'shelter' || s.type === 'home'); a.path = (a.posts && !a.away ? null : nav.path(a, s, a.cast || inRing(s) ? null : ctx.ring)) || [{ x: s.x, z: s.z }]; if (s.type === 'shelter') a.path.push({ x: s.x, z: s.z }); if (!off) a.away = false;
+    paths++; a.mode = 'walk'; a.run = run || wet && a.role !== 'beggar' || a.role === 'child' && rng.next() < 0.7; a.gap = 0;
   }
   function arrive(a) {
-    const s = a.spot; a.mode = 'do'; a.x = s.x; a.z = s.z; a.yawTo = s.yaw; a.character.setState(ctx.night && s.night || s.state);
-    a.left = s.type === 'cast' ? 1e9 : s.type === 'watch' ? 45 + rng.next() * 90 : s.long ? 60 + rng.next() * 90 : s.type === 'chat' ? 25 + rng.next() * 35 : s.seat ? 40 + rng.next() * 60 : s.load || s.unload ? 3.5 : s.brief ? 1 + rng.next() * 3 : 8 + rng.next() * 16;
+    const s = a.spot; a.mode = 'do'; if (s.type === 'shelter' || s.type === 'home') a.hood = null; a.x = s.x; a.z = s.z; a.yawTo = s.yaw; a.character.setState(ctx.night && s.night || s.state);
+    a.left = s.type === 'cast' || s.type === 'shelter' || a.fixed && s.type === 'post' ? 1e9 : s.type === 'watch' ? 45 + rng.next() * 90 : s.long ? 60 + rng.next() * 90 : s.type === 'chat' ? 25 + rng.next() * 35 : s.seat ? 40 + rng.next() * 60 : s.load || s.unload ? 3.5 : s.brief ? 1 + rng.next() * 3 : 8 + rng.next() * 16;
     if (s.load) a.loaded = false;
     if (s.type === 'home') a.left = 1.4;
   }
   function finish(a) {
     const s = a.spot;
     if (s?.type === 'home' && a.gone) { leave(a); a.inside = true; a.over = true; a.mode = 'inside'; a.left = 1e9; a.character.setEnabled(false); return; }
-    if (s?.type === 'home') { a.inside = true; a.character.setEnabled(false); a.left = ctx.night || ctx.storm > 0.55 ? 40 + rng.next() * 60 : 12 + rng.next() * 40; leave(a); a.mode = 'inside'; return; }
+    if (s?.type === 'home') { a.inside = true; a.character.setEnabled(false); a.left = ctx.night || ctx.sky !== 'dry' ? 40 + rng.next() * 60 : 12 + rng.next() * 40; leave(a); a.mode = 'inside'; return; }
     if (s?.load) a.loaded = true; if (s?.unload) a.loaded = false;
     a.mode = 'think';
   }
 
   function add(entry) {
     if (entry.posts) { entry.posts = entry.posts.map((p) => ({ type: 'post', user: null, ...p })); entry.posts[0].door = { ...entry.posts[0], type: 'home', state: 'interact', many: true, load: false, unload: false }; }
-    const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.basket ?? (entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5), walkSpeed: entry.role === 'child' ? 1.5 : 1.15 + rng.next() * 0.35 });
+    const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.basket ?? (entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5), walkSpeed: entry.role === 'child' ? 1.5 : 1.15 + rng.next() * 0.35, sky: ctx.sky, roll: rng.next() });
     // Open on a town already in motion: start most people at their business.
-    const s = choose(a); if (s && !s.many) { a.spot = s; a.last = s; s.user = a; arrive(a); a.left *= rng.next(); a.yaw = s.yaw; } else if (s && appetite(a.role, 'home', ctx.hour, ctx.storm) > 20) { a.mode = 'inside'; a.left = 20 + rng.next() * 60; a.character.setEnabled(false); a.x = s.x; a.z = s.z; }
+    const s = choose(a); if (s && !s.many) { a.spot = s; a.last = s; s.user = a; arrive(a); a.left *= rng.next(); a.yaw = s.yaw; } else if (s && appetite(a.role, 'home', ctx.hour, gale(a)) > 20) { a.mode = 'inside'; a.left = 20 + rng.next() * 60; a.character.setEnabled(false); a.x = s.x; a.z = s.z; }
     a.character.auto = false; // this file says what they are doing; left to itself a slow walker reads as standing still
     agents.push(a); a.character.setPosition(a.x, heightAt(a.x, a.z) + 0.02, a.z); a.character.setRotation(a.yaw);
     return a;
@@ -200,11 +232,20 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     }
   }
 
+  const WAY = { x: 0, z: 0, slow: 1 };
+  /** Who is near enough to matter to a walker, looked up five times a second. */
+  function company(a, dt) {
+    a.look = (a.look || 0) - dt; if (a.look > 0 && a.near) return; a.look = 0.15 + rng.next() * 0.1; const out = a.near = [], R = a.run ? 7 : 4.5;
+    for (const o of agents) if (o !== a && !o.inside && Math.abs(o.x - a.x) < R && Math.abs(o.z - a.z) < R) { o.r = o.role === 'carter' ? 1.5 : undefined; out.push(o); }
+    for (const o of ctx.others) if (Math.abs(o.x - a.x) < R && Math.abs(o.z - a.z) < R) out.push(o);
+    if (ctx.player && a.playerDistance < R + 1) { const q = ctx.self ||= { r: 0.95 }; out.push(q); }
+  }
+
   function step(a, dt) {
-    const c = a.character, p = ctx.player, pd = p ? Math.hypot(p.x - a.x, p.z - a.z) : 99; a.quiet -= dt; a.playerDistance = pd;
-    if (a.mode === 'inside') { a.left -= dt; if (a.left <= 0) { if (a.posts ? abed(a) : appetite(a.role, 'home', ctx.hour, ctx.storm) > 20) a.left = 30; else { a.inside = false; c.setEnabled(true); a.mode = 'think'; } } return; }
+    const c = a.character, p = ctx.player, pd = p ? Math.hypot(p.x - a.x, p.z - a.z) : 99; a.quiet -= dt; a.playerDistance = pd; const X = a.x, Z = a.z; weather(a, dt);
+    if (a.mode === 'inside') { a.left -= dt; if (a.left <= 0) { if ((a.posts ? abed(a) : appetite(a.role, 'home', ctx.hour, gale(a)) > 20) || (a.sky !== 'dry' && plan(a) !== 'work')) a.left = 12 + rng.next() * 20; else { a.inside = false; c.setEnabled(true); a.mode = 'think'; } } return; }
     // Steel in the street clears it.
-    if (ctx.armed && pd < 7 && a.mode !== 'flee') { if (a.quiet < 10) say(a, warning(rng, a.role)); const dx = (a.x - p.x) / (pd || 1), dz = (a.z - p.z) / (pd || 1); leave(a); a.path = nav.path(a, { x: a.x + dx * 13, z: a.z + dz * 13 }) || []; a.mode = 'flee'; a.run = true; }
+    if (ctx.armed && pd < 7 && a.mode !== 'flee' && !a.fixed) { if (a.quiet < 10) say(a, warning(rng, a.role)); const dx = (a.x - p.x) / (pd || 1), dz = (a.z - p.z) / (pd || 1); leave(a); a.path = nav.path(a, { x: a.x + dx * 13, z: a.z + dz * 13 }) || []; a.mode = 'flee'; a.run = true; }
     // The harbour officer goes to meet a captain who has just stepped ashore.
     if (a.hails && ctx.world && !a.hailed && pd < 15 && !ctx.armed && a.mode !== 'flee') { a.hailed = true; a.lines = harbourHail(ctx.world, port, layout.isVillage); leave(a); a.mode = 'hail'; a.left = 0; a.quiet = 1e3; }
     if (a.mode === 'hail') {
@@ -221,40 +262,44 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       const n = a.path[0];
       if (!n) { if (a.mode === 'flee' || !a.spot) { a.mode = 'do'; a.left = 5; a.yawTo = p ? Math.atan2(p.x - a.x, p.z - a.z) : a.yaw; c.setState('idle'); } else arrive(a); }
       else {
-        const dx = n.x - a.x, dz = n.z - a.z, d = Math.hypot(dx, dz), v = a.run ? 4 : a.walkSpeed; let hx = dx / (d || 1), hz = dz / (d || 1), slow = 1;
-        // Step round whoever is in the way; wait politely for the captain.
-        const dodge = (ox, oz, r) => { const ex = ox - a.x, ez = oz - a.z, e = Math.hypot(ex, ez); if (e < r && e > 0.01 && (ex * hx + ez * hz) > 0) { const k = (r - e) / r; hx += (hz * 0.9 - ex / e * 0.5) * k; hz += (-hx * 0.9 - ez / e * 0.5) * k; slow = Math.min(slow, 1 - k * 0.5); } };
-        for (const o of agents) if (o !== a && !o.inside && Math.abs(o.x - a.x) < 1.2 && Math.abs(o.z - a.z) < 1.2) dodge(o.x, o.z, 1.1);
-        const berth = a.role === 'carter' ? 3.2 : 1.5; if (pd < berth) dodge(p.x, p.z, berth);
-        const h = Math.hypot(hx, hz) || 1, st = Math.min(d, v * slow * dt), nx = a.x + (hx / h) * st, nz = a.z + (hz / h) * st;
-        if (nav.free(nx, nz) || d < 1.6) { a.x = nx; a.z = nz; } else { a.x += (dx / (d || 1)) * st; a.z += (dz / (d || 1)) * st; }
-        a.yawTo = Math.atan2(hx, hz); if (d < 0.35) a.path.shift();
-        c.setState(a.run ? 'run' : a.role === 'carter' ? 'wheel' : a.loaded ? 'workCarry' : a.role === 'salter' && a.spot?.type === 'post' ? 'workCarry' : 'walk');
+        const dx = n.x - a.x, dz = n.z - a.z, d = Math.hypot(dx, dz) || 1e-3, v = a.run ? (a.role === 'child' ? 4 : 3.3 + a.roll * 1.2) : a.walkSpeed, hx = dx / d, hz = dz / d;
+        company(a, dt); const w = steer(a, hx, hz, v, a.near, WAY), st = Math.min(d, v * w.slow * dt), last = a.path.length === 1 && d < 0.9; let x = a.x + w.x * st, z = a.z + w.z * st, fx = w.x, fz = w.z;
+        if (last || !firm(x, z, a)) { x = a.x + w.z * st; z = a.z - w.x * st; fx = w.z; fz = -w.x; if (last || w.slow > 0.99 || !firm(x, z, a) || fx * hx + fz * hz < -0.2) { fx = hx; fz = hz; x = a.x + hx * st; z = a.z + hz * st; } }
+        // Nobody walks through the captain. He may be waited for a moment, and is then gone round the hard way.
+        if (p && Math.hypot(x - p.x, z - p.z) < 0.62 && Math.hypot(x - p.x, z - p.z) < pd) { x = a.x; z = a.z; a.gap = (a.gap || 0) + dt; if (a.gap > 1.4) { a.gap = 0; a.path = (nav.path(a, n, { x: p.x, z: p.z, r: 1.1 }) || [n]).concat(a.path.slice(1)); } }
+        a.x = x; a.z = z; a.yawTo = Math.atan2(fx, fz); if (d < 0.35 || (a.path.length > 1 && d < 0.9 && w.slow < 0.9)) a.path.shift();
+        a.hood = a.sky === 'dry' || a.fixed ? null : covering(a.role, a.roll, a.loaded || !!c.laden || a.role === 'carter', a.run);
+        c.setState(a.hood === 'sack' ? (a.run ? 'hoodRun' : 'hoodWalk') : a.run ? 'run' : a.role === 'carter' ? 'wheel' : a.loaded ? 'workCarry' : a.role === 'salter' && a.spot?.type === 'post' ? 'workCarry' : 'walk');
       }
     } else if (a.mode !== 'hail') {
       a.left -= dt;
       // Nobody lingers once the hour for it has passed.
-      if (a.spot && a.left > 14 && (a.posts ? abed(a) : !appetite(a.role, a.spot.type, ctx.hour, ctx.storm))) a.left = ctx.storm > 0.55 ? rng.next() * 3 : rng.next() * 14;
+      if (a.spot && a.left > 14 && !a.fixed && (a.spot.type === 'shelter' ? ctx.night && (a.posts ? !a.awake : appetite(a.role, 'home', ctx.hour) > 20) : a.posts ? abed(a) : !appetite(a.role, a.spot.type, ctx.hour, gale(a)))) a.left = ctx.storm > 0.55 ? rng.next() * 3 : rng.next() * 14;
       if (a.left <= 0) { if (a.spot) finish(a); else a.mode = 'think'; }
-      const s = a.spot;
+      const s = a.spot; if (s?.type === 'shelter') { if (a.playerDistance < 9 && a.quiet <= 0 && rng.next() < dt * 0.05) say(a, rng.pick(REMARKS.waiting)); if (s.state === 'idle' && rng.next() < dt * 0.05) c.setState(c.state === 'talk' ? 'idle' : a.playerDistance < 30 ? 'talk' : 'idle'); }
       if (s?.type === 'tavern' && s.seat && c.state !== 'drink' && rng.next() < dt * 0.09) c.playAction('drink');
       // Notice the captain standing in front of them.
-      const face = p && pd < 2.6 && !s?.seat && !s?.group && s?.type !== 'cast' && s?.type !== 'watch' && s?.state !== 'workChop' && s?.state !== 'workFix'; a.greeting = face;
+      const face = p && pd < 2.6 && !a.fixed && !s?.seat && !s?.group && s?.type !== 'cast' && s?.type !== 'watch' && s?.state !== 'workChop' && s?.state !== 'workFix'; a.greeting = face;
       if (face) { const cart = a.role === 'carter'; if (!cart) a.yawTo = Math.atan2(p.x - a.x, p.z - a.z); if (a.quiet <= 0 && ctx.world) { say(a, townLine(ctx.world, port, a.role, rng)); if (!cart) c.setState('talk'); } } else if (s) a.yawTo = s.yaw;
     }
     // Never share a spot with the captain: give ground.
-    if (p && !a.spot?.seat) { const e = Math.hypot(a.x - p.x, a.z - p.z); if (e < 1.1) { const k = (1.1 - e) * Math.min(1, dt * (e < 0.7 ? 14 : 3.5)), ux = e > 0.01 ? (a.x - p.x) / e : 1, uz = e > 0.01 ? (a.z - p.z) / e : 0; if (nav.free(a.x + ux * k, a.z + uz * k)) { a.x += ux * k; a.z += uz * k; } else if (nav.free(a.x - uz * k, a.z + ux * k)) { a.x -= uz * k; a.z += ux * k; } } }
+    if (p && !a.spot?.seat) { const e = Math.hypot(a.x - p.x, a.z - p.z); if (e < 1.1) { const k = (1.1 - e) * Math.min(1, dt * (e < 0.7 ? 14 : 3.5)), ux = e > 0.01 ? (a.x - p.x) / e : 1, uz = e > 0.01 ? (a.z - p.z) / e : 0; if (firm(a.x + ux * k, a.z + uz * k, a)) { a.x += ux * k; a.z += uz * k; } else if (firm(a.x - uz * k, a.z + ux * k, a)) { a.x -= uz * k; a.z += ux * k; } } }
     // Nor crowd somebody the captain is talking to.
     const other = agents.find((q) => q.facing != null); if (other && other !== a && !a.spot?.seat && a.spot?.type !== 'cast') { const dx = a.x - other.x, dz = a.z - other.z, e = Math.hypot(dx, dz); if (e < 1.3 && e > 0.01) { const k = (1.3 - e) * Math.min(1, dt * 4), x = a.x + dx / e * k, z = a.z + dz / e * k; if (nav.free(x, z)) { a.x = x; a.z = z; } } }
+    if ((a.mode === 'walk' || a.mode === 'flee') && a.near) { const g = giveWay(a, a.near, dt); if ((g.x || g.z) && firm(a.x + g.x, a.z + g.z, a)) { a.x += g.x; a.z += g.z; } }
+    a.vx = (a.x - X) / Math.max(dt, 1e-3); a.vz = (a.z - Z) / Math.max(dt, 1e-3);
     if (a.facing != null && !a.spot?.seat) a.yawTo = a.facing; // held in conversation
     a.yaw = turn(a.yaw, a.yawTo, Math.min(1, dt * 7));
     const floor = heightAt(a.x, a.z); a.floor = Math.abs(floor - (a.floor ?? 1e9)) > 1.5 ? floor : a.floor + (floor - a.floor) * Math.min(1, dt * 12); // a stride takes a step smoothly
     c.setPosition(a.x, a.floor + 0.02 + (a.mode === 'do' && a.spot?.seat ? SEAT_Y : 0) + (a.mode === 'do' && a.spot?.lift || 0), a.z); c.setRotation(a.yaw);
-    c.update(dt, c.state === 'walk' || c.state === 'wheel' ? 0.36 + (a.walkSpeed - 1.15) : c.state === 'run' ? 0.9 : 0, 0);
+    c.update(dt, c.state === 'walk' || c.state === 'wheel' ? 0.36 + (a.walkSpeed - 1.15) : c.state === 'run' || c.state === 'hoodRun' ? 0.9 : c.state === 'hoodWalk' ? 0.4 : 0, 0);
   }
 
   function hands(a) {
     const c = a.character; if (a.inside || c.distance > 60) return;
+    if (a.hood && a.sky === 'dry') a.hood = null;
+    if (a.hood === 'sack' && (c.state === 'hoodWalk' || c.state === 'hoodRun')) { c.handMatrix('l', mL); c.handMatrix('r', mR); mL.getTranslationToRef(vP); vP.addInPlace(mR.getTranslation()).scaleInPlace(0.5); vS.setAll(1); Quaternion.RotationYawPitchRollToRef(a.yaw, 0, 0, qR); Matrix.ComposeToRef(vS, qR, vP, mO); held.put('oversack', mO); return; }
+    if (a.hood && a.spot?.type !== 'shelter' && !BRIMMED.test(c.person)) { c.headMatrix(mL); mL.getTranslationToRef(vP); vS.setAll(c.size || 1); Quaternion.RotationYawPitchRollToRef(a.yaw, 0, 0, qR); Matrix.ComposeToRef(vS, qR, vP, mO); held.put('cowl', mO); }
     if (c.state === 'angle') { castLine(held, c, a.yaw, root.getAbsolutePosition().y); return; }
     if (a.role === 'carter') {
       const o = c.root.getAbsolutePosition(), moved = Math.hypot(a.x - (a.px ?? a.x), a.z - (a.pz ?? a.z)), s = Math.sin(a.yaw), k = Math.cos(a.yaw); a.px = a.x; a.pz = a.z; a.wheel = (a.wheel || 0) + moved / 0.42;
@@ -287,9 +332,10 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
   const settle = () => { const o = root.getAbsolutePosition(); if (setAt?.equals(o)) return set; setAt = o.clone(); return (set = pieces.map((p) => ({ id: p.id, m: Matrix.Compose(Vector3.One().scale(p.s || 1), Quaternion.RotationYawPitchRoll(p.yaw || 0, 0, 0), new Vector3(o.x + p.x, o.y + heightAt(p.x, p.z) + (p.y || 0), o.z + p.z)) }))); };
 
   return {
-    agents, spots, nav, speech, ctx, add,
+    agents, spots, nav, speech, ctx, add, cover, skies,
     update(dt) {
-      paths = 0; clock += dt;
+      paths = 0; clock += dt; ctx.sky = skies.update(dt, ctx.rain, ctx.storm); ctx.wet = ctx.sky !== 'dry';
+      if (ctx.player) { const q = ctx.self ||= { r: 0.95 }, p = ctx.player; q.vx = ((q.x ?? p.x) * -1 + p.x) / Math.max(dt, 1e-3); q.vz = (p.z - (q.z ?? p.z)) / Math.max(dt, 1e-3); if (Math.hypot(q.vx, q.vz) > 12) q.vx = q.vz = 0; q.x = p.x; q.z = p.z; }
       for (const a of agents) step(a, dt);
       for (let i = agents.length - 1; i >= 0; i--) if (agents[i].over) { agents[i].character.dispose?.(); agents.splice(i, 1); }
       talkGroups(dt);
@@ -297,20 +343,24 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       held.begin(); for (const a of agents) { hands(a); if (a.posts) for (const p of a.posts) piece(p, a.role); } for (const s of spots) piece(s); for (const p of settle()) held.put(p.id, p.m); held.end();
     },
     /** The person the captain could address, if any. */
-    addressable(p, r = 2.4) { let b = null, bd = r; for (const a of agents) { if (a.inside || a.mode === 'flee') continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; b = a; } } return b; },
+    addressable(p, r = 2.4) { let b = null, bd = r; for (const a of agents) { if (a.inside || a.fixed || a.mode === 'flee') continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; b = a; } } return b; },
     address(a) { if (!ctx.world) return ''; const t = townLine(ctx.world, port, a.role, rng); say(a, t, 4 + t.length * 0.05); if (ctx.player && !a.spot?.seat) { a.yawTo = Math.atan2(ctx.player.x - a.x, ctx.player.z - a.z); if (a.mode === 'walk') { a.mode = 'do'; a.left = 5; a.path = null; leave(a); } a.character.setState('talk'); } return t; },
     say,
     /** Somebody with a part to play: they come out of the nearest door and take their place, or are already in it. */
     addCast({ spot, ...entry }, there = false) {
-      const door = there ? null : spots.filter((s) => s.type === 'home').sort((p, q) => Math.hypot(p.x - spot.x, p.z - spot.z) - Math.hypot(q.x - spot.x, q.z - spot.z))[0], a = Object.assign(entry, { cast: spot, mode: 'think', spot: null, last: null, path: null, left: 0, x: door?.x ?? spot.x, z: door?.z ?? spot.z, yaw: spot.yaw, yawTo: spot.yaw, quiet: 1e9, loaded: false, inside: false, run: false, basket: false, walkSpeed: 1.5 });
+      const door = there ? null : spots.filter((s) => s.type === 'home').sort((p, q) => Math.hypot(p.x - spot.x, p.z - spot.z) - Math.hypot(q.x - spot.x, q.z - spot.z))[0], a = Object.assign(entry, { cast: spot, mode: 'think', spot: null, last: null, path: null, left: 0, x: door?.x ?? spot.x, z: door?.z ?? spot.z, yaw: spot.yaw, yawTo: spot.yaw, quiet: 1e9, loaded: false, inside: false, run: false, basket: false, walkSpeed: 1.5, sky: ctx.sky, roll: rng.next() });
       a.character.setBaseState?.(spot.state); a.character.setState('walk'); a.character.auto = false; agents.push(a); if (there || !door) { a.spot = spot; spot.user = a; arrive(a); } a.character.setPosition(a.x, heightAt(a.x, a.z) + 0.02, a.z); a.character.setRotation(a.yaw); return a;
     },
     dismiss(a) { a.cast = null; a.gone = true; a.character.setBaseState?.('idle'); a.quiet = 1e9; if (a.spot) leave(a); a.mode = 'think'; },
     /** Word gets round: those near and not busy come to look, and more drift up as they finish what they are at. */
     gather(places, there = false) {
-      spots.push(...places); const free = agents.filter((a) => !a.cast && !a.gone && !a.posts && !a.inside && a.mode !== 'flee' && !a.loaded && appetite(a.role, 'watch', ctx.hour, ctx.storm) > 0).sort((p, q) => Math.hypot(p.x - places[0]?.x, p.z - places[0]?.z) - Math.hypot(q.x - places[0]?.x, q.z - places[0]?.z));
+      spots.push(...places); const free = agents.filter((a) => !a.cast && !a.gone && !a.posts && !a.fixed && !a.inside && a.mode !== 'flee' && !a.loaded && appetite(a.role, 'watch', ctx.hour, gale(a)) > 0).sort((p, q) => Math.hypot(p.x - places[0]?.x, p.z - places[0]?.z) - Math.hypot(q.x - places[0]?.x, q.z - places[0]?.z));
       places.slice(0, Math.ceil(places.length * 0.8)).forEach((s, i) => { const a = free[i]; if (!a) return; if (there) { leave(a); a.spot = a.last = s; s.user = a; arrive(a); a.yaw = s.yaw; a.floor = undefined; } else setTimeout(() => { if (spots.includes(s) && !s.user && !a.inside && !a.over) go(a, s); }, 400 + i * 350); });
     },
+    /** Ground taken by a performance: people walk round it until it is given back (null). */
+    keepOff(ring) { ctx.ring = ring; if (ring) for (const a of agents) if (a.mode === 'walk' && !a.cast && !a.posts && a.spot && !inRing(a.spot) && a.path?.length) a.path = nav.path(a, a.spot, ring) || a.path; },
+    /** Heads under cover, out in it and indoors, for tests and photographs. */
+    get weatherCount() { const n = { sky: ctx.sky, out: 0, sheltering: 0, running: 0, hooded: 0, inside: 0, total: agents.length }; for (const a of agents) { if (a.inside) { n.inside++; continue; } n.out++; if (a.mode === 'do' && a.spot?.type === 'shelter') n.sheltering++; if (a.mode === 'walk' && a.run) n.running++; if (a.hood && a.spot?.type !== 'shelter' && !(a.hood === 'cowl' && BRIMMED.test(a.character.person))) n.hooded++; } return n; },
     scatter(places) { for (const s of places) { const i = spots.indexOf(s); if (i >= 0) spots.splice(i, 1); if (s.user) { const a = s.user; leave(a); a.mode = 'think'; } } },
     dispose() { held.dispose(); },
   };

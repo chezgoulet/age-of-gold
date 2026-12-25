@@ -11,6 +11,7 @@ import {
 import { hashString, clamp, RNG } from '../core/rng.js';
 import { islandRadiusFor, isIsle, portPosition, portsNear, shoreDistance, harbourGap, projectLonLat } from '../sim/geography.js';
 import { PORTS } from '../sim/content.js';
+import { rangeHeight } from '../sim/ranges.js';
 
 export const SEA_FLOOR = -16;
 export const TOWN_Y = 2.2;
@@ -62,13 +63,16 @@ for (const p of PORTS) if (!isIsle(p.id)) COUNTRY.push({ land: landOf(p.id), h: 
 /** What kind of country lies here, and how high its hills stand. */
 const STEP = 250, COLS = 100, tall = new Map();
 function heightHere(X, Z) { // hills change slowly: remembered on a coarse grid
-  const u = X / STEP, v = Z / STEP, i = Math.floor(u), j = Math.floor(v), at = (a, b) => { const k = b * COLS + a; let h = tall.get(k); if (h === undefined) tall.set(k, h = countryAt(a * STEP, b * STEP).h); return h; };
-  return lerp(lerp(at(i, j), at(i + 1, j), u - i), lerp(at(i, j + 1), at(i + 1, j + 1), u - i), v - j);
+  const u = X / STEP, v = Z / STEP, i = Math.floor(u), j = Math.floor(v), at = (a, b) => { const k = b * COLS + a; let h = tall.get(k); if (h === undefined) tall.set(k, h = countryAt(a * STEP, b * STEP)); return h; }, a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
+  const mix = (k) => lerp(lerp(a[k], b[k], u - i), lerp(c[k], d[k], u - i), v - j); return { h: mix('h'), dry: mix('dry'), clear: mix('clear') };
 }
+/** How dry the ground is here, 0 to 1, without a seam anywhere. */
+export const drynessAt = (X, Z) => heightHere(X, Z).dry;
 export function countryAt(X, Z) {
-  let sum = 0, h = 0, best = Infinity, land = 'high';
-  for (const c of COUNTRY) { const d = (c.x - X) ** 2 + (c.z - Z) ** 2, w = 1 / (d + 4e4) ** 1.5; sum += w; h += c.h * w; if (d < best) { best = d; land = c.land; } }
-  return { land, h: h / sum };
+  let sum = 0, h = 0, dry = 0, clear = 0, best = Infinity, land = 'high';
+  for (const c of COUNTRY) { const d = (c.x - X) ** 2 + (c.z - Z) ** 2, w = 1 / (d + 4e4) ** 1.5, K = KINDS[c.land]; sum += w; h += c.h * w; dry += K.dry * w; clear += K.clear * w; if (d < best) { best = d; land = c.land; } }
+  const up = rangeHeight(X, Z), wet = 1 - smooth(50, 170, up); if (up > 90) land = 'high'; // the heights catch the rain
+  return { land, h: h / sum, up, dry: dry / sum * wet, clear: clear / sum * wet };
 }
 const smin = (a, b, k) => { const d = clamp(0.5 + 0.5 * (a - b) / k, 0, 1); return lerp(a, b, d) - k * d * (1 - d); }, smax = (a, b, k) => -smin(-a, -b, k);
 /** Metres from the shore of the mainland and the great islands, positive inland, in world places: the surveyed coast, roughened, with the towns' ground and harbours let into it. */
@@ -85,9 +89,12 @@ export function mainCoast(X, Z) {
 function openCountry(X, Z, s, outside = 1) {
   const inland = smooth(16, 112, s) * outside; let y = 0;
   if (inland > 0) {
-    const h = heightHere(X, Z), n = fbm(X / 128, Z / 128, 311, 4), ridge = 1 - Math.abs(2 * fbm(X / 92 + 9, Z / 92 - 4, 402, 4) - 1), range = 1 - Math.abs(2 * noise2(X / 410 + 3, Z / 410, 77) - 1);
+    const h = heightHere(X, Z).h, n = fbm(X / 128, Z / 128, 311, 4), ridge = 1 - Math.abs(2 * fbm(X / 92 + 9, Z / 92 - 4, 402, 4) - 1), range = 1 - Math.abs(2 * noise2(X / 410 + 3, Z / 410, 77) - 1);
     y += inland * h * (0.42 + 0.58 * smooth(60, 260, s) + smooth(180, 800, s) * 0.9 * range) * (0.12 + 0.5 * n + 0.62 * ridge * ridge);
     y += inland * (noise2(X / 8, Z / 8, 5) - 0.5) * 1.3;
+    // The mountains, cut by their rivers into spurs that run down to the sea.
+    const up = rangeHeight(X, Z);
+    if (up > 0) { const spur = 1 - Math.abs(2 * fbm(X / 430 + 5, Z / 430 + 11, 611, 4) - 1), fold = fbm(X / 190 - 7, Z / 190, 733, 4); y += smooth(16, 235, s) * outside * up * (0.42 + 0.42 * spur + 0.4 * fold); }
   }
   return y + outside * smooth(8, 26, s) * (1 - inland) * noise2(X / 17, Z / 17, 3) * 1.5;
 }
@@ -164,7 +171,7 @@ export function forestDensity(t, x, z) {
   const s = coastDistance(t, x, z), o = t.main || { x: 0, z: 0 };
   if (s < 24) return 0;
   const n = fbm((x + o.x) / 46, (z + o.z) / 46, (t.main ? 0 : t.seed) + 31, 3);
-  if (t.tile) return smooth(24, 60, s) * smooth(0.18 + (t.clear || 0), 0.42 + (t.clear || 0), n);
+  if (t.tile) { const c = heightHere(x + o.x, z + o.z).clear; return smooth(24, 60, s) * smooth(0.18 + c, 0.42 + c, n); }
   return smooth(24, 60, s) * smooth(t.plateau * 0.96, t.plateau + 26, r) * smooth(0.18 + (t.clear || 0), 0.42 + (t.clear || 0), n);
 }
 
@@ -226,13 +233,13 @@ class TerrainPlugin extends MaterialPluginBase {
   }
   getCustomCode(type) {
     if (type === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: 'attribute vec2 terrInfo; varying vec2 vTerr;',
+      CUSTOM_VERTEX_DEFINITIONS: 'attribute vec3 terrInfo; varying vec3 vTerr;',
       CUSTOM_VERTEX_MAIN_END: 'vTerr = terrInfo;',
     };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `
         precision highp sampler2DArray;
-        varying vec2 vTerr;
+        varying vec3 vTerr;
         uniform highp sampler2DArray terrAlb;
         uniform highp sampler2DArray terrNrm;
         uniform sampler2D terrMask;
@@ -280,7 +287,7 @@ class TerrainPlugin extends MaterialPluginBase {
         tLayer(wp / 3.2, pdx.xz / 3.2, pdy.xz / 3.2, far, 4.0, dirtN * (1.0 - rock), alb, nr, tot);
         tLayer(wp / 2.6, pdx.xz / 2.6, pdy.xz / 2.6, far, 5.0, cob, alb, nr, tot);
         // Moss, creeper and grass hold any face that is not sheer; the rest weathers in long dark stains.
-        float green = smoothstep(0.40, 0.62, n1 * 0.35 + n2 * 0.40 + n3 * 0.25 + (0.62 - slope) * 0.9) * (1.0 - terrNight.y * 0.85);
+        float green = smoothstep(0.40, 0.62, n1 * 0.35 + n2 * 0.40 + n3 * 0.25 + (0.62 - slope) * 0.9) * (1.0 - vTerr.z * 0.85);
         if (rock > 0.01) {
           bool sx = abs(normalW.x) > abs(normalW.z);
           vec2 side = sx ? vPositionW.zy : vPositionW.xy;
@@ -301,10 +308,14 @@ class TerrainPlugin extends MaterialPluginBase {
         float turf = (1.0 - sand) * (1.0 - rock) * soft * (1.0 - forest * 0.6), dry = tNoise(wp * 0.075 + 21.0);
         alb = mix(alb, alb * mix(vec3(0.74, 0.80, 0.74), vec3(1.34, 1.06, 0.66), smoothstep(0.25, 0.8, dry)) * vec3(1.0, 0.92, 0.84), turf);
         // Where it seldom rains the grass is straw and the earth shows through it.
-        alb = mix(alb, dot(alb, vec3(0.30, 0.55, 0.15)) * mix(vec3(1.62, 1.22, 0.72), vec3(1.55, 1.02, 0.66), n1), terrNight.y * soft * (1.0 - sand) * (0.55 + 0.4 * n2));
+        alb = mix(alb, dot(alb, vec3(0.30, 0.55, 0.15)) * mix(vec3(1.62, 1.22, 0.72), vec3(1.55, 1.02, 0.66), n1), vTerr.z * soft * (1.0 - sand) * (0.55 + 0.4 * n2));
         // Under the trees the ground is old leaves, not lawn.
         alb = mix(alb, alb * mix(vec3(1.75, 1.32, 1.05), vec3(0.62, 0.86, 0.50), smoothstep(30.0, 110.0, dist)), forest * soft * (1.0 - sand)); // far off, what shows between the crowns is undergrowth
         alb *= mix(vec3(1.0), vec3(0.66, 0.84, 0.62), smoothstep(0.10, 0.30, slope) * smoothstep(40.0, 140.0, dist) * (1.0 - sand) * (1.0 - cob) * (1.0 - rock) * (1.0 - forest));
+        if (shore > 130.0) { // land too far off to plant: the colour of the crowns, in light and shade
+          float cr = tNoise(wp * 0.11) * 0.6 + tNoise(wp * 0.031 + 5.0) * 0.4;
+          vec3 crown = mix(vec3(0.050, 0.085, 0.022), vec3(0.150, 0.205, 0.060), cr); crown = mix(crown, vec3(0.200, 0.175, 0.085), vTerr.z * 0.6);
+          alb = mix(alb, crown, (0.35 + 0.65 * forest) * (1.0 - rock * 0.7)); }
         float wet = 1.0 - smoothstep(0.10, 0.62, y + (n2 - 0.5) * 0.22);
         alb *= mix(1.0, 0.56, wet);
         if (terrOrigin.w > 0.0 && y < 0.2) { // caustics, seen from below the surface
@@ -314,6 +325,9 @@ class TerrainPlugin extends MaterialPluginBase {
           alb *= 1.0 + pow(c1 * c2, 3.0) * 4.5 * cl * exp(y * 0.10);
           alb *= vec3(0.55, 0.95, 1.0);
         }
+        { float hi = y + (n1 - 0.5) * 46.0 + (n2 - 0.5) * 14.0; // above the forest: moor, bare stone, and on the greatest summits snow
+          alb = mix(alb, mix(vec3(0.150, 0.140, 0.070), vec3(0.175, 0.160, 0.140), smoothstep(0.16, 0.34, slope)) * (0.75 + 0.5 * n2), smoothstep(255.0, 325.0, hi));
+          alb = mix(alb, vec3(0.80, 0.84, 0.90), smoothstep(375.0, 420.0, hi) * (1.0 - smoothstep(0.30, 0.52, slope))); }
         gTAlb = alb;
         gTRough = mix(clamp(nr.b * 1.05, 0.45, 1.0), 0.30, wet * step(-0.2, y));
         vec2 tn = (nr.rg * 2.0 - 1.0) * mix(1.15, 0.25, far);
@@ -427,7 +441,7 @@ export function* terrainSteps(scene, layout, { segments = 232, mask = null, name
   const t = layout.terra, g = yield* gridSteps(t, segments), w = g.n + 1;
   layout.grid = g;
   const count = w * w;
-  const pos = new Float32Array(count * 3), nrm = new Float32Array(count * 3), info = new Float32Array(count * 2);
+  const pos = new Float32Array(count * 3), nrm = new Float32Array(count * 3), info = new Float32Array(count * 3);
   const keep = new Uint8Array(count);
   for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
     if (!i && j % 8 === 7) yield;
@@ -438,7 +452,8 @@ export function* terrainSteps(scene, layout, { segments = 232, mask = null, name
     nrm[k * 3] = nx * il; nrm[k * 3 + 1] = ny * il; nrm[k * 3 + 2] = nz * il;
     const s = coastDistance(t, x, z);
     keep[k] = s > -150 ? 1 : 0;
-    info[k * 2] = forestDensity(t, x, z); info[k * 2 + 1] = clamp(s, -60, 120);
+    info[k * 3] = forestDensity(t, x, z); info[k * 3 + 1] = clamp(s, -60, 120);
+    info[k * 3 + 2] = t.main ? lerp(t.dry, drynessAt(t.main.x + x, t.main.z + z), smooth(g.half * 0.6, g.half, Math.max(Math.abs(x), Math.abs(z)))) : t.dry || 0;
   }
   const idx = [];
   for (let j = 0; j < g.n; j++) for (let i = 0; i < g.n; i++) {
@@ -451,7 +466,7 @@ export function* terrainSteps(scene, layout, { segments = 232, mask = null, name
   const vd = new VertexData();
   vd.positions = pos; vd.normals = nrm; vd.indices = new Uint32Array(idx);
   vd.applyToMesh(mesh);
-  mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), info, 'terrInfo', false, false, 2));
+  mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), info, 'terrInfo', false, false, 3));
   mesh.material = terrainMaterial(scene, `terrain_${layout.portId}_${segments}`, mask, MASK_HALF, t.dry || 0, !!t.main);
   mesh.receiveShadows = true;
   mesh.onDisposeObservable.addOnce(() => { mesh.material?.dispose(false, false); mask?.dispose(); });

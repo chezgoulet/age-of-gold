@@ -48,7 +48,7 @@ export class Stage {
     // The town gathers in a horseshoe, open towards the harbour, two deep if there are enough of them.
     const want = Math.round(H.crowd * Math.min(1, 0.45 + L.agents.length / 70)), R = Math.min(G.R, { areito: 3.9, fiddle: 3.5, drill: 3.9, crabs: 3.2 }[kind] || 2.9);
     for (let i = 0; i < want; i++) { const row = i % 3 === 2 ? 0.95 : 0, k = (i + 0.5) / want, a = Math.PI / 2 + 0.62 + k * (TAU - 1.24) * quarter + this.rng.float(-0.06, 0.06), r = R + row * (G.R > 4 ? 1 : 0.4) + this.rng.float(-0.15, 0.15), x = G.x + Math.cos(a) * r, z = G.z + Math.sin(a) * r * 0.92; if (!L.nav.free(x, z)) continue; n.watch.push({ type: 'watch', x, z, yaw: Math.atan2(G.x - x, G.z - z), state: this.rng.next() < 0.3 ? 'armsFolded' : 'idle', user: null }); }
-    L.gather(n.watch, first);
+    L.keepOff({ x: G.x, z: G.z, r: R * 0.92 - 0.4 }); L.gather(n.watch, first);
     if (kind === 'auction') n.sale = new Auction(L.ctx.world, this.port, this.rng); if (kind === 'crabs') { n.race = new CrabRace(this.rng); this.stockCrabs(); } if (kind === 'crier') n.news = headlines(L.ctx.world, this.port);
     if (first) n.t = 20; return n;
   }
@@ -57,16 +57,16 @@ export class Stage {
     if (this.crabs.length || !this.fauna?.herd) return; const tint = { black: [0.3, 0.28, 0.3], red: [0.95, 0.3, 0.22], blue: [0.3, 0.5, 1], yellow: [1, 0.85, 0.2], white: [1, 1, 1], green: [0.35, 0.85, 0.3] };
     for (const c of CRABS) { const b = this.fauna.herd.animal('crab', `race_${c.name}`, { scale: 1.5 }); b.root.parent = this.root; b.dye.set(...tint[c.color]); b.setEnabled(false); this.crabs.push({ ...c, b }); }
   }
-  stop() { const n = this.now; if (!n) return; for (const a of n.cast) this.life.dismiss(a); this.life.scatter(n.watch); for (const c of this.crabs) c.b.setEnabled(false); this.now = null; this.rest = 25 + this.rng.next() * 25; this.last = n.kind; }
+  stop() { const n = this.now; if (!n) return; for (const a of n.cast) this.life.dismiss(a); this.life.scatter(n.watch); this.life.keepOff(null); for (const c of this.crabs) c.b.setEnabled(false); this.now = null; this.rest = 25 + this.rng.next() * 25; this.last = n.kind; }
   speak(text, i = 0) { const a = this.now?.cast[i]; if (a?.mode === 'do') this.life.say(a, text); }
   cheer() { for (const w of this.now?.watch || []) if (w.user?.mode === 'do' && this.rng.next() < 0.6) w.user.character.playAction('cheer'); }
 
   /** Returns what has just happened, for the game to sound and settle. */
   update(dt) {
     if (this.dead) return null; const L = this.life, c = L.ctx, out = []; this.clock += dt; if (!c.world) return null;
-    if (!this.now) { this.draw(); this.rest -= dt; if (this.rest <= 0 && c.player) { const k = choose(this.port, this.prof, c.hour, this.rng, { storm: c.storm, last: this.last }); if (k) this.start(k); else this.rest = 12; } return null; }
+    if (!this.now) { this.draw(); this.rest -= dt; if (this.rest <= 0 && c.player && !c.wet) { const k = choose(this.port, this.prof, c.hour, this.rng, { storm: c.storm, last: this.last }); if (k) this.start(k); else this.rest = 12; } return null; }
     const n = this.now, near = c.player ? Math.hypot(c.player.x - n.x, c.player.z - n.z) : 99; n.left -= dt; n.t += dt; n.near = near;
-    if (c.storm > 0.5 || c.armed && near < 8 || c.night && n.kind !== 'fiddle' && n.kind !== 'areito' || n.left <= 0 && !(n.sale?.holder != null && !n.sale.sold) && !(n.race && (n.race.phase === 'running' || n.race.bet && !n.race.hitPaid && n.race.phase === 'betting'))) { this.stop(); this.draw(); return null; }
+    if (c.storm > 0.5 || c.wet || c.armed && near < 8 || c.night && n.kind !== 'fiddle' && n.kind !== 'areito' || n.left <= 0 && !(n.sale?.holder != null && !n.sale.sold) && !(n.race && (n.race.phase === 'running' || n.race.bet && !n.race.hitPaid && n.race.phase === 'betting'))) { this.stop(); this.draw(); return null; }
     const ready = n.cast.some((a) => a.mode === 'do'); if (!ready) { this.draw(); return null; }
     if (n.kind === 'crier') { n.line -= dt; if (n.line <= 0 && n.news.length) { const t = n.news[(n.k = (n.k ?? -1) + 1) % n.news.length]; if (near < 30) out.push({ sfx: 'bell' }); this.speak(n.k === 0 ? `Hear me, ${this.port.name}! ${t}` : t); n.line = 5 + t.length * 0.05; } }
     if (n.sale) { const e = n.sale.tick(dt); if (e) { this.speak(e.say); if (e.type === 'bid' && n.watch.length) n.watch[(e.who * 5 + 2) % n.watch.length].user?.character.playAction('cheer'); if (e.type === 'sold') { this.cheer(); out.push({ sfx: 'hit' }); } out.push(e); } }
