@@ -30,7 +30,7 @@ import { loadTerrainTextures, groundAt } from '../render/terrain.js';
 import { Mainland } from '../render/mainland.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
-import { loadPeople } from '../render/people.js';
+import { loadPeople, personFor, hashSeed, kinOf, wardrobeDye, dyeColor } from '../render/people.js';
 import { ShipHands } from '../render/shipcrew.js';
 import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
@@ -49,6 +49,7 @@ import { setBreeze } from '../render/faces.js';
 import { Stunts } from '../render/stunts.js';
 import { NavalEffects } from '../render/naval.js';
 import { createFirstPersonArms } from '../render/fpArms.js';
+import { sailShown } from '../sim/topmen.js';
 import { hurricaneStrain, galeStrain } from '../sim/hurricane.js';
 import { Afloat } from './afloat.js';
 import { Soundscape } from './soundscape.js';
@@ -83,7 +84,7 @@ import { CompanyDesk } from './companyDesk.js';
 import { askCrier, takePart, storyFor, GIFT, TIP } from '../sim/happenings.js';
 import { inCompany, forHire } from '../sim/company.js';
 import { SeaGuns } from './seaguns.js';
-import { DeckFight, mettleOf } from '../sim/deckfight.js';
+import { DeckFight, mettleOf, restingPlace } from '../sim/deckfight.js';
 import { battery } from '../sim/gunnery.js';
 import { lightWindows } from '../render/architecture.js';
 import { sailFoe, captainSkill, bears, reloadTime, ESCAPE_RANGE } from '../sim/seafight.js';
@@ -280,6 +281,10 @@ export class Game {
     this.world = world;
     world.events = world.events || new (class { on() {} emit() {} })();
     const bus = world.events;
+    bus.on('sailHandled', ({ entity: e, news }) => { // canvas gone in a gale, near enough to see
+      const v = this.aiVisuals.get(e.id); if (news !== 'split' || !v || Math.hypot(e.x - this.body.x, e.z - this.body.z) > 500) return;
+      for (const y of v.aloft?.yards || []) this.naval.tear(Vector3.TransformCoordinates(new Vector3(0, (y.y - 2) * v.aloft.scale.y, v.aloft.rig.sails[y.sail].u * v.aloft.scale.z), v.root.getWorldMatrix())); this.audio.sfx('creak', { pos: v.root.position });
+    });
     bus.on('worldEvent', ({ text, kind }) => ['sail', 'port'].includes(this.mode) && this.ui?.toast(text, kind === 'war' ? 'bad' : 'info', 6000));
     // Ships of state are news in the waters they cross, or when the captain paid for them.
     bus.on('specialShip', ({ id, message }) => queueMicrotask(() => { const e = this.world?.entities.find((x) => x.id === id), p = this.world?.playerPos, to = e && this.world.ports[e.goalPort]; if (!e || e.sponsored) return; const q = to && portPosition(to); if (p && (Math.hypot(p.x - e.x, p.z - e.z) < 900 || (q && Math.hypot(p.x - q.x, p.z - q.z) < 700))) this.ui?.toast(message, 'info', 7000); }));
@@ -942,6 +947,7 @@ export class Game {
     }
     this._islandsDue = due.length - (due.length && !this._raising ? 1 : 0) + this.mainland.due;
     for (const [id, vis] of this.islandVisuals) {
+      vis.breachFort?.(this.world.ports[id]?.breach || 0); // knocked about since she was last in sight, or mended
       if (!active.has(id)) { vis.dispose(); this.islandVisuals.delete(id); }
     }
   }
@@ -1468,8 +1474,8 @@ export class Game {
         this.aiVisuals.set(e.id, vis);
       }
       const cls = SHIP_BY_ID.get(e.shipClass) || { draft: 1 };
-      ride(vis, cls, e, dt, this.ocean, this.world.weather);
-      vis.update?.(dt, { time: now + e.id, sailState: 2, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
+      ride(vis, cls, e, dt, this.ocean, this.world.weather, 0.85 * (e.canvas ?? 1));
+      vis.update?.(dt, { time: now + e.id, sailState: sailShown(e), windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
     }
     for (const [id, vis] of this.aiVisuals) {
       if (vis.sinking) { // beaten ships leave the sim at once; the wreck takes its time
@@ -1488,14 +1494,15 @@ export class Game {
   /** Hands on the deck of every ship near enough to see. Boardings and duels people their own decks. */
   manShips(dt) {
     const w = this.world, hands = (this.shipHands ||= new ShipHands(this.scene)); if (!w || !this.scene.activeCamera) return;
-    if (!['sail', 'battle', 'port'].includes(this.mode) || this.room || this.renderer.quality === 'low') { if (hands.ships.size) hands.clear(); return; }
+    if (!['sail', 'battle', 'port'].includes(this.mode) || this.room || this.renderer.quality === 'low') { if (hands.ships.size) hands.clear(); hands.wake(dt, this.scene.activeCamera); return; }
     const mine = w.ship, list = [], pv = this.playerVisual, foe = this.mode === 'battle' ? w.entities.find((e) => e.id === this.combatTarget && e.alive) : null;
     const side = (vis, at) => { const p = vis.root.position, h = vis.root.rotation.y; return (at.x - p.x) * Math.cos(h) - (at.z - p.z) * Math.sin(h) > 0 ? 1 : -1; };
-    if (pv?.root.isEnabled()) list.push({ key: 'own', vis: pv, own: true, crew: mine.crew, max: mine.crewMax, nation: w.player.nation, fight: foe ? side(pv, foe) : 0 });
+    const under = this.mode !== 'port'; // at anchor nobody is wanted aloft
+    if (pv?.root.isEnabled()) list.push({ key: 'own', sail: under ? this.body.sailState ?? 2 : null, vis: pv, own: true, crew: mine.crew, max: mine.crewMax, nation: w.player.nation, fight: foe ? side(pv, foe) : 0 });
     if (this.mode === 'port') for (const [i, m] of (this.roads?.moored || []).entries()) { if (!m.own) list.push({ key: `road${i}`, vis: m.vis, crew: 6, max: 10, nation: w.ports[this.currentPortId]?.owner, fight: 0 }); }
     else {
-      for (const vis of this.aiVisuals.values()) { const e = vis.entity; if (e) list.push({ key: e.id, vis, crew: e.crew ?? 10, max: e.crewMax || e.crew || 20, nation: e.nation, navy: e.kind === 'navy' || e.kind === 'escort', fight: foe === e && pv ? side(vis, pv.root.position) : 0 }); }
-      for (const [e, vis] of this.consorts.vis) list.push({ key: `c${e.name}`, vis, crew: e.crew ?? 10, max: e.crewMax || 20, nation: w.player.nation, fight: foe && this.consorts.line.includes(e) ? side(vis, foe) : 0 });
+      for (const vis of this.aiVisuals.values()) { const e = vis.entity; if (e) list.push({ key: e.id, sail: sailShown(e), vis, crew: e.crew ?? 10, max: e.crewMax || e.crew || 20, nation: e.nation, navy: e.kind === 'navy' || e.kind === 'escort', fight: foe === e && pv ? side(vis, pv.root.position) : 0 }); }
+      for (const [e, vis] of this.consorts.vis) list.push({ key: `c${e.name}`, sail: this.consorts.sail(e, foe), vis, crew: e.crew ?? 10, max: e.crewMax || 20, nation: w.player.nation, fight: foe && this.consorts.line.includes(e) ? side(vis, foe) : 0 });
     }
     hands.update(dt, list, this.scene.activeCamera, { range: this.renderer.quality === 'medium' ? 120 : 230 });
   }
@@ -2496,7 +2503,7 @@ export class Game {
         const z = c[1] + (k ? -0.7 : 0.7); ch.root.parent = vis.root; ch.setPosition(c[0], vis.floorAt?.(c[0], z) ?? c[2], z); ch.setRotation(k ? 0 : Math.PI);
         ch.root.setEnabled(true); ch.setAnimationActive?.(true); ch.drawWeapon?.('sword');
       });
-      return { pair, vis, x: c[0], y: c[2], z: [c[1] + 0.7, c[1] - 0.7], gone: [0, 0], in: [0, 0], fresh: true };
+      return { pair, kinds: ['crew', foe], who: [0, 1].map((k) => `boarder${i}${k}`), n: 0, vis, x: c[0], y: c[2], z: [c[1] + 0.7, c[1] - 0.7], gone: [0, 0], in: [0, 0], fresh: true };
     });
     // Grapnels hold her alongside.
     const L = Math.min(own?.cls?.length || 24, deckVis.cls?.length || 24) * 0.32;
@@ -2515,18 +2522,32 @@ export class Game {
       this.playerVisual.update(dt, { sailState: 0, time: performance.now() / 1000, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
     }
     for (const m of this.melee || []) m.pair.forEach((ch, k) => {
+      const lie = m.lie?.[k]; if (lie) { // he staggers, goes down, and there he stays
+        lie.t += dt; const u = Math.min(1, lie.t / 0.9), q = 1 - (1 - u) ** 2, x = m.x + (lie.x - m.x) * q, z = m.z[k] + (lie.z - m.z[k]) * q; ch.setPosition(x, m.vis.floorAt?.(x, z) ?? m.y, z); ch.setRotation((k ? 0 : Math.PI) + lie.yaw * q); ch.update(dt, 0);
+        if (lie.t < 1.75) return; this.layOut(m, k, lie); m.lie[k] = null;
+      }
       if (m.gone[k] > 0 && (m.gone[k] -= dt) <= 0) { if (!m.fresh) { m.gone[k] = 0.4; } else { m.in[k] = 1; ch.playAction?.('swordIdle'); } } // the next man steps over him
       if (m.in[k] > 0) m.in[k] = Math.max(0, m.in[k] - dt * 1.5);
       const z = m.z[k] + (k ? -1 : 1) * m.in[k] * 1.7; ch.setPosition(m.x, m.vis.floorAt?.(m.x, z) ?? m.y, z); ch.update(dt, m.in[k] > 0 ? 0.5 : 0);
     });
-    const q = this.raider; if (q?.on) { q.t += dt; const u = q.leaving ? Math.max(0, 1 - q.t * 1.2) : Math.min(1, q.t / 0.8), p = Vector3.Lerp(q.from, q.to, q.dead ? 1 : u); q.ch.setPosition(p.x, p.y, p.z); q.ch.update(dt, !q.dead && u < 1 ? 0.6 : 0); if ((q.leaving && q.t > 0.9) || (q.dead && q.t > 3)) { q.on = false; q.ch.root.setEnabled(false); q.ch.setAnimationActive?.(false); } }
+    const q = this.raider; if (q?.on) { q.t += dt; const u = q.leaving ? Math.max(0, 1 - q.t * 1.2) : Math.min(1, q.t / 0.8), p = Vector3.Lerp(q.from, q.to, q.dead ? 1 : u); q.ch.setPosition(p.x, p.y, p.z); q.ch.update(dt, !q.dead && u < 1 ? 0.6 : 0); if (q.dead && q.t > 1.75) { const p = q.to, r = q.ch.root; this.shipHands?.lay({ name: 'raider', kind: 'pirate', node: r.parent, x: p.x, y: p.y, z: p.z, yaw: r.rotation.y }, this.renderer.quality); } if ((q.leaving && q.t > 0.9) || (q.dead && q.t > 1.75)) { q.on = false; q.ch.root.setEnabled(false); q.ch.setAnimationActive?.(false); } }
   }
   /** The men you can see are the men who are fighting. */
   meleeEvent(e) {
     const m = this.melee?.[e.pair]; if (e.type === 'broken') { for (const x of this.melee || []) { const ch = x.pair[e.side ? 1 : 0], o = x.pair[e.side ? 0 : 1]; if (x.gone[e.side ? 1 : 0] <= 0) ch.playAction?.('hit'); if (x.gone[e.side ? 0 : 1] <= 0) o.playAction?.('cheer'); } return; }
     if (!m) return; if (e.type === 'meet') { m.fresh = true; return; }
     if (e.type === 'blow') { const a = m.pair[e.by], b = m.pair[1 - e.by]; if (m.gone[e.by] > 0 || m.gone[1 - e.by] > 0) return; a.playAction?.(['swordAttack', 'swordAttackB', 'swordHeavy'][Math.floor(Math.random() * 3)]); if (e.result !== 'down') b.playAction?.(e.result === 'parry' ? 'parry' : 'dodge'); if (e.result === 'parry' && Math.random() < 0.5) this.audio.sfx('clash', { pos: a.root.getAbsolutePosition() }); }
-    if (e.type === 'down') { const k = e.side; if (m.gone[k] > 0) return; m.pair[k].playAction?.('death'); m.gone[k] = 2.4; m.fresh = false; this.audio.sfx('hit', { pos: m.pair[k].root.getAbsolutePosition() }); }
+    if (e.type === 'down') { const k = e.side; if (m.gone[k] > 0) return; m.pair[k].playAction?.('death'); m.gone[k] = 2.4; m.fresh = false; (m.lie ||= [null, null])[k] = { ...this.fallsAt(m.vis, { x: m.x, z: m.z[k] }), t: 0, yaw: (Math.random() - 0.5) * 1.5 }; this.audio.sfx('hit', { pos: m.pair[k].root.getAbsolutePosition() }); }
+  }
+  /** Somewhere near `from` for a man to lie: not on another, nor under the captains' feet. */
+  fallsAt(vis, from) {
+    const near = (this.shipHands?.bodies || []).filter((b) => b.node === vis.root), on = vis.root === this.duelRoot; for (const m of this.melee || []) if (m.vis === vis) for (const l of m.lie || []) if (l) near.push(l);
+    return restingPlace(from, { floorAt: vis.floorAt, bodies: near, keep: on ? [...this.duelMarks, Vector3.Center(...this.duelMarks)] : [] });
+  }
+  /** The dead man is left on the deck, and somebody else comes up in his place: another coat, another face. */
+  layOut(m, k, lie) {
+    const ch = m.pair[k], first = `${m.who[k]}`.split('~')[0], person = personFor(m.kinds[k], false, hashSeed(first)); this.shipHands?.lay({ name: m.who[k], kind: m.kinds[k], person, node: m.vis.root, x: lie.x, y: m.vis.floorAt?.(lie.x, lie.z) ?? m.y, z: lie.z, yaw: (k ? 0 : Math.PI) + lie.yaw }, this.renderer.quality);
+    m.who[k] = `${first}~${++m.n}`; ch.setRotation(k ? 0 : Math.PI); const plug = ch.root.getChildMeshes().map((x) => x.material?.dyePlugin).find(Boolean); if (plug) { plug.kin = kinOf(person, hashSeed(m.who[k])); const cloth = wardrobeDye(m.kinds[k], m.who[k]); if (cloth) plug.dye = dyeColor(cloth); }
   }
   /** A sailor breaks from the press and comes at the captain. */
   raiderComes(side) {
@@ -2535,7 +2556,7 @@ export class Game {
     Object.assign(q, { on: true, t: 0, from, to, dead: false, leaving: false }); q.ch.root.parent = this.duelRoot; q.ch.root.setEnabled(true); q.ch.setAnimationActive?.(true); q.ch.equipWeapon?.('sword', 'cutlass'); q.ch.drawWeapon?.('sword'); q.ch.setRotation(Math.atan2(a.x - to.x, a.z - to.z)); q.ch.playAction?.('swordHeavy');
   }
   raiderGoes(dead) { const q = this.raider; if (!q?.on) return; q.t = 0; if (dead) { q.dead = true; q.ch.playAction?.('death'); } else q.leaving = true; }
-  grenadoAt() { const m = this.melee?.[0]; const p = m ? m.pair[1].root.getAbsolutePosition().add(new Vector3(0, 0.4, 0)) : null; if (p) { this.naval.blast(p); this.naval.shake = 0.8; } this.audio.sfx('cannon', p ? { pos: p } : undefined); }
+  grenadoAt() { const m = this.melee?.[0]; const p = m ? m.pair[1].root.getAbsolutePosition().add(new Vector3(0, 0.4, 0)) : null; if (p) { this.naval.blast(p); this.naval.shake = 0.8; for (let i = 0; i < 2; i++) { const at = this.fallsAt(m.vis, { x: m.x + (i ? 0.8 : -0.8), z: m.z[1] - 1 }); this.shipHands?.lay({ name: `burst${i}${Math.round(p.x)}`, kind: m.kinds[1], node: m.vis.root, x: at.x, y: at.y, z: at.z, yaw: Math.random() * 6.28, fresh: true }, this.renderer.quality); } } this.audio.sfx('cannon', p ? { pos: p } : undefined); }
   /** Where the enemy's chest is on the glass, for the guard rose. */
   duelAnchor() {
     if (!this.duelMarks || !this.scene.activeCamera) return null; const M = this.duelRoot?.getWorldMatrix(), p = this.duelMarks[1].add(new Vector3(0, 1.25, 0)), v = Vector3.TransformCoordinates(M ? Vector3.TransformCoordinates(p, M) : p, this.scene.getTransformMatrix());
@@ -2543,8 +2564,9 @@ export class Game {
   }
 
   endMelee() {
+    this.shipHands?.bury();
     if (this.raider) { this.raider.on = false; this.raider.ch.root.parent = null; this.raider.ch.root.setEnabled(false); this.raider.ch.setAnimationActive?.(false); }
-    for (const m of this.melee || []) for (const ch of m.pair) { ch.playAction?.('swordIdle'); ch.root.parent = null; ch.root.setEnabled(false); ch.setAnimationActive?.(false); }
+    for (const m of this.melee || []) for (const ch of m.pair) { ch.playAction?.('swordIdle'); ch.setRotation(0); ch.root.parent = null; ch.root.setEnabled(false); ch.setAnimationActive?.(false); }
     for (const m of this.grapnels || []) m.dispose();
     // Cast off with sea room between the hulls.
     if (this.grappled) { const h = this.body.heading; this.body.x += Math.cos(h) * 9; this.body.z -= Math.sin(h) * 9; this.body.sailState = 1; }

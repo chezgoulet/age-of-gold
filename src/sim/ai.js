@@ -10,6 +10,7 @@ import { factionsAtWar } from './politics.js';
 import { rigFactor } from './combat.js';
 import { shunned, stationSquadrons } from './standing.js';
 import { classFor } from './fleets.js';
+import { minding, canvasPower } from './topmen.js';
 import { prospects, errand, engage, chaseTick, underWind, way } from './chases.js';
 
 const NAMES = ['Sea Sprite', 'Morning Star', 'Gilded Drake', 'Le Soleil', 'Santa Ana', 'De Vergulde Draeck',
@@ -61,6 +62,7 @@ export class AIDirector {
       this.updateNemeses();
     }
 
+    for (const e of w.entities) if (e.alive && e.shipClass) { const news = minding(e, w.weather, dt); if (news) w.events.emit('sailHandled', { entity: e, news }); }
     chaseTick(w, dt);
     for (const e of w.entities) {
       if (!e.alive) continue;
@@ -246,8 +248,7 @@ export class AIDirector {
     while (diff < -Math.PI) diff += Math.PI * 2;
     const turnRate = 0.35 + cls.turn * 0.2;
     e.heading += clamp(diff, -turnRate * dt, turnRate * dt);
-    const stormPenalty = 1 - w.weather.storm * 0.4;
-    if ((e.sails ?? 1) < 1) e.sails = Math.min(1, e.sails + dt * 0.001);
+    const stormPenalty = (1 - w.weather.storm * 0.15) * canvasPower(e.canvas); // a head sea, and what she dares to carry in it
     const speed = baseSpeed * speedMult * stormPenalty * rigFactor(e) * way(w, e) * (w.weather.calm > 0 ? 0.55 : 1);
     e.x += Math.sin(e.heading) * speed * dt;
     e.z += Math.cos(e.heading) * speed * dt;
@@ -316,7 +317,7 @@ export class AIDirector {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     e.heading += clamp(diff, -0.5 * dt, 0.5 * dt);
-    const speed = (SHIP_BY_ID.get(e.shipClass)?.speed || 8) * 0.85 * rigFactor(e);
+    const speed = (SHIP_BY_ID.get(e.shipClass)?.speed || 8) * 0.85 * rigFactor(e) * canvasPower(e.canvas);
     if (d > 70) {
       e.x += Math.sin(e.heading) * speed * dt;
       e.z += Math.cos(e.heading) * speed * dt;

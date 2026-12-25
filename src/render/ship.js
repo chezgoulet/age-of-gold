@@ -706,17 +706,17 @@ export function buildShipMesh(scene, classId, { nation = 'England', nameKey = 'a
       const windSway = windDir ? 1 : 0.35;
       for (const s of sails) {
         const meta = s.metadata || {};
-        const billow = 0.15 + [0.1, 0.65, 1][sailState] * 0.85 * (1 + Math.sin(time * 1.7 + (meta.phase || 0)) * 0.06);
+        const billow = 0.15 + [0.1, 0.65, 1][Math.round(sailState)] * 0.85 * (1 + Math.sin(time * 1.7 + (meta.phase || 0)) * 0.06);
         s.scaling.y = billow;
         if (meta.kind === 'square') {
           s.scaling.z = 0.88 + Math.sin(time * 2.1 + (meta.phase || 0)) * 0.14;
           s.rotation.y = Math.sin(time * 0.7 + (meta.phase || 0)) * 0.07 * windSway;
           s.rotation.z = -heel * 0.28 + Math.sin(time * 1.8 + (meta.phase || 0)) * 0.022;
-          if (meta.baseZ != null) s.position.z = meta.baseZ + Math.sin(time * 1.4 + (meta.phase || 0)) * 0.07 + [0, 0.35, 0.8][sailState] * 0.08;
+          if (meta.baseZ != null) s.position.z = meta.baseZ + Math.sin(time * 1.4 + (meta.phase || 0)) * 0.07 + [0, 0.35, 0.8][Math.round(sailState)] * 0.08;
         } else if (meta.kind === 'gaff') {
           s.scaling.z = 0.9 + Math.sin(time * 1.9 + (meta.phase || 0)) * 0.16;
           s.rotation.z = Math.sin(time * 2.2 + (meta.phase || 0)) * 0.03 - heel * 0.18;
-          s.rotation.y = 0.05 + Math.sin(time * 1.1 + (meta.phase || 0)) * 0.06 * windSway + [0, 0.18, 0.4][sailState];
+          s.rotation.y = 0.05 + Math.sin(time * 1.1 + (meta.phase || 0)) * 0.06 * windSway + [0, 0.18, 0.4][Math.round(sailState)];
         } else if (meta.kind === 'jib') {
           s.scaling.x = billow; s.scaling.z = 0.9 + Math.sin(time * 2.4 + (meta.phase || 0)) * 0.12;
           s.rotation.z = Math.sin(time * 2.0 + (meta.phase || 0)) * 0.025;

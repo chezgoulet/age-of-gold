@@ -69,7 +69,7 @@ export function buildCanoe(scene, { nation = 'Native', nameKey = 'a', quality = 
     setNation() {},
     update(dt, { sailState = 2, sinking = false, time = 0, windDir = 0, windSpeed = 12 } = {}) {
       if (ashore.length) embark(ashore.shift()); // strangers take their seats one a frame
-      t += dt; if (sailState) furled = false; const want = furled || !sailState ? 0.05 : sailState === 1 ? 0.55 : 1; set += (want - set) * Math.min(1, dt * 1.4); sail.scaling.y = set;
+      t += dt; if (sailState) furled = false; const want = furled || !sailState ? 0.05 : sailState < 2 ? 0.55 : 1; set += (want - set) * Math.min(1, dt * 1.4); sail.scaling.y = set;
       let rel = (windDir + Math.PI - root.rotation.y) % (Math.PI * 2); if (rel > Math.PI) rel -= Math.PI * 2; if (rel < -Math.PI) rel += Math.PI * 2; const brace = Math.max(-0.75, Math.min(0.75, rel * 0.5)); sail.rotation.y += (brace - sail.rotation.y) * Math.min(1, dt);
       flag.updateFlag(time, windDir + Math.PI, Math.min(1, windSpeed / 20));
       const pull = sailState ? 1 : 0.12; paddles.forEach(([p, s], i) => { const a = t * 2.5 + (i % 3) * 0.12, dig = Math.sin(a); p.rotation.x = dig * 0.55 * pull; p.rotation.z = s * (0.28 - Math.max(0, Math.cos(a)) * 0.35 * pull); p.position.y = 0.74 + Math.max(0, Math.cos(a)) * 0.2 * pull; });
