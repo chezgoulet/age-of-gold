@@ -225,6 +225,8 @@ Counted from the data and read in the code, not taken from the rows above.
 
 - **Met on a count:** all 40 listed ports (41 built), 6 villages, 4 missions, 3 havens, 4 lost cities, 34 ship classes, 4 nemeses, 8 legends, 20 governors' daughters, 4 family members, 20 treasures, 36 map fragments, 6 eras, 5 skill trees of 10 nodes. Every skill effect is read by some code.
 - **Found broken and mended:** buoyancy. Other captains' ships rocked on a sine wave, and the player's ship tilted against the slope of the sea.
+- **Found missing and built:** captains with business of their own (§6.5). `sim/chases.js`: pirates run down merchantmen, navies hunt pirates and wartime enemies and escort their own traders, the overmatched run for friendly guns, traders shelter from storms, and ships sail slower into the wind. Prizes are plundered or sunk, the port that was waiting goes short, towns talk about it, and driving a pirate off a trader earns thanks (`tests/chases.test.js`). Before this, every ship reacted only to the player, and hostile merchantmen attacked on sight.
+- **Found, not yet mended:** armour is looked up by a field other captains' ships do not carry, so all of them are as thin as a sloop.
 - **Partial:** localisation (above). Ships moored in port still sway on a clock.
 - **Not verified:** the ten-hour soak, Safari, a real gamepad, integrated graphics, balance by human playtest, frame spikes under 50 ms (rare longer ones are still seen).
 - **Not yet checked in depth:** whether each mode's consequences and each AI goal behave as §6.2, §6.3 and §6.5 describe, beyond the automated tests.

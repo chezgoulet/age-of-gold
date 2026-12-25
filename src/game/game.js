@@ -3,6 +3,7 @@
 // port exploration, market/tavern/shipwright/governor, courtship dance, stealth,
 // land battle, treasure digging, lost cities, retirement and dynasty).
 import { ride } from '../sim/buoyancy.js';
+import { rescued } from '../sim/chases.js';
 import { prisonerIn, describePrisoner, deliverPrisoner, papersIn, readPapers, villainNews } from '../sim/raids.js';
 import {
   Vector3, Matrix, Plane, Color3, MeshBuilder, StandardMaterial, Ray,
@@ -280,6 +281,8 @@ export class Game {
     bus.on('specialShip', ({ id, message }) => queueMicrotask(() => { const e = this.world?.entities.find((x) => x.id === id), p = this.world?.playerPos, to = e && this.world.ports[e.goalPort]; if (!e || e.sponsored) return; const q = to && portPosition(to); if (p && (Math.hypot(p.x - e.x, p.z - e.z) < 900 || (q && Math.hypot(p.x - q.x, p.z - q.z) < 700))) this.ui?.toast(message, 'info', 7000); }));
     bus.on('questFailed', ({ quest }) => this.ui?.toast(`Commission lost: ${quest.title}.`, 'bad', 6000));
     bus.on('calm', () => this.ui?.toast('The wind dies. The sails hang like washing.', 'info', 6000));
+    bus.on('seaVolley', ({ from, to, res, type }) => { const a = this.aiVisuals.get(from), b = this.aiVisuals.get(to); if (a && b && this.mode !== 'port') this.showBroadside(a, b, res, { type, ally: true }); });
+    bus.on('seaAffair', (n) => this.seaAffair(n));
     bus.on('nemesisNear', ({ nemesis }) => this.ui?.toast(`Strange sail! ${nemesis.name} has found you.`, 'bad', 7000));
     bus.on('aged', ({ age }) => { if (age === 36) this.ui?.toast('You are 36. Your sword arm is not what it was.', 'info', 7000); if (age >= PLAYER.retirementAge && !this.world.player.retired) this._ageCall = age >= PLAYER.maxAge ? 'forced' : (age - PLAYER.retirementAge) % 4 === 0 ? 'offer' : this._ageCall; });
     bus.on('nemesisEscaped', ({ nemesis }) => this.ui?.toast(`${nemesis.name} has slipped his irons and gone over the side.`, 'bad', 8000));
@@ -1064,6 +1067,7 @@ export class Game {
     this.audio.setMode('combat', 0.7);
     this.ui.battleUI(this, this.world, entity);
     this.ui.setControls(this.controlsHint());
+    if (entity.ai) entity.ai.wasOn = entity.ai.mode === 'chase' ? entity.ai.foe : null;
     entity.engaged = true; entity.inFight = true; entity.fleeing = false; entity.plan = null; entity.way = entity.speed || 0;
     this._battleLog = []; this._battleLost = 0; this.fleetOrder = 'engage';
     this.replay = new BattleReplay({
@@ -1243,7 +1247,14 @@ export class Game {
   }
 
   /** A ship of state that never arrives changes what happens next. */
-  stopped(enemy) { shipTaken(this.world, enemy).forEach((t, i) => setTimeout(() => this.ui.toast(t, /pays|broken/.test(t) ? 'gold' : 'bad', 7000), 1600 * (i + 1))); const t = intercepted(this.world, enemy); if (t) this.ui.toast(t, 'info', 7000); }
+  stopped(enemy) { shipTaken(this.world, enemy).forEach((t, i) => setTimeout(() => this.ui.toast(t, /pays|broken/.test(t) ? 'gold' : 'bad', 7000), 1600 * (i + 1))); const t = intercepted(this.world, enemy); if (t) this.ui.toast(t, 'info', 7000); const saved = rescued(this.world, enemy); if (saved) setTimeout(() => this.ui.toast(saved, 'gold', 8000), 3200); }
+
+  /** Other people's fights, as the masthead reports them. */
+  seaAffair({ what, x, z, text }) {
+    if (this.mode !== 'sail' || !this.body) return; const dx = x - this.body.x, dz = z - this.body.z, d = Math.hypot(dx, dz); if (d > 1300) return;
+    const way = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][((Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) % 8) + 8) % 8];
+    this.ui.toast(what === 'opens' ? `Guns to the ${way}! ${text}` : text, what === 'sinks' ? 'bad' : 'info', 6500); if (what !== 'opens') this.world.log(text, 'navy');
+  }
 
   onNemesisDefeated(enemy) {
     const n = NEMESIS_BY_ID.get(enemy.nemesisId);
@@ -1287,9 +1298,9 @@ export class Game {
   onShipSunk(ship) {
     if (ship && this.aiVisuals.has(ship.id)) {
       const vis = this.aiVisuals.get(ship.id);
-      vis.sinking = true; this.shipHands?.cheer(this.playerVisual); this.audio.sfx('founder', { pos: vis.root.position });
+      vis.sinking = true; if (ship.id === this.combatTarget) this.shipHands?.cheer(this.playerVisual); this.audio.sfx('founder', { pos: vis.root.position });
     }
-    if (ship && ship.name) this.world?.log(`${ship.name} goes down.`, 'navy');
+    if (ship?.name && ship.id === this.combatTarget) this.world?.log(`${ship.name} goes down.`, 'navy');
   }
 
   /** Beaten, wrecked or burnt out. With a consort at hand the flag shifts to her; alone, you wake ashore. */

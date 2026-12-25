@@ -2,6 +2,7 @@
 // trade, mixed with news read straight from the running simulation. Pure logic.
 import lore from '../data/lore.json' with { type: 'json' };
 import { kinNews } from './kin.js';
+import { seaNews } from './chases.js';
 import { GOODS, NEMESES, PORT_BY_ID, DAUGHTER_BY_ID } from './content.js';
 import { priceFor } from './economy.js';
 import { ADJECTIVE, ofNation, theNation, TheNation } from './nations.js';
@@ -46,6 +47,7 @@ export function townNews(world, port) {
     if (e) add('nemesis', 3, `${n.name} is at sea. A fisherman saw the sails and rowed home without his nets.`);
     else if (st.lastSeen) add('nemesis', 1.2, `They say ${n.name} was seen in ${PORT_BY_ID.get(st.lastSeen)?.name || 'the Main'}. They say it quietly.`);
   }
+  out.push(...seaNews(world, port).slice(0, 2));
   const rich = world.entities?.find((e) => e.alive && e.kind === 'merchant' && e.valuable && e.goalPort);
   if (rich) add('prize', 1.6, `A fat ${rich.nation} merchantman is bound for ${PORT_BY_ID.get(rich.goalPort)?.name}. Low in the water, my cousin says.`);
   const blow = w.hurricane;

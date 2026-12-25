@@ -10,6 +10,7 @@ import { factionsAtWar } from './politics.js';
 import { rigFactor } from './combat.js';
 import { shunned, stationSquadrons } from './standing.js';
 import { classFor } from './fleets.js';
+import { prospects, errand, engage, chaseTick, underWind, way } from './chases.js';
 
 const NAMES = ['Sea Sprite', 'Morning Star', 'Gilded Drake', 'Le Soleil', 'Santa Ana', 'De Vergulde Draeck',
   'Black Tern', 'Wandering Gull', 'Lucky Martha', 'San Cristóbal', 'Revenge', 'Nuestra Señora',
@@ -49,6 +50,7 @@ export class AIDirector {
       this.updateNemeses();
     }
 
+    chaseTick(w, dt);
     for (const e of w.entities) {
       if (!e.alive) continue;
       if (e.special) continue; // world.advanceSpecial owns special traffic
@@ -148,13 +150,16 @@ export class AIDirector {
     const eager = w.difficultyData?.aiAggression ?? 1;
     if (hostile && dist < 900 * (1 - Math.min(0.8, w.modifiers?.evasion || 0))) {
       const odds = playerStrength > 0 ? strength / playerStrength : 2;
-      scores.push({ mode: 'hunt', score: (0.6 + odds * 0.8) * eager + (player.fame / 126) * 0.5 - storm * 0.3 });
+      if (e.kind === 'merchant' || e.kind === 'smuggler') { if (dist < 340 && odds < 1.6) scores.push({ mode: 'flee', score: 1.75 }); } // a trader has a cargo to think of
+      else scores.push({ mode: 'hunt', score: (0.6 + Math.min(1.5, odds) * 0.8) * eager + (player.fame / 126) * 0.5 - storm * 0.3 - (dist / 900) * 0.5 });
       if (odds < 0.5) scores.push({ mode: 'flee', score: 1.6 - odds });
     }
     if (e.hull < e.hullMax * 0.35) scores.push({ mode: 'flee', score: 2.0 });
     if (e.kind === 'navy' && w.politics.wars.length) scores.push({ mode: 'raid', score: 0.7 });
-    // Nearest friendly port for repairs/trade.
+    for (const p of prospects(w, e, storm)) scores.push(p); // the rest of the world has its own quarrels
+    if (e.ai.mode === 'struck') return;
     let best = scores.reduce((a, b) => (b.score > a.score ? b : a));
+    if (best.foe !== e.ai.foe) { e.ai.foe = best.foe ?? null; }
     if (best.mode !== e.ai.mode) {
       e.ai.mode = best.mode;
       e.ai.timer = 20 + w.rng.float(0, 30);
@@ -187,7 +192,11 @@ export class AIDirector {
     const cls = SHIP_BY_ID.get(e.shipClass) || SHIP_BY_ID.get('sloop');
     const baseSpeed = cls.speed * 0.9;
     let tx, tz, speedMult = 1;
-    if (e.ai.mode === 'hunt' || e.ai.mode === 'flee') {
+    if (e.ai.mode === 'struck') { e.speed = 0; return; }
+    if (engage(w, e, dt)) return;
+    const job = ['chase', 'evade', 'escort', 'shelter'].includes(e.ai.mode) ? errand(w, e, dt) : null; e.ai.mode ||= e.kind === 'navy' ? 'patrol' : e.kind === 'pirate' ? 'raid' : 'trade';
+    if (job) { tx = job.x; tz = job.z; speedMult = job.k; }
+    else if (e.ai.mode === 'hunt' || e.ai.mode === 'flee') {
       const dx = e.x - pos.x, dz = e.z - pos.z;
       const d = Math.hypot(dx, dz) || 1;
       if (e.ai.mode === 'hunt') { tx = pos.x; tz = pos.z; }
@@ -217,9 +226,9 @@ export class AIDirector {
         } else if (next) e.goalPort = next.id;
       }
     }
-    const via = avoidIslands(e.x, e.z, tx, tz, e.goalPort);
+    const via = avoidIslands(e.x, e.z, tx, tz, job ? job.port : e.goalPort);
     const dx = via.x - e.x, dz = via.z - e.z;
-    const desired = Math.atan2(dx, dz);
+    const desired = underWind(w, e, Math.atan2(dx, dz));
     let diff = desired - e.heading;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
@@ -227,7 +236,7 @@ export class AIDirector {
     e.heading += clamp(diff, -turnRate * dt, turnRate * dt);
     const stormPenalty = 1 - w.weather.storm * 0.4;
     if ((e.sails ?? 1) < 1) e.sails = Math.min(1, e.sails + dt * 0.001);
-    const speed = baseSpeed * speedMult * stormPenalty * rigFactor(e) * (w.weather.calm > 0 ? 0.55 : 1);
+    const speed = baseSpeed * speedMult * stormPenalty * rigFactor(e) * way(w, e) * (w.weather.calm > 0 ? 0.55 : 1);
     e.x += Math.sin(e.heading) * speed * dt;
     e.z += Math.cos(e.heading) * speed * dt;
     toOpenWater(e, 25);
@@ -255,6 +264,7 @@ export class AIDirector {
       }
       e.cargo = this.randomCargo('pirate', w.rng);
     }
+    if (e.hullMax && !port.blockade) { e.hull = e.hullMax; e.sails = 1; e.mastDown = false; e.gunsLost = 0; e.crew = Math.max(e.crew || 0, Math.round((e.crewMax || 20) * 0.6)); e.robbed = false; } // a yard, and a tavern full of hands
     // NPC trade also changes prices.
     e.ai.timer = 10;
   }
