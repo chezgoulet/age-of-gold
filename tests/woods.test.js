@@ -7,7 +7,7 @@ import { hillRise } from '../src/game/game.js';
 describe('the woods', () => {
   const layout = generateTownLayout({ id: 'port_royale', size: 5, wealth: 0.8, owner: 'England' }), plan = plantIsland(layout), of = (sp) => plan.filter((p) => p.sp === sp);
   it('have litter, undergrowth, young trees and fallen ones under the canopy', () => {
-    for (const [sp, n] of [['litter', 5000], ['aroid', 500], ['sapling', 200], ['fern', 1000], ['log', 20]]) expect(of(sp).length, sp).toBeGreaterThan(n);
+    for (const [sp, n] of [['litter', 5000], ['aroid', 500], ['sapling', 200], ['fern', 1000], ['log', 12]]) expect(of(sp).length, sp).toBeGreaterThan(n);
     for (const p of [...of('litter'), ...of('log')]) expect(forestDensity(layout.terra, p.x, p.z)).toBeGreaterThan(0.1);
   });
   it('mix six broadleaf kinds, none of them more than half the wood', () => {

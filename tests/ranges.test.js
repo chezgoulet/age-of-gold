@@ -8,7 +8,7 @@ const top = (name) => { const r = RANGES.find((q) => q.name === name); let best 
 
 describe('the mountains', () => {
   it('stand on land, every one', () => {
-    for (const r of RANGES) for (const p of r.line) expect(landDistance(p.x, p.z), `${r.name} ${p.x | 0},${p.z | 0}`).toBeGreaterThan(0);
+    const wet = RANGES.flatMap((r) => r.line.filter((p) => landDistance(p.x, p.z) <= 0).map((p) => `${r.name} ${(p.x / 600 - 98.4).toFixed(2)}, ${(p.z / 640 + 6.4).toFixed(2)}`)); expect(wet).toEqual([]);
   });
   it('rank as they do in life', () => {
     const maestra = top('Sierra Maestra'), blue = top('Blue Mountains'), orizaba = top('Sierra Madre and the Pico de Orizaba'), nevada = top('Sierra Nevada de Santa Marta');
