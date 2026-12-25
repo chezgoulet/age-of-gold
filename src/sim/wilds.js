@@ -32,19 +32,23 @@ export const WAYS = {
   gull: { notice: 7, shy: 5, walk: 0.35, range: 4, feed: 0.25, wing: 'gull_fly', size: 0.2 }, pelican: { notice: 9, shy: 6, walk: 0.3, range: 2, feed: 0, wing: 'pelican_fly', size: 0.35 }, macaw: { notice: 7, shy: 4.5, walk: 0.15, range: 1, feed: 0.3, wing: 'macaw_fly', size: 0.2 },
 };
 
+// The female of the deer goes as the stag does; young take their notice from their mothers.
+WAYS.doe = { ...WAYS.deer, size: 0.5 };
+for (const [y, of, size, more] of [['fawn', 'deer', 0.25, { hides: true }], ['tapirling', 'tapir', 0.3], ['piglet', 'pig', 0.16], ['kid', 'goat', 0.2], ['calf', 'cow', 0.45], ['foal', 'donkey', 0.4]]) WAYS[y] = { ...WAYS[of], lie: 0, notice: 0, shy: 0, size, milk: true, ...more };
+
 /** Meat on it, in tons of ship's food, and how a cook speaks of it. */
 export const GAME = {
-  deer: { food: 0.3, name: 'deer' }, pig: { food: 0.35, name: 'wild hog' }, cow: { food: 1.2, name: 'wild bullock' }, goat: { food: 0.18, name: 'goat' }, tapir: { food: 0.7, name: 'tapir' }, agouti: { food: 0.06, name: 'agouti' }, turtle: { food: 0.5, name: 'turtle', hands: true },
+  deer: { food: 0.3, name: 'stag' }, doe: { food: 0.22, name: 'doe' }, pig: { food: 0.35, name: 'wild hog' }, cow: { food: 1.2, name: 'wild bullock' }, goat: { food: 0.18, name: 'goat' }, tapir: { food: 0.7, name: 'tapir' }, agouti: { food: 0.06, name: 'agouti' }, turtle: { food: 0.5, name: 'turtle', hands: true },
 };
 
 /** How sure a shot is: distance against the gun's reach, and whether it is running. */
 export const shotChance = (kind, dist, { range = 30, running = false } = {}) => dist > range * 1.4 ? 0 : clamp((1.12 - dist / (range * 1.4)) * (0.62 + (WAYS[kind]?.size || 0.4) * 0.6) * (running ? 0.45 : 1), 0, 0.95);
 
-/** The beast a captain is looking down the barrel at. `list` items carry x, z, kind. */
-export function inSights(pos, yaw, list, reach = 42) {
+/** The beast a captain is looking down the barrel at. `list` items carry x, z, kind; `clear(a, b)` whether nothing stands between. */
+export function inSights(pos, yaw, list, reach = 42, clear = () => true) {
   let best = null, score = 1; for (const a of list) {
     if (!GAME[a.kind] || GAME[a.kind].hands || a.dead || a.gone) continue; const dx = a.x - pos.x, dz = a.z - pos.z, d = Math.hypot(dx, dz); if (d > reach || d < 0.5) continue;
-    const along = dx * Math.sin(yaw) + dz * Math.cos(yaw); if (along <= 0) continue; const off = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)), s = off / ((WAYS[a.kind].size || 0.4) + d * 0.045); if (s < score) { score = s; best = a; }
+    const along = dx * Math.sin(yaw) + dz * Math.cos(yaw); if (along <= 0) continue; const off = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)), s = off / ((WAYS[a.kind].size || 0.4) + d * 0.045); if (s < score && clear(pos, a)) { score = s; best = a; }
   } return best && { beast: best, dist: Math.hypot(best.x - pos.x, best.z - pos.z) };
 }
 

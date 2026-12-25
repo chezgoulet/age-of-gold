@@ -3466,6 +3466,7 @@ export class Game {
       if (e.kind === 'parrots') this.audio.sfx('parrots', { pos: { ...at(e), y: e.y } });
       if (e.kind === 'splash') { this.audio.sfx('splash', { pos: at(e) }); this.naval.breaker(base.x + e.x, base.z + e.z, 0, 0.25); }
       if (e.kind === 'eyes' && !this._eyes) { this._eyes = true; this.ui.toast('That log has eyes. Leave it the width of a boat.', 'info', 5000); }
+      if (e.kind === 'fawn' && !this._fawn) { this._fawn = true; this.ui.toast('A fawn, flat in the grass and not breathing. Its mother is somewhere behind you, making a show of herself.', 'info', 6000); }
       if (e.kind === 'cry') this.audio.sfx(e.call, { pos: at(e), rate: e.rate });
       if (e.kind === 'lunge') this.audio.sfx('snarl', { pos: at(e), rate: 0.6 });
       if (e.kind === 'bite' && pos) { this.audio.sfx('hit'); this.naval.shake = 1; this._limp = 25; const d = Math.hypot(pos.x - e.x, pos.z - e.z) || 1; Object.assign(pos, site.resolve({ x: pos.x + (pos.x - e.x) / d * 1.8, z: pos.z + (pos.z - e.z) / d * 1.8 })); this.ui.toast('It has your boot, and most of the calf inside it. You will not be running for a while.', 'bad', 6500); if (this.cityRun) this.ruinHurt(12); }
@@ -3473,7 +3474,7 @@ export class Game {
     if (!pos || this.crossing) return false;
     const lo = effectiveLoadout(w.player, w.modifiers).firearm, gun = this.wildGun ||= { ammo: lo.shots, reload: 0, out: 0 }, p = this.playerChar;
     if (gun.reload > 0 && (gun.reload -= dt) <= 0) gun.ammo = lo.shots; if (gun.out > 0 && (gun.out -= dt) <= 0) { p.holsterWeapon?.(); p.setIdleMode?.(); this._ruinPose = null; }
-    const cat = this.mode === 'city' && this.jaguar && !this.jaguar.gone && ['stalk', 'charge'].includes(this.jaguar.state) && this.jaguar.seen, seen = inSights(pos, this.cameraYaw, W.beasts);
+    const cat = this.mode === 'city' && this.jaguar && !this.jaguar.gone && ['stalk', 'charge'].includes(this.jaguar.state) && this.jaguar.seen, seen = inSights(pos, this.cameraYaw, W.beasts, 42, W.clearTo), heavy = (b) => b.brood?.some((q) => !q.gone);
     if (this.input.consume('fireWeapon')) {
       if (gun.reload > 0) { this.ui.toast('Still ramming the ball home.', 'bad', 1200); return false; }
       gun.ammo--; if (gun.ammo <= 0) { gun.reload = Math.max(3.5, lo.reload); gun.ammo = 0; } gun.out = 3.5; p.equipWeapon?.('firearm', lo.id); p.drawWeapon?.('firearm'); p.setRotation(this.cameraYaw); p.setCombatStance?.('firearm'); p.playAction?.('pistolFire'); this.audio.sfx('musket');
@@ -3486,10 +3487,10 @@ export class Game {
     if (by) {
       const g = GAME[by.kind], full = days(g.food), live = !by.dead;
       this.ui.prompt(`<b>${live ? 'A turtle' : `The ${g.name}`}</b> \u2014 <kbd>E</kbd> ${live ? 'turn it on its back for the pot' : 'call the men to carry it down'} \u00b7 ${full} day${full === 1 ? '' : 's'}\u2019 meat`);
-      if (this.input.consume('interact')) { if (live) { by.over = true; W.drop(by); setTimeout(() => { if (site.wilds === W && !by.gone) W.take(by); }, 2600); } else W.take(by); w.ship.food = (w.ship.food || 0) + g.food; w.ship.shortWarned = false; adjustMorale(w, 1.5, 'Fresh meat from the shore.'); w.advanceClock(TIME.secondsPerDay / 48); this.audio.sfx('ding'); this.ui.toast(live ? 'It takes two men and a great deal of language. Turtle for the whole ship.' : `The men sling the ${g.name} on an oar and carry it down to the boat. ${full} day${full === 1 ? '' : 's'}\u2019 meat.`, 'good', 5000); by.dead = true; return true; }
+      if (this.input.consume('interact')) { if (live) { by.over = true; W.drop(by); setTimeout(() => { if (site.wilds === W && !by.gone) W.take(by); }, 2600); } else W.take(by); w.ship.food = (w.ship.food || 0) + g.food; w.ship.shortWarned = false; const orphan = !live && heavy(by); if (!orphan) adjustMorale(w, 1.5, 'Fresh meat from the shore.'); w.advanceClock(TIME.secondsPerDay / 48); this.audio.sfx('ding'); this.ui.toast(live ? 'It takes two men and a great deal of language. Turtle for the whole ship.' : `The men sling the ${g.name} on an oar and carry it down to the boat. ${full} day${full === 1 ? '' : 's'}\u2019 meat.`, 'good', 5000); if (orphan) this.ui.toast('There was young with her. Nobody says much on the way down.', 'info', 5000); by.dead = true; return true; }
       return true;
     }
-    if (this.mode === 'treasure' && seen && seen.dist < lo.range * 1.4) { this.ui.prompt(gun.reload > 0 ? 'Reloading\u2026' : `<kbd>F</kbd> shoot the ${GAME[seen.beast.kind].name} \u00b7 ${Math.round(seen.dist / 0.75)} paces \u00b7 <kbd>E</kbd> try the ground here`); return !this.input.isDown('interact'); }
+    if (this.mode === 'treasure' && seen && seen.dist < lo.range * 1.4) { this.ui.prompt(gun.reload > 0 ? 'Reloading\u2026' : `<kbd>F</kbd> shoot the ${GAME[seen.beast.kind].name} \u00b7 ${Math.round(seen.dist / 0.75)} paces${heavy(seen.beast) ? ' \u00b7 young at heel' : ''} \u00b7 <kbd>E</kbd> try the ground here`); return !this.input.isDown('interact'); }
     return false;
   }
 

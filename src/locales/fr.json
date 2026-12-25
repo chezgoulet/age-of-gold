@@ -1142,7 +1142,6 @@
 "It takes two men and a great deal of language. Turtle for the whole ship.": "Il faut deux hommes et beaucoup de jurons. De la tortue pour tout le bord.",
 "The men sling the {0} on an oar and carry it down to the boat. {1} day{2}’ meat.": "Les hommes pendent {0} à un aviron et le descendent au canot. {1} jour{2} de viande.",
 "Reloading…": "Rechargement…",
-"shoot the {0} · {1} paces ·": "tirer sur {0} · {1} pas ·",
 "A cough in the trees, like a saw through wet timber. Something is walking with you. Find it, and keep your eyes on it.": "Une toux dans les arbres, comme une scie dans du bois mouillé. Quelque chose marche avec vous. Trouvez-le, et ne le quittez pas des yeux.",
 "It holds your eye a while, yawns, and is not there any more.": "Il soutient votre regard un moment, bâille, et n’est plus là.",
 "You turn and roar at it. It swerves away into the leaves.": "Vous vous retournez et rugissez. Il oblique dans les feuilles.",
@@ -2079,5 +2078,9 @@
 "A messenger of the lords below, black glass and no bigger than a fist. Watchmen look at whoever carries it and remember something else.": "Une messagère des seigneurs d’en bas, en verre noir et pas plus grosse que le poing. Les sentinelles regardent qui la porte et pensent à autre chose.",
 "Polished pyrite in a gold rim. Held to the noon light it lays a gunner's eye exactly on the mark.": "De la pyrite polie dans un cercle d’or. À la lumière de midi, il pose l’œil du canonnier exactement sur la cible.",
 "Four little gods of gold, true to a grain. Nobody who has seen them on the scale argues about a price again.": "Quatre petits dieux d’or, justes au grain près. Qui les a vus sur la balance ne discute plus jamais un prix.",
-"A grey stone that sweats before the wind shifts. The people who carried it here had good reason to watch the sea.": "Une pierre grise qui sue avant que le vent tourne. Ceux qui l’ont portée ici avaient de bonnes raisons de surveiller la mer."
+"A grey stone that sweats before the wind shifts. The people who carried it here had good reason to watch the sea.": "Une pierre grise qui sue avant que le vent tourne. Ceux qui l’ont portée ici avaient de bonnes raisons de surveiller la mer.",
+"A fawn, flat in the grass and not breathing. Its mother is somewhere behind you, making a show of herself.": "Un faon, plaqué dans l’herbe, qui retient son souffle. Sa mère est quelque part derrière vous et fait tout pour qu’on la regarde.",
+"There was young with her. Nobody says much on the way down.": "Elle avait des petits avec elle. Personne ne dit grand-chose en redescendant.",
+"shoot the {0} · {1} paces{2} ·": "tirer sur {0} · {1} pas{2} ·",
+"· young at heel": "· avec des petits"
 }

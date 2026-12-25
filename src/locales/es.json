@@ -1142,7 +1142,6 @@
 "It takes two men and a great deal of language. Turtle for the whole ship.": "Hacen falta dos hombres y muchas palabrotas. Tortuga para todo el barco.",
 "The men sling the {0} on an oar and carry it down to the boat. {1} day{2}’ meat.": "Los hombres cuelgan {0} de un remo y lo bajan al bote. Carne para {1} día{2}.",
 "Reloading…": "Recargando…",
-"shoot the {0} · {1} paces ·": "disparar a {0} · {1} pasos ·",
 "A cough in the trees, like a saw through wet timber. Something is walking with you. Find it, and keep your eyes on it.": "Una tos entre los árboles, como una sierra en madera mojada. Algo camina contigo. Encuéntralo y no le quites los ojos de encima.",
 "It holds your eye a while, yawns, and is not there any more.": "Te sostiene la mirada un rato, bosteza, y ya no está.",
 "You turn and roar at it. It swerves away into the leaves.": "Te vuelves y le ruges. Se desvía entre las hojas.",
@@ -2079,5 +2078,9 @@
 "A messenger of the lords below, black glass and no bigger than a fist. Watchmen look at whoever carries it and remember something else.": "Un mensajero de los señores de abajo, de vidrio negro y no mayor que un puño. Los centinelas miran a quien lo lleva y se acuerdan de otra cosa.",
 "Polished pyrite in a gold rim. Held to the noon light it lays a gunner's eye exactly on the mark.": "Pirita pulida en un aro de oro. A la luz del mediodía pone el ojo del artillero justo en el blanco.",
 "Four little gods of gold, true to a grain. Nobody who has seen them on the scale argues about a price again.": "Cuatro pequeños dioses de oro, exactos al grano. Quien los ha visto en la balanza no vuelve a discutir un precio.",
-"A grey stone that sweats before the wind shifts. The people who carried it here had good reason to watch the sea.": "Una piedra gris que suda antes de que cambie el viento. Quienes la trajeron aquí tenían buenos motivos para vigilar el mar."
+"A grey stone that sweats before the wind shifts. The people who carried it here had good reason to watch the sea.": "Una piedra gris que suda antes de que cambie el viento. Quienes la trajeron aquí tenían buenos motivos para vigilar el mar.",
+"A fawn, flat in the grass and not breathing. Its mother is somewhere behind you, making a show of herself.": "Un cervatillo, pegado a la hierba y sin respirar. Su madre anda por detrás de ti, dejándose ver a propósito.",
+"There was young with her. Nobody says much on the way down.": "Tenía crías con ella. Nadie dice gran cosa en el camino de bajada.",
+"shoot the {0} · {1} paces{2} ·": "disparar a {0} · {1} pasos{2} ·",
+"· young at heel": "· con crías"
 }

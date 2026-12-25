@@ -8,7 +8,8 @@ import { Crowd, hashSeed } from './people.js';
 
 const BASE = `${import.meta.env?.BASE_URL || '/'}assets/world/fauna/`;
 export const SPECIES = ['goat', 'pig', 'dog', 'cat', 'donkey', 'cow', 'monkey', 'hen', 'rooster', 'pigeon', 'gull', 'pelican', 'egret', 'flamingo', 'macaw', 'gull_fly', 'pelican_fly', 'frigate_fly', 'macaw_fly', 'iguana', 'turtle', 'crab', 'dolphin', 'shark', 'whale', 'manta',
-  'deer', 'jaguar', 'tapir', 'agouti', 'coati', 'crocodile', 'seal', 'manatee', 'flyfish', 'parrot_fly', 'egret_fly'];
+  'deer', 'jaguar', 'tapir', 'agouti', 'coati', 'crocodile', 'seal', 'manatee', 'flyfish', 'parrot_fly', 'egret_fly',
+  'doe', 'fawn', 'tapirling', 'piglet', 'kid', 'calf', 'foal', 'puppy', 'chick'];
 const lib = { scene: null, animals: new Map(), loading: null };
 const sin = Math.sin, cos = Math.cos, PI = Math.PI, TAU = PI * 2, up = (v) => Math.max(0, v);
 
@@ -26,8 +27,13 @@ const GAITS = {
     // Watching: head high and quite still. Creeping: belly low, shoulders working. Lying: legs folded under.
     alert: [3, (p, b) => { const a = p * TAU, ear = up(sin(a * 3)) * (p < 0.3 ? 1 : 0); b('neck', -0.12); b('head', 0.06, 0.05 * sin(a) + 0.08 * ear); b('tail', -0.3 * ear, 0.12 * ear); }],
     creep: [1.5, (p, b, m, i) => { const a = p * TAU; m(-i.leg * 0.16 + 0.006 * sin(a * 2)); for (const s of ['L', 'R']) { const o = s === 'L' ? 0 : PI; leg(b, s, true, a + o, 0.34); leg(b, s, false, a + PI * 0.55 + o, 0.34); } b('neck', 0.34); b('head', -0.3); b('chest', 0, 0.05 * sin(a)); b('tail', 0.2, 0.1 * sin(a)); b('tail2', 0, 0.3 * sin(a * 2)); }],
-    lie: [5, (p, b, m, i) => { const a = p * TAU; m(-i.leg * 0.66 + 0.004 * i.length * sin(a)); for (const s of ['L', 'R']) { b(`fu.${s}`, -0.95); b(`fl.${s}`, 2.35); b(`ff.${s}`, 0.1); b(`hu.${s}`, -1.05); b(`hl.${s}`, 2.0); b(`hf.${s}`, -2.35); } b('neck', 0.1 + 0.05 * sin(a), 0.3 * sin(a)); b('head', 0.08, 0.15 * sin(a + 1)); b('tail', 0, 0.3 * sin(a * 2)); }],
+    lie: [5, (p, b, m, i) => { const a = p * TAU; m(-i.belly * 0.95 + 0.004 * i.length * sin(a)); for (const s of ['L', 'R']) { b(`fu.${s}`, -0.95); b(`fl.${s}`, 2.35); b(`ff.${s}`, 0.1); b(`hu.${s}`, -1.05); b(`hl.${s}`, 2.0); b(`hf.${s}`, -2.35); } b('neck', 0.1 + 0.05 * sin(a), 0.3 * sin(a)); b('head', 0.08, 0.15 * sin(a + 1)); b('tail', 0, 0.3 * sin(a * 2)); }],
     feed: [4, (p, b) => { const a = p * TAU; b('neck', 1.15 + 0.05 * sin(a * 2)); b('head', 0.18 + 0.09 * sin(a * 6), 0.12 * sin(a)); b('chest', 0.07); b('tail', 0, 0.4 * sin(a * 3)); b('tail2', 0, 0.3 * sin(a * 3 - 0.8)); }],
+    // A fawn that hopes not to be there: legs under, chin and neck along the ground, and nothing moving but its breath.
+    hide: [4, (p, b, m, i) => { const a = p * TAU; m(-i.belly + 0.003 * i.length * sin(a)); for (const s of ['L', 'R']) { b(`fu.${s}`, -0.95); b(`fl.${s}`, 2.35); b(`ff.${s}`, 0.1); b(`hu.${s}`, -1.05); b(`hl.${s}`, 2.0); b(`hf.${s}`, -2.35); } b('neck', 0.95); b('head', -0.55); b('tail', 0.3); }],
+    // Young things: butting at the udder with the tail going like a pump, and all four feet off the ground for no reason.
+    suck: [1.2, (p, b) => { const a = p * TAU, butt = Math.pow(up(sin(a)), 4); b('neck', 0.34 + 0.2 * butt); b('head', -0.62 - 0.12 * butt, 0.1 * sin(a * 2)); b('chest', 0.05 * butt); b('tail', -0.5, 0.7 * sin(a * 5)); b('tail2', 0, 0.5 * sin(a * 5 - 0.8)); }],
+    gambol: [0.62, (p, b, m, i) => { const a = p * TAU, air = up(sin(a)); m(i.leg * 0.42 * air); b('hips', 0.2 * sin(a + 0.9), 0.12 * sin(a)); b('chest', -0.12 * sin(a)); leg(b, 'L', true, a, 0.62); leg(b, 'R', true, a + 0.35, 0.62); leg(b, 'L', false, a + PI * 0.85, 0.7); leg(b, 'R', false, a + PI * 0.85 + 0.4, 0.7); b('neck', -0.2 * air, 0.2 * sin(a)); b('head', 0.15 * sin(a), 0.2 * sin(a + 1)); b('tail', -0.9, 0.4 * sin(a * 2)); }],
   },
   bird: {
     idle: [3, (p, b) => { const a = p * TAU, look = Math.round(2 * sin(a)) * 0.3; b('head', 0, look, 0); b('neck', 0.05 * sin(a), look * 0.3); b('tail', 0.06 * sin(a * 2)); }],
@@ -67,9 +73,16 @@ const GAITS = {
 };
 const FPS = 30;
 
+/** How high the underside hangs between the legs: what has to come down for the beast to lie on the ground. */
+function bellyOf(a) {
+  const f = a.info.bones.find((b) => b[0] === 'fu.L')?.[2], h = a.info.bones.find((b) => b[0] === 'hu.L')?.[2], P = a.container.meshes.find((m) => /lod0/.test(m.name) && m.getTotalVertices())?.getVerticesData('position'); if (!f || !h || !P) return 0;
+  const lo = h[2] + (f[2] - h[2]) * 0.3, hi = h[2] + (f[2] - h[2]) * 0.75; let y = 1e9; for (let i = 0; i < P.length; i += 3) if (P[i + 2] > lo && P[i + 2] < hi && Math.abs(P[i]) < f[0] * 0.5 && P[i + 1] < y) y = P[i + 1]; return y < 1e8 ? y : 0;
+}
+
 function bakeAnimal(scene, a) {
   const { bones, kind } = a.info, clips = GAITS[kind], n = bones.length, idx = new Map(bones.map((b, i) => [b[0], i])), table = {}, frames = [];
   const info = { length: a.info.length, lateral: a.name === 'shark', leg: bones.find((b) => b[0] === 'fu.L')?.[2][1] || 0 };
+  info.belly = bellyOf(a) || info.leg * 0.66;
   for (const [state, [sec, fn]] of Object.entries(clips)) {
     // Big bodies move slowly: stretch the cycle with size.
     const dur = kind === 'swim' ? sec * Math.sqrt(a.info.length / 2.3) : kind === 'flyer' && state === 'flap' ? sec * (0.6 + a.info.length) : sec, k = Math.max(4, Math.round(dur * FPS));

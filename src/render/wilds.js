@@ -6,9 +6,10 @@ import { TransformNode, Mesh, VertexData, Color3, PBRMaterial } from '@babylonjs
 import { Herd, animalsReady } from './herd.js';
 import { RNG, clamp } from '../core/rng.js';
 import { LIFE, WAYS } from '../sim/wilds.js';
+import { childhood, party } from '../sim/young.js';
 
 const SHORE = ['crab', 'turtle', 'seal', 'crocodile', 'gull', 'pelican', 'egret', 'ibis', 'flamingo'];
-const TAU = Math.PI * 2, BODY = { ibis: 'egret' }, DYE = { ibis: [0.95, 0.1, 0.07], flamingo_w: [1.0, 0.42, 0.36], deer: [0.88, 0.98, 1.1], cow: [0.8, 0.86, 0.95], pig: [0.62, 0.6, 0.62] };
+const TAU = Math.PI * 2, BODY = { ibis: 'egret' }, DYE = { ibis: [0.95, 0.1, 0.07], flamingo_w: [1.0, 0.42, 0.36], deer: [0.88, 0.98, 1.1], doe: [0.92, 1, 1.08], cow: [0.8, 0.86, 0.95], calf: [0.85, 0.9, 0.97], pig: [0.62, 0.6, 0.62], piglet: [0.85, 0.82, 0.8] };
 const SIZE = { deer: 1, seal: 1, crocodile: 1, agouti: 1.15, crab: 1.1 };
 const WINGED = { egret: 1, ibis: 0.85, flamingo: 1.25, pelican: 1, gull: 1, macaw: 1 };
 const turn = (a, to, k) => { let d = (to - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return a + clamp(d, -k, k); };
@@ -44,7 +45,7 @@ export class Wilds {
    * `clear` points to keep parties away from ({x, z, r}), `about` the centre of play and how far it reaches.
    */
   constructor(scene, root, { id, life = 'greater', heightAt, open = () => true, trees = [], clear = [], about = { x: 0, z: 0, r: 50 }, quality = 'high' }) {
-    Object.assign(this, { scene, heightAt, open, about, quality }); this.herd = animalsReady() ? new Herd(scene) : null; this.beasts = []; this.flocks = []; this.t = 0; this.events = [];
+    Object.assign(this, { scene, heightAt, open, about, quality, trees }); this.herd = animalsReady() ? new Herd(scene) : null; this.beasts = []; this.flocks = []; this.t = 0; this.events = [];
     const base = this.root = new TransformNode(`wilds_${id}`, scene); base.parent = root; base.metadata = { noMerge: true, fauna: true }; const rng = this.rng = new RNG(id, 'wilds'), stock = LIFE[life], cap = quality === 'high' ? 1 : quality === 'medium' ? 0.7 : 0.45;
     if (!this.herd) return;
     const seat = (r0, r1, lo, hi, near) => { for (let i = 0; i < 140; i++) { const a = rng.float(0, TAU), d = rng.float(r0, r1), x = (near || about).x + Math.sin(a) * d, z = (near || about).z + Math.cos(a) * d, y = heightAt(x, z); if (y > lo && y < hi && open(x, z) && (near || !this.beasts.some((b) => Math.hypot(b.hx - x, b.hz - z) < 7)) && (near || !clear.some((c) => Math.hypot(c.x - x, c.z - z) < c.r))) return { x, z }; } return null; };
@@ -52,7 +53,11 @@ export class Wilds {
       if (kind === 'parrots') continue; const [n, parties] = spec, beach = SHORE.includes(kind);
       for (let g = 0; g < parties; g++) {
         const wade = ['flamingo', 'egret', 'ibis'].includes(kind), home = beach ? seat(8, about.r * 1.15, wade ? -0.3 : 0.25, wade ? 0.25 : kind === 'turtle' || kind === 'seal' ? 1.3 : 0.8) : seat(kind === 'iguana' ? 5 : 14, about.r, 0.9, 40); if (!home) continue;
-        for (let i = 0; i < Math.max(1, Math.round(n * cap)); i++) { const p = i ? seat(0.8, 1.6 + n * 0.55, wade ? -0.35 : 0.2, 40, home) : home; if (p) this.add(kind, p.x, p.z, home); }
+        const seated = [], group = party(kind, Math.max(1, Math.round(n * cap)), rng);
+        group.forEach((q, i) => {
+          const m = seated[q.dam], p = !i ? home : m ? seat(0.6, 1.6, 0.2, 40, m) || m : q.dam == null ? seat(0.8, 1.6 + n * 0.55, wade ? -0.35 : 0.2, 40, home) : null; if (!p) return;
+          const b = seated[i] = this.add(q.kind, p.x, p.z, home); if (m) { b.dam = m; b.nth = m.brood ? m.brood.length : 0; (m.brood ||= []).push(b); }
+        });
       }
     }
     const perches = trees.filter((t) => Math.hypot(t.x - about.x, t.z - about.z) < about.r); if (perches.length > 3) for (let g = 0; g < stock.parrots; g++) this._flock(perches, g, Math.round(9 * cap));
@@ -73,11 +78,14 @@ export class Wilds {
 
   _seaward(x, z) { let best = 0, low = 1e9; for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, h = this.heightAt(x + Math.sin(a) * 9, z + Math.cos(a) * 9); if (h < low) { low = h; best = a; } } return best; }
 
+  /** Whether a ball goes from a to b without meeting a trunk. */
+  clearTo = (a, b) => { const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1; return !this.trees.some((t) => { const u = ((t.x - a.x) * dx + (t.z - a.z) * dz) / l2; return u > 0.04 && u < 0.97 && Math.hypot(a.x + dx * u - t.x, a.z + dz * u - t.z) < 0.24; }); };
+
   /** A shot, or a scream: everything in earshot leaves. */
   alarm(x, z, r = 70) { for (const b of this.beasts) if (!b.dead && !b.gone && Math.hypot(b.x - x, b.z - z) < r) this._bolt(b, x, z); for (const f of this.flocks) if (!f.up) this._rise(f, x, z); }
 
   _bolt(b, px, pz) {
-    if (b.gone || b.dead || b.state === 'bolt' || b.state === 'air' || b.state === 'lunge' || b.kind === 'turtle') return; const w = b.way;
+    if (b.gone || b.dead || b.state === 'bolt' || b.state === 'air' || b.state === 'lunge' || b.kind === 'turtle' || b.dam) return; const w = b.way;
     if (w.wing) {
       if (!b.wings) { b.wings = this.herd.animal(w.wing, `${b.c.name || b.kind}_w${this.beasts.indexOf(b)}`, { scale: WINGED[b.kind] || 1 }); b.wings.root.parent = this.root; const d = DYE[`${b.kind}_w`] || DYE[b.kind]; if (d) b.wings.dye.set(...d); }
       b.state = 'air'; b.air = 0; b.dir = Math.atan2(b.x - px, b.z - pz) + this.rng.float(-0.5, 0.5); b.c.setEnabled(false); b.wings.setEnabled(true); b.wings.play('flap'); b.long = this.rng.float(11, 19); return;
@@ -114,9 +122,15 @@ export class Wilds {
     }
     if (p && d < w.shy * near && b.state !== 'bolt' && b.state !== 'lunge') { this._bolt(b, p.x, p.z); if (b.state === 'air') return; }
     else if (p && d < w.notice * near && !['bolt', 'alert', 'lunge'].includes(b.state) && w.notice && !night) { b.state = 'alert'; b.timer = rng.float(3, 6); }
-    if (b.state === 'alert') { clip = 'alert'; b.yaw = turn(b.yaw, Math.atan2(p.x - b.x, p.z - b.z), dt * 2.2); if (d > w.notice * near * 1.15 || (b.timer < 0 && d > w.shy * near * 1.35 && !(w.size > 0.5))) { b.state = 'idle'; b.timer = 1; } }
+    let young = null; if (b.dam) { // it does as she does
+      if (b.dam.gone) { this.take(b); return; }
+      b.skirt = (b.skirt || 0) - dt; young = b.dam.dead ? { clip: d < 3 ? 'run' : 'alert', v: d < 3 ? w.run * 0.5 : 0, head: p && d < 3 ? Math.atan2(b.x - p.x, b.z - p.z) : Math.atan2(b.dam.x - b.x, b.dam.z - b.z) } : childhood(b, dt, rng, { trouble: d < 34 ? p : null, night });
+      clip = young.clip; v = young.v; b.head = young.head + (b.skirt > 0 ? b.side * 1.1 : 0); b.state = clip === 'run' ? 'bolt' : 'child'; if (!v) b.yaw = turn(b.yaw, young.head, dt * 3);
+      if (b.mind?.do === 'hide' && d < 7 && !this.found) { this.found = true; out.push({ kind: 'fawn', x: b.x, z: b.z }); }
+    } else if (b.state === 'alert') { clip = 'alert'; b.yaw = turn(b.yaw, Math.atan2(p.x - b.x, p.z - b.z), dt * 2.2); if (d > w.notice * near * 1.15 || (b.timer < 0 && d > w.shy * near * 1.35 && !(w.size > 0.5))) { b.state = 'idle'; b.timer = 1; } }
     else if (b.state === 'bolt') {
-      clip = 'run'; b.long += dt; v = w.run * Math.min(1, b.long * 3);
+      clip = 'run'; b.long += dt; v = w.run * Math.min(1, b.long * 3); const left = b.brood?.find((q) => q.mind?.do === 'hide');
+      if (left && d > 17 && Math.hypot(b.x - left.x, b.z - left.z) > 15) { b.state = 'alert'; b.timer = 9; b.hx = left.x; b.hz = left.z; v = 0; } // she will not go far from it, and stands to be looked at instead
       if (b.timer < 0) { if (d < w.notice + 6 && w.run > 4) b.timer = 1; else { b.state = 'idle'; b.timer = 3; b.hx = b.x; b.hz = b.z; } }
     } else if (b.state === 'walk') { clip = 'walk'; v = w.walk; const ex = b.tx - b.x, ez = b.tz - b.z; if (Math.hypot(ex, ez) < 0.3) { b.state = 'idle'; b.timer = 1; } b.head = Math.atan2(ex, ez); }
     else if (b.state === 'lunge') clip = v ? 'run' : 'idle';
@@ -129,13 +143,13 @@ export class Wilds {
       }
     }
     if (v) {
-      const go = b.state === 'lunge' ? b.yaw : b.head; b.yaw = turn(b.yaw, go + (w.sideways ? Math.PI / 2 : 0), dt * (b.state === 'bolt' ? 7 : 2.6)); const at = w.sideways ? go : b.yaw, nx = b.x + Math.sin(at) * v * dt, nz = b.z + Math.cos(at) * v * dt, y = this.heightAt(nx, nz), sea = w.toSea && b.state === 'bolt';
+      const go = b.state === 'lunge' ? b.yaw : b.head; b.yaw = turn(b.yaw, go + (w.sideways ? Math.PI / 2 : 0), dt * (b.state === 'bolt' ? 7 : 2.6)); const at = w.sideways || (b.dam && v < 0.45) ? go : b.yaw, nx = b.x + Math.sin(at) * v * dt, nz = b.z + Math.cos(at) * v * dt, y = this.heightAt(nx, nz), sea = w.toSea && b.state === 'bolt';
       if (sea && y < -0.7) { this.take(b); out.push({ kind: 'splash', x: nx, z: nz }); return; }
-      if ((!sea && y < (w.wing ? -0.4 : SHORE.includes(b.kind) ? 0.15 : 0.6)) || (!this.open(nx, nz) && !sea) || Math.abs(y - b.y) > Math.max(0.35, v * dt * 1.6)) { b.head += (b.side ||= rng.next() < 0.5 ? -1 : 1) * 0.55; if (b.state === 'walk') { b.state = 'idle'; b.timer = 1; } }
-      else { b.x = nx; b.z = nz; if (b.state === 'bolt' && w.run > 3 && d > 48) { this.take(b); return; } } // lost in the trees
+      if ((!sea && y < (w.wing ? -0.4 : SHORE.includes(b.kind) ? 0.15 : 0.6)) || (!this.open(nx, nz) && !sea) || Math.abs(y - b.y) > Math.max(0.35, v * dt * 1.6)) { b.head += (b.side ||= rng.next() < 0.5 ? -1 : 1) * 0.55; if (b.state === 'walk') { b.state = 'idle'; b.timer = 1; } b.skirt = 0.7; }
+      else { b.x = nx; b.z = nz; if (b.state === 'bolt' && w.run > 3 && d > 48 && !b.dam) { this.take(b); return; } } // lost in the trees
     }
     for (const o of this.beasts) { // nobody stands in anybody else
-      if (o === b || o.gone || o.state === 'air') continue; const ex = b.x - o.x, ez = b.z - o.z, e = Math.hypot(ex, ez), room = (c.length + o.c.length) * 0.42; if (e >= room) continue;
+      if (o === b || o.gone || o.state === 'air' || (o === b.dam && b.mind?.do === 'suck') || (o.dam === b && o.mind?.do === 'suck') || (b.dam && o.dam === b.dam && b.mind?.do === 'suck')) continue; const ex = b.x - o.x, ez = b.z - o.z, e = Math.hypot(ex, ez), room = (c.length + o.c.length) * 0.42; if (e >= room) continue;
       const k = Math.min(room - e, dt * 0.8), nx = b.x + (e ? ex / e : 1) * k, nz = b.z + (e ? ez / e : 0) * k; if (this.open(nx, nz) && this.heightAt(nx, nz) > (w.wing ? -0.4 : 0.15)) { b.x = nx; b.z = nz; }
     }
     b.y = this.heightAt(b.x, b.z); c.play(clip); if (clip === 'run' && c.state !== 'run') c.play('walk'); if (clip === 'alert' && c.state !== 'alert') c.play('idle');

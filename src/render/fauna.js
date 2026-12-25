@@ -6,6 +6,7 @@ import { TransformNode, Vector3, ParticleSystem, DynamicTexture, Color4 } from '
 import { Herd, animalsReady } from './herd.js';
 import { RNG, clamp } from '../core/rng.js';
 import { deckAt } from './quays.js';
+import { KIN, childhood } from '../sim/young.js';
 
 const TAU = Math.PI * 2;
 // What each kind of coast keeps and what lives wild on it: goats and iguanas on
@@ -27,6 +28,8 @@ const WAYS = {
   pigeon: { walk: 0.32, range: 4, shy: 2.6, feed: 0.6, wing: 'gull_fly', wingScale: 0.42, tint: 0.55 }, gull: { walk: 0.35, range: 5, shy: 4, feed: 0.25, wing: 'gull_fly' }, pelican: { walk: 0.3, range: 0.4, shy: 3.6, feed: 0, wing: 'pelican_fly' },
   egret: { walk: 0.32, range: 7, shy: 6, feed: 0.4, wing: 'egret_fly' }, flamingo: { walk: 0.35, range: 6, shy: 3, feed: 0.55, wing: 'egret_fly', wingScale: 1.25, wingDye: [1, 0.42, 0.36] }, macaw: { walk: 0.15, range: 0.3, shy: 3, feed: 0.1, wing: 'macaw_fly' },
 };
+for (const [y, of, walk, run] of [['kid', 'goat', 0.7, 3.4], ['calf', 'cow', 0.6, 2.4], ['foal', 'donkey', 0.8, 3.4], ['piglet', 'pig', 0.5, 2.6], ['puppy', 'dog', 0.6, 2.4]]) WAYS[y] = { ...WAYS[of], walk, run, lie: 0, milk: true };
+WAYS.chick = { walk: 0.3, run: 1.3, range: 2, shy: 0, feed: 0.8 };
 const turn = (a, to, k) => { let d = (to - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return a + clamp(d, -k, k); };
 
 export function createTownFauna(scene, root, layout, profile, { quality = 'high' } = {}) {
@@ -56,7 +59,12 @@ export function createTownFauna(scene, root, layout, profile, { quality = 'high'
     }
     return null;
   };
-  const flock = (kind, n, r0, r1, spread, o) => { const c = spot(r0, r1, o); if (!c) return; for (let i = 0; i < n; i++) { const s = i ? spot(0, spread, { ...o, near: c }) || c : c, a = add(kind, s.x, s.z); if (a) { a.hx = c.x; a.hz = c.z; a.herd = c; } } };
+  const flock = (kind, n, r0, r1, spread, o) => { const c = spot(r0, r1, o); if (!c) return; for (let i = 0; i < n; i++) { const s = i ? spot(0, spread, { ...o, near: c }) || c : c, a = add(kind, s.x, s.z); if (a) { a.hx = c.x; a.hz = c.z; a.herd = c; brood(a, i, n); } } };
+  // Young at foot: the first of a flock always has some, so that there is something to see.
+  const brood = (a, i, n) => {
+    const k = KIN[a.kind]; if (!k || (n > 2 && i === 0 && k.litter[1] < 3) || !(i === (n > 2 ? 1 : 0) ? a.kind !== 'dog' || rng.next() < 0.5 : rng.next() < k.chance * 0.5)) return; if (a.kind === 'hen' && i > 1) return;
+    for (let q = Math.ceil(rng.int(...k.litter) * cap), nth = 0; nth < q; nth++) { const s = spot(0, 1.4, { near: a, open: 0.4 }) || a, y = add(k.young, s.x, s.z); if (y) { y.dam = a; y.nth = nth; } }
+  };
   const N = (n) => Math.ceil((n || 0) * cap);
 
   if (counts.chickens) { flock('hen', N(counts.chickens * 2 + 2), 14, P * 0.8, 3.2); flock('rooster', 1, 14, P * 0.8, 1); if (!town) flock('hen', N(4), 14, P * 0.8, 3); }
@@ -125,6 +133,12 @@ export function createTownFauna(scene, root, layout, profile, { quality = 'high'
         if (a.state === 'air') { airborne(a, dt); continue; }
         if (a.night) { const on = !!night; a.c.setEnabled(on); if (!on) continue; }
         const w = a.way, dx = p ? a.x - p.x : 99, dz = p ? a.z - p.z : 99, pd = Math.hypot(dx, dz); a.timer -= dt;
+        if (a.dam) { // chicks behind a hen, a calf at the flank
+          const m = a.dam, y = childhood(a, dt, rng, { night }); a.skirt = (a.skirt || 0) - dt; const go = y.head + (a.skirt > 0 ? (a.side ||= rng.next() < 0.5 ? -1 : 1) * 1.1 : 0); a.yaw = turn(a.yaw, go, dt * (y.v ? 8 : 3)); a.state = y.clip === 'run' ? 'bolt' : 'child';
+          if (y.v) { const at = y.v < 0.45 ? go : a.yaw, nx = a.x + Math.sin(at) * y.v * dt, nz = a.z + Math.cos(at) * y.v * dt, h = ground(nx, nz); if (h < 0.3 || inside(nx, nz, 0.15) || Math.abs(h - a.y) > 0.6) a.skirt = 0.7; else { a.x = nx; a.z = nz; a.y = h; } }
+          for (const o of animals) { if (o === a || (o.dam !== m && o !== m) || a.mind.do === 'suck') continue; const ex = a.x - o.x, ez = a.z - o.z, e = Math.hypot(ex, ez), room = (a.c.length + o.c.length) * 0.34; if (e < room && e > 1e-3) { const k = Math.min(room - e, dt * 0.7) / e; a.x += ex * k; a.z += ez * k; } }
+          const c = a.c, n = c.length * 0.3, s = Math.sin(a.yaw), q = Math.cos(a.yaw); c.play(y.clip); if (c.state !== y.clip) c.play(y.clip === 'lie' ? 'idle' : 'walk'); c.setPosition(a.x, a.y, a.z); c.root.rotation.set(clamp(Math.atan2(ground(a.x - s * n, a.z - q * n) - ground(a.x + s * n, a.z + q * n), n * 2), -0.5, 0.5), a.yaw, 0); if (c.distance < 90) c.update(dt); continue;
+        }
         const scare = w.shy * (a.tame ? 0.5 : 1) * (ctx?.armed ? 1.8 : 1);
         if (pd < scare && a.state !== 'bolt') {
           if (w.wing) { takeOff(a, p.x, p.z); continue; }

@@ -72,23 +72,23 @@ def quad(s, H, zf, zh, x, r, foot='hoof', hoof='#2b2420', lower=None, plant=1.0,
 def eyes(s, x, y, z, r, col='#0c0805', bone='head'): return s.c(bone, (x, y, z), (x, y, z), r, col=col, hard=True)
 
 
-def goat():
+def goat(horns=True):
     s = Beast('quad', '#c9bba2', blend=.045); H = .72
     s.bone('hips', None, (0, .56, -.22)).bone('chest', 'hips', (0, .57, .02)).bone('neck', 'chest', (0, .64, .24)).bone('head', 'neck', (0, .86, .37)).bone('tail', 'hips', (0, .66, -.36))
     s.c('hips', (0, .56, -.24), (0, .53, -.05), .135, .165, sq=(.86, 1, 1)).c('chest', (0, .53, -.05), (0, .54, .2), .168, .145, sq=(.82, 1.05, 1)).c('hips', (0, .64, -.26), (0, .66, .1), .07, .06)
     quad(s, H, .19, -.25, .095, .026, lower='#6b5a48')
     s.c('neck', (0, .59, .22), (0, .84, .37), .1, .062, sq=(.75, 1, 1))
     s.c('head', (0, .875, .38), (0, .8, .54), .06, .034, sq=(.82, 1, 1)).c('head', (0, .785, .545), (0, .78, .56), .032, .026, col='#5a4638').c('head', (0, .83, .4), (0, .775, .5), .042, .026)
-    s.c('head', (0, .755, .5), (0, .66, .5), .022, .005, col='#8d7c66', sq=(.8, 1, .8), k=.02)
+    if horns: s.c('head', (0, .755, .5), (0, .66, .5), .022, .005, col='#8d7c66', sq=(.8, 1, .8), k=.02)
     s.c('head', (.045, .9, .36), (.15, .875, .33), .02, .012, sq=(1, .5, 1), col='#8a745e', k=.015)
-    for i in range(6):
+    for i in range(6 if horns else 0):
         a, b = i / 6, (i + 1) / 6; f = lambda t: (.026 + .05 * t, .925 + .13 * np.sin(t * 2.0), .365 - .17 * t * t - .02 * t); s.c('head', f(a), f(b), .0175 * (1 - a * .75), .0175 * (1 - b * .75), col='#6d5e48', hard=True, k=.006)
     eyes(s, .044, .872, .432, .0105, '#2a1c0c'); s.c('tail', (0, .67, -.36), (0, .73, -.42), .028, .014)
     def paint(P, c): d = step(np.abs(P[:, 0]) * 0 + P[:, 1], .70, .72) * step(P[:, 2], .26, .22) * (P[:, 2] > -.36); c = mix(c, hexc('#4a3a2c'), .75 * d * (np.abs(P[:, 0]) < .035)); n = fbm(P, 5, 3); return mix(c, hexc('#7a5e42'), step(n, .12, .3) * .85 * (P[:, 1] > .4))
     s.paint = paint; return s
 
 
-def pig():
+def pig(tusks=True):
     s = Beast('quad', '#8a6a58', blend=.05); H = .62
     s.bone('hips', None, (0, .46, -.28)).bone('chest', 'hips', (0, .46, .02)).bone('neck', 'chest', (0, .47, .28)).bone('head', 'neck', (0, .47, .4)).bone('tail', 'hips', (0, .54, -.48))
     s.c('hips', (0, .45, -.3), (0, .41, 0), .175, .205, sq=(.88, 1, 1)).c('chest', (0, .41, 0), (0, .45, .24), .205, .175, sq=(.84, 1, 1))
@@ -96,7 +96,7 @@ def pig():
     s.c('neck', (0, .46, .26), (0, .465, .42), .165, .125, sq=(.88, 1, 1)); s.c('head', (0, .47, .42), (0, .395, .62), .118, .056, sq=(.85, 1, 1)).c('head', (0, .385, .63), (0, .372, .69), .054, .05, col='#a5776a').c('head', (0, .371, .69), (0, .37, .697), .05, .05, col='#b88878', k=.008)
     s.c('head', (.021, .378, .74), (.021, .376, .75), .011, .011, col='#3a2320', hard=True); s.c('head', (.045, .4, .45), (.03, .35, .58), .07, .04)
     s.c('head', (.075, .56, .42), (.115, .57, .53), .05, .02, sq=(.9, .35, 1), k=.02); eyes(s, .073, .478, .54, .0095)
-    s.c('head', (.04, .355, .63), (.062, .4, .65), .01, .004, col='#d8cba4', hard=True)
+    s.c('head', (.04, .355, .63), (.062, .4, .65), .01, .004, col='#d8cba4', hard=True) if tusks else None
     for i in range(7): f = lambda t: (.035 * np.sin(t * 7), .53 + .035 * np.cos(t * 7) - .02 * t, -.475 - .09 * t); s.c('tail', f(i / 7), f((i + 1) / 7), .012, .009, k=.008)
     def paint(P, c): n = fbm(P, 3.4, 8); c = mix(c, hexc('#2b211d'), step(n, .1, .22) * .92 * (P[:, 2] < .6)); return mix(c, hexc('#6b5136'), step(P[:, 1], .2, .05) * .75)
     s.paint = paint; return s
@@ -140,14 +140,14 @@ def donkey():
     s.paint = paint; return s
 
 
-def cow():
+def cow(horns=True):
     s = Beast('quad', '#7a4024', blend=.08); H = 1.32
     s.bone('hips', None, (0, 1.0, -.55)).bone('chest', 'hips', (0, 1.0, 0)).bone('neck', 'chest', (0, 1.06, .5)).bone('head', 'neck', (0, 1.2, .82)).bone('tail', 'hips', (0, 1.2, -.86)).bone('tail2', 'tail', (0, .8, -.92))
     s.c('hips', (0, .98, -.56), (0, .9, -.05), .28, .335, sq=(.84, 1, 1)).c('chest', (0, .9, -.05), (0, .92, .42), .335, .29, sq=(.78, 1.08, 1)).c('hips', (0, 1.17, -.66), (0, 1.19, .3), .11, .13).c('hips', (.13, 1.14, -.62), (.13, 1.1, -.7), .09, .07)
     quad(s, H, .42, -.6, .19, .05); s.c('neck', (0, 1.02, .46), (0, 1.2, .8), .23, .145, sq=(.62, 1, 1)).c('neck', (0, .78, .5), (0, .98, .78), .08, .05, sq=(.35, 1, 1))
     s.c('head', (0, 1.24, .84), (0, 1.02, 1.12), .13, .082, sq=(.86, 1, 1)).c('head', (0, .995, 1.14), (0, .975, 1.165), .085, .075, col='#c79c82'); s.c('head', (.045, .995, 1.235), (.045, .99, 1.24), .014, .014, col='#241814', hard=True); eyes(s, .108, 1.19, .93, .021)
     s.c('head', (.1, 1.27, .8), (.27, 1.24, .77), .042, .03, sq=(1, .5, 1), k=.03)
-    for i in range(7): f = lambda t: (.075 + .30 * np.sin(t * 1.5), 1.325 + .22 * t * t, .8 + .1 * np.sin(t * 2.6)); s.c('head', f(i / 7), f((i + 1) / 7), .034 * (1 - .82 * i / 7), .034 * (1 - .82 * (i + 1) / 7), col='#cbb994' if i < 5 else '#2d241d', hard=True, k=.01)
+    for i in range(7 if horns else 0): f = lambda t: (.075 + .30 * np.sin(t * 1.5), 1.325 + .22 * t * t, .8 + .1 * np.sin(t * 2.6)); s.c('head', f(i / 7), f((i + 1) / 7), .034 * (1 - .82 * i / 7), .034 * (1 - .82 * (i + 1) / 7), col='#cbb994' if i < 5 else '#2d241d', hard=True, k=.01)
     s.c('tail', (0, 1.2, -.84), (0, .8, -.9), .035, .02).c('tail2', (0, .8, -.9), (0, .55, -.9), .03, .05, col='#2a1b14')
     def paint(P, c): n = fbm(P, 1.9, 5); c = mix(c, hexc('#e6dccb'), step(n, .1, .17)); return mix(c, hexc('#e6dccb'), step(P[:, 1], .72, .62) * (P[:, 1] > .55) * .9)
     s.paint = paint; return s
@@ -382,15 +382,15 @@ def cells(P, s, seed=3):
     return a, b - a
 
 
-def deer():
+def deer(antlers=True):
     s = Beast('quad', '#9a6a42', blend=.04, tris=5200); H = .84
     s.bone('hips', None, (0, .66, -.27)).bone('chest', 'hips', (0, .665, .02)).bone('neck', 'chest', (0, .76, .25)).bone('head', 'neck', (0, 1.08, .4)).bone('tail', 'hips', (0, .76, -.41))
     s.c('hips', (0, .665, -.27), (0, .63, -.05), .135, .145, sq=(.8, 1, 1)).c('chest', (0, .63, -.05), (0, .645, .2), .15, .135, sq=(.76, 1.1, 1)).c('hips', (0, .74, -.28), (0, .755, .12), .06, .055); quad(s, H, .19, -.29, .082, .0205, hoof='#1a1512')
     s.c('neck', (0, .7, .2), (0, 1.04, .38), .1, .054, sq=(.72, 1, 1)); s.c('head', (0, 1.1, .4), (0, 1.035, .55), .058, .034, sq=(.84, 1, 1)).c('head', (0, 1.03, .56), (0, 1.015, .605), .03, .024, col='#c9b79c').c('head', (0, 1.03, .618), (0, 1.022, .625), .0155, .013, col='#17120f', hard=True)
-    s.c('head', (.045, 1.13, .37), (.13, 1.205, .32), .023, .012, sq=(1, 1, .5), col='#8a6242', k=.014); eyes(s, .044, 1.095, .455, .0125, '#120a06')
-    for p, q, r0, r1 in (((.026, 1.145, .385), (.07, 1.24, .33), .0125, .01), ((.07, 1.24, .33), (.125, 1.32, .36), .01, .008), ((.125, 1.32, .36), (.12, 1.38, .44), .008, .003), ((.07, 1.24, .33), (.075, 1.33, .28), .008, .003), ((.112, 1.3, .35), (.15, 1.38, .33), .007, .003)): s.c('head', p, q, r0, r1, col='#8f7a5c', hard=True, k=.005)
+    s.c('head', (.04, 1.125, .372), (.088, 1.168, .345), .017, .034, sq=(1, 1, .42), col='#8a6242', k=.012).c('head', (.088, 1.168, .345), (.14, 1.222, .32), .034, .009, sq=(1, 1, .42), col='#7a553a', k=.012).c('head', (.085, 1.163, .357), (.118, 1.197, .341), .018, .009, sq=(1, 1, .4), col='#d9c4a8', k=.006); eyes(s, .044, 1.095, .455, .0125, '#120a06')
+    for p, q, r0, r1 in (((.026, 1.145, .385), (.07, 1.24, .33), .0125, .01), ((.07, 1.24, .33), (.125, 1.32, .36), .01, .008), ((.125, 1.32, .36), (.12, 1.38, .44), .008, .003), ((.07, 1.24, .33), (.075, 1.33, .28), .008, .003), ((.112, 1.3, .35), (.15, 1.38, .33), .007, .003)): antlers and s.c('head', p, q, r0, r1, col='#8f7a5c', hard=True, k=.005)
     s.c('tail', (0, .77, -.41), (0, .66, -.48), .034, .016, sq=(1, 1, .6))
-    def paint(P, c): c = mix(c, hexc('#e6dcc8'), step(P[:, 1], .56, .5) * (P[:, 1] > .42) * (np.abs(P[:, 0]) < .075)); c = mix(c, hexc('#e6dcc8'), step(np.abs(P[:, 0]), .055, .03) * (P[:, 2] < -.4)); c = mix(c, hexc('#5f3f28'), step(P[:, 1], .775, .81) * (P[:, 2] < .2) * .6); return mix(c, hexc('#e6dcc8'), step(P[:, 2] - P[:, 1] * .5, -.16, -.12) * (P[:, 1] > .8) * (P[:, 1] < 1.02) * .8)
+    def paint(P, c): c = mix(c, hexc('#e6dcc8'), step(P[:, 1], .57, .5) * step(P[:, 1], .4, .47) * step(np.abs(P[:, 0]), .085, .06)); c = mix(c, hexc('#e6dcc8'), step(np.abs(P[:, 0]), .055, .03) * (P[:, 2] < -.4)); c = mix(c, hexc('#5f3f28'), step(P[:, 1], .775, .81) * (P[:, 2] < .2) * .6); return mix(c, hexc('#e6dcc8'), step(P[:, 2] - P[:, 1] * .5, -.17, -.1) * step(P[:, 1], .74, .92) * step(P[:, 1], 1.04, .99) * .8)
     s.paint = paint; return s
 
 
@@ -503,6 +503,62 @@ def _egrhead(s, L):
 egret_fly = lambda: flyer('#f4f3ee', .44, .06, 1.35, .26, '#f6f5f0', '#e9e7e0', _egrhead, 5, .08, '#f4f3ee')
 
 
+# ------------------------------------------------------------- the young
+def young(s, scale, H, legs=1.15, head=1.25, body=.88, short=.86, neck=.8, eye=1.2, tris=3400, paint=None):
+    """The grown animal's recipe with a young one's build: long thin legs under a
+    short slight body, a short neck and a head too big for it. H is the parent's withers."""
+    J = {b[0]: np.array(b[2], float) for b in s.bones}; LEG = ('fu', 'fl', 'ff', 'hu', 'hl', 'hf'); up = np.array([0, (legs - 1) * scale * .72 * H, 0]); sq = np.array([body, 1, short]) * scale
+    limb = lambda p: p * np.array([body, legs, short]) * scale
+    trunk = lambda p: p * sq + up
+    nape = lambda p: trunk(J['neck']) + (p - J['neck']) * scale * neck
+    skull = lambda p: nape(J['head']) + (p - J['head']) * scale * head
+    def of(bone): n = bone.split('.')[0]; return (limb, .86) if n in LEG else (nape, .9) if n == 'neck' else (skull, head) if n == 'head' else (trunk, .92)
+    s.bones = [(n, q, tuple((skull if n == 'head' else nape if n == 'neck' else limb if n.split('.')[0] in LEG else trunk)(np.array(at, float)))) for n, q, at in s.bones]
+    for p in s.prims:
+        f, k = of(p['bone']); iris = p['hard'] and p['bone'] == 'head' and np.allclose(p['a'], p['b']); p['a'], p['b'] = f(p['a']), f(p['b']); g = scale * k * (eye if iris else .75 if p['hard'] and p['bone'] == 'head' else 1); p['ra'] *= g; p['rb'] *= g; p['k'] *= scale * k
+    s.k *= scale; s.tris, s.tex = tris, 512; grown = s.paint
+    if paint: s.paint = paint
+    elif grown: s.paint = lambda P, c: grown((P - up) / sq, c)
+    return s
+
+
+def dapple(P, rows, gap, r, seed):
+    """Rows of pale spots along the flanks."""
+    v = P[:, 1] / rows; j = np.floor(v); u = P[:, 2] / gap + .5 * (j % 2); i = np.floor(u); wob = lambda a: np.modf(np.abs(np.sin(i * 12.9 + j * 78.2 + a + seed)) * 43758.5)[0] - .5
+    return step(np.hypot((u - i - .5 - wob(0) * .35) * gap, (v - j - .5 - wob(3) * .3) * rows), r, r * .55)
+
+
+def fawn():
+    s = deer(False); s.coat = hexc('#a4683a')
+    def paint(P, c):
+        y = P[:, 1]; c = mix(c, hexc('#e9e0ce'), step(y, .318, .285) * step(y, .225, .265) * step(np.abs(P[:, 0]), .042, .028)); c = mix(c, hexc('#6a4327'), step(np.abs(P[:, 0]), .02, .006) * (y > .43) * (P[:, 2] < .1) * .7)
+        return mix(c, hexc('#f1e8d6'), dapple(P, .031, .04, .0088, 1) * (y > .325) * (P[:, 2] < .115) * (P[:, 2] > -.21) * (np.abs(P[:, 0]) > .012) * .9)
+    return young(s, .5, .84, legs=1.12, head=1.24, paint=paint)
+def tapirling():
+    def paint(P, c):
+        y, z = P[:, 1], P[:, 2]; row = np.sin(y * 150 + 1.2 * np.sin(z * 14)); dash = fbm(P * np.array([1, 1, 1]), 26, 4, 2); return mix(mix(c, hexc('#5d4636'), np.full(len(P), .5)), hexc('#e8dcc0'), step(row, .35, .75) * step(dash, -.28, -.05) * (y > .16) * (z < .24) * .9)
+    return young(tapir(), .42, .92, legs=1.05, head=1.12, paint=paint)
+def piglet():
+    def paint(P, c):
+        y = P[:, 1]; c = mix(c, hexc('#a8743f'), np.full(len(P), .85)); return mix(c, hexc('#3b2516'), step(np.sin(y * 210 + 1.2 * np.sin(P[:, 2] * 30)), .1, .7) * (y > .085) * (P[:, 2] < .1) * (P[:, 2] > -.13) * .8)
+    return young(pig(False), .31, .62, legs=1.02, head=1.12, body=.82, short=.82, neck=.9, paint=paint)
+kid = lambda: young(goat(False), .5, .72, legs=1.18, head=1.2, short=.78)
+calf = lambda: young(cow(False), .56, 1.32, legs=1.2, head=1.08, body=.76, short=.8)
+foal = lambda: young(donkey(), .6, 1.16, legs=1.26, head=1.02, body=.8, short=.76, neck=.86)
+puppy = lambda: young(dog(), .42, .55, legs=.86, head=1.34, short=.84, neck=.75, eye=1.1)
+
+
+def chick():
+    s = Beast('bird', '#e7c04a', blend=.014, tris=1500, tex=256, bump='fur', bump_scale=.7); y = .052
+    s.bone('hips', None, (0, y, 0)).bone('tail', 'hips', (0, y + .004, -.03)).bone('neck', 'hips', (0, y + .012, .018)).bone('head', 'neck', (0, y + .03, .028)).bone('hu.L', 'hips', (.013, y - .01, 0), True).bone('hl.L', 'hu.L', (.014, y - .024, .004), True).bone('hf.L', 'hl.L', (.014, .006, -.001), True)
+    s.c('hips', (0, y, -.012), (0, y + .002, .012), .027, .026).c('tail', (0, y + .005, -.03), (0, y + .009, -.041), .014, .006); s.c('neck', (0, y + .014, .018), (0, y + .028, .026), .02, .018); s.c('head', (0, y + .036, .031), (0, y + .036, .034), .0185, .0175)
+    s.c('hips', (.022, y + .004, .002), (.024, y - .003, -.018), .011, .006, col='#c99a34'); s.c('head', (0, y + .034, .05), (0, y + .031, .059), .0045, .0014, col='#c98f3a', hard=True); eyes(s, .0135, y + .04, .044, .0029, '#120a06')
+    s.c('hl.L', (.014, y - .018, .003), (.014, .006, -.001), .0036, .0028, col='#c98f3a')
+    for a in (-.5, 0, .5): s.c('hf.L', (.014, .0045, 0), (.014 + .014 * np.sin(a), .003, .015 * np.cos(a)), .0025, .0016, col='#c98f3a', k=.002)
+    s.paint = lambda P, c: mix(c, hexc('#8a5f22'), step(np.abs(P[:, 0]), .009, .004) * (P[:, 1] > y + .008) * .55); return s
+
+
 CAST = dict(goat=goat, pig=pig, dog=dog, cat=cat, donkey=donkey, cow=cow, monkey=monkey, hen=hen, rooster=lambda: hen(True), pigeon=pigeon, gull=gull, pelican=pelican, egret=egret, flamingo=flamingo, macaw=macaw,
             gull_fly=gull_fly, pelican_fly=pelican_fly, frigate_fly=frigate_fly, macaw_fly=macaw_fly, iguana=iguana, turtle=turtle, crab=crab, dolphin=dolphin, shark=shark, whale=whale, manta=manta,
-            deer=deer, jaguar=jaguar, tapir=tapir, agouti=agouti, coati=coati, crocodile=crocodile, seal=seal, manatee=manatee, flyfish=flyfish, parrot_fly=parrot_fly, egret_fly=egret_fly)
+            deer=deer, jaguar=jaguar, tapir=tapir, agouti=agouti, coati=coati, crocodile=crocodile, seal=seal, manatee=manatee, flyfish=flyfish, parrot_fly=parrot_fly, egret_fly=egret_fly,
+            doe=lambda: deer(False), fawn=fawn, tapirling=tapirling, piglet=piglet, kid=kid, calf=calf, foal=foal, puppy=puppy, chick=chick)
