@@ -1,9 +1,9 @@
 // Three ways to be somebody's enemy. The hunter comes straight on; the raider
-// keeps his distance until you are worth robbing or too hurt to stop him; the
+// keeps his distance until you are worth robbing, too hurt to stop him, or on top of him; the
 // patrol holds a piece of water and lets you go if you leave it.
 import { NEMESIS_BY_ID, SHIP_BY_ID } from './content.js';
 
-export const WAYS = { sight: 600, shadow: 640, beat: 900, lose: 2200, rich: 4000 };
+export const WAYS = { sight: 600, shadow: 640, corner: 380, beat: 900, lose: 2200, rich: 4000 };
 
 /** Would a man who robs people for a living bother with you today? */
 export function tempted(world) {
@@ -16,7 +16,7 @@ export function course(world, e, at) {
   const how = NEMESIS_BY_ID.get(e.nemesisId)?.behavior || 'hunter', d = Math.hypot(at.x - e.x, at.z - e.z), beaten = { x: at.x, z: at.z, waiting: false };
   if (e.inFight || how === 'hunter') return beaten;
   if (how === 'raider') {
-    if (tempted(world)) { if (e.waiting) e.pounced = true; return beaten; }
+    if (tempted(world) || (e.waiting && d < WAYS.corner) || (world.quests?.active || []).some((q) => q.targetNemesis === e.nemesisId)) { if (e.waiting) e.pounced = true; return beaten; }
     const a = Math.atan2(e.x - at.x, e.z - at.z) + 0.35; return { x: at.x + Math.sin(a) * WAYS.shadow, z: at.z + Math.cos(a) * WAYS.shadow, waiting: true };
   }
   const beat = e.beat ||= { x: e.x, z: e.z }, off = Math.hypot(at.x - beat.x, at.z - beat.z);

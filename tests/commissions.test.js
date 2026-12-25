@@ -17,7 +17,7 @@ function voyage(w, q, { stay = false, limit = 9000 } = {}) {
   w.politics.wars = []; let raided = 0, far = 0; w.events.on("convoy", (e) => { if (/pirate/i.test(e.text)) raided++; });
   for (let t = 0; t < limit && w.quests.active.includes(q); t += 0.25) {
     const e = w.entities.find((x) => x.id === q.escortEntityId); if (!e) break;
-    for (const p of w.entities) if (p.kind === 'pirate' && p.ai.foe === e.id && !stay) p.alive = false; // the captain does his part
+    for (const p of w.entities) if (p.kind === 'pirate' && p.ai.foe === e.id) p.alive = false; // the captain does his part
     if (!stay) { const d = Math.hypot(e.x - w.playerPos.x, e.z - w.playerPos.z); far = Math.max(far, d); if (d > 90) { w.playerPos.x += (e.x - w.playerPos.x) / d * 3; w.playerPos.z += (e.z - w.playerPos.z) / d * 3; } }
     w.ai.update(0.25); w.time.totalDays += 0.25 / 240; questTick(w, 0.25);
   }

@@ -94,7 +94,7 @@ import { Lessons } from './lessons.js';
 import { face, answer } from './ruin.js';
 import { fortGuns } from './fortress.js';
 import { Watchmen } from './watchmen.js';
-import { keeps, sceneOf, warnOf, resume } from './resume.js';
+import { keeps, sceneOf, momentOf, ashore, warnOf, resume } from './resume.js';
 import { signOn, legendBeaten } from '../sim/legends.js';
 import { applyMod } from '../sim/mods.js';
 import { pickMod, dropMod, takeMod } from '../ui/mods.js';
@@ -683,7 +683,7 @@ export class Game {
       if (e) this.ui.updateBattleUI(this.world, e, Math.hypot(e.x - this.body.x, e.z - this.body.z), this.guns, strikeAngle(Math.atan2(e.x - this.body.x, e.z - this.body.z), e.heading));
     }
     this._autosaveClock += dt;
-    if (this._autosaveClock > 90 && !uiOpen && keeps(this.mode)) { this._autosaveClock = 0; this.autosave(); }
+    if (this._autosaveClock > 90 && !uiOpen && keeps(momentOf(this))) { this._autosaveClock = 0; this.autosave(); }
     this.input.endFrame();
     if (!this.crossing) this.qualityController.update(dt); // a town going up is no reason to drop the settings
   }
@@ -3744,7 +3744,7 @@ export class Game {
     state.mode = this.mode;
     state.scene = sceneOf(this);
     state.replay = this.lastReplay?.serialize?.() || null;
-    if (this.mode === 'duel' && this.duel) {
+    if (momentOf(this) === 'duel' && this.duel) {
       state.duel = {
         snapshot: this.duel.serialize(),
         title: this.duelTitle || 'Duel',
@@ -3757,7 +3757,7 @@ export class Game {
     }
     state.view = {
       x: this.body?.x ?? this.world.playerPos?.x, z: this.body?.z ?? this.world.playerPos?.z,
-      heading: this.body?.heading ?? 0, atPort: this.world.flags.atPort, mode: this.mode === 'port' ? 'port' : 'sail',
+      heading: this.body?.heading ?? 0, atPort: this.world.flags.atPort, mode: ashore(this) ? 'port' : 'sail',
       firstPerson: this.portView === 'first', charPos: this.charPos ? { x: this.charPos.x, z: this.charPos.z } : null,
       cameraYaw: this.cameraYaw ?? null, weaponDrawn: this.portCombat?.drawn || 'none',
     };
@@ -3775,10 +3775,10 @@ export class Game {
   }
 
   async saveToSlot(slot) {
-    const mode = this.mode, row = (await this.saves.list()).find((r) => r.id === slot);
+    const mode = this.mode, moment = momentOf(this), row = (await this.saves.list()).find((r) => r.id === slot);
     if (row && row.career !== (this.world.flags.career || null) && !this.sureOf(`over:${slot}`, 'That is another captain\u2019s career. Press again to write over it.')) return;
     await this.saves.save(this._saveState(), { slot, name: `${this.world.player.name} — ${this.world.time.year}` });
-    this.ui.toast(warnOf(mode), warnOf(mode) === 'Game saved' ? 'good' : 'info', 5000);
+    this.ui.toast(warnOf(moment), warnOf(moment) === 'Game saved' ? 'good' : 'info', 5000);
     if (mode === 'title') return;
     this._panelReturn = null;
     this.ui.hideScreen();
