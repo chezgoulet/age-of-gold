@@ -4080,5 +4080,17 @@
 "are": "están",
 "{0}, {1}, to the {2}{3}": "{0} {1}, al {2}{3}",
 "and close in": "y muy cerca",
-"{0} Sails in sight: {1}.": "{0} Velas a la vista: {1}."
+"{0} Sails in sight: {1}.": "{0} Velas a la vista: {1}.",
+"Gulf of Mexico": "Golfo de México",
+"Caribbean Sea": "Mar Caribe",
+"The Western Ocean": "El Océano Occidental",
+"The South Sea": "El Mar del Sur",
+"New Spain": "Nueva España",
+"Florida": "La Florida",
+"Cuba": "Cuba",
+"Hispaniola": "La Española",
+"Yucatan": "Yucatán",
+"Honduras": "Honduras",
+"Tierra Firme": "Tierra Firme",
+"Venezuela": "Venezuela"
 }
