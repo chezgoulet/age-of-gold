@@ -14,7 +14,7 @@ describe('standing with the crowns', () => {
   });
   it('leaves pirate havens and villages open to anyone', () => { const w = make(); expect(w.shunned('Pirate')).toBe(false); expect(w.shunned('Native')).toBe(false); });
   it('pays a privateer for lawful prizes, and thanks him', () => {
-    const w = make(); expect(requestLetter(w, 'France').ok).toBe(false); w.addReputation('France', 12); expect(requestLetter(w, 'France').ok).toBe(true); expect(requestLetter(w, 'France').ok).toBe(false);
+    const w = make(); expect(requestLetter(w, 'France').reason).toMatch(/war with nobody/); w.politics.wars = [['France', 'Spain']]; expect(requestLetter(w, 'France').ok).toBe(false); w.addReputation('France', 12); expect(requestLetter(w, 'France').ok).toBe(true); expect(requestLetter(w, 'France').ok).toBe(false);
     w.politics.wars = [['France', 'Spain']]; const g = w.player.gold, r = w.reputation('France'); const said = shipTaken(w, ship('Spain')); expect(w.player.gold).toBeGreaterThan(g); expect(w.reputation('France')).toBe(r + 5); expect(w.reputation('Spain')).toBe(-3); expect(said[0]).toMatch(/Prize court/); expect(w.shunned('Spain')).toBe(true);
     shipTaken(w, ship('France')); expect(w.flags.letterOfMarque).toBeNull();
   });

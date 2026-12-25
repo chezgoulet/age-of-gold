@@ -14,10 +14,13 @@ import {
 } from './content.js';
 import { createPlayer, pushLog, ageTick, derivedStats, addFame } from './player.js';
 import { initPortState, portTick, recomputePrices } from './economy.js';
+import { settleTick, adopt, placeDaughters, unwelcome, goodKnown, yearOf } from './settlements.js';
+import { historyTick, chronicle, arrive } from './history.js';
+import { placeKin } from './kin.js';
 import { fateTick } from './fates.js';
 import { shunned, blockadeTick } from './standing.js';
 import { initPolitics, politicsTick, factionsAtWar, nemesisTick, spawnSpecial, declareWar } from './politics.js';
-import { AIDirector } from './ai.js';
+import { AIDirector, seaMark } from './ai.js';
 import { createQuestLog, questTick, refreshBoard } from './quests.js';
 import { salvageShip } from './combat.js';
 import { crewTick } from './crew.js';
@@ -46,13 +49,13 @@ export class World {
     this.player.nation = player.nation || 'England';
     this.ports = {};
     for (const p of PORTS) this.ports[p.id] = initPortState(p, this);
-    this.politics = initPolitics(this.era, this.rng);
+    placeDaughters(this); this.politics = initPolitics(this.era, this.rng);
     this.entities = [];
     this.nextEntityId = 1;
     this.quests = createQuestLog(this);
     this.nemesisState = {};
     for (const n of NEMESES) {
-      this.nemesisState[n.id] = { id: n.id, defeated: false, captured: false, hunting: false, lastSeen: n.port, sightings: 0 };
+      this.nemesisState[n.id] = { id: n.id, defeated: false, captured: false, hunting: false, lastSeen: berth(this, n.port), sightings: 0 };
     }
     this.treasureState = Object.fromEntries(TREASURES.map((t) => [t.id, { found: false }]));
     this.cityState = Object.fromEntries(CITIES.map((c) => [c.id, { discovered: false, cleared: false, fragments: [] }]));
@@ -61,6 +64,7 @@ export class World {
       tutorial: {}, introSeen: false, retirementDue: false, forcedRetirement: false,
       inBattle: false, boarded: false, photoMode: false,
     };
+    chronicle(this); placeKin(this);
     this.dynasty = { generation: 1, heirs: [] };
     this.relations = {};
     for (const d of DAUGHTERS) this.relations[d.id] = { affection: 0, met: false, danced: 0, gifted: [], married: false, info: [] };
@@ -123,7 +127,7 @@ export class World {
         this._crewAccum -= days;
         crewTick(this, days, TIME.calendarPerDay);
         fleetTick(this, days, TIME.calendarPerDay); const head = troubleTick(this, days); if (head && head.type !== 'mutiny') this.events.emit('trouble', head);
-        tradeRouteTick(this, days); fateTick(this, days);
+        tradeRouteTick(this, days); fateTick(this, days); historyTick(this); settleTick(this, days);
       }
     }
     this.checkAging();
@@ -224,7 +228,7 @@ export class World {
       if (!e.alive) continue;
       if (e.special) {
         if (this.flags.inBattle && e.engaged) continue; // she is busy with the captain
-        if (e.spawnedDay != null && this.time.totalDays - e.spawnedDay > 6) { e.alive = false; continue; }
+        if (e.spawnedDay != null && this.time.totalDays - e.spawnedDay > 6) { if (e.founds || e.event || e.special === 'treasure') this.applySpecialArrival(e); e.alive = false; continue; } // history does not get lost in the post
         this.advanceSpecial(e, dt);
       }
     }
@@ -233,19 +237,18 @@ export class World {
   }
 
   advanceSpecial(e, dt) {
-    if (!e.goalPort) return;
-    const dest = this.ports[e.goalPort];
-    if (!dest) return;
-    const target = portPosition(dest);
+    const dest = this.ports[e.goalPort], target = dest ? portPosition(dest) : e.bound;
+    if (!target) return;
     const dx = target.x - e.x, dz = target.z - e.z;
     const d = Math.hypot(dx, dz);
-    if (d < islandReach(dest) + 40) {
+    if (d < (dest ? islandReach(dest) + 40 : 60)) {
+      if (dest && this.flags.atPort === dest.id && (e.founds || e.event)) return; // she stands off while the captain is ashore there
       this.applySpecialArrival(e);
       e.alive = false;
       return;
     }
-    const speed = 26;
-    const via = avoidIslands(e.x, e.z, target.x, target.z, dest.id);
+    const speed = e.pace || 26;
+    const via = dest ? avoidIslands(e.x, e.z, target.x, target.z, dest.id) : seaMark(e, target.x, target.z);
     const vx = via.x - e.x, vz = via.z - e.z, vd = Math.hypot(vx, vz) || 1;
     e.x += (vx / vd) * speed * dt;
     e.z += (vz / vd) * speed * dt;
@@ -254,11 +257,11 @@ export class World {
 
   applySpecialArrival(e) {
     const port = this.ports[e.goalPort];
-    if (!port) return;
+    if (!port) return; if (arrive(this, e)) { e.arrived = true; return; }
     switch (e.kind) {
       case 'immigrant':
         port.wealthF = Math.min(4.4, port.wealthF + 1); port.wealth = Math.min(4, Math.round(port.wealthF));
-        port.population = (port.population || 0) + 40;
+        port.population = (port.population || 0) + 60;
         this.events.emit('worldEvent', { text: `Immigrants have landed at ${port.name}. Its wealth rises.` });
         break;
       case 'troops':
@@ -317,6 +320,9 @@ export class World {
     this.politics.reputations[nation] = clamp((this.politics.reputations[nation] ?? 0) + delta, -100, 100);
     this.events.emit('reputation', { nation, value: this.politics.reputations[nation] });
   }
+
+  /** The same of a harbour, where a crown may have only half of it. */
+  unwelcome(port) { return unwelcome(this, port); }
 
   /** `kind` names a routine deed, worth less each time it is repeated. */
   awardFame(amount, reason, kind = null) {
@@ -409,13 +415,18 @@ export class World {
     // Rehydrate static references so ports keep their geography after mods/saves.
     for (const [id, p] of Object.entries(w.ports)) {
       const base = PORT_BY_ID.get(id);
-      if (base) Object.assign(p, { lat: base.lat, lon: base.lon, coords: base.coords, style: base.style, type: base.type, island: base.island, tagline: base.tagline, specialty: base.specialty, size: base.size });
+      if (base) Object.assign(p, { lat: base.lat, lon: base.lon, coords: base.coords, island: base.island, size: base.size });
     }
+    for (const p of Object.values(w.ports)) adopt(p, w); // from before places had dates: they stay the towns they were
+    chronicle(w);
     for (const p of PORTS) w.ports[p.id] ||= initPortState(p, w); // ports charted since the save was made
-    for (const p of Object.values(w.ports)) for (const g of GOODS) if (p.market && !p.market[g.id]) { p.market[g.id] = { stock: 60, demand: 1, price: g.base, target: 60 }; recomputePrices(p, w); } // and goods a mod has brought
+    for (const p of Object.values(w.ports)) for (const g of GOODS) if (p.market && !p.market[g.id] && goodKnown(g.id, yearOf(w))) { p.market[g.id] = { stock: 60, demand: 1, price: g.base, target: 60 }; recomputePrices(p, w); } // and goods a mod has brought
     return w;
   }
 }
+
+/** Somewhere a wanted man could put in: his usual harbour, if there is one yet. */
+function berth(world, id) { const p = world.ports[id]; if (p?.isPort || p?.type === 'haven') return id; return (Object.values(world.ports).find((q) => q.type === 'haven') || Object.values(world.ports).find((q) => q.isPort))?.id || id; }
 
 export function createShipInstance(cls, world) {
   const mods = world?.modifiers || {};

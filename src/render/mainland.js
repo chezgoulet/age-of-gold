@@ -79,7 +79,8 @@ export class Mainland {
     for (let J = J0 - F; J <= J0 + F; J++) for (let I = I0 - F; I <= I0 + F; I++) {
       if (I < 0 || J < 0 || I * size > WORLD.xMax || J * size > WORLD.zMax) continue; const d = Math.hypot(Math.max(I * size - x, 0, x - (I + 1) * size), Math.max(J * size - z, 0, z - (J + 1) * size)); if (d > this.far + 500) continue;
       const key = `${I}:${J}`, b = this.blocks.get(key); if (b || d < this.far) near.add(key); if (!b && d < this.far) want.push({ key, i: I, j: J, block: true, d: d * 0.6 });
-      if (b) { let bits = 0; for (let n = 0; n < BLOCK * BLOCK; n++) if (this.tiles.has(`${I * BLOCK + n % BLOCK}:${J * BLOCK + (n / BLOCK | 0)}`)) bits |= 1 << n; b.show(bits); }
+      // the coarse land never stands close to: it would bury a town
+      if (b) { let bits = 0; for (let n = 0; n < BLOCK * BLOCK; n++) { const u = I * BLOCK + n % BLOCK, v = J * BLOCK + (n / BLOCK | 0); if (this.tiles.has(`${u}:${v}`) || Math.hypot((u + 0.5) * TILE - x, (v + 0.5) * TILE - z) < 1000) bits |= 1 << n; } b.show(bits); }
     }
     for (const [key, b] of this.blocks) if (!near.has(key)) { b.dispose(); this.blocks.delete(key); }
     want.sort((a, b) => a.d - b.d); this.due = want.filter((q) => q.block || !this.tiles.has(q.key)).length;

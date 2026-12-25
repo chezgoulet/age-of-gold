@@ -6,6 +6,8 @@ import { companyHTML, hireHTML, fleetRows } from '../game/companyDesk.js';
 import { bears } from '../sim/hunt.js';
 import { SHIP, ECONOMY } from '../sim/config.js';
 import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
+import { storied, factorAt, unsettled, unwelcome } from '../sim/settlements.js';
+import { warningFor } from '../sim/history.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, PETITIONS } from '../sim/fates.js';
 import { keysHTML } from './keys.js';
@@ -550,7 +552,7 @@ export class UI {
     const tab = game.uiState.marketTab || 'buy', banned = contrabandAt(port), fence = banned.size ? runOffers(world, port.id).filter((o) => o.tons > 0) : [];
     const paid = (id) => (ship.costBasis?.[id] || 0) / (ship.cargo[id] || 1), word = (b) => (b ? `${esc(b.port.name)} <b>${fmt(b.price)}</b><span class="sub">${b.age < 1 ? (b.heard ? 'heard today' : 'today') : `${b.age} day${b.age > 1 ? 's' : ''} ago`}</span>` : '<span class="sub">no word</span>');
     const rows = GOODS.map((g) => {
-      const m = port.market[g.id], shut = banned.has(g.id);
+      const m = port.market[g.id], shut = banned.has(g.id); if (!m) return ''; // nobody has heard of it yet
       const price = quoteFor(world, port, g.id, tab === 'sell' ? 'sell' : 'buy');
       const held = ship.cargo[g.id] || 0;
       const wh = port.warehouse?.[g.id] || 0;
@@ -640,7 +642,7 @@ export class UI {
         <div class="tavern-col">
           <h3>Gossip</h3>
           ${gossip.map((g) => `<p class="gossip">“${esc(g)}”</p>`).join('')}
-          ${taleOf(port.id) ? this.actions([{ action: 'hear-tale', label: hasHeard(world, port.id) ? `Hear “${esc(taleOf(port.id).title)}” again` : `Ask for a story of ${esc(port.name)}` }]) : ''}
+          ${taleOf(port.id) && storied(world, port) ? this.actions([{ action: 'hear-tale', label: hasHeard(world, port.id) ? `Hear “${esc(taleOf(port.id).title)}” again` : `Ask for a story of ${esc(port.name)}` }]) : ''}
           ${this.askHTML(world, port, 'tavern')}
           ${((c) => (c ? `<div class="list-row"><div><strong>A chart to ${esc(c.treasure.name)}</strong><span>The man selling it has a cough, one eye and no doubts. “${esc(c.treasure.clue)}”</span></div><button class="btn small" data-action="buy-chart" ${world.player.gold < c.price ? 'disabled' : ''}>${fmt(c.price)}g</button></div>` : ''))(chartForSale(world, port.id))}
           ${legendsHTML(world, port)}
@@ -695,31 +697,33 @@ export class UI {
   governorPanel(game, world, port) {
     const missions = game.currentGovernorMissions;
     const daughter = DAUGHTER_BY_ID.get(port.daughterId);
-    const rel = daughter ? world.relations[daughter.id] : null, cold = world.isHostile(port.owner, world.player.nation);
-    const [house, who, setting] = port.type === 'village' ? ['The Great House', 'the cacique', `The cacique sits on a carved duho with the ancestors in stone behind. ${cold ? 'Nobody offers you a place by the fire.' : 'You are given a place by the fire, and cassava bread.'}`]
+    const rel = daughter ? world.relations[daughter.id] : null, cold = world.isHostile(port.owner, world.player.nation) && unwelcome(world, port), folk = port.type === 'village' && port.folk !== 'natives' ? port.folk : null, factor = factorAt(world, port), warning = warningFor(world, port);
+    const [house, who, setting] = folk ? ['The Fire', 'the camp', { hunters: 'A man in a leather shirt stiff with old blood offers you beef on the point of a knife. It is very good beef.', cimarrons: 'They sit you with your back to the sea, where they can see your face. The old man asks which Spaniards you dislike, and listens to the answer.', castaways: 'The best chair is a rum cask, and it is given to you. Three people talk at once. One of them has not talked for some time.', smugglers: 'He does his accounts on a cocoa sack, and closes the book when you come in. Then he opens it again. Business is business.', soldiers: 'The sergeant has a table, a flag and a fever. He would like to know when he is to be relieved.' }[folk] || ''] : port.type === 'village' ? ['The Great House', 'the cacique', `The cacique sits on a carved duho with the ancestors in stone behind. ${cold ? 'Nobody offers you a place by the fire.' : 'You are given a place by the fire, and cassava bread.'}`]
       : port.type === 'mission' ? ['The Mission', 'the friar', `The friar receives you before the altar, sleeves still wet from the garden. ${cold ? 'He does not ask you to sit.' : 'He asks after your crew before your business.'}`]
         : port.owner === 'Pirate' ? ['The Captains\' Table', 'the council', `Somebody stole this desk from a viceroy, and somebody else has been carving it since. The black flag hangs above the mantel. ${cold ? 'Every pistol in the room is on the table.' : 'A bottle comes your way without being asked for.'}`]
           : ["The Governor's House", 'the governor', `The governor receives you in a room of dark wood and darker politics. ${port.owner === 'Netherlands' ? 'The colours of the Netherlands hang' : `The colours of ${port.owner} hang`} above the mantel. ${cold ? 'Your welcome is colder than the wine.' : 'You are offered wine and a chair.'}`];
     return this.showScreen(`
-      ${this.panelHeader(house, `${port.governor} of ${port.name}`)}
+      ${this.panelHeader(house, folk || / of /.test(port.governor) ? port.governor : `${port.governor} of ${port.name}`)}
       <div class="gov-wrap">
         <p class="flavor">${setting}</p>
-        ${POLICIES[port.policy] ? `<p class="flavor">This week ${who} ${POLICIES[port.policy].say}. Harbour dues stand at ${Math.round((port.taxRate ?? 0.05) * 100)}%.</p>` : ''}
+        ${POLICIES[port.policy] && !folk ? `<p class="flavor">This week ${who} ${POLICIES[port.policy].say}. Harbour dues stand at ${Math.round((port.taxRate ?? 0.05) * 100)}%.</p>` : ''}
         <div class="gov-grid">
           <div>
             ${captiveOffers(world, port).map((o) => `<div class="list-row"><div><strong>${esc(o.name)}, in your hold</strong><span>${o.fate === 'ransomed' ? `His friends will pay ${fmt(o.gold)} gold for him.` : 'This court would dearly like to try him.'}</span></div><button class="btn small" data-action="fate" data-value="${o.id}:${o.fate}">${o.fate === 'ransomed' ? 'Ransom' : 'Hand over'}</button></div>`).join('')}
+            ${warning ? `<div class="list-row"><div><strong>Tell what you have heard</strong><span>Somebody is coming for ${esc(port.name)}, and nobody here knows it.</span></div><button class="btn small primary" data-action="warn-port">Speak</button></div>` : ''}
             ${this.askHTML(world, port, 'governor')}
+            ${factor && port.owner !== factor ? this.factorHTML(world, port, factor) : ''}
             <h3>Missions</h3>
             ${missions.map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g · ${q.deadlineDays} weeks</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Accept</button></div>`).join('')}
-            ${this.actions([...(['Native', 'Pirate'].includes(port.owner) || port.type === 'mission' ? [] : [{ action: 'request-letter', label: world.flags.letterOfMarque === port.owner ? 'You hold her letter of marque' : 'Request a letter of marque' }]), { action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])}
+            ${this.actions([...(['Native', 'Pirate'].includes(port.owner) || port.type === 'mission' || folk ? [] : [{ action: 'request-letter', label: world.flags.letterOfMarque === port.owner ? 'You hold her letter of marque' : 'Request a letter of marque' }]), ...(folk ? [] : [{ action: 'buy-pardon', label: `${port.owner === 'Native' ? 'Make amends with gifts' : port.owner === 'Pirate' ? 'Pay your fine to the Brethren' : 'Buy a pardon'} (${Math.max(300, Math.round(-world.reputation(port.owner) * 40))}g)` }])])}
           </div>
           <div>
-            <h3>The Household</h3>
+            ${folk ? `<p class="muted">${{ hunters: 'They have no flag, no priest and no debts that they remember.', castaways: 'Nobody is in charge here. It is discussed every evening.', cimarrons: 'They answer to no king, and have buried several of his captains.', smugglers: 'By next month there will be nobody here, and there never was.', soldiers: 'The flag is Spanish. So is the fever.' }[folk]}</p>` : `<h3>The Household</h3>
             ${daughter ? `<div class="daughter-card"><strong>${esc(daughter.name)}</strong><p>${esc(daughter.personality)} · likes ${esc(daughter.likes)}</p><p class="muted">${rel?.affection ? `Affection ${Math.round(rel.affection)}/100` : 'You have not been introduced.'}</p>
               ${this.actions([{ action: 'call-daughter', value: daughter.id, label: rel?.met ? 'Call on her again' : 'Ask to be introduced' }])}
             </div>` : '<p class="muted">There is no daughter in this house.</p>'}
             <h3>Disposition</h3>
-            <p class="muted">${port.owner === 'Native' ? 'The islanders' : port.owner === 'Pirate' ? 'The Brethren' : port.owner}: ${Math.round(world.reputation(port.owner))} reputation · town unrest ${Math.round((port.unrest || 0) * 100)}%</p>
+            <p class="muted">${port.owner === 'Native' ? 'The islanders' : port.owner === 'Pirate' ? 'The Brethren' : port.owner}: ${Math.round(world.reputation(port.owner))} reputation · town unrest ${Math.round((port.unrest || 0) * 100)}%</p>`}
             ${['village', 'mission'].includes(port.type) ? '' : this.councilHTML(world, port)}
           </div>
         </div>
@@ -1023,10 +1027,17 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       }).join('')}</div>`).join('')}`;
   }
 
+  /** A merchant's clerk with a crown's seal in his sea chest, where the crown has no town of its own. */
+  factorHTML(world, port, crown) {
+    const c = PETITIONS.colony, goal = unsettled(world, port)[0], rep = world.reputation(crown), no = rep < c.rep ? `needs ${c.rep} reputation` : world.player.gold < c.gold ? 'you cannot pay' : '';
+    return `<h3>The factor</h3><p class="muted">${{ England: 'An English', France: 'A French', Netherlands: 'A Dutch', Spain: 'A Spanish' }[crown]} merchant keeps a room here, and in it a chest, and in the chest a seal.</p>${this.actions([{ action: 'request-letter', label: world.flags.letterOfMarque === crown ? 'You hold her letter of marque' : 'Request a letter of marque' }])}
+      ${goal ? `<div class="list-row"><div><strong>Raise a colony at ${esc(goal.name)}</strong><span>${fmt(c.gold)} gold${no ? ` \u00b7 ${no}` : ''}</span></div><button class="btn small" data-action="council-raid" data-value="colony" ${no ? 'disabled' : ''}>Subscribe</button></div>` : ''}`;
+  }
+
   councilHTML(world, port) {
     if (port.owner === 'Pirate') return '';
     const foe = rivalOf(world, port), goal = raidTarget(world, port), rep = world.reputation(port.owner);
-    const rows = [goal && ['raid', `Send privateers against ${goal.name}`], ['troops', 'Bring troops to this garrison'], ['settlers', 'Bring settlers to this town'], foe && ['war', `Press for war with ${foe === 'Netherlands' ? 'the Netherlands' : foe}`]].filter(Boolean);
+    const rows = [goal && ['raid', `Send privateers against ${goal.name}`], ['troops', 'Bring troops to this garrison'], ['settlers', 'Bring settlers to this town'], foe && ['war', `Press for war with ${foe === 'Netherlands' ? 'the Netherlands' : foe}`], unsettled(world, port)[0] && ['colony', `Raise a colony at ${unsettled(world, port)[0].name}`]].filter(Boolean);
     return `<h3>Before the council</h3>${rows.map(([id, label]) => { const c = PETITIONS[id], no = rep < c.rep ? `needs ${c.rep} reputation` : world.player.gold < c.gold ? 'you cannot pay' : ''; return `<div class="list-row"><div><strong>${esc(label)}</strong><span>${fmt(c.gold)} gold${no ? ` \u00b7 ${no}` : ''}</span></div><button class="btn small" data-action="council-raid" data-value="${id}" ${no ? 'disabled' : ''}>Propose</button></div>`; }).join('')}`;
   }
 

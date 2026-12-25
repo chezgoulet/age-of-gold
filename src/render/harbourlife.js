@@ -56,6 +56,10 @@ export function planHarbour(layout, { rich = 2 } = {}) {
   if (boats.length) clutter.push({ x: STORE[0][0], z: (STORE[0][1] + STORE[1][1]) / 2, r: 0.6 }); // where the casks are set down
   if (!blocked(FISHING.x, FISHING.z, 7)) boats.push({ still: true, ...FISHING });
   if (village) for (const h of hands) { if (h.kind === 'child') h.scale = 0.74; h.kind = 'native'; } // a village's children are its own
+  if (layout.folk || layout.few) { // too few of them for a waterfront: one man fishing, one who saw your sail, and one boat
+    const keep = hands.filter((h) => h.role === 'angler').slice(0, 1).concat(hands.filter((h) => h.hails)); if (layout.folk) for (const h of keep) { h.kind = layout.local; if (h.role === 'native') h.role = layout.folk === 'soldiers' ? 'guard' : 'sailor'; }
+    return { hands: keep, pieces: pieces.filter((p) => p.id !== 'fishtable'), clutter, boats: boats.filter((b) => b.still) };
+  }
   return { hands, pieces, clutter, boats };
 }
 

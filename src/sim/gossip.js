@@ -3,6 +3,8 @@
 import lore from '../data/lore.json' with { type: 'json' };
 import { kinNews } from './kin.js';
 import { seaNews } from './chases.js';
+import { historyNews } from './history.js';
+import { storied, strangers } from './settlements.js';
 import { GOODS, NEMESES, PORT_BY_ID, DAUGHTER_BY_ID } from './content.js';
 import { priceFor } from './economy.js';
 import { ADJECTIVE, ofNation, theNation, TheNation } from './nations.js';
@@ -47,9 +49,9 @@ export function townNews(world, port) {
     if (e) add('nemesis', 3, `${n.name} is at sea. A fisherman saw the sails and rowed home without his nets.`);
     else if (st.lastSeen) add('nemesis', 1.2, `They say ${n.name} was seen in ${PORT_BY_ID.get(st.lastSeen)?.name || 'the Main'}. They say it quietly.`);
   }
-  out.push(...seaNews(world, port).slice(0, 2));
+  out.push(...seaNews(world, port).slice(0, 2), ...historyNews(world, port));
   const rich = world.entities?.find((e) => e.alive && e.kind === 'merchant' && e.valuable && e.goalPort);
-  if (rich) add('prize', 1.6, `A fat ${rich.nation} merchantman is bound for ${PORT_BY_ID.get(rich.goalPort)?.name}. Low in the water, my cousin says.`);
+  if (rich) add('prize', 1.6, `A fat ${ADJECTIVE[rich.nation] || rich.nation} merchantman is bound for ${PORT_BY_ID.get(rich.goalPort)?.name}. Low in the water, my cousin says.`);
   const blow = w.hurricane;
   if (blow) add('weather', 5, `${blow.name}, they're calling it. The pelicans went inland on Tuesday and they are not stupid birds.`);
   if (port.stormDay != null && world.time.totalDays - port.stormDay < 60) add('weather', 4, 'We found the church bell in a mango tree. The rest of the church is still travelling.');
@@ -71,7 +73,7 @@ export function townNews(world, port) {
 }
 
 export function townLine(world, port, role, rng) {
-  const r = rng.next(), local = lore.ports[port.id] || [], trade = lore.trades[role] || lore.trades.sailor;
+  const r = rng.next(), local = (storied(world, port) && lore.ports[port.id]) || [], trade = lore.trades[role] || lore.trades.sailor;
   if (r < 0.36 && role !== 'child') {
     const news = townNews(world, port), total = news.reduce((s, n) => s + n.weight, 0); let x = rng.next() * total;
     for (const n of news) { x -= n.weight; if (x <= 0) return n.text; }
@@ -84,12 +86,12 @@ const REPLY = {
   war: ['And who sold them the powder? We did.', 'My sister\u2019s boy enlisted. I told him boots don\u2019t stop bullets.'], blockade: ['Then marry the cod.', 'It\u2019ll break. They always run out of water first.'],
   unrest: ['Lower your voice. Walls have cousins.', 'You throw like a clerk.'], conquest: ['A tax is a tax. I only learn a new word for it.', 'I kept the old flag. It\u2019ll be back.'],
   trade: ['If you had a ship you\u2019d have sunk it.', 'And freight? And pirates? And worms?'], nemesis: ['Then talk about something else.', 'Somebody ought to put a rope to that one.'],
-  prize: ['Your cousin also saw a mermaid.', 'You didn\u2019t hear that from us, mind.'], weather: ['My knee knew yesterday.', 'You said that last week.'], player: ['Shh! They\u2019re looking.', 'Shorter than the song says.'],
+  history: ['They said that last year.', 'And who told you? The parrot?', 'It is a long way off. So was the last one.'], prize: ['Your cousin also saw a mermaid.', 'You didn\u2019t hear that from us, mind.'], weather: ['My knee knew yesterday.', 'You said that last week.'], player: ['Shh! They\u2019re looking.', 'Shorter than the song says.'],
   governor: ['He counts better than he rules.', 'I\u2019d count too, with that garrison.'], daughter: ['Sensible girl.', 'I heard it was four.'], lore: ['You tell that one every week.', 'My father told it better.', 'And I suppose you were there.', 'God\u2019s truth. I saw it myself, near enough.'],
 };
 /** A short exchange to overhear: lines alternate between two speakers. */
 export function townTalk(world, port, rng) {
-  const news = townNews(world, port), local = lore.ports[port.id] || [];
+  const news = townNews(world, port), local = (storied(world, port) && lore.ports[port.id]) || [];
   if (news.length && (rng.next() < 0.6 || !local.length)) {
     const total = news.reduce((s, n) => s + n.weight, 0); let x = rng.next() * total, n = news[0];
     for (const c of news) { x -= c.weight; if (x <= 0) { n = c; break; } }
@@ -101,7 +103,8 @@ export const warning = (rng, role) => pick(rng, role === 'guard' || role === 'so
 
 /** What the harbour officer has to tell a captain just off the boat: who is asking, then the most useful true thing about ship, hold or port. */
 export function harbourHail(world, port, village = false) {
-  const s = world.ship, owner = port.owner || port.nation, name = world.player?.name || 'Captain', out = [];
+  const s = world.ship, owner = port.owner || port.nation, name = world.player?.name || 'Captain', out = [], folk = strangers(port);
+  if (folk) return [{ hunters: 'Put the pistol up, we only shoot what we can smoke. Beef for powder, hides for cloth.', castaways: 'A ship! Is it a ship? It has been three before now, and they were all clouds.', cimarrons: 'Stand where you are. You are not Spanish? Say something in Spanish. Good, that was terrible. Come up.', smugglers: 'You never saw us, we never saw you, and the cocoa is thirty under the price at Cartagena.', soldiers: 'Are you the relief? No. They are never the relief.' }[folk] || 'What ship?'];
   out.push(village ? `You are the captain of the ${s.name}. The children saw your sails before the lookout did.` : `Captain ${name}, of the ${s.name}. Welcome to ${port.name}. I have you down in the book.`);
   const flag = world.player?.nation, war = (world.politics?.wars || []).some(([a, b]) => (a === owner && b === flag) || (b === owner && a === flag));
   const say = (weight, text) => out.push({ weight, text });

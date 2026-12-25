@@ -150,6 +150,24 @@
       "category": "Lore",
       "title": "Wild Country",
       "text": "An empty beach is not empty. Deer, hogs and stray cattle feed at the edge of the trees, turtles come up the sand, and what looks like a log by the water may not be one. Hold C to creep: a beast that has not heard you lets you come nearly twice as near. Face it and press F to fire; close and standing is a sure shot, far and running is a waste of powder, and everything in earshot will be gone. Stand over it and press E, and the men will carry it to the boat. A turtle needs no powder, only turning over. In the ruins of the Main something hunts back. You will hear it cough before it comes. Look at it, and it will not."
+    },
+    {
+      "id": "history",
+      "category": "Politics",
+      "title": "What Is Coming",
+      "text": "The wars, sacks, treaties and colonies of these seas keep their own dates, and somebody always hears first. Buy a drink and listen. A captain who has heard of a raid can warn the governor of the town, stop the fleet on its way, be there before it to buy cheap, or be there after it with flour and cloth. New colonies come out in a ship like anything else: see one safely in, stop her, or put up the money yourself and send her years before anybody thought of it. Nothing here has to happen. It is only what happens if nobody does anything."
+    },
+    {
+      "id": "silver_road",
+      "category": "Economy",
+      "title": "The Silver Road",
+      "text": "New Spain's silver goes from Vera Cruz to Havana, and Peru's goes over the isthmus to Puerto Bello, where for forty days there is a fair and a room costs a thousand pieces of eight. The galleons lie at Cartagena until it opens. Everything meets at Havana and leaves together by the Florida strait before the hurricanes. Early in the century the fleets sail nearly every year. Later they sail when Seville can find the money. Between fleets the Main is short of everything, which is what the Dutch are for."
+    },
+    {
+      "id": "slavery",
+      "category": "Lore",
+      "title": "The Trade We Do Not Carry",
+      "text": "The sugar in your hold was cut by people who were stolen. Ships of every flag in this book carried Africans across the ocean in chains, in their millions, and the islands grew rich by working them to death and sending for more. You cannot buy or sell a human being in this game, and no market will offer it. But it was there, behind every price in the book. So were those who got away: the cimarrons of Panama, who guided Drake, and the Maroons of Jamaica, who were never beaten and in the end were signed a treaty. When you see smoke in the hills above a plantation, that is who it is, and they are not lost."
     }
   ]
 }

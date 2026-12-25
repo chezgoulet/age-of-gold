@@ -6,13 +6,15 @@ import { sheltered } from './firstvoyage.js';
 import { clamp } from '../core/rng.js';
 import { AI, NATIONS } from './config.js';
 import { course } from './hunters.js';
-import { legendAfloat } from './legends.js';
+import { legendAfloat, tableOf, living } from './legends.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
 import { portPosition, islandReach, avoidIslands, toOpenWater, landDistance, projectLonLat } from './geography.js';
-import { factionsAtWar } from './politics.js';
+import { factionsAtWar, EUROPE } from './politics.js';
 import { rigFactor } from './combat.js';
 import { shunned, stationSquadrons } from './standing.js';
 import { classFor } from './fleets.js';
+import { convoy } from './history.js';
+import { goodKnown, yearOf } from './settlements.js';
 import { commissioned } from './convoy.js';
 import { minding, canvasPower } from './topmen.js';
 import { prospects, errand, engage, chaseTick, underWind, way } from './chases.js';
@@ -23,6 +25,12 @@ const afloat = (e) => { if (landDistance(e.x, e.z) > -25) toOpenWater(e, 25); };
 const NAMES = ['Sea Sprite', 'Morning Star', 'Gilded Drake', 'Le Soleil', 'Santa Ana', 'De Vergulde Draeck',
   'Black Tern', 'Wandering Gull', 'Lucky Martha', 'San Cristóbal', 'Revenge', 'Nuestra Señora',
   'Fair Wind', 'Cormorant', 'Kestrel', 'Sea Wolf', 'Pearl Diver', 'Crown and Anchor'];
+
+/** The way to somewhere that is no harbour. Finding it is dear, so the next mark is kept until it is reached or the end has moved. */
+export function seaMark(e, tx, tz) {
+  const m = e.mark; if (m && m.n-- > 0 && Math.hypot(m.x - e.x, m.z - e.z) > 60 && Math.hypot(m.tx - tx, m.tz - tz) < 150) return m.last ? { x: tx, z: tz } : m;
+  const v = avoidIslands(e.x, e.z, tx, tz); return (e.mark = { x: v.x, z: v.z, tx, tz, n: 400, last: v.x === tx && v.z === tz });
+}
 
 export class AIDirector {
   constructor(world) {
@@ -59,7 +67,7 @@ export class AIDirector {
       this.spawnAmbient(player);
     }
 
-    if (player && this.thinkClock > AI.thinkInterval) stationSquadrons(w, this, player);
+    if (player && this.thinkClock > AI.thinkInterval) { stationSquadrons(w, this, player); convoy(w, this, player); }
     // Periodic decisions (staggered to spread cost).
     if (this.thinkClock > AI.thinkInterval) {
       this.thinkClock = 0;
@@ -98,18 +106,40 @@ export class AIDirector {
     else if (roll < 0.68) kind = 'navy';
     else if (roll < 0.84) kind = 'pirate';
     else kind = 'smuggler';
-    // Pick a nation weighted by nearby ports.
-    const nearby = w.nearestPort(player.x, player.z, 900);
-    const nation = kind === 'pirate' ? 'Pirate'
-      : nearby ? nearby.port.nation
-        : NATIONS[Math.floor(r.next() * 4)];
+    // Who is about depends on whose coast it is, and on the year.
+    const { nation, goal, from, out } = this.traffic(player, kind);
     const angle = r.float(0, Math.PI * 2);
     const dist = r.float(450, 1100);
     const { x, z } = toOpenWater({ x: player.x + Math.cos(angle) * dist, z: player.z + Math.sin(angle) * dist });
-    return legendAfloat(w, (o) => this.spawnShip(o), { kind, x, z }) || this.spawnShip({ kind, nation, x, z });
+    const famous = legendAfloat(w, (o) => this.spawnShip(o), { kind, x, z }); if (famous) return famous;
+    const e = this.spawnShip({ kind, nation, x, z, goalPort: goal, cargo: from ? this.lading(from, kind) : null });
+    if (out && e) { e.goalPort = null; e.bound = { ...EUROPE }; e.out = true; } // a planter's ship, going home full
+    return e;
   }
 
-  spawnShip({ kind = 'merchant', nation = 'Spain', x, z, classId = null, name = null, goalPort = null, valuable = null }) {
+  /** One ship's errand: her flag, the port that loaded her and the port that wants it. */
+  traffic(at, kind) {
+    const w = this.world, r = w.rng, y = yearOf(w), d = (p) => { const q = portPosition(p); return Math.hypot(q.x - at.x, q.z - at.z); }, pick = (l) => { const s = l.map((p) => (0.4 + p.wealth) / (500 + d(p))); let t = r.next() * s.reduce((a, b) => a + b, 0); return l[s.findIndex((x) => (t -= x) <= 0)] || l[0]; };
+    if (kind === 'pirate') return { nation: 'Pirate' };
+    const near = Object.values(w.ports).filter((p) => d(p) < 4500), towns = near.filter((p) => p.isPort), local = w.nearestPort(at.x, at.z, 900)?.port;
+    if (local?.stage === 'native' && r.next() < 0.45) return { nation: 'Native' };
+    if (!towns.length) return { nation: local?.nation && local.nation !== 'Pirate' && !local.folk ? local.nation : 'Spain' };
+    const shut = towns.filter((p) => p.owner === 'Spain'), crowns = ['Netherlands', 'England', 'France'];
+    if (kind === 'smuggler' && shut.length && r.next() < 0.75) { const to = pick(shut); return { nation: r.next() < (y < 1690 ? 0.6 : 0.4) ? 'Netherlands' : crowns[1 + Math.floor(r.next() * 2)], goal: to.id }; } // cloth in by night, cocoa and hides out
+    const a = pick(towns); if (kind !== 'merchant') return { nation: a.owner };
+    // The Dutch carried everybody's sugar until the English and then the French made it a crime.
+    const hauler = a.owner !== 'Spain' && y > 1625 && r.next() < (a.owner === 'England' ? (y < 1652 ? 0.5 : 0.08) : a.owner === 'France' ? (y < 1665 ? 0.55 : 0.12) : 0) ? 'Netherlands' : a.owner;
+    if (a.owner !== 'Spain' && r.next() < 0.35) return { nation: hauler, from: a, goal: a.id, out: true };
+    const want = Object.values(w.ports).filter((p) => p !== a && p.owner === a.owner && (p.isPort || p.type === 'mission')).sort((p, q) => d(p) - d(q)).slice(0, 5); const b = want.length ? pick(want) : a;
+    return { nation: hauler, from: a, goal: b.id };
+  }
+  /** What she loaded: mostly what the place makes. */
+  lading(port, kind) {
+    const r = this.world.rng, m = Object.entries(port.makes || {}); if (!m.length || kind !== 'merchant') return this.randomCargo(kind, r);
+    let t = r.next() * m.reduce((a, [, v]) => a + v, 0); const [good] = m.find(([, v]) => (t -= v) <= 0) || m[0]; return { [good]: Math.floor(r.float(8, 45) * (['silver', 'pearls', 'jewels'].includes(good) ? 0.35 : 1)) };
+  }
+
+  spawnShip({ kind = 'merchant', nation = 'Spain', x, z, classId = null, name = null, goalPort = null, valuable = null, cargo = null }) {
     const w = this.world;
     const r = w.rng;
     const cls = SHIP_BY_ID.get(classId || classFor(kind, nation, this.world.time.year, r)) || SHIP_BY_ID.get('fluyt');
@@ -120,7 +150,7 @@ export class AIDirector {
       x, z, heading: r.float(0, Math.PI * 2),
       hull: cls.hull, hullMax: cls.hull,
       sails: 1, crew: Math.max(8, Math.round(crewCap * r.float(0.45, 0.85))), crewMax: crewCap,
-      cargo: this.randomCargo(kind, r),
+      cargo: cargo || this.randomCargo(kind, r),
       valuable: valuable ?? Math.round(cls.price * r.float(0.06, 0.22)),
       gold: Math.round(cls.price * r.float(0.08, 0.3)),
       goalPort: goal, homePort: goal,
@@ -132,17 +162,18 @@ export class AIDirector {
   }
 
   randomCargo(kind, r) {
-    const pool = kind === 'merchant' ? ['sugar', 'tobacco', 'cocoa', 'coffee', 'spices', 'hides', 'silver']
+    const y = yearOf(this.world), pool = kind === 'merchant' ? ['cloth', 'food', 'hides', 'tobacco', 'spices', 'silver', ...(y > 1640 ? ['sugar', 'sugar', 'cocoa'] : []), ...(y > 1665 ? ['logwood'] : [])]
       : kind === 'smuggler' ? ['rum', 'guns', 'spices', 'cloth']
         : kind === 'pirate' ? ['rum', 'jewels', 'sugar', 'silver']
-          : ['food', 'powder', 'cannons'];
-    const good = pool[Math.floor(r.next() * pool.length)];
+          : ['food', 'guns', 'cannons'];
+    const good = pool.filter((g) => goodKnown(g, y))[Math.floor(r.next() * pool.length)] || pool[0];
     return { [good]: Math.floor(r.float(8, 45)) };
   }
 
   pickPort(nation, x, z) {
     const w = this.world;
-    const list = Object.values(w.ports).filter((p) => p.isPort && (nation === 'Pirate' ? true : p.nation === nation));
+    let list = Object.values(w.ports).filter((p) => p.isPort && (nation === 'Pirate' ? true : p.nation === nation));
+    if (!list.length) list = Object.values(w.ports).filter((p) => (nation === 'Native' ? p.stage === 'native' : p.type === 'haven' || p.shared === nation)); // a flag with no town out here trades where it is let in
     if (!list.length) return null;
     let best = list[0], bd = Infinity;
     for (const p of list) {
@@ -227,12 +258,14 @@ export class AIDirector {
       const p = w.ports[e.station], q = portPosition(p), a = Math.atan2(e.z - q.z, e.x - q.x) + 0.45, r = islandReach(p) + 170;
       tx = q.x + Math.cos(a) * r; tz = q.z + Math.sin(a) * r; speedMult = 0.45;
     } else {
-      const goal = e.goalPort && w.ports[e.goalPort];
-      if (!goal) {
+      const goal = e.goalPort && w.ports[e.goalPort], lead = e.guards && w.entities.find((q) => q.id === e.guards && q.alive && !q.engaged);
+      if (lead) { const s = Math.sin(lead.heading || 0), c = Math.cos(lead.heading || 0), side = e.id % 2 ? 1 : -1; tx = lead.x + c * side * 95 - s * 25; tz = lead.z - s * side * 95 - c * 25; speedMult = clamp((lead.pace || 11) * (Math.hypot(tx - e.x, tz - e.z) > 40 ? 1.5 : 1) / (baseSpeed * 0.8), 0.4, 3); }
+      else if (e.out) { tx = e.bound.x; tz = e.bound.z; if (Math.hypot(tx - e.x, tz - e.z) < 90) { e.alive = false; return; } }
+      else if (!goal) {
         const p = this.pickPort(e.nation === 'Pirate' ? 'Pirate' : e.nation, e.x, e.z);
         if (p) e.goalPort = p.id;
         return;
-      }
+      } else {
       const gp = portPosition(goal);
       // Wander slightly so routes are not straight lines.
       const wobble = Math.sin(w.time.totalDays * 0.4 + e.id) * 60;
@@ -247,8 +280,9 @@ export class AIDirector {
           if (list.length) e.goalPort = list[Math.floor(w.rng.next() * list.length)].id;
         } else if (next) e.goalPort = next.id;
       }
+      }
     }
-    const via = avoidIslands(e.x, e.z, tx, tz, job ? job.port : bound ? e.goalPort : null);
+    const via = !job && (e.guards || e.out || !bound) ? seaMark(e, tx, tz) : avoidIslands(e.x, e.z, tx, tz, job ? job.port : e.goalPort);
     const dx = via.x - e.x, dz = via.z - e.z;
     const desired = underWind(w, e, Math.atan2(dx, dz));
     let diff = desired - e.heading;
@@ -272,7 +306,7 @@ export class AIDirector {
         if (port.market[id]) port.market[id].stock += qty;
       }
       port.prosperity = Math.min(1.2, port.prosperity + 0.002);
-      e.cargo = this.randomCargo('merchant', w.rng);
+      e.cargo = this.lading(port, 'merchant');
     }
     if (e.ai.mode === 'raid') {
       port.wealthF = Math.max(1, port.wealthF - 0.08);
@@ -360,6 +394,4 @@ export function nearbyShips(world, radius = 500) {
     .sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z));
 }
 
-export function legendAtPort(world, portId) {
-  return LEGENDS.filter((l) => l.port === portId);
-}
+export const legendAtPort = (world, portId) => LEGENDS.filter((l) => living(world, l) && tableOf(world, l) === portId);

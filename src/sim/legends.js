@@ -8,9 +8,16 @@ export const vesselOf = (l) => l.shipName || l.name;
 export const tradeOf = (l) => (l.gunnery > Math.max(l.sword, l.charm + 1) ? 'Gunner' : l.charm >= 7 ? 'Fiddler' : l.sword >= 7 ? 'Fighter' : 'Helmsman');
 export const consortPrice = (l) => l.recruitCost + Math.round((SHIP_BY_ID.get(l.ship)?.price || 4000) * 0.4 / 100) * 100;
 
+/** Is this one abroad that year? The names of the last great days all come early, by a generation, so that a career of the 1680s can meet them. */
+export const living = (world, l) => !l.years || (world.time.year >= l.years[0] && world.time.year <= l.years[1]);
 const done = (world, id) => !!(world.flags[`recruited_${id}`] || world.flags.legendsBeaten?.[id]);
 const atSea = (world, id) => (world.entities || []).some((e) => e.alive && e.legendId === id);
-export const legendsAshore = (world, portId) => LEGENDS.filter((l) => l.port === portId && !done(world, l.id) && !atSea(world, l.id));
+/** A legend drinks where there is a tavern: the usual town, or the free port that came before it. */
+export function tableOf(world, l) {
+  const all = Object.values(world.ports), wet = (p) => !!p && (p.isPort || p.type === 'haven' || p.stage === undefined); if (wet(world.ports[l.port])) return l.port;
+  const all2 = LEGENDS.filter((q) => living(world, q)), bars = all.filter((p) => p.type === 'haven' || (p.isPort && p.isHaven)); return (bars[Math.max(0, all2.indexOf(l)) % (bars.length || 1)] || all.find((p) => p.isPort))?.id;
+}
+export const legendsAshore = (world, portId) => LEGENDS.filter((l) => living(world, l) && tableOf(world, l) === portId && !done(world, l.id) && !atSea(world, l.id));
 
 /** Sign one on. As an officer they join the people you know; as a consort they bring a ship and hands. */
 export function signOn(world, id, as = 'officer') {
@@ -31,7 +38,7 @@ export function signOn(world, id, as = 'officer') {
 /** Now and then the strange pirate over there is somebody. */
 export function legendAfloat(world, spawn, { kind, x, z }) {
   if (kind !== 'pirate' || world.player.fame < 6 || world.rng.next() > 0.14 || world.entities.some((e) => e.alive && e.legendId)) return null;
-  const free = LEGENDS.filter((l) => !done(world, l.id)); if (!free.length) return null;
+  const free = LEGENDS.filter((l) => living(world, l) && !done(world, l.id)); if (!free.length) return null;
   return launchLegend(world, spawn, world.rng.pick(free), { x, z });
 }
 export function launchLegend(world, spawn, l, { x, z }) {

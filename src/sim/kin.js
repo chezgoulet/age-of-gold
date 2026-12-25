@@ -21,7 +21,11 @@ export const kinDesc = (id) => FAMILY.find((f) => f.id === id)?.desc || '';
 const seeded = (world, id, list) => list[hashString(`${world.seed}:kin:${id}`) % list.length];
 
 /** Where this one is, the same for the whole of a career. The game knows; the captain may not. */
-export const kinPlace = (world, id) => seeded(world, id, KIN[id].pool);
+export const kinPlace = (world, id) => world.flags?.kin?.[id] || seeded(world, id, KIN[id].pool);
+/** Settled once, when the career begins, among the places that have the room for it that year: a gaol, a great house, a mission. */
+export function placeKin(world) {
+  world.flags.kin = {}; for (const id of KIN_IDS) { const type = id === 'sister' ? 'mission' : 'port', l = KIN[id].pool.filter((p) => world.ports[p]?.type === type); world.flags.kin[id] = seeded(world, id, l.length ? l : Object.values(world.ports).filter((p) => p.type === type).map((p) => p.id)); }
+}
 const st = (world, id) => world.player.family[id];
 export const isHome = (world, id) => !!st(world, id)?.rescued;
 export const kinKnown = (world, id) => !!st(world, id)?.known;
@@ -40,14 +44,27 @@ export const RIDDLES = {
   st_eustatius: 'A rock with a warehouse on it. If you cannot buy it here, it has not been stolen yet.',
   st_martin: 'One island, two flags, and nobody can find the border after dinner.',
   florida_keys: 'Wreckers\u2019 fires, mangroves, and a bell that rings under the water on still nights.',
+  petit_goave: 'A town that smuggles before breakfast. There is no priest worth the name, so ask whoever has the best chair.',
+  ile_a_vache: 'An island named for a cow, with a council of thieves on it. There is no priest. Ask the thieves. They are very careful with letters.',
+  santiago: 'They dig copper out of the hill and make it into bells and cannon, and cannot always tell which.',
+  san_juan: 'A fort like a loaf of bread, with a green hat of fig trees. The sentries sing flat.',
+  sierra_village: 'High up, where they grow the best smoke in the islands and still use the old names. No priest here. Ask the cacique, and drink what you are given.',
+  mosquito_village: 'They know every reef by its first name, and trust nobody who wears a ruff. No priest here. Ask the cacique.',
+  darien_village: 'At the end of a river the colour of tea. They have gold and think it is funny that you want it. No priest here. Ask the cacique.',
+  margarita: 'Boys with stones tied to their feet go down for the Queen\u2019s earrings. I could not look for long.',
   mission_san_luis: 'Oranges among the pines. I am learning to be quiet. You would not know me.',
   mission_santa_cruz: 'A white church and a school. I teach Latin to Maya children, and they teach me better things.',
   mission_san_miguel: 'More cows than Christians, and the far edge of the map to look at. Come west, and hold your nose.',
   mission_san_xavier: 'After this church there are no more churches. Only trees, and nobody who asks my name.',
 };
 const FIRST = ['bermuda', 'nevis', 'montserrat', 'barbados', 'eleuthera'], SECOND = ['martinique', 'guadeloupe', 'curacao', 'st_eustatius', 'st_martin', 'florida_keys'];
+const EARLY = [['petit_goave', 'ile_a_vache', 'sierra_village', 'santiago', 'san_juan'], ['mosquito_village', 'darien_village', 'margarita']]; // before there were colonies to hide in
+const keeps = (world, id) => { const p = world.ports[id]; return !!p && (p.type === 'port' || p.type === 'haven' || p.stage === 'native'); };
 /** The next stop: one of these that would not shoot at you. */
-function stop(world, list, key) { const s = hashString(`${world.seed}:${key}`), turn = list.map((_, i) => list[(i + s) % list.length]); return turn.find((id) => !world.shunned?.(world.ports[id]?.owner)) || turn[0]; }
+function stop(world, list, key) {
+  const old = list === FIRST ? EARLY[0] : EARLY[1], got = list.filter((id) => world.ports[id]?.type === 'port'), open = (l) => l.filter((id) => !world.unwelcome?.(world.ports[id])); if (!got.length || !open(got).length) { const more = old.filter((id) => keeps(world, id)); list = open(more).length ? open(more) : got.length ? got : more; } else list = got;
+  const s = hashString(`${world.seed}:${key}`), turn = list.map((_, i) => list[(i + s) % list.length]); return turn.find((id) => !world.unwelcome?.(world.ports[id])) || turn[0];
+}
 /** Every letter she has left you so far. */
 export const letters = (world) => st(world, 'sister').letters || [];
 const letterAt = (world) => letters(world).at(-1) || null;
@@ -101,20 +118,20 @@ export function kinRows(world, port, room) {
   if (room === 'prison' && P('brother')) { const free = st(world, 'brother').token; out.push({ id: 'brother', ask: free ? 'Try Black Bart\u2019s key in the third door' : 'Pay to have \u201CJohn Smith\u201D struck out of the book', note: free ? 'The jailer finds something to look at in the yard.' : 'He is singing. You know the song. You know the mistakes in it.', cost: free ? 0 : fee('brother') }); }
   if (room === 'governor' && P('father') && kinKnown(world, 'father')) { const free = st(world, 'father').token; out.push({ id: 'father', ask: free ? 'Ride out to the hacienda wearing your father\u2019s ring' : 'Buy the Marquis\u2019s silence, and his prisoner', note: free ? 'The steward knows the seal. He goes white, and then he goes for the keys.' : 'Or come back with your crew, and pay in iron.', cost: free ? 0 : fee('father') }); }
   const seeking = !isHome(world, 'sister') && letterAt(world);
-  if (port.type === 'port' && room === 'church' && seeking && !kinKnown(world, 'sister')) out.push({ id: 'letter', ask: 'Ask for a letter left for a card cheat', note: 'Priests keep what they are given.', cost: 0 });
+  if (((port.type === 'port' && room === 'church') || (room === 'governor' && ['haven', 'village'].includes(port.type) && letterAt(world) === port.id)) && seeking && !kinKnown(world, 'sister')) out.push({ id: 'letter', ask: 'Ask for a letter left for a card cheat', note: port.type === 'port' ? 'Priests keep what they are given.' : 'Somebody has been expecting you, and is a little disappointed.', cost: 0 });
   if (port.type === 'mission' && room === 'governor' && !isHome(world, 'sister') && (seeking || kinKnown(world, 'sister'))) out.push({ id: 'sister', ask: 'Ask the friar about the novice with ink on her sleeve', note: 'Somebody behind the screen is trying not to laugh. Or nobody is.', cost: 0 });
   return out;
 }
 
 export function kinAct(world, portId, id) {
-  const port = world.ports[portId], room = { ask: 'tavern', mother: 'governor', brother: 'prison', father: 'governor', letter: 'church', sister: 'governor' }[id], row = port && kinRows(world, port, room).find((r) => r.id === id);
+  const port = world.ports[portId], room = { ask: 'tavern', mother: 'governor', brother: 'prison', father: 'governor', letter: port?.type === 'port' ? 'church' : 'governor', sister: 'governor' }[id], row = port && kinRows(world, port, room).find((r) => r.id === id);
   if (!row) return { ok: false, reason: 'There is nothing to be done about that here.' };
   if (id === 'ask') return askAfter(world, portId);
   if (world.player.gold < row.cost) return { ok: false, reason: `Need ${row.cost} gold` };
   if (id === 'letter') {
     if (letterAt(world) !== portId) return { ok: true, miss: true, text: `The priest looks, to be kind. There is no letter. \u201C${RIDDLES[letterAt(world)]}\u201D It does not sound like ${port.name}, now that you say it aloud in ${port.name}.` };
     const riddle = writeLetter(world), last = letters(world).length === 3; world.log?.('Another letter from Lucia.', 'story');
-    return { ok: true, id: 'sister', text: `${last ? 'It is at the bottom of the poor box, under a button.' : 'It is behind the third candlestick.'} \u201CYou found it! I told them you would, and they said who. ${last ? 'I am tired of running, so I have stopped. ' : 'Mendoza\u2019s men were here in the spring, so I am not. '}${riddle} ${last ? 'Bring shoes.' : 'Ask as before.'} L.\u201D` };
+    return { ok: true, id: 'sister', text: `${port.type !== 'port' ? 'It has been kept in a dry gourd, with the good tobacco.' : last ? 'It is at the bottom of the poor box, under a button.' : 'It is behind the third candlestick.'} \u201CYou found it! I told them you would, and they said who. ${last ? 'I am tired of running, so I have stopped. ' : 'Mendoza\u2019s men were here in the spring, so I am not. '}${riddle} ${last ? 'Bring shoes.' : 'Ask as before.'} L.\u201D` };
   }
   if (id === 'sister' && kinPlace(world, 'sister') !== portId) return { ok: true, miss: true, text: `The friar has two novices, and brings them both. Neither has ever cheated at anything.` };
   world.player.gold -= row.cost; return { ok: true, home: bringHome(world, id, 'asked') };

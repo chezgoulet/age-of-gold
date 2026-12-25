@@ -18,7 +18,7 @@ import { sailFoe, bears, reloadTime, ESCAPE_RANGE } from './seafight.js';
 import { DuelState, duelSkill, captainSkillFor } from './duel.js';
 import { effectiveLoadout } from './weapons.js';
 import { LandBattle } from './landbattle.js';
-import { shipwreck } from './fates.js';
+import { shipwreck, petition, PETITIONS } from './fates.js';
 import { crewTick, hireCrew, buyRound, sharePlunder, shareDue, maxCrew } from './crew.js';
 import { passNight } from './layup.js';
 import { acceptQuest, notifyQuest, refreshBoard, localErrand } from './quests.js';
@@ -34,7 +34,7 @@ const TRADERS = ['fluyt', 'galleon', 'treasure_galleon'], FIGHTERS = ['brigantin
 class Career {
   constructor(style, difficulty, seed) {
     const w = this.w = new World({ seed, eraId: '1680', difficulty, player: { name: `The ${style}`, specialty: SPECIALTY[style], nation: style === 'pirate_king' ? 'Pirate' : 'England' } });
-    w.giveStartingShip('sloop'); w.player.gold = w.era?.gold ?? 700; w.ship.crew = 20;
+    w.giveStartingShip('sloop'); w.player.gold = w.era?.gold ?? 700; w.ship.crew = 20; for (const n of ['England', 'France', 'Spain', 'Netherlands']) w.politics.reputations[n] = n === w.player.nation ? 25 : w.isHostile(n, w.player.nation) ? -25 : 0; // as the game begins one
     this.style = style; this.at = START[style]; w.flags.atPort = this.at; this.nights = 0; this.clock = 0; this.marks = {}; this.fights = { won: 0, lost: 0, fled: 0 }; this.landings = { won: 0, lost: 0 };
   }
   get over() { return this.w.player.age >= 46 || this.w.player.fame >= 126; }
@@ -180,11 +180,17 @@ function cruise(c, nations, nights = 0.45) {
   for (let i = 0; i < 4 && !e; i++) { const x = w.ai.spawnShip({ kind: w.rng.next() < 0.65 ? 'merchant' : w.rng.next() < 0.6 ? 'navy' : 'pirate', nation: w.rng.pick(nations), x: 0, z: 0 }), g = SHIP_BY_ID.get(x.shipClass).maxGuns; if (x.kind === 'pirate') x.nation = 'Pirate'; if (g <= mine * 1.25) e = x; }
   const r = e ? c.fight(e) : null; if (r !== 'lost') { w.flags.atPort = c.at; c.pass(0.12); } c.sunk = false; return r;
 }
-const enemiesOf = (w) => ['Spain', 'France', 'Netherlands', 'England'].filter((n) => n !== w.player.nation && (factionsAtWar(w, w.player.nation, n) || w.isHostile(n, w.player.nation)));
+const enemiesOf = (w) => ['Spain', 'France', 'Netherlands', 'England'].filter((n) => n !== w.player.nation && (factionsAtWar(w, w.player.nation, n) || w.isHostile(n, w.player.nation) || w.shunned(n)));
+/** A long peace is bad for business. He puts the case for a war to his own governor, with the money on the table. */
+function agitate(c) {
+  const w = c.w, n = w.player.nation; if (enemiesOf(w).length || w.player.gold < PETITIONS.war.gold + 1500 || (c.lastPlea && c.nights - c.lastPlea < 12)) return;
+  if (w.reputation(n) < PETITIONS.war.rep) return errand(c); // carry the governor's letters until he remembers the name
+  const home = c.here.owner === n ? c.here : c.friendly().filter((p) => p.owner === n).sort((a, b) => c.leagues(portPosition(c.here), portPosition(a)) - c.leagues(portPosition(c.here), portPosition(b)))[0]; if (!home || (home !== c.here && !c.sailTo(home.id))) return; c.lastPlea = c.nights; petition(w, home, 'war');
+}
 /** Nowhere to buy a better ship here? Go where they build them. */
 function yard(c) { const w = c.w, next = SHIP_BY_ID.get(FIGHTERS[FIGHTERS.indexOf(w.ship.classId) + 1]); if (!next || c.here.wealth >= 2 || w.player.gold < next.price * 1.5 + 400) return; const p = c.friendly().filter((x) => x.wealth >= 2).sort((a, b) => c.leagues(portPosition(c.here), portPosition(a)) - c.leagues(portPosition(c.here), portPosition(b)))[0]; if (p && c.sailTo(p.id)) c.refit(FIGHTERS); }
 function privateer(c) {
-  c.refit(FIGHTERS, { crew: 0.85 }); if (c.weak) return errand(c); yard(c); const w = c.w, foes = enemiesOf(w); cruise(c, foes.length ? foes : ['Pirate']); sellPlunder(c);
+  c.refit(FIGHTERS, { crew: 0.85 }); if (c.weak) return errand(c); yard(c); agitate(c); const w = c.w, foes = enemiesOf(w); cruise(c, foes.length ? foes : ['Pirate']); sellPlunder(c);
   hunt(c);
 }
 /** When the ship is fit for it, go after the men who took your family. */
@@ -202,7 +208,7 @@ function hunt(c) {
 }
 /** Money from prizes until there are hands enough, then towns. */
 function conqueror(c) {
-  c.refit(FIGHTERS, { crew: 1 }); if (c.weak) return errand(c); yard(c); const w = c.w, s = w.ship, mine = Object.values(w.ports).filter((p) => p.isPort && p.owner !== w.player.nation && (w.player.nation === 'Pirate' || w.shunned(p.owner) || factionsAtWar(w, w.player.nation, p.owner)));
+  c.refit(FIGHTERS, { crew: 1 }); if (c.weak) return errand(c); yard(c); agitate(c); const w = c.w, s = w.ship, mine = Object.values(w.ports).filter((p) => p.isPort && p.owner !== w.player.nation && (w.player.nation === 'Pirate' || w.shunned(p.owner) || factionsAtWar(w, w.player.nation, p.owner)));
   const target = mine.filter((p) => s.crew >= 0.42 * p.garrison + 14).sort((a, b) => c.leagues(portPosition(c.here), portPosition(a)) + a.garrison * 8 - c.leagues(portPosition(c.here), portPosition(b)) - b.garrison * 8)[0];
   if (target && s.crew > s.crewMax * 0.75) { const p = portPosition(target); if (c.sailOut(p)) { if (c.land(target.id)) { c.at = target.id; w.flags.atPort = target.id; c.pass(0.2); } else c.putIn(p); } return; }
   const foes = enemiesOf(w); cruise(c, foes.length ? foes : ['Pirate']); sellPlunder(c); hunt(c);

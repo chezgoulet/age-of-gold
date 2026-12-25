@@ -19,3 +19,10 @@ describe('legends', () => {
     const w = make(); const go = () => { let n = 0; for (let i = 0; i < 200; i++) if (legendAfloat(w, (o) => w.ai.spawnShip(o), { kind: 'pirate', x: 2400, z: 1500 })) n++; return n; }; w.player.fame = 0; expect(go()).toBe(0); w.player.fame = 30; expect(go()).toBe(1);
   });
 });
+describe('legends in their time', () => {
+  it('has somebody famous abroad in every era, and nobody before their day', () => {
+    for (const [era, some, none] of [['1600', 'parker', 'blackbeard'], ['1630', 'jol', 'morgan'], ['1645', 'reyes', 'kidd'], ['1660', 'lolonnais', 'blackbeard'], ['1680', 'blackbeard', 'parker']]) {
+      const w = new World({ seed: 3, eraId: era, player: { name: 'T', nation: 'England' } }), here = Object.keys(w.ports).flatMap((id) => legendsAshore(w, id)).map((l) => l.id); expect(here, era).toContain(some); expect(here, era).not.toContain(none);
+    }
+  });
+});

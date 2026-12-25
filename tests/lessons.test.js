@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { World } from '../src/sim/world.js';
 import { Lessons, STEPS, TIPS, lessonsHTML } from '../src/game/lessons.js';
-import { planVoyage, firstHarbour, spawnRogue, sheltered, neighbours, SHELTER_DAYS, LINGER } from '../src/sim/firstvoyage.js';
+import { planVoyage, firstHarbour, firstStanding, spawnRogue, sheltered, neighbours, SHELTER_DAYS, LINGER } from '../src/sim/firstvoyage.js';
 import { trade, quoteFor } from '../src/sim/economy.js';
 import { hireCrew } from '../src/sim/crew.js';
 import { portPosition } from '../src/sim/geography.js';
 import ERAS from '../src/data/eras.json';
 
 const eras = Object.values(ERAS.eras || ERAS).filter((e) => e && e.id);
-const start = (nation = 'England', eraId = '1680', seed = 7) => { const w = new World({ seed, eraId, player: { name: 'A', specialty: 'Navigation', nation }, difficulty: 'normal' }); w.giveStartingShip(w.era.ship || 'sloop'); w.homePort = firstHarbour(w, nation).id; return w; };
+const start = (nation = 'England', eraId = '1680', seed = 7) => { const w = new World({ seed, eraId, player: { name: 'A', specialty: 'Navigation', nation }, difficulty: 'normal' }); w.giveStartingShip(w.era.ship || 'sloop'); firstStanding(w, nation); w.homePort = firstHarbour(w, nation).id; return w; };
 const gameOf = (w) => { const p = portPosition(w.ports[w.homePort]); const g = { mode: 'sail', world: w, body: { x: p.x, z: p.z + 900, heading: 0, rudder: 0, sailState: 0, speed: 0 }, ui: { currentPanel: null, toast() {}, dialogue(d) { g.asked = d; } }, audio: { sfx() {} }, uiState: {}, settings: { data: {} }, whenQuiet: (f) => f(), guns: { load: { 1: 0, '-1': 0 } } }; return g; };
 
 describe('the first voyage', () => {
@@ -50,7 +50,7 @@ describe('the first voyage', () => {
   });
   it('can all be read again in the log, and survives a save', () => {
     const w = start(), L = new Lessons(gameOf(w)); L.begin(true); const html = lessonsHTML(w); for (const l of [...STEPS, ...TIPS]) expect(html).toContain(l.title); expect(JSON.parse(JSON.stringify(w.flags.voyage))).toEqual(w.flags.voyage);
-    const e = spawnRogue(w, { x: 9000, z: 9000 }); expect(e.crew).toBe(24); expect(quoteFor(w, w.ports[w.homePort], 'sugar')).toBeGreaterThan(0);
+    const e = spawnRogue(w, { x: 9000, z: 9000 }); expect(e.crew).toBeLessThan(w.ship.crew); expect(e.crew / e.crewMax).toBeGreaterThan(0.5); expect(quoteFor(w, w.ports[w.homePort], 'sugar')).toBeGreaterThan(0);
   });
 });
 

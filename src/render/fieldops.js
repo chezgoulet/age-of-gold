@@ -53,7 +53,7 @@ export class NightWatch {
     const glow = this.glow = new StandardMaterial('watchGlow', scene); glow.disableLighting = true; glow.emissiveColor = new Color3(1, 0.74, 0.36); glow.alphaMode = 1; glow.backFaceCulling = false; glow.zOffset = -3;
     const lamp = this.lamp = new StandardMaterial('watchLamp', scene); lamp.disableLighting = true; lamp.emissiveColor = new Color3(3.2, 1.9, 0.75);
     this.men = stealth.guards.map((g, i) => {
-      const body = visual.throng?.actor({ kind: visual.layout.isVillage ? 'native' : 'guard', name: `watch_${i}`, color }) || null; if (body) body.root.parent = visual.root;
+      const body = visual.throng?.actor({ kind: visual.layout.isVillage ? visual.layout.local || 'native' : 'guard', name: `watch_${i}`, color }) || null; if (body) body.root.parent = visual.root;
       const light = MeshBuilder.CreateCylinder('watchLantern', { height: 0.2, diameterTop: 0.1, diameterBottom: 0.13, tessellation: 6 }, scene); light.material = lamp; light.parent = visual.root; light.isPickable = false;
       const halo = MeshBuilder.CreatePlane('watchHalo', { size: 1.5 }, scene); halo.material = this.haloMat ||= this.halo(); halo.billboardMode = 7; halo.parent = light; halo.isPickable = false; halo.renderingGroupId = 1;
       const fan = new Mesh('watchFan', scene), vd = new VertexData(), n = RAYS + 2, idx = []; for (let k = 0; k <= RAYS - 1; k++) idx.push(0, k + 1, k + 2);
@@ -151,7 +151,7 @@ export class Companies {
     this.squads = all.map((s) => {
       const mine = s.side === 'player', n = Math.max(3, Math.min(most, Math.round(s.maxSoldiers * 0.62))), blade = /Boarders/.test(s.name);
       const men = visual.throng ? Array.from({ length: n }, (_, i) => {
-        const c = visual.throng.actor({ kind: mine ? (blade ? (i % 3 ? 'crew' : 'pirate') : 'sailor') : visual.layout.isVillage ? 'native' : 'soldier', name: `${s.id}_${i}`, color: mine ? null : colors.enemy || null }); c.root.parent = visual.root;
+        const c = visual.throng.actor({ kind: mine ? (blade ? (i % 3 ? 'crew' : 'pirate') : 'sailor') : visual.layout.isVillage ? visual.layout.local || 'native' : 'soldier', name: `${s.id}_${i}`, color: mine ? null : colors.enemy || null }); c.root.parent = visual.root;
         const p = this.slot(s, i, n); return { c, i, x: p.x, z: p.z, yaw: s.heading, blade, seed: Math.random(), busy: 0 };
       }) : [];
       const pole = MeshBuilder.CreateCylinder('colours', { height: 3.3, diameter: 0.045, tessellation: 6 }, scene); pole.material = (this.poleMat ||= (() => { const p = new Mat('coloursPole', scene); p.diffuseColor = new Color3(0.2, 0.12, 0.06); return p; })()); pole.parent = visual.root; pole.isPickable = false;

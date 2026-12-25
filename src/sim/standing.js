@@ -37,6 +37,7 @@ export function shipTaken(world, e) {
 
 export function requestLetter(world, nation) {
   if (!CROWNS.includes(nation)) return { ok: false, reason: 'There is no crown here to sign one.' };
+  if (!world.politics.wars.some((w) => w.includes(nation))) return { ok: false, reason: `${say(nation)[0].toUpperCase()}${say(nation).slice(1)} is at war with nobody, for once, so there is nothing to sign.${world.politics.wars[0] ? ` Try the governors of ${say(world.politics.wars[0][0])}.` : ''}` };
   if (world.flags.letterOfMarque === nation) return { ok: false, reason: 'You already sail under this letter.' };
   if (world.reputation(nation) < LETTER_REP) return { ok: false, reason: `The governor would want to know you better first (${LETTER_REP} reputation).` };
   const old = world.flags.letterOfMarque; world.flags.letterOfMarque = nation; world.addReputation(nation, 3); if (old) world.addReputation(old, -8);

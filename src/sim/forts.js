@@ -1,7 +1,7 @@
 // A fort does not wait for a landing. It fires on any flag it is at war with,
 // and on pirates, once they are near enough and it can see them.
 import { portPosition, islandReach } from './geography.js';
-import { shunned } from './standing.js';
+import { unwelcome } from './settlements.js';
 import { factionsAtWar } from './politics.js';
 
 export const FORT = { reach: 170, dark: 60, every: 11, warn: 6 };
@@ -25,7 +25,7 @@ export function fortTick(world, at, dt, { playerIn = true } = {}) {
     const p = portPosition(port); if (Math.abs(p.x - at.x) > 1400 || Math.abs(p.z - at.z) > 1400) continue; const reach = reachOf(world, port); if (!reach) continue;
     const f = F[port.id] ||= { t: 0, warned: -1e9 }; f.t = Math.max(0, f.t - dt); if (f.t > 0) continue;
     const near = offing(port, at);
-    if (playerIn && near < reach && shunned(world, port.owner)) {
+    if (playerIn && near < reach && unwelcome(world, port)) {
       const now = world.time.totalDays, warn = now - f.warned > 1; f.warned = now; f.t = warn ? FORT.warn : FORT.every; out.push({ port, at, player: true, warn, range: near }); continue;
     }
     const e = (world.entities || []).find((q) => q.alive && !q.sunk && enemyOfTown(world, port, q) && offing(port, q) < reach); if (e) { f.t = FORT.every; out.push({ port, at: e, entity: e, range: offing(port, e) }); }

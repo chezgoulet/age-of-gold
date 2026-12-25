@@ -49,6 +49,9 @@ export const ROLE_BEHAVIOUR = {
   crew: { state: 'workCarry', stationary: false },
 };
 
+/** Who is ashore where there is no town: by trade, and by how many. */
+const FOLK = { hunters: [['scoundrel', 3], ['sailor', 3], ['smuggler', 1], ['carpenter', 1]], castaways: [['sailor', 3], ['beggar', 2], ['carpenter', 1], ['scoundrel', 1]], cimarrons: [['refugee', 4], ['child', 2], ['carpenter', 1], ['guard', 1]], smugglers: [['smuggler', 3], ['sailor', 3], ['dockworker', 2]], soldiers: [['soldier', 4], ['guard', 2], ['sailor', 1]] };
+
 function countGuards(profile) {
   const { defense, wealth, atWar, size, blockade, isHaven } = profile;
   let n = 2 + defense + Math.floor(size * 0.6) + (atWar ? 3 : 0) + (blockade ? 1 : 0);
@@ -67,9 +70,9 @@ export function townProfile(port, world = null) {
   const defense = clamp(Math.round(port.defense ?? 2), 1, 4);
   const isVillage = type === 'village';
   const isMission = type === 'mission';
-  const isHaven = !!(port.isHaven || type === 'haven' || owner === 'Pirate');
+  const isHaven = !isVillage && !!(port.isHaven || type === 'haven' || owner === 'Pirate'), folk = isVillage && port.folk && port.folk !== 'natives' ? port.folk : null;
   const isPort = !isVillage && !isMission && !isHaven;
-  const native = isVillage || owner === 'Native';
+  const native = (isVillage && !folk) || owner === 'Native';
   const wars = world?.politics?.wars || [];
   const atWar = wars.some(([a, b]) => (a === owner && b !== owner) || (b === owner && a !== owner));
   const worldAtWar = wars.length > 0;
@@ -86,7 +89,9 @@ export function townProfile(port, world = null) {
   // ---- Role counts before truncation to the visible budget ----
   const counts = {};
   const add = (role, n) => { if (n > 0) counts[role] = (counts[role] || 0) + n; };
-  if (isVillage) {
+  if (folk) { // no village at all: whoever is living here just now
+    for (const [role, n] of FOLK[folk] || FOLK.castaways) add(role, n);
+  } else if (isVillage) {
     add('native', 5 + size);
     add('child', 1 + (size >= 2 ? 1 : 0));
     add('beggar', wealth <= 1 ? 1 : 0);
@@ -126,6 +131,7 @@ export function townProfile(port, world = null) {
   if (isVillage) budget = 6 + size;
   if (isMission) budget = 7;
   budget = clamp(budget, 5, 28);
+  if (folk) budget = clamp(Math.round((port.population || 20) / 7), 2, 8);
 
   // Build the deterministic role queue: combat/security roles first so war
   // visibly adds patrols, then weighted mix, then shuffle positions.
@@ -138,6 +144,9 @@ export function townProfile(port, world = null) {
     if (atWar) put('refugee', Math.min(counts.refugee || 0, 1 + (unrest > 0.4 ? 1 : 0) + (blockade ? 1 : 0)));
     put('merchant', Math.min(counts.merchant || 0, 1));
     put('vendor', Math.min(counts.vendor || 0, 1 + (wealth >= 3 ? 1 : 0)));
+    if (wealth >= 4) put('patrician', Math.min(counts.patrician || 0, 1)); // a rich town with nobody showing it is not one
+  } else if (folk) {
+    // as they come
   } else if (isVillage) {
     put('native', 3); put('child', 1);
   } else {
@@ -198,7 +207,7 @@ export function townProfile(port, world = null) {
     signature,
     portId: port.id, name: port.name, owner, nation: owner, type, size, wealth, defense,
     wealthTier, dressTier, dressId: dressTier.id, dress: dressTier.label,
-    isVillage, isMission, isHaven, native, atWar, worldAtWar, warTension, unrest, blockade, prosperity,
+    isVillage, isMission, isHaven, folk, native, atWar, worldAtWar, warTension, unrest, blockade, prosperity,
     ownerColors: uniform, guards, stalls, lanternCount, animals, traits, roleCounts, ambient, budget,
     populationTarget: budget, ambientCount: ambient.length,
     rich, poor,
@@ -229,6 +238,7 @@ function profileGuards(p) {
 
 // Narrative flavour for the town HUD toast/dialogue.
 export function townMoodLine(profile, port) {
+  const camp = profile.isVillage && { hunters: 'beef smoking on green sticks, hides pegged out in the sun, and a great many flies', castaways: 'a few huts of ship\u2019s timber, and somebody running down the beach with no trousers on', cimarrons: 'maize, goats and a man with a musket who is deciding about you', smugglers: 'bales under sailcloth, and a boat with her oars still in', soldiers: 'forty bored men and a flag' }[port.folk]; if (camp) return `${port.name}: ${camp}.`;
   if (profile.isVillage) return `${port.name}: woodsmoke, drying nets and the slow rhythm of the village.`;
   if (profile.atWar) return `${port.name} is on a war footing: patrols at every corner, uniforms on the quay and refugees by the church.`;
   if (profile.lights && profile.wealth >= 4) return `${port.name} gleams with lanterns, silk coats and well-fed merchants.`;

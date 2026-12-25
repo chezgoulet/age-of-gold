@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { homePort } from '../src/sim/settlements.js';
 import { World } from '../src/sim/world.js';
 import { QUEST_TEMPLATES, PORT_BY_ID } from '../src/sim/content.js';
 import { generateQuest, acceptQuest, questTick, notifyQuest, refreshBoard, governorMissions, questMarkers } from '../src/sim/quests.js';
@@ -9,7 +10,7 @@ import { offence } from '../src/game/jailbreak.js';
 const T = (id) => QUEST_TEMPLATES.find((t) => t.id === id);
 const make = (nation = 'England', era = '1680', seed = 5) => {
   const w = new World({ seed, eraId: era, player: { name: 'T', nation } }); w.giveStartingShip('brig'); for (const n of ['England', 'France', 'Spain', 'Netherlands']) w.politics.reputations[n] = n === nation ? 25 : w.isHostile(n, nation) ? -25 : 0;
-  const home = Object.values(w.ports).find((p) => p.isPort && p.owner === nation), at = roadstead(home); w.playerPos = { ...at }; return w;
+  const home = homePort(w, nation), at = roadstead(home); w.playerPos = { ...at }; return w;
 };
 const take = (w, id, opts) => { const q = generateQuest(w, T(id), opts); w.quests.available.push(q); expect(acceptQuest(w, q.id).ok).toBe(true); return q; };
 /** Sail beside her, a little astern, until something is settled. */
