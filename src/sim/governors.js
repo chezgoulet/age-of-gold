@@ -14,7 +14,7 @@ export function governorView(world, port) {
   return {
     owner, atWar: wars.some(([a, b]) => a === owner || b === owner), pirates, hunger: food ? clamp(1 - food.stock / Math.max(1, food.target * 0.5), 0, 1) : 0,
     rep: world.reputation?.(owner) || 0, fame: world.player?.fame || 0, storm: !!h && Math.hypot(h.x - at.x, h.z - at.z) < 2200,
-    battered: port.stormDay != null && world.time.totalDays - port.stormDay < 45,
+    battered: port.stormDay != null && world.time.totalDays - port.stormDay < 45 || (port.scars?.length || 0) > 2,
   };
 }
 

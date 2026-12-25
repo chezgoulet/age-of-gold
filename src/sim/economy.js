@@ -1,6 +1,7 @@
 // Economy 2.0: per-port supply and demand, war and blockade shocks, player
 // price impact, warehouses, and automated AI trade routes. Pure logic; the
 // market UI calls buy/sell and renders the results.
+import { mend } from './ruin.js';
 import { clamp } from '../core/rng.js';
 import { ECONOMY, NATIONS, CREW } from './config.js';
 import { GOODS, GOOD_BY_ID, PORTS, ITEM_BY_ID, SHIP_BY_ID, DAUGHTERS } from './content.js';
@@ -112,6 +113,7 @@ export const recruitsAt = (port) => (port.type === 'port' ? 14 : 6) + Math.round
 
 export function portTick(port, dtGame, world) {
   if (port.breach && world?.time && world.time.totalDays - (port.breachDay || 0) > 45) port.breach = 0; // the masons have been
+  if (port.scars?.length && world?.time) mend(port, world.time.totalDays);
   // The simulation is compressed; restock/consume proportional to elapsed days.
   const days = dtGame / 60;
   if (days <= 0) return;

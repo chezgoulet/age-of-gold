@@ -5,6 +5,7 @@
 // where the captain points, and men stand better where they can see the captain.
 import { clamp } from '../core/rng.js';
 import { SHIP_BY_ID } from './content.js';
+import { batter } from './ruin.js';
 
 let squadSeq = 0;
 
@@ -16,7 +17,8 @@ export const SQUAD_TYPES = {
 };
 
 export class LandBattle {
-  constructor({ world, port = null, difficulty = 1, rng = Math.random, nav = null, spawns = null, obstacles = null, clutter = null, keep = null } = {}) {
+  constructor({ world, port = null, difficulty = 1, rng = Math.random, nav = null, spawns = null, obstacles = null, clutter = null, keep = null, buildings = null } = {}) {
+    this.buildings = buildings; this.houses = 0;
     this.nav = nav; this.obstacles = obstacles; this.clutter = clutter; this.keep = keep; this.events = []; this.captain = null; this.salvos = 3; this.incoming = []; this.storm = 0;
     this.world = world;
     this.port = port;
@@ -102,8 +104,14 @@ export class LandBattle {
     this.incoming.push({ x: p.x, z: p.z, t: 1.8, guns, onFort }); this.events.push({ type: 'bombard', at: { x: p.x, z: p.z }, onFort });
     return { ok: true, onFort, left: this.salvos };
   }
+  /** Shot that finds a house instead of a man. */
+  wreck(at, spread = 0) {
+    if (!this.buildings) return null; const p = { x: at.x + (this.rng.next() - 0.5) * spread, z: at.z + (this.rng.next() - 0.5) * spread };
+    const s = batter(this.world, this.port, this.buildings, p, this.rng); if (s) { this.houses++; this.events.push({ type: 'house', scar: s, fire: this.rng.next() < 0.4 }); } return s;
+  }
   land(shell) {
     const { guns } = shell; let hit = 0;
+    if (!shell.onFort) for (let i = 0, n = 1 + Math.floor(guns / 9); i < Math.min(4, n); i++) this.wreck(shell, 15);
     if (shell.onFort) { // she can knock the parapet about, but not reach the foot of the wall
       const floor = this.fort.maxHp * 0.35, dmg = Math.round((60 + guns * 3) * (0.8 + this.rng.next() * 0.4)); if (this.fort.hp > floor) this.fort.hp = Math.max(floor, this.fort.hp - dmg);
     }
@@ -137,7 +145,7 @@ export class LandBattle {
         const t = targets[Math.floor(this.rng.next() * targets.length)];
         const dmg = Math.round(this.rng.float(0, 1.6) * (1 + (this.port?.defense || 2) * 0.15) * this.difficulty * (0.3 + 0.7 * this.fort.hp / this.fort.maxHp) * (1 - (t.cover || 0)));
         this.applyCasualties(t, dmg, 0.8);
-        this.log.push({ t: this.time, text: `Fort guns hit ${t.name}` }); this.events.push({ type: 'fort', target: t });
+        this.log.push({ t: this.time, text: `Fort guns hit ${t.name}` }); this.events.push({ type: 'fort', target: t }); if (this.rng.next() < 0.3) this.wreck(t, 12); // they do not spare their own street
       }
     }
     if (this.nav) this.garrisonThinks(dt);
@@ -231,7 +239,7 @@ export class LandBattle {
     const far = 62, k = this.keep, foes = this.alive('enemy').filter((f) => dist(f, s) < far && this.sees(s, f)).sort((a, b) => dist(a, s) - dist(b, s)), foe = foes[0];
     if (foe) {
       const d = dist(foe, s), grape = d < 26, n = this.toll(foe, (grape ? 3.4 : 1.7) * (0.75 + this.rng.next() * 0.5) * (1 - (foe.cover || 0) * (grape ? 0.8 : 0.4)) * clamp(s.soldiers / 6, 0.3, 1));
-      this.applyCasualties(foe, n, 1.7); foe.morale = Math.max(1, foe.morale - 4); s.gunTimer = 7.5; s.heading = Math.atan2(foe.x - s.x, foe.z - s.z); this.events.push({ type: 'gun', squad: s, at: { x: foe.x, z: foe.z }, grape }); return;
+      this.applyCasualties(foe, n, 1.7); foe.morale = Math.max(1, foe.morale - 4); s.gunTimer = 7.5; s.heading = Math.atan2(foe.x - s.x, foe.z - s.z); this.events.push({ type: 'gun', squad: s, at: { x: foe.x, z: foe.z }, grape }); if (!grape && this.rng.next() < 0.4) this.wreck(foe, 8); return;
     }
     if (k && this.fort.hp > 0 && dist(k, s) < far) {
       this.fort.hp = Math.max(0, this.fort.hp - Math.round((34 + this.rng.next() * 16) * clamp(s.soldiers / 6, 0.3, 1))); s.gunTimer = 6; s.heading = Math.atan2(k.x - s.x, k.z - s.z); this.events.push({ type: 'gun', squad: s, at: { x: k.x, z: k.z - 3 }, wall: true });

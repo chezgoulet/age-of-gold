@@ -15,15 +15,40 @@ const SURFACE = {
 };
 // Weather: broad stains and wear that no tile repeats, rain streaks down walls,
 // mud splashed up from the street. Written in world space, so nothing lines up.
+// Shot holes, in world space: xyz and radius. One town's worth, shared by every wall.
+const HOLES = 12, holes = new Float32Array(HOLES * 4); let holeCount = 0, armed = false, cut = false;
+// A wall that may be cut costs the card its early depth test, so whole towns are drawn without. Arm it before the guns speak.
+function recut() { const on = armed || holeCount > 0; if (on === cut) return; cut = on; for (const m of matCache.values()) if (m.weather) m.markAsDirty(PBRMaterial.AllDirtyFlag); }
+export function armHoles(on) { armed = on; recut(); }
+export function setHoles(list) { holes.fill(0); holeCount = Math.min(HOLES, list.length); for (let i = 0; i < holeCount; i++) holes.set([list[i].x, list[i].y, list[i].z, list[i].r], i * 4); recut(); }
 class Weathered extends MaterialPluginBase {
-  constructor(material, slot) { super(material, 'GaWeathered', 150, { GAWEATHERED: false, GACANVAS: false, GARUST: false }, true, true); this.slot = slot; }
+  constructor(material, slot, kind = '') { super(material, 'GaWeathered', 150, { GAWEATHERED: false, GACANVAS: false, GARUST: false, GAHOLED: false, GALEAF: false }, true, true); this.slot = slot; this.kind = kind; }
   getClassName() { return 'Weathered'; }
-  prepareDefines(d) { d.GAWEATHERED = true; d.GACANVAS = this.slot === 'cloth'; d.GARUST = this.slot === 'iron'; }
+  getUniforms() { return { ubo: [{ name: 'gwHole', size: 4, type: 'vec4', arraySize: HOLES }, { name: 'gwHoles', size: 4, type: 'vec4' }], fragment: `uniform vec4 gwHole[${HOLES}]; uniform vec4 gwHoles;` }; }
+  bindForSubMesh(ubo) { ubo.updateFloat4('gwHoles', holeCount, 0, 0, 0); ubo.updateArray('gwHole', holes); }
+  prepareDefines(d) { d.GAWEATHERED = this.slot !== 'glass'; d.GAHOLED = cut && this.kind !== 'ruin'; d.GALEAF = this.kind === 'leaf'; d.GACANVAS = this.slot === 'cloth'; d.GARUST = this.slot === 'iron'; }
   getCustomCode(type) {
     return type === 'vertex' ? null : {
       CUSTOM_FRAGMENT_DEFINITIONS: `float gwHash(vec2 p) { p = fract(mod(p, 289.0) * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float gwNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gwHash(i), gwHash(i + vec2(1.0, 0.0)), f.x), mix(gwHash(i + vec2(0.0, 1.0)), gwHash(i + vec2(1.0, 1.0)), f.x), f.y); }`,
-      CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+      CUSTOM_FRAGMENT_UPDATE_ALBEDO: `float gwSoot = 0.0; float gwRaw = 0.0;
+      #ifdef GAHOLED
+      if (gwHoles.x > 0.5) {
+        float hd = 9.0;
+        for (int i = 0; i < ${HOLES}; i++) { if (float(i) < gwHoles.x) { hd = min(hd, length(vPositionW - gwHole[i].xyz) / gwHole[i].w); } }
+        if (hd < 2.6) {
+          vec2 hu = vec2(vPositionW.x + vPositionW.z, vPositionW.y);
+          hd += (gwNoise(hu * 1.7 + 3.0) - 0.5) * 0.5 + (gwNoise(hu * 6.1) - 0.5) * 0.22;
+          #ifdef GALEAF
+          hd += 0.2;
+          #endif
+          if (hd < 1.0) discard;
+          gwRaw = 1.0 - smoothstep(1.05, 1.17, hd); gwSoot = 1.0 - smoothstep(1.0, 2.1, hd);
+        }
+      }
+      #endif
+      #ifdef GAWEATHERED
+      {
         vec3 q = vPositionW; float flat1 = smoothstep(0.6, 0.85, abs(normalize(vNormalW).y)); vec2 u = mix(vec2(q.x * 0.8 + q.z * 0.93, q.y), q.xz, step(0.5, flat1));
         float a = gwNoise(u * 0.31 + 5.0), b = gwNoise(u * 1.3), c = gwNoise(u * 5.7);
         vec3 w = surfaceAlbedo * mix(0.80, 1.15, a * 0.65 + b * 0.35) * mix(0.94, 1.05, c) * mix(vec3(1.03, 1.0, 0.95), vec3(0.96, 1.0, 1.03), b);
@@ -37,7 +62,9 @@ class Weathered extends MaterialPluginBase {
         w = mix(surfaceAlbedo, vec3(0.17, 0.075, 0.032), smoothstep(0.5, 0.82, b * 0.6 + c * 0.4) * 0.6) * mix(0.8, 1.2, a);
         #endif
         surfaceAlbedo = w;
-      }`,
+      }
+      #endif
+      surfaceAlbedo = mix(surfaceAlbedo, vec3(0.30, 0.24, 0.18), gwRaw * 0.75) * (1.0 - 0.72 * gwSoot * (1.0 - gwRaw * 0.6));`,
     };
   }
 }
@@ -52,10 +79,10 @@ export function grainUV(len, wid, at, m = 1.8) {
 /** Texture corners for a rectangle a, b, c, d: grain along whichever way it is longer. */
 const plankUV = (p, at) => { const L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), x = L(p[0], p[1]), y = L(p[1], p[2]), g = grainUV(Math.max(x, y), Math.min(x, y), at); return x >= y ? [[g.u0, g.v0], [g.u1, g.v0], [g.u1, g.v1], [g.u0, g.v1]] : [[g.u0, g.v0], [g.u0, g.v1], [g.u1, g.v1], [g.u1, g.v0]]; };
 const matCache = new Map();
-export function surfaceMaterial(scene, slot) {
-  const key = `${slot}`;
+export function surfaceMaterial(scene, slot, kind = '') {
+  const key = `${slot}${kind}`;
   const hit = matCache.get(key); if (hit && hit.getScene() === scene) return hit;
-  const plain = ['glass', 'gilt', 'flame', 'marble', 'lamp'].includes(slot), m = new PBRMaterial(`arch_${slot}`, scene, !plain); if (!plain) m.weather = new Weathered(m, slot);
+  const plain = ['glass', 'gilt', 'flame', 'marble', 'lamp'].includes(slot), holed = !plain || slot === 'glass', m = new PBRMaterial(`arch_${key}`, scene, holed); if (holed) m.weather = new Weathered(m, slot, kind);
   m.metallic = 0; m.roughness = 0.9; m.environmentIntensity = 0.55; m.specularIntensity = 0.7;
   if (slot === 'glass') { m.albedoColor = new Color3(0.012, 0.016, 0.02); m.roughness = 0.14; m.emissiveColor = new Color3(0, 0, 0); m.environmentIntensity = 0.9; }
   else if (slot === 'iron') { m.albedoColor = new Color3(0.085, 0.078, 0.072); m.metallic = 0.35; m.roughness = 0.6; }
@@ -140,15 +167,15 @@ export class Kit {
     const P = (o, i, j) => [0, 1, 2].map((k) => o[k] + S[k] * h * i + T[k] * h * j);
     for (const [i0, j0, i1, j1, n] of [[-1, 1, 1, 1, T], [-1, -1, 1, -1, T.map((v) => -v)], [1, -1, 1, 1, S], [-1, -1, -1, 1, S.map((v) => -v)]]) this.poly(slot, [P(a, i0, j0), P(a, i1, j1), P(b, i1, j1), P(b, i0, j0)], n, tint);
   }
-  build(scene, parent, name) { return finish(this.buildSteps(scene, parent, name)); }
-  * buildSteps(scene, parent, name) {
+  build(scene, parent, name, kind = '') { return finish(this.buildSteps(scene, parent, name, kind)); }
+  * buildSteps(scene, parent, name, kind = '') {
     const out = [];
     for (const [slot, g] of this.parts) {
       if (!g.i.length) continue;
       const m = new Mesh(`${name}_${slot}`, scene), vd = new VertexData();
       vd.positions = new Float32Array(g.p); vd.normals = new Float32Array(g.n); vd.uvs = new Float32Array(g.uv); vd.colors = new Float32Array(g.c); vd.indices = new Uint32Array(g.i);
       vd.applyToMesh(m);
-      m.material = surfaceMaterial(scene, slot); m.useVertexColors = true; m.hasVertexAlpha = false;
+      m.material = surfaceMaterial(scene, slot, kind); m.useVertexColors = true; m.hasVertexAlpha = false;
       m.parent = parent; m.isPickable = false; m.receiveShadows = true; m.metadata = { noMerge: true }; m.gaArch = true;
       out.push(m); yield;
     }

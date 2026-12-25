@@ -20,6 +20,8 @@ import { Hunt, compassPoint, degrees } from '../sim/hunt.js';
 import { GAME, inSights, shotChance, Jaguar } from '../sim/wilds.js';
 import { RuinTraps, ROOMS } from '../sim/ruins.js';
 import { advance, finish } from '../core/steps.js';
+import { Ruins } from '../render/ruins.js';
+import { armHoles } from '../render/architecture.js';
 import { buildPortVisuals, distantIslandSteps, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, prewarmCharacters } from '../render/character.js';
@@ -180,7 +182,7 @@ export class Game {
     hangLamps(this.scene, this.renderer.quality);
     this.ocean = new FFTOcean(this.scene, { quality: this.renderer.quality });
     this.sky = new SkySystem(this.scene, { renderer: this.renderer });
-    this.naval = new NavalEffects(this.scene);
+    this.naval = new NavalEffects(this.scene); this.fires = [];
     if (this.renderer.hdr) this.godRays = createGodRays(this.scene, this.camera, this.renderer.engine);
     this.depths = new Underwater(this.scene, { ocean: this.ocean, sky: this.sky, rays: this.godRays });
     // Quaternius CC0 library: rigged outfits, Universal Animation clips and the
@@ -1223,7 +1225,7 @@ export class Game {
       this.naval.wounds(this.playerVisual, w.ship.hull / Math.max(1, w.ship.hullMax), dt); this.playerVisual?.setSailDamage?.(w.ship.sails ?? 1); this.playerVisual?.setDismasted?.(w.ship.mastDown);
       for (const e of w.entities) { const v = this.aiVisuals.get(e.id); if (!v || !e.hullMax) continue; this.naval.wounds(v, e.burning > 0 ? Math.min(0.22, e.hull / e.hullMax) : e.hull / e.hullMax, dt); v.setSailDamage?.(e.sails ?? 1); v.setDismasted?.(e.mastDown); }
     }
-    if (this.mode === 'battle') this.guns?.fly(dt); this.breakSeas(dt); this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, sky: this.sky?.state?.sunColor ? this.sky.state : null });
+    if (this.mode === 'battle') this.guns?.fly(dt); this.breakSeas(dt); this.showRuins(); this.tendFires(dt); this.naval.update(dt, { windDir: w.weather.windDir, windSpeed: w.weather.windSpeed, sky: this.sky?.state?.sunColor ? this.sky.state : null });
   }
 
   onEnemyDefeated(enemy, boarded) {
@@ -2971,7 +2973,7 @@ export class Game {
     const port = w.ports[portId];
     if (!port) return;
     if (!this.landStartedFromPort) { /* noop */ }
-    this.landPortId = portId;
+    this.landPortId = portId; armHoles(true);
     this.mode = 'land';
     this.ui.hideScreen();
     this.ui.clearModeHud();
@@ -2996,7 +2998,7 @@ export class Game {
       if (!p || p.z > 22) continue; const q = near(p.x, p.z); if (posts.every((o) => Math.hypot(o.x - q.x, o.z - q.z) > 13)) posts.push(q);
     }
     this.landBattle = new LandBattle({
-      world: w, port, difficulty: w.difficulty === 'hard' ? 1.3 : 1, rng: w.rng.next.bind(w.rng), nav, obstacles: layout.obstacles, clutter: layout.clutter, keep: near(fort.x, fort.z),
+      world: w, port, difficulty: w.difficulty === 'hard' ? 1.3 : 1, rng: w.rng.next.bind(w.rng), nav, obstacles: layout.obstacles, clutter: layout.clutter, buildings: layout.buildings, keep: near(fort.x, fort.z),
       spawns: { player: [[-9, 47], [9, 47], [-14, 54], [14, 54]].map(([x, z]) => near(x, z)), enemy: posts.length ? posts : [{ x: 0, z: -10 }] },
     });
     for (const sq of this.landBattle.playerSquads) { sq.follow = true; sq.order = { type: 'follow' }; }
@@ -3048,6 +3050,7 @@ export class Game {
       if (ev.type === 'bombard') for (let i = 0; i < 9; i++) this.naval.later.push({ at: this.naval.t + 1.4 + i * 0.12, run: () => { const p = { x: ev.at.x + (Math.random() - 0.5) * (ev.onFort ? 16 : 13), z: ev.at.z - (ev.onFort ? 4 : 0) + (Math.random() - 0.5) * 13 }; this.naval.blast(at(p, ev.onFort ? 1 + Math.random() * 5 : 0.3)); this.audio.sfx('cannon', { pos: at(p) }); this.naval.shake = Math.min(1, this.naval.shake + 0.22); } });
       if (ev.type === 'gun') co?.gunFired(ev.squad, at(ev.at, ev.wall ? 3 : 0.6), ev);
       if (ev.type === 'shells' && ev.hit) this.ui.toast(`The salvo comes down. ${ev.hit} ${ev.hit > 1 ? 'men' : 'man'} hit.`, 'info', 2500);
+      if (ev.type === 'house') this.houseHit(ev, at, battle);
       if (ev.type === 'flank' && ev.squad.side === 'player' && !((this._flankT || 0) > battle.time)) { this._flankT = battle.time + 14; this.ui.toast(`${ev.squad.name} have them in flank!`, 'good', 2500); }
       if (ev.type === 'flank' && ev.squad.side === 'enemy' && !((this._flankT2 || 0) > battle.time)) { this._flankT2 = battle.time + 14; this.ui.toast(`${ev.target.name} are taken in flank!`, 'bad', 2500); }
       if (ev.type === 'rout') { this.audio.sfx('bell'); this.ui.toast(ev.squad.side === 'enemy' ? `${ev.squad.name} breaks and runs!` : `${ev.squad.name} has broken.`, ev.squad.side === 'enemy' ? 'gold' : 'bad', 3500); }
@@ -3078,6 +3081,27 @@ export class Game {
     }
   }
 
+  /** A ball through somebody's front room. The hole opens as the smoke goes up. */
+  houseHit({ scar, fire }, at, battle) {
+    this.naval.later.push({ at: this.naval.t + 0.5 + Math.random() * 0.8, run: () => {
+      const p = at(scar, 0); p.y = 2.2 + scar.y; this.showRuins(true); this.renderer.wake?.();
+      this.naval.blast(p); this.naval.crash(p); this.audio.sfx('crash', { pos: p }); this.naval.shake = Math.min(1, this.naval.shake + 0.3);
+      if (fire && this.fires.length < 4) this.fires.push({ at: p, left: 40 + Math.random() * 40 });
+      if (battle.houses && !battle._told) { battle._told = true; this.ui.toast('That one went into a house. The town will be poorer for every wall you knock in, and it will not forget.', 'bad', 5000); }
+    } });
+  }
+  /** Keep the wounds of whichever town is nearest on show, ashore or from the water. */
+  showRuins(now = false) {
+    if (!now && (this._ruinT = (this._ruinT || 0) - 1) > 0) return; this._ruinT = 45;
+    const at = this.portVisual ? this.portVisual.root.position : this.world.playerPos; let best = null, bd = 1300;
+    for (const p of Object.values(this.world.ports)) { if (!p.scars?.length) continue; const q = portPosition(p), d = Math.hypot(q.x - at.x, q.z - at.z); if (d < bd) { bd = d; best = p; } }
+    (this.ruins ||= new Ruins(this.scene)).show(best, best ? portPosition(best) : null);
+  }
+  tendFires(dt) {
+    for (const f of this.fires) { f.left -= dt; if (Math.random() < dt * 14 * Math.min(1, f.left / 15)) this.naval._put(this.naval.flame, 1, f.at, new Vector3(0, 1.6, 0), 0.6, 0.7); if (Math.random() < dt * 1.6) this.naval._put(this.naval.soot, 1, f.at, new Vector3(0, 2.4, 0), 0.5, 0.6); }
+    this.fires = this.fires.filter((f) => f.left > 0);
+  }
+
   pointerGround() {
     const e = this.scene.getEngine(), mid = this.input.pointerLocked;
     const ray = this.scene.createPickingRay(mid ? e.getRenderWidth() / 2 : this.scene.pointerX, mid ? e.getRenderHeight() / 2 : this.scene.pointerY, Matrix.Identity(), this.camera);
@@ -3090,7 +3114,7 @@ export class Game {
 
   finishLandBattle() {
     const battle = this.landBattle;
-    this._landEnded = false;
+    this._landEnded = false; armHoles(false);
     this.mode = 'sail';
     this.ui.clearModeHud();
     this.audio.setMode('sail', 0.4);
