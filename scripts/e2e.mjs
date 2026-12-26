@@ -567,7 +567,7 @@ try {
       wildlife: G.game.wildlife?.info?.() || null,
     };
   });
-  check('gauntlet assets loaded (outfits, clips, models)', gauntletStart.assets.loaded && gauntletStart.assets.outfits >= 4 && gauntletStart.assets.clips >= 80 && gauntletStart.assets.models >= 30, JSON.stringify(gauntletStart.assets));
+  check('gauntlet assets loaded (outfits, clips, models)', gauntletStart.assets.loaded && (gauntletStart.assets.people || gauntletStart.assets.outfits >= 4) && gauntletStart.assets.clips >= 80 && gauntletStart.assets.models >= 30, JSON.stringify(gauntletStart.assets));
   check('hero ship with rigged crew + open-sea wildlife', gauntletStart.ship.sails >= 6 && gauntletStart.ship.crewRigged >= 3 && gauntletStart.ship.children >= 15 && gauntletStart.ship.pennants >= 2 && gauntletStart.wildlife?.entries?.includes('dolphin') && gauntletStart.wildlife?.entries?.includes('shark'), JSON.stringify(gauntletStart.ship));
 
   await page.evaluate(async () => {

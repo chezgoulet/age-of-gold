@@ -32,7 +32,7 @@ import { Mainland } from '../render/mainland.js';
 import { behindHills } from '../render/horizon.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
-import { loadPeople, personFor, hashSeed, kinOf, wardrobeDye, dyeColor } from '../render/people.js';
+import { loadPeople, peopleReady, personFor, hashSeed, kinOf, wardrobeDye, dyeColor } from '../render/people.js';
 import { ShipHands } from '../render/shipcrew.js';
 import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
@@ -42,7 +42,7 @@ import { Converse, hostShot } from './converse.js';
 import { loadShips, shipsReady, prewarmHulls } from '../render/shipsPhoto.js';
 import { setFoliageWind, subject } from '../render/foliage.js';
 import { forestDensity } from '../render/terrain.js';
-import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.js';
+import { loadQuaterniusAssets, loadSpareOutfits, assetStats, getAssetLib } from '../render/assets.js';
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
 import { townProfile, townMoodLine } from '../sim/towns.js';
 import { createTownGI, createGodRays } from '../render/gi.js';
@@ -237,21 +237,22 @@ export class Game {
       if (txt && label) txt.textContent = label;
     };
     try {
-      this.assets = await loadQuaterniusAssets(this.scene, { onProgress: (pct, label) => progress(pct * 0.3, label) }); // a third of the cargo; the rest is below
+      this.assets = await loadQuaterniusAssets(this.scene, { onProgress: (pct, label) => progress(pct * 0.2, label) }); // a fifth of the cargo; the rest is below
     } catch (err) {
       console.warn('[assets] Quaternius library failed, using procedural fallback:', err?.message || err);
       this.assets = null;
     }
     // Photoscanned ground and rocks; the world still works without them.
-    let stowed = 0.3; progress(stowed, 'Raising the Caribbean…'); const stow = (share, job) => job.finally(() => { stowed += share; progress(stowed); }); // shares by weight of files
+    let stowed = 0.2; progress(stowed, 'Raising the Caribbean…'); const stow = (share, job) => job.finally(() => { stowed += share; progress(stowed); }); // shares by weight of files
     const scans = await Promise.allSettled([
-      stow(0.05, loadTerrainTextures(this.scene, { size: this.renderer.quality === 'low' ? 512 : 1024 })),
+      stow(0.06, loadTerrainTextures(this.scene, { size: this.renderer.quality === 'low' ? 512 : 1024 })),
       stow(0.01, loadRocks(this.scene)),
-      stow(0.16, loadShips(this.scene)),
+      stow(0.19, loadShips(this.scene)),
       stow(0.02, loadProps(this.scene)),
-      stow(0.36, loadPeople(this.scene)),
-      stow(0.1, loadAnimals(this.scene)),
+      stow(0.41, loadPeople(this.scene)),
+      stow(0.11, loadAnimals(this.scene)),
     ]);
+    if (!peopleReady()) await loadSpareOutfits(this.scene);
     for (const r of scans) if (r.status === 'rejected') console.warn('[world] scanned asset unavailable:', r.reason?.message || r.reason);
     try {
       this.fpRig = createFirstPersonArms(this.scene, this.camera);
@@ -4503,7 +4504,7 @@ export class Game {
       async resetFrameStats() { game.resetFrameStats(); return true; },
       async enterTimings() { return { ...(game.enterTimings || {}), boardingMs: game.boardingMs }; },
       async giInfo() { return { probe: !!game.portGI?.probe, materials: game.portGI?.materials || 0, godRays: !!game.godRays, engine: game.renderer.engine.name }; },
-      async assetInfo() { return { ...assetStats(), outfitClips: getAssetLib().outfits.size ? [...getAssetLib().clipMeta.keys()].length : 0 }; },
+      async assetInfo() { return { ...assetStats(), people: peopleReady(), outfitClips: [...getAssetLib().clipMeta.keys()].length }; },
       async oceanInfo() {
         const o = game.ocean;
         return {

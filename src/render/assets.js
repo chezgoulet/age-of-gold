@@ -109,6 +109,11 @@ export function assetStats() {
   };
 }
 
+/** The older figures, 25 MB of them: wanted only when the townsfolk of people.js could not be had. */
+export async function loadSpareOutfits(scene) {
+  await Promise.all(ALL_OUTFITS.map((o) => loadOutfit(scene, o).catch((err) => { lib.failures.push(`${o}: ${err.message}`); }))); lib.stats.outfitCount = lib.outfits.size;
+}
+
 export async function loadQuaterniusAssets(scene, { onProgress = null } = {}) {
   if (lib.loaded && lib.scene === scene) return lib;
   if (lib.loadingPromise && lib.scene === scene) return lib.loadingPromise;
@@ -120,15 +125,12 @@ export async function loadQuaterniusAssets(scene, { onProgress = null } = {}) {
     for (const a of ANIMS) {
       jobs.push(loadAnimLibrary(scene, a).catch((err) => { lib.failures.push(`${a}: ${err.message}`); }));
     }
-    for (const o of ALL_OUTFITS) {
-      jobs.push(loadOutfit(scene, o).catch((err) => { lib.failures.push(`${o}: ${err.message}`); }));
-    }
     for (const h of HAIR_ASSETS) {
       jobs.push(loadHair(scene, h).catch((err) => { lib.failures.push(`${h.key}: ${err.message}`); }));
     }
     jobs.push(loadFpArm(scene).catch((err) => { lib.failures.push(`fp_arm: ${err.message}`); }));
     let done = 0;
-    const total = ANIMS.length + ALL_OUTFITS.length + HAIR_ASSETS.length + 1;
+    const total = ANIMS.length + HAIR_ASSETS.length + 1;
     await Promise.all(jobs.map((p) => p.then(() => { done++; report(0.15 + 0.55 * (done / total), 'Rigging characters…'); })));
     try { makeStances(scene, lib.clips, lib.clipMeta); } catch (err) { lib.failures.push(`stances: ${err.message}`); }
     // Environment models load in parallel; a single missing prop should never stop the game.
@@ -138,11 +140,10 @@ export async function loadQuaterniusAssets(scene, { onProgress = null } = {}) {
       lib.failures.push(`${key}: ${err.message}`);
     }).finally(() => { mdone++; report(0.7 + 0.3 * (mdone / keys.length), 'Planting islands…'); })));
     dedupeModelMaterials();
-    lib.stats.outfitCount = lib.outfits.size;
     lib.stats.hairCount = lib.hair.size;
     lib.stats.clipCount = lib.clips.size;
     lib.stats.modelCount = lib.models.size;
-    lib.loaded = lib.outfits.size > 0 || lib.models.size > 0;
+    lib.loaded = lib.models.size > 0;
     report(1, 'Ready');
     return lib;
   })();
