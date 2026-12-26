@@ -305,7 +305,8 @@ export class Game {
           this.ui.toast(`A sea monster ate the simulation: ${err.message}`, 'bad', 9000);
         }
       }
-      this.renderer.render();
+      // One frame that cannot be drawn must not be the last: Babylon stops the loop for good if this throws.
+      try { this.renderer.render(); } catch (err) { this._lostFrames = (this._lostFrames || 0) + 1; if (this._lostFrames <= 5) console.error('[game draw]', err?.stack || err); }
     });
     this.scene.onBeforeRenderObservable.add(() => {
       if (this.settings.data.showFps) document.title = `Golden Age — ${Math.round(this._fps)} fps`;
