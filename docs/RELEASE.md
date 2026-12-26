@@ -27,7 +27,7 @@ keys, not by a test alone. What is not ticked is not known.
 
 ## Does it run?
 
-- [x] Tests and production build
+- [x] Tests (960) and production build; the three browser suites (67, 25 and 31 checks) and the release check on the final `dist`, 26 December 2026
 - [ ] 60 fps at 1080p high on an RX 590, everywhere. Measured alone on the merged build, by day, turning, at dusk: Port Royale 60, 59, 60; Havana 60, 59, 60; St. Kitts 57, 59, 56; Caracas 49, 56, 51; open sea 60
 - [x] WebGL2 in rain and storm, by day and night, beside WebGPU
 - [x] From a sub-path with no outside network; old saves of versions 4 to 6 open

@@ -14,7 +14,7 @@ const b = await chromium.launch({ executablePath: process.env.CHROME || `${proce
 async function open(name, { hide = [], mbit = 0 } = {}) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } }), p = await ctx.newPage(), errors = [], abroad = new Set();
   await ctx.route((u) => u.hostname !== '127.0.0.1' && /^http/.test(u.protocol), (r) => { abroad.add(r.request().url()); return r.abort(); });
-  p.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && !/swiftshader|GPU stall|Skeleton node is not a common root|not found, you may have missed an import/i.test(m.text()))) errors.push(`${m.type()}: ${m.text().slice(0, 260)}`); }); p.on('pageerror', (e) => errors.push(`page: ${String(e).slice(0, 260)}`));
+  p.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && !/swiftshader|GPU stall|GL Driver Message \(OpenGL, Performance|Skeleton node is not a common root|not found, you may have missed an import/i.test(m.text()))) errors.push(`${m.type()}: ${m.text().slice(0, 260)}`); }); p.on('pageerror', (e) => errors.push(`page: ${String(e).slice(0, 260)}`));
   if (hide.includes('gpu')) await p.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true }));
   if (hide.includes('gl')) await p.addInitScript(() => { const was = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : was.call(this, k, ...a); }; });
   if (hide.includes('store')) await p.addInitScript(() => { for (const k of ['localStorage', 'indexedDB']) Object.defineProperty(window, k, { configurable: true, get() { throw new DOMException('forbidden', 'SecurityError'); } }); });
