@@ -84,6 +84,7 @@ export class Mainland {
       if (b) { let bits = 0; for (let n = 0; n < BLOCK * BLOCK; n++) { const u = I * BLOCK + n % BLOCK, v = J * BLOCK + (n / BLOCK | 0); if (this.tiles.has(`${u}:${v}`) || Math.hypot((u + 0.5) * TILE - x, (v + 0.5) * TILE - z) < 1000) bits |= 1 << n; } b.show(bits); }
     }
     for (const [key, b] of this.blocks) if (!near.has(key)) { b.dispose(); this.blocks.delete(key); }
+    for (const t of this.tiles.values()) t.flora?.farOff?.(Math.hypot(t.root.position.x - x, t.root.position.z - z));
     for (const t of this.tiles.values()) { // a few palms on a shore a mile off are nobody's business
       t.stray ||= t.root.getChildMeshes().filter((q) => q.name.startsWith('flora_') && q.thinInstanceCount < 14); if (!t.stray.length) continue;
       const c = t.root.absolutePosition, on = Math.hypot(c.x - x, c.z - z) < 1400; if (t.strayOn !== on) { t.strayOn = on; for (const q of t.stray) q.setEnabled(on); }

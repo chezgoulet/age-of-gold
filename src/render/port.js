@@ -468,7 +468,7 @@ export function* distantIslandSteps(scene, port) {
   return {
     root, layout, flora,
     // Houses are a pixel or two beyond this; the painted ground carries the town.
-    setDistance(d) { const near = d < 1700; if (town.isEnabled(false) !== near) town.setEnabled(near); if (stacks.isEnabled(false) !== d < 1300) stacks.setEnabled(d < 1300); if (near) shore.update(scene.getEngine().getDeltaTime() / 1000); },
+    setDistance(d) { flora.farOff?.(d); const near = d < 1700; if (town.isEnabled(false) !== near) town.setEnabled(near); if (stacks.isEnabled(false) !== d < 1300) stacks.setEnabled(d < 1300); if (near) shore.update(scene.getEngine().getDeltaTime() / 1000); },
     position: port,
     /** The state of the fort's walls, for those who pass by sea. */
     breachFort(level) { for (const f of arch?.forts || []) if (f.breach !== level) for (const m of f.set(level)) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); } },

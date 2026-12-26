@@ -237,10 +237,10 @@ function broadleaf(kind, lod) {
     tube(g, [V(0.05, y, 0), V(c * R * 0.55, y * 0.86, z * R * 0.55), V(c * R * 0.9, y * 0.2, z * R * 0.9), V(c * R, -1.6, z * R)], [0.05, 0.042, 0.036, 0.03], lod ? 3 : 5, ATLAS.bark, () => 0, 0.72);
   }
   if (K.bark) for (let k = barkFrom; k < g.c.length; k += 4) for (let q = 0; q < 3; q++) g.c[k + q] *= K.bark[q];
-  const leavesFrom = g.c.length;
+  const leavesFrom = g.c.length; // (a crown a quarter of a mile off hides its boughs)
   // Crowns are clumps of leaf cards around the branch ends, not one smooth ball.
   // Far off, many small clumps lit as one crown: a few big ones each shaded round look like balloons.
-  const lobes = lod ? 7 : 8, per = lod ? 4 : Math.round(K.n / 8);
+  const lobes = lod > 1 ? 5 : lod ? 7 : 8, per = lod > 1 ? 2 : lod ? 4 : Math.round(K.n / 8); // the last is for a hillside: ten great leaves and a stick
   for (let l = 0; l < lobes; l++) {
     const la = l * 2.39996, lr = l === 0 ? 0 : (0.42 + 0.3 * ((l * 0.37) % 1)) * (lod ? 0.82 : 1), ly = l === 0 ? 0.55 : ((l * 0.61) % 1) - 0.42;
     const L = C.add(V(Math.cos(la) * K.crown[0] * lr, ly * K.crown[1], Math.sin(la) * K.crown[2] * lr));
@@ -249,7 +249,7 @@ function broadleaf(kind, lod) {
       const yy = 1 - ((i + 0.5) / per) * 1.7, rr = Math.sqrt(Math.max(0, 1 - yy * yy)), a = i * 2.39996 + l, d = r.float(0.35, lod ? 0.75 : 0.95);
       const dir = V(Math.cos(a) * rr, yy * 0.7, Math.sin(a) * rr), c = L.add(dir.scale(lobeR * d));
       const nr = V(r.float(-1, 1), r.float(-0.15, 1), r.float(-1, 1)).add(dir.scale(0.7));
-      const size = (lod ? 3.3 : 3.0) * r.float(0.8, 1.25) * (K.crown[0] / 4.8);
+      const size = (lod > 1 ? 4.7 : lod ? 3.3 : 3.0) * r.float(0.8, 1.25) * (K.crown[0] / 4.8);
       const q = card(g, c, size, nr, V(r.float(-0.6, 0.6), 1, r.float(-0.6, 0.6)), ATLAS[K.uv[i % 3]], 1, sw(c), 0.09, r.next() < 0.5);
       const id = q.map((k) => {
         const out = k.p.subtract(L).scale((lod ? 0.4 : 1) / lobeR).add(k.p.subtract(C).scale((lod ? 1 : 0.7) / K.crown[0])).add(V(0, lod ? 0.6 : 0.45, 0)).normalize();
@@ -441,15 +441,15 @@ const SPECIES = {
   flower2: { lod: [() => flower(2, 0), () => flower(2, 1)], swap: 14, far: 58 },
   palm0: { lod: [() => palm(1, 0), () => palm(1, 1)], swap: 48, far: 1e9, shadow: true },
   palm1: { lod: [() => palm(2, 0), () => palm(2, 1)], swap: 48, far: 1e9, shadow: true },
-  tree0: { lod: [() => broadleaf(0, 0), () => broadleaf(0, 1)], swap: 44, far: 1e9, shadow: true },
-  tree1: { lod: [() => broadleaf(1, 0), () => broadleaf(1, 1)], swap: 48, far: 1e9, shadow: true },
-  tree2: { lod: [() => broadleaf(2, 0), () => broadleaf(2, 1)], swap: 44, far: 1e9, shadow: true },
-  tree3: { lod: [() => broadleaf(3, 0), () => broadleaf(3, 1)], swap: 52, far: 1e9, shadow: true },
-  tree4: { lod: [() => broadleaf(4, 0), () => broadleaf(4, 1)], swap: 44, far: 1e9, shadow: true },
-  tree5: { lod: [() => broadleaf(5, 0), () => broadleaf(5, 1)], swap: 44, far: 1e9, shadow: true },
-  divi: { lod: [() => broadleaf(6, 0), () => broadleaf(6, 1)], swap: 40, far: 1e9, shadow: true },
-  pine: { lod: [() => broadleaf(7, 0), () => broadleaf(7, 1)], swap: 48, far: 1e9, shadow: true },
-  mangrove: { lod: [() => broadleaf(8, 0), () => broadleaf(8, 1)], swap: 40, far: 1e9, shadow: true },
+  tree0: { lod: [() => broadleaf(0, 0), () => broadleaf(0, 1), () => broadleaf(0, 2)], swap: 44, far: 1e9, shadow: true },
+  tree1: { lod: [() => broadleaf(1, 0), () => broadleaf(1, 1), () => broadleaf(1, 2)], swap: 48, far: 1e9, shadow: true },
+  tree2: { lod: [() => broadleaf(2, 0), () => broadleaf(2, 1), () => broadleaf(2, 2)], swap: 44, far: 1e9, shadow: true },
+  tree3: { lod: [() => broadleaf(3, 0), () => broadleaf(3, 1), () => broadleaf(3, 2)], swap: 52, far: 1e9, shadow: true },
+  tree4: { lod: [() => broadleaf(4, 0), () => broadleaf(4, 1), () => broadleaf(4, 2)], swap: 44, far: 1e9, shadow: true },
+  tree5: { lod: [() => broadleaf(5, 0), () => broadleaf(5, 1), () => broadleaf(5, 2)], swap: 44, far: 1e9, shadow: true },
+  divi: { lod: [() => broadleaf(6, 0), () => broadleaf(6, 1), () => broadleaf(6, 2)], swap: 40, far: 1e9, shadow: true },
+  pine: { lod: [() => broadleaf(7, 0), () => broadleaf(7, 1), () => broadleaf(7, 2)], swap: 48, far: 1e9, shadow: true },
+  mangrove: { lod: [() => broadleaf(8, 0), () => broadleaf(8, 1), () => broadleaf(8, 2)], swap: 40, far: 1e9, shadow: true },
   cactus: { lod: [() => cactus(0), () => cactus(1)], swap: 36, far: 1e9, shadow: true },
   cane: { lod: [() => cane(0), () => cane(1)], swap: 24, far: 320 },
   banana: { lod: [() => banana(0), () => banana(1)], swap: 26, far: 170, shadow: true },
@@ -642,13 +642,24 @@ class Bed {
   /** Fills the bed again from its cells. */
   plant(o) {
     this.dirty = false; let n = 0; for (const c of this.cells) if (c.slot === this.slot) n += c.n; if (!n) { if (this.mesh?.isEnabled(false)) this.mesh.setEnabled(false); return; }
-    this._room(n); let k = 0; const b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
-    for (const c of this.cells) if (c.slot === this.slot) {
+    this._room(n); let k = 0; const b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9], own = this.cells.filter((c) => c.slot === this.slot).sort((p, q) => p.d - q.d); // nearest first, so what it hides is never coloured in
+    for (const c of own) {
       this.mat.set(c.mat, k * 16); this.col.set(c.col, k * 4); k += c.n;
       b[0] = Math.min(b[0], c.x - c.r); b[1] = Math.max(b[1], c.x + c.r); b[2] = Math.min(b[2], c.y0); b[3] = Math.max(b[3], c.y1); b[4] = Math.min(b[4], c.z - c.r); b[5] = Math.max(b[5], c.z + c.r);
     }
     const m = this.mesh; m.gaSpan.set([b[0] + o.x, b[1] + o.x, b[2] + o.y, b[3] + o.y + 14, b[4] + o.z, b[5] + o.z]);
     m.thinInstanceCount = n; m.thinInstanceBufferUpdated('matrix'); m.thinInstanceBufferUpdated('color'); if (!m.isEnabled(false)) m.setEnabled(true);
+  }
+}
+
+const TINY = /^(cactus|scrub|shrub|cane|fern|banana|sapling|aroid)/; // a pixel or two across the water, and thousands of them
+/** Woods that are only ever looked at from a way off. `farOff` thins them to what can be made out at that distance. */
+class Farwood {
+  constructor(scene, sp, list, root) { Object.assign(this, { scene, sp, list, root, big: SPECIES[sp].lod.length > 2, now: 1 }); this.level = { 1: instanced(scene, sp, Math.min(1, SPECIES[sp].lod.length - 1), list, root) }; }
+  farOff(d) {
+    const was = this.now, gone = TINY.test(this.sp) && d > 800 + (was === 0 ? -60 : 0), next = gone ? 0 : this.big && d > 750 + (was === 2 ? -60 : 0) ? 2 : 1; if (next === was) return; this.now = next;
+    if (next === 2 && !this.level[2]) { this.level[2] = instanced(this.scene, this.sp, 2, this.list, this.root); this.level[2].computeWorldMatrix(true); this.level[2].freezeWorldMatrix(); }
+    for (const k in this.level) this.level[k].setEnabled(+k === next);
   }
 }
 
@@ -664,8 +675,8 @@ export function* foliageSteps(scene, plan, parent, { distant = false } = {}) {
     const c = chunks.get(key); c.list.push(p); c.x += p.x; c.z += p.z;
   }
   if (distant) {
-    const still = []; for (const c of chunks.values()) { yield; still.push(instanced(scene, c.sp, SPECIES[c.sp].lod.length - 1, c.list, root)); }
-    return { root, count: plan.length, chunks: still.length, shadowCasters: () => [], update: () => false, freeze() { for (const m of still) m.freezeWorldMatrix(); }, dispose() { root.dispose(false, false); } };
+    const still = []; for (const c of chunks.values()) { yield; still.push(new Farwood(scene, c.sp, c.list, root)); }
+    return { root, count: plan.length, chunks: still.length, shadowCasters: () => [], update: () => false, farOff(d) { for (const w of still) w.farOff(d); }, freeze() { for (const w of still) for (const k in w.level) w.level[k].freezeWorldMatrix(); }, dispose() { root.dispose(false, false); } };
   }
   const kinds = new Map();
   for (const c of chunks.values()) {
@@ -674,7 +685,7 @@ export function* foliageSteps(scene, plan, parent, { distant = false } = {}) {
     kinds.get(c.sp).cells.push({ x: c.x / n, z: c.z / n, y0, y1, r: c.k * 0.62, n, ...stand(c.list), on: -1, seen: false, slot: -1 });
   }
   // Full detail; simple; and for whatever throws a shadow, simple and too far off for it to matter, so the shadow map is spared the far woods.
-  for (const [sp, k] of kinds) k.beds = [0, 1, 1].slice(0, k.S.shadow ? 3 : 2).map((l, i) => Object.assign(new Bed(scene, sp, Math.min(l, k.S.lod.length - 1), root, k.cells), { slot: i }));
+  for (const [sp, k] of kinds) k.beds = [0, 1, 1, 2].slice(0, k.S.shadow ? (k.S.lod.length > 2 ? 4 : 3) : 2).map((l, i) => Object.assign(new Bed(scene, sp, Math.min(l, k.S.lod.length - 1), root, k.cells), { slot: i }));
   const planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0)), was = { x: 1e9, z: 1e9, range: 0, m: new Float32Array(16) };
   return {
     root, count: plan.length, chunks: chunks.size, get beds() { return [...kinds.values()].flatMap((k) => k.beds); },
@@ -692,7 +703,7 @@ export function* foliageSteps(scene, plan, parent, { distant = false } = {}) {
           if (c.on >= 0) { // in view, with room to turn one's head: more of it the farther off
             const near = !!S.shadow && c.d < SHADE * range; let room = 1e9; const x = o.x + c.x, y = o.y + (c.y0 + c.y1) / 2 + 4, z = o.z + c.z, r = c.r + (c.y1 - c.y0) / 2 + 6;
             if (!near) for (const p of planes) { const e = p.normal.x * x + p.normal.y * y + p.normal.z * z + p.d; if (e + r < room) room = e + r; }
-            c.seen = near || room > (c.seen ? -(16 + c.d * 0.3) : -(5 + c.d * 0.16)); if (c.seen) slot = c.on === 0 ? 0 : S.shadow && !near ? 2 : 1;
+            c.seen = near || room > (c.seen ? -(16 + c.d * 0.3) : -(5 + c.d * 0.16)); if (c.seen) slot = c.on === 0 ? 0 : S.shadow && !near ? (S.lod.length > 2 && c.d > (230 - (c.slot === 3 ? 10 : 0)) * range ? 3 : 2) : 1;
           } else c.seen = false;
           if (slot !== c.slot) { if (c.slot >= 0) k.beds[c.slot].dirty = true; if (slot >= 0) k.beds[slot].dirty = true; c.slot = slot; }
         }
