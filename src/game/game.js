@@ -2,7 +2,7 @@
 // ship body and every gameplay mode (sailing, naval battle, boarding, deck duel,
 // port exploration, market/tavern/shipwright/governor, courtship dance, stealth,
 // land battle, treasure digging, lost cities, retirement and dynasty).
-import { repulsed, gaolbreak } from '../sim/deeds.js';
+import { repulsed, gaolbreak, remember } from '../sim/deeds.js';
 import { ride } from '../sim/buoyancy.js';
 import { rescued } from '../sim/chases.js';
 import { prisonerIn, describePrisoner, deliverPrisoner, papersIn, readPapers, villainNews } from '../sim/raids.js';
@@ -1419,11 +1419,11 @@ export class Game {
       this.body = new ShipBody({ x: there ? at.x : this.body.x, z: there ? at.z : this.body.z, heading: there ? at.heading || 0 : this.body.heading, classId: at.classId, ocean: this.ocean });
       this.ensurePlayerVisual(); this._shipLost = false; this.audio.setMode('tense', 0.3); return;
     }
-    face(this, 'wreck', () => this.towedIn(reason));
+    face(this, 'wreck', () => this.towedIn(reason, reason === 'battle' && foe?.name));
   }
-  towedIn(reason) {
+  towedIn(reason, by = '') {
     const w = this.world, port = towPort(w, this.body.x, this.body.z);
-    shipwreck(w, port);
+    shipwreck(w, port); if (port) remember(w, 'wreck', port.id, by || '');
     // Whoever did it has gone home to tell people, and is not waiting outside the harbour.
     if (port) { const at = portPosition(port); for (const e of w.entities) if (e.alive && !e.special && e.kind !== 'nemesis' && this.isEnemyEntity(e) && (Math.hypot(e.x - at.x, e.z - at.z) < 1600 || Math.hypot(e.x - this.body.x, e.z - this.body.z) < 1600)) { e.alive = false; this.aiVisuals.get(e.id)?.dispose?.(); this.aiVisuals.delete(e.id); } w.entities = w.entities.filter((e) => e.alive); this.combatTarget = null; }
     if (!port) { this._shipLost = false; return; }

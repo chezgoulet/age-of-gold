@@ -34,7 +34,7 @@ export function prospects(world, e, storm = 0) {
   const mine = might(e), others = world.entities.filter((o) => o !== e && !busy(o) && !o.special); let prey = null, best = 0, threat = null, worst = 0;
   for (const o of others) {
     const d = gap(e, o); if (d > CHASE.eyes) continue; const odds = mine / Math.max(0.5, might(o));
-    if (preysOn(world, e, o) && !o.struck && !((e.sated || 0) > 0)) { const s = 1.45 + Math.min(0.5, odds * 0.25) - d / CHASE.eyes * 0.5 - storm * 0.7 - (odds < 0.6 ? 1 : 0) + (e.ai?.foe === o.id ? 0.25 : 0); if (s > best) { best = s; prey = o; } }
+    if (preysOn(world, e, o) && !o.struck && !((e.rested || 0) > 0)) { const s = 1.45 + Math.min(0.5, odds * 0.25) - d / CHASE.eyes * 0.5 - storm * 0.7 - (odds < 0.6 ? 1 : 0) + (e.ai?.foe === o.id ? 0.25 : 0); if (s > best) { best = s; prey = o; } }
     if (preysOn(world, o, e) && (d < CHASE.fear || o.ai?.foe === e.id) && odds < 1.1) { const s = 1.5 + (1 - d / CHASE.eyes) + (o.ai?.foe === e.id ? 0.5 : 0) - (e.kind === 'navy' ? 0.5 : 0); if (s > worst) { worst = s; threat = o; } }
   }
   if (prey) out.push({ mode: 'chase', score: best, foe: prey.id });
@@ -98,14 +98,15 @@ function alongside(world, e, o, d, dt) {
   e.gold = (e.gold || 0) + Math.round((o.gold || 0) * 0.9); e.valuable = (e.valuable || 0) + Math.round((o.valuable || 0) * 0.6); o.gold = Math.round((o.gold || 0) * 0.1); o.valuable = Math.round((o.valuable || 0) * 0.1); o.cargo = {}; o.robbed = true;
   delete o.struck; o.ai.mode = 'trade'; o.ai.timer = 30; o.ai.foe = null; tell(world, 'plundered', e, o); done(e); return true;
 }
-function done(e) { e.sated = CHASE.rest; e.ai.foe = null; e.ai.mode = e.kind === 'navy' ? 'patrol' : 'raid'; }
+/** Finished with a chase, either end of it. `rested` counts down; `sated` in seafight.js is a clock time and concerns only the player. */
+export function done(e) { e.rested = CHASE.rest; e.ai.foe = null; e.ai.mode = e.kind === 'navy' ? 'patrol' : e.kind === 'merchant' || e.kind === 'smuggler' ? 'trade' : 'raid'; }
 function lost(world, e, o) { o.alive = false; o.sunk = true; for (const [id, n] of Object.entries(o.cargo || {})) missed(world, o, id, n); tell(world, 'sinks', e, o); done(e); e.gold = (e.gold || 0) + Math.round((o.gold || 0) * 0.3); }
 /** The town she was bound for goes short. */
 function missed(world, o, id, n) { const p = world.ports[o.goalPort], m = p?.market?.[id]; if (!TRADERS.has(o.kind) || !m) return; m.stock = Math.max(0, m.stock - Math.round(n * 0.6)); p.prosperity = Math.max(0, (p.prosperity ?? 0.5) - 0.004); }
 
 export function chaseTick(world, dt) {
   for (const e of world.entities) {
-    if (e.sated > 0) e.sated = Math.max(0, e.sated - dt);
+    if (e.rested > 0) e.rested = Math.max(0, e.rested - dt);
     if (e.struck && !world.entities.some((x) => x.id === e.struck && x.alive && x.ai?.foe === e.id)) { delete e.struck; if (e.ai) { e.ai.mode = 'trade'; e.ai.foe = null; } } // whoever took her has gone, or been driven off
   }
 }

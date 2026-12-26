@@ -232,7 +232,7 @@ export class AIDirector {
       if (best.mode === 'trade' || best.mode === 'patrol' || best.mode === 'raid') {
         const targetNation = best.mode === 'raid' ? this.enemyNation(e.nation) : e.nation;
         const p = this.pickPort(targetNation === 'Pirate' ? 'Pirate' : targetNation, e.x, e.z);
-        if (p) e.goalPort = p.id;
+        if (p && !(best.mode === 'trade' && w.ports[e.goalPort])) e.goalPort = p.id; // a trader who has shaken off trouble goes on to where the cargo is wanted
       }
     }
     e.ai.timer -= AI.thinkInterval;

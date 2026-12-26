@@ -21,7 +21,7 @@ describe('captains among themselves', () => {
   it('rob a ship that strikes, and her port goes short', () => {
     const w = sea(6), p = at(w, 'pirate', 'Pirate', 0, 0, 'brigantine'), m = at(w, 'merchant', 'Spain', 60, 0, 'fluyt'); m.cargo = { sugar: 30 }; m.hull = m.hullMax * 0.5; m.gold = 1000; p.gold = 0; m.goalPort = 'havana'; const seen = []; w.events.on('seaAffair', (a) => seen.push(a.what)); const had = w.ports.havana.market.sugar.stock;
     run(w, 400, () => seen.includes('plundered') || !m.alive); expect(seen[0]).toBe('opens');
-    if (m.alive) { expect(p.cargo.sugar).toBeGreaterThanOrEqual(30); expect(p.gold).toBe(900); expect(m.robbed).toBe(true); expect(p.sated).toBeGreaterThan(0); }
+    if (m.alive) { expect(p.cargo.sugar).toBeGreaterThanOrEqual(30); expect(p.gold).toBe(900); expect(m.robbed).toBe(true); expect(p.rested).toBeGreaterThan(0); }
     expect(w.ports.havana.market.sugar.stock).toBeLessThan(Math.max(1, had)); expect(seaNews(w, w.ports.havana).length).toBe(1); expect(World.deserialize(w.serialize()).flags.seaNews.length).toBe(1);
   });
   it('leave alone a ship the captain has business with', () => {

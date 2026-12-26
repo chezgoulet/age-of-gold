@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { World } from '../src/sim/world.js';
-import { repulsed, gaolbreak, deedsHeard } from '../src/sim/deeds.js';
+import { makeOff, sated } from '../src/sim/seafight.js';
+import { done } from '../src/sim/chases.js';
+import { repulsed, gaolbreak, deedsHeard, remember } from '../src/sim/deeds.js';
 import { declareWar } from '../src/sim/politics.js';
 import { claimTreasure } from '../src/sim/treasure.js';
 import { TREASURES } from '../src/sim/content.js';
@@ -36,6 +38,15 @@ describe('what the captain does is felt by the world', () => {
     const prize = (nation) => { const gold = w.player.gold, lines = shipTaken(w, { nation, kind: 'merchant', shipClass: 'sloop', x: at.x, z: at.z }); return [w.player.gold - gold, lines.join(' ')]; };
     const [gold, said] = prize('Spain'); expect(gold).toBeGreaterThan(0); expect(said).toMatch(/head money/); expect(port.treasury).toBeLessThan(1000);
     expect(prize('Netherlands')[1]).not.toMatch(/head money/); port.policy = 'levy'; expect(prize('Spain')[1]).not.toMatch(/Port Royale pays/);
+  });
+  it('a wreck is talked of, by the name of whoever did it', () => { const w = start(); remember(w, 'wreck', 'cartagena', 'La Venganza'); expect(talk(w, w.ports.cartagena)).toMatch(/La Venganza/); });
+  it('a trader who has got away goes on to the port she was bound for', () => {
+    const w = start(), at = portPosition(w.ports.port_royale); w.playerPos = { x: at.x + 9000, z: at.z }; const e = w.ai.spawnShip({ kind: 'merchant', nation: 'England', x: at.x + 600, z: at.z + 600 }); e.goalPort = 'barbados'; e.ai.mode = 'evade';
+    done(e); expect(e.ai.mode).toBe('trade'); e.ai.mode = 'evade'; w.ai.decide(e); expect([e.ai.mode, e.goalPort]).toEqual(['trade', 'barbados']);
+  });
+  it('a fight with the player and a chase between captains do not tire a ship for each other', () => {
+    const w = start(), e = w.ai.spawnShip({ kind: 'navy', nation: 'England', x: 100, z: 100 }); done(e); expect(sated(e, 0)).toBe(false); expect(e.rested).toBeGreaterThan(0);
+    const f = w.ai.spawnShip({ kind: 'navy', nation: 'England', x: 100, z: 100 }); makeOff(f, 50000); expect(sated(f, 50001)).toBe(true); expect(f.rested || 0).toBe(0);
   });
   it('deeds are kept in a save', () => { const w = start(); gaolbreak(w, 'cartagena', 'Tom'); const again = World.deserialize(JSON.parse(JSON.stringify(w.serialize()))); expect(again.flags.deeds.length).toBe(1); });
 });
