@@ -17,5 +17,5 @@ export default async (kit) => {
   await h.run(async () => { g.world.cityState.xibalba.discovered = true; const m = g.world; await window.__GAME__.startCity('xibalba'); }); await wait(3500); const pause = await h.press('Escape', 700); await h.settle(); log('Esc in a ruin', JSON.stringify(await state()));
   }
   // In a sea fight.
-  await h.run(async () => { await window.__GAME__.sailTo('port_royale'); g.body.x -= 700; g.body.z -= 900; g.world.playerPos = { x: g.body.x, z: g.body.z }; g.world.entities = []; g.world.ai.encounterCooldown = 0; await window.__GAME__.spawnEnemy('pirate'); }); await h.until(() => g.mode === 'battle', 60000); await wait(2500); log('fight?', JSON.stringify(await state())); await save('fight'); s = await back('fight'); log('fight goes on', JSON.stringify(await state())); await shot('fight_on');
+  await h.run(async () => { await window.__GAME__.sailTo('port_royale'); g.body.x -= 700; g.body.z -= 900; g.world.playerPos = { x: g.body.x, z: g.body.z }; g.world.entities = []; g.world.ai.encounterCooldown = 0; await window.__GAME__.spawnEnemy('pirate'); }); await h.until(() => g.mode === 'battle', 60000); await wait(2500); log('fight?', JSON.stringify(await state())); await save('fight'); await back('fight'); log('fight goes on', JSON.stringify(await state())); await shot('fight_on');
 };
