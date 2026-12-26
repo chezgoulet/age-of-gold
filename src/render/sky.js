@@ -304,7 +304,9 @@ export class SkySystem {
       // The afterglow: a low sun leaves the streets to the light of the whole sky.
       this.hemi.intensity = (0.16 + low * 0.42 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * (0.42 + w.storm * 0.22) + dusk * 0.26;
       this.hemi.diffuse = mixC3(mixC3(new Color3(0.60, 0.77, 1.0), new Color3(0.78, 0.66, 0.72), low), new Color3(0.25, 0.42, 0.95), night);
-      this.hemi.groundColor = mixC3(new Color3(0.40, 0.34, 0.25), new Color3(0.05, 0.08, 0.13), night);
+      // Sunlit ground lights whatever stands in the shade beside it, and the more so the higher the sun.
+      const thrown = Math.pow(day, 0.6) * (1 - night) * stormDim;
+      this.hemi.groundColor = mixC3(new Color3(0.40 + 1.75 * thrown, 0.34 + 1.55 * thrown, 0.25 + 1.24 * thrown), new Color3(0.05, 0.08, 0.13), night);
     }
     this.nightEyes(this.indoors ? 0 : night, w.storm);
     // Lightning.

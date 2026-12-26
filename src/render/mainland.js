@@ -88,13 +88,14 @@ export class Mainland {
       t.stray ||= t.root.getChildMeshes().filter((q) => q.name.startsWith('flora_') && q.thinInstanceCount < 14); if (!t.stray.length) continue;
       const c = t.root.absolutePosition, on = Math.hypot(c.x - x, c.z - z) < 1400; if (t.strayOn !== on) { t.strayOn = on; for (const q of t.stray) q.setEnabled(on); }
     }
-    want.sort((a, b) => a.d - b.d); this.due = want.filter((q) => q.block || !this.tiles.has(q.key)).length;
+    want.sort((a, b) => a.d - b.d); const lacking = (q) => q.block || !this.tiles.has(q.key);
     const until = performance.now() + (hurry ? 60 : budget);
     do {
       if (!this.job && want.length) { const q = want.shift(), steps = q.block ? blockSteps(this.scene, q.i, q.j) : tileSteps(this.scene, q.i, q.j, q.fine); this.job = { ...q, steps, root: steps.next().value }; }
       if (!this.job) break; const s = hurry ? { done: true, value: finish(this.job.steps) } : advance(this.job.steps, budget); if (!s.done) break;
       const t = s.value; t.fine = this.job.fine; t.root.computeWorldMatrix(true); for (const m of t.root.getChildMeshes()) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); } const into = this.job.block ? this.blocks : this.tiles; into.get(this.job.key)?.dispose(); into.set(this.job.key, t); this.job = null;
     } while (performance.now() < until);
+    this.due = want.filter(lacking).length + (this.job && lacking(this.job) ? 1 : 0); // counted once the work is done: a title card waits on it
     this.settled = this.job || want.length ? null : { x, z, sight };
   }
   show(on) { for (const t of [...this.tiles.values(), ...this.blocks.values()]) t.root.setEnabled(on); this.job?.root.setEnabled(on); }

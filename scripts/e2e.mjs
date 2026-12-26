@@ -468,6 +468,12 @@ try {
     return info;
   });
   check('runtime port GI probe binds town materials', gi.probe === true && gi.materials >= 10, JSON.stringify(gi));
+  const weigh = await page.evaluate(async () => {
+    const G = window.__GAME__, g = G.game; await G.sailTo('port_royale'); await G.dock(); const s = performance.now(); await g.cross('Aboard', '', () => g.leavePort()); const took = Math.round(performance.now() - s);
+    await G.dock(); g.mainland.dispose(); for (const v of g.islandVisuals.values()) v.dispose(); g.islandVisuals.clear(); await g.raiseShores(); // as a save made ashore is opened
+    return { took, due: g._islandsDue, mode: g.mode, neighbours: g.islandVisuals.has('santiago'), twice: !!g.islandVisuals.get('port_royale')?.root.isEnabled(false) };
+  });
+  check('the card lifts as soon as the land stands, and a town loaded from a save has its neighbours', weigh.took < 7000 && weigh.due === 0 && weigh.mode === 'port' && weigh.neighbours && !weigh.twice, JSON.stringify(weigh));
   await page.evaluate(async () => { await window.__GAME__.dock(); await window.__GAME__.step(1 / 30, 3); });
 
   await calm(); console.log('• nemesis hunt and family rescue');

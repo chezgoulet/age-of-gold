@@ -636,7 +636,7 @@ export class Game {
     return new Promise((resolve) => {
       let last = start, run = 0;
       const look = () => {
-        const now = performance.now(), ready = !(this.mode === 'sail' && this._islandsDue) && (engine.areAllEffectsReady?.() ?? true);
+        const now = performance.now(), ready = !(this.mode === 'sail' && this._islandsDue) && !(this.mode === 'port' && this.mainland?.due) && (engine.areAllEffectsReady?.() ?? true);
         run = ready && now - last < 40 ? run + 1 : 0; last = now;
         if ((run >= calm && now - start > least) || now - start > limit) resolve(); else requestAnimationFrame(look);
       };
@@ -1046,7 +1046,8 @@ export class Game {
     if (!this.world.playerPos) this.world.playerPos = { x: this.body.x, z: this.body.z }; // a save fresh off the shelf
     const frame = () => new Promise((r) => requestAnimationFrame(r)), was = this.crossing; this.crossing = this.crossing || 'dark'; this._loading = true;
     try {
-      if (this.mode === 'sail') for (let i = 0; i < 120; i++) { this.ensureIslandVisuals(); if (!this._islandsDue) break; await frame(); }
+      if (this.mode === 'sail' || this.mode === 'port') for (let i = 0; i < 120; i++) { this.ensureIslandVisuals(); if (!this._islandsDue) break; await frame(); }
+      if (this.mode === 'port') this.islandVisuals.get(this.world.flags.atPort)?.root.setEnabled(false); // a save made ashore: the neighbours stand, and the town itself is already here
       await frame(); const seen = new Set(), jobs = []; // new materials learn their light count as a frame begins
       for (const v of [...this.islandVisuals.values(), ...(this.mainland?.tiles.values() || [])]) for (const m of v.root.getChildMeshes()) {
         const key = m.material?.name.replace(/^terrain_.*/, 'terrain'); if (!key || seen.has(key)) continue; seen.add(key);
@@ -1750,7 +1751,7 @@ export class Game {
     const port = w.ports[w.flags.atPort];
     if (!port) { this.mode = 'sail'; return; }
     if (!this.danceScene) this.lookOut(dt);
-    if (!this.danceScene) (this.mainland ||= new Mainland(this.scene, this.renderer.quality)).update(this.portOrigin.x, this.portOrigin.z, { budget: 1, sight: 1500 }); // the country behind the town goes on being raised
+    if (!this.danceScene && !this._loading) (this.mainland ||= new Mainland(this.scene, this.renderer.quality)).update(this.portOrigin.x, this.portOrigin.z, { budget: 1, sight: 1500, hurry: !!this.crossing }); // the country behind the town goes on being raised
     if (this.input.consume('pause')) { this.openPause(); return; }
     if (this.input.consume('map')) { this.openMap(); return; }
     if (this.input.consume('log')) { this.openLog(); return; }
