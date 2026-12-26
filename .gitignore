@@ -8,3 +8,4 @@ docs/qa/*-inprogress.json
 docs/qa/*.log
 docs/qa/*.pid
 __pycache__/
+dist-*/
