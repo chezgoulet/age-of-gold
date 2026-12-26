@@ -4618,7 +4618,7 @@ export class Game {
     if (!port) return;
     if (this.mode !== 'sail') {
       this.ui.hideScreen();
-      if (this.portVisual) { this.portVisual.dispose(); this.portVisual = null; }
+      if (this.portVisual) { this.portVisual.root.setEnabled(false); this.portVisual = null; /* it stays in the cache, so it must stay whole */ }
       this.ui.clearModeHud();
       this.mode = 'sail';
     }
