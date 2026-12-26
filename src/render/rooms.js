@@ -247,12 +247,20 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   if (r.portrait) hung(r.portrait, new Texture(canvasUrl(gallery(port.id, 1)[0]), scene)); // painted by tools/build-portraits.py
   for (const [x, y, z] of r.flags) { const fl = createFlag(scene, port.owner, { width: 1.05, height: 0.66 }); fl.parent = root; fl.position.set(x, y + 0.45, z); fl.rotation.z = -Math.PI / 2; }
 
-  // Four lights at most: the window, the fire and two lamps.
+  // Four lights: the window, the fire, lamps as there is room for them, and what falls from behind the captain.
   const lights = [], light = (p, col, power, range, flick) => { const l = new PointLight(`roomLight${lights.length}`, new Vector3(...p), scene); l.parent = root; l.diffuse = col; l.specular = col.scale(0.6); l.range = range; l.metadata = { power, flick }; lights.push(l); return l; };
   const win = S.gaps[0]; if (win && daylight > 0.08) { const p = wallAt[win.q](win.u, win.y + win.h * 0.6, 1.0); light(p, new Color3(0.82, 0.92, 1), 26 * daylight, 14, 0); }
   for (const p of fires) light([p[0] + (kind === 'bohio' ? 0 : 0.65), p[1] + 0.65, p[2]], new Color3(1, 0.5, 0.18), kind === 'bohio' ? 26 : 17, 13, 1);
-  for (const p of lamps.slice(0, 2)) light([p[0], p[1] - 0.15, p[2]], new Color3(1, 0.7, 0.38), kind === 'church' ? 8 : 15, 12, 0.3);
-  light([S.eye[0] - 0.6, 2.2, S.eye[2] + 0.9], new Color3(1, 0.86, 0.7), 9, 11, 0);
+  for (const p of lamps.slice(0, 3 - Math.min(3, lights.length))) light([p[0], p[1] - 0.15, p[2]], new Color3(1, 0.7, 0.38), kind === 'church' ? 8 : 15, 12, 0.3);
+  light([S.eye[0] - 0.6, 2.2, S.eye[2] + 0.9], new Color3(1, 0.86, 0.7), kind === 'shipyard' ? 9 : 5.5, 11, 0); // tarred planks drink the light
+  while (lights.length < 4) light([0, S.H, 0], Color3.Black(), 0, 1, 0); // always four, dark or not: with the same number every room shares the same shaders
+  // Nobody stands so near a lamp that his shirt burns out: the lamps are turned down until he can be looked at.
+  const keeper = folk.find((p) => p.host) || folk[0], hx = keeper?.x ?? S.look[0], hz = keeper?.z ?? S.look[2];
+  for (const l of lights) { const d2 = (l.position.x - hx) ** 2 + (l.position.y - 1.5) ** 2 + (l.position.z - hz) ** 2; l.metadata.power = Math.min(l.metadata.power, Math.max(l.metadata.power * 0.4, 3.2 * Math.max(d2, 0.5))); }
+  // One light throws the shadows: the window by day, a lamp after dark. Of those there are, the one that falls across him from the side and a little before.
+  const eyeward = Math.atan2(S.eye[0] - hx, S.eye[2] - hz), aside = (p) => Math.abs(Math.abs(Math.atan2(Math.sin(Math.atan2(p[0] - hx, p[2] - hz) - eyeward), Math.cos(Math.atan2(p[0] - hx, p[2] - hz) - eyeward))) - 0.95);
+  const from = (daylight > 0.25 ? S.gaps.map((g) => wallAt[g.q](g.u, g.y + g.h * 0.85, 0)) : lamps).filter((p) => aside(p) < 0.6).sort((a, b) => aside(a) - aside(b))[0] || [hx + Math.sin(eyeward - 0.95) * 3, 3.2, hz + Math.cos(eyeward - 0.95) * 3];
+  const beam = new Vector3(hx - from[0], 0, hz - from[2]); beam.normalize(); beam.y = -0.62; beam.normalize(); const beamColor = daylight > 0.25 ? new Color3(1, 0.95, 0.86) : new Color3(1, 0.72, 0.42), beamPower = daylight > 0.25 ? 0.5 + 1.3 * daylight : 0.95;
   // The sun stays on at no strength: with it gone every light moves up a slot, and materials built for one kind of light are handed another.
   const sun = scene.lights.find((l) => l.getClassName() === 'DirectionalLight' && l.isEnabled()), away = scene.lights.filter((l) => !lights.includes(l) && l !== sun && l.getClassName() !== 'HemisphericLight' && l.isEnabled()); for (const l of away) l.setEnabled(false);
   const hemi = scene.lights.find((l) => l.getClassName() === 'HemisphericLight'), envWas = scene.environmentIntensity;
@@ -260,9 +268,9 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   const lit = guest?.rising && throng ? new Held(scene, root) : null, blades = lit ? new Arms(scene, 'cutlass', 6) : null, mh = new Matrix(), at = new Vector3(), up = new Quaternion();
   let t = 0; const eye = new Vector3(...S.eye).addInPlace(AT), look = new Vector3(...S.look).addInPlace(AT);
   return {
-    root, kind, eye, look, folk, line: guest?.line || rng.pick(kind === 'bohio' && strangers(port) ? ['Mind the hammock. It has a man in it.', 'You are the first sail since the rains.', 'Eat. Then tell us who is king.'] : kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line),
+    root, kind, eye, look, folk, casters: () => [...(throng?.casters?.() || []), ...own.flatMap((c) => c.root.getChildMeshes()), ...root.getChildMeshes().filter((m) => /prop/i.test(m.name))], line: guest?.line || rng.pick(kind === 'bohio' && strangers(port) ? ['Mind the hammock. It has a man in it.', 'You are the first sail since the rains.', 'Eat. Then tell us who is king.'] : kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line),
     update(dt) {
-      t += dt; scene.environmentIntensity = 0.2 + 0.16 * daylight; if (hemi) hemi.intensity = 0.14 + 0.24 * daylight; if (sun) sun.intensity = 0;
+      t += dt; scene.environmentIntensity = 0.2 + 0.16 * daylight; if (hemi) hemi.intensity = 0.14 + 0.24 * daylight; if (sun) { sun.direction = beam; sun.position.copyFrom(eye).subtractInPlace(beam.scale(60)); sun.diffuse.copyFrom(beamColor); sun.intensity = beamPower; }
       for (const l of lights) { const { power, flick } = l.metadata; l.intensity = power * (1 + flick * (Math.sin(t * 9.1) * 0.06 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 41.3) * 0.03)); }
       for (const q of tongues) { const h = 0.75 + 0.35 * Math.sin(t * 7.3 + q.p * 2.1) + 0.2 * Math.sin(t * 15.7 + q.p); q.m.scaling.set(0.85 + 0.2 * Math.sin(t * 9 + q.p), h, 1); q.m.position.y = q.y + 0.33 * h; }
       for (const w of walkers) { // round the tables, pausing at each

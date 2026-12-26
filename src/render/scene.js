@@ -5,8 +5,10 @@ import { createEnvironment } from './materials.js';
 import { sortCasters } from './shade.js';
 import {
   Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight,
-  ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves, SubMesh,
+  ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves, SubMesh, Effect,
 } from '@babylonjs/core';
+// A compiled shader is kept when the last thing using it goes: a room left and entered again would build it all over.
+Effect.PersistentMode = true;
 // WebGPU needs these two to translate shaders. The engine would fetch them from its maker's server; carried with the game, it plays without the internet.
 import glslangJs from '@babylonjs/core/assets/glslang/glslang.js?url';
 import glslangWasm from '@babylonjs/core/assets/glslang/glslang.wasm?url';

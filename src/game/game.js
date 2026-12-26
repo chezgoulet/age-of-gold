@@ -604,9 +604,20 @@ export class Game {
     this.ui.holdNotices(true); this.ui.travelCard(title, sub);
     await this.ui.fadeOut(260);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // let the card reach the screen before the build blocks it
-    try { fn(); this.crossing = 'dark'; await this.settled(); } catch (err) { console.error('crossing failed', err); }
+    try { fn(); this.crossing = 'dark'; await this.settled(); if (this.mode === 'port') await this.airRooms(); } catch (err) { console.error('crossing failed', err); }
     this.crossing = false; this.ui.holdNotices(false); this.ui.travelCard(null);
     this.ui.fadeIn(600);
+  }
+
+  /** The first time ashore, every kind of room is opened once behind the card: their shaders take a second or more to build, and are kept. */
+  async airRooms() {
+    const port = this.world?.ports[this.world.flags.atPort], frames = async (n) => { while (n-- > 0) await new Promise((r) => { const t = setTimeout(r, 400); requestAnimationFrame(() => { clearTimeout(t); r(); }); }); }; this._aired ||= new Set();
+    for (const panel of ['tavern', 'governor', 'market', 'shipyard']) {
+      const kind = port && roomFor(panel, port); if (!kind || this._aired.has(kind) || this.ui.currentPanel) continue;
+      this._aired.add(kind); this._airing = panel;
+      await frames(4); const until = performance.now() + 900; while (performance.now() < until && this.room?.root.getChildMeshes().concat(this.room.casters()).some((m) => m.isEnabled() && !m.isReady(true))) await frames(1);
+    }
+    if (this._airing) { this._airing = null; await frames(2); }
   }
 
   /** Run this once nothing else has the player's attention. */
@@ -756,13 +767,14 @@ export class Game {
     if (this.world?.flags.forcedRetirement && !this.world.player.retired) this._ageCall = 'forced'; // also after a reload
     if (this._ageCall && ['sail', 'port'].includes(this.mode) && !this.ui.currentPanel && !this.uiPaused) { const forced = this._ageCall === 'forced'; this._ageCall = null; this.ui.agePanel(this.world, forced); }
     if (this._mercyFor && performance.now() > this._mercyAt && this.mode === 'sail' && !this.ui.currentPanel) { const id = this._mercyFor; this._mercyFor = null; this.openMercy(id); }
-    const panel = this.ui.currentPanel, aft = panel === 'mercy' || (panel === 'kin' || panel === 'customs') || panel === 'trouble' || panel === 'rising' || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${panel === 'trouble' || panel === 'rising' ? `${panel}${this._guest?.female ? 1 : 0}` : panel === 'customs' ? `officer${this._customs?.stop.look.length}` : panel === 'kin' ? this._home?.id : this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
+    const panel = this._airing || this.ui.currentPanel, aft = panel === 'mercy' || (panel === 'kin' || panel === 'customs') || panel === 'trouble' || panel === 'rising' || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${panel === 'trouble' || panel === 'rising' ? `${panel}${this._guest?.female ? 1 : 0}` : panel === 'customs' ? `officer${this._customs?.stop.look.length}` : panel === 'kin' ? this._home?.id : this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
     const kind = !panel && this.room && this.dialogueOpen ? this.room.kind : aft ? 'cabin' : port ? roomFor(panel, port) : null; // nobody is put out of doors in the middle of a sentence
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
       if (kind) {
         const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
-        this._roomT = 0; this._roomHead = null; this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'trouble' ? 'They are all listening at the skylight, you know.' : panel === 'rising' ? 'Put the light down where we can see it.' : panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin') this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
+        this.renderer.setCasters('room', this.room.casters());
+        this._roomT = 0; this._roomHead = null; this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'trouble' ? 'They are all listening at the skylight, you know.' : panel === 'rising' ? 'Put the light down where we can see it.' : panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin' && !this._airing) this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
       }
     }
     if (!this.room) return;
@@ -783,7 +795,7 @@ export class Game {
   leaveRoom() {
     if (!this.room) return;
     if (this._roomFov) this.camera.fov = this._roomFov; this._roomFov = 0;
-    this.room.dispose(); this.room = null; this.camera.lowerRadiusLimit = this._roomLimit; this.ui.leaveRoom(); this.renderer.wake?.();
+    this.renderer.setCasters('room', []); this.room.dispose(); this.room = null; this.camera.lowerRadiusLimit = this._roomLimit; this.ui.leaveRoom(); this.renderer.wake?.();
   }
 
   setUIPaused(v) {
