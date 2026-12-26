@@ -27,11 +27,11 @@ keys, not by a test alone. What is not ticked is not known.
 
 ## Does it run?
 
-- [x] Tests (960) and production build; the three browser suites (67, 25 and 31 checks) and the release check on the final `dist`, 26 December 2026
-- [ ] 60 fps at 1080p high on an RX 590, everywhere. Measured alone, by day, turning, at dusk: Port Royale 60, 59, 60; Havana 60, 60, 60; St. Kitts 58, 60, 60; Caracas 56, 59, 59; open sea 60
+- [x] Tests (960) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `a2b5d0d`, 26 December 2026
+- [ ] 60 fps at 1080p high on an RX 590, everywhere. All 54 ports timed alone, by day, turning and at dusk, on `a2b5d0d`: 53 hold 59 or better; Puerto Cabello falls to 54 to 57 at dusk and 58 turning, where forest fills the view. Open sea 60. Single frames can still take 20 ms or so
 - [x] WebGL2 in rain and storm, by day and night, beside WebGPU
 - [x] From a sub-path with no outside network; old saves of versions 4 to 6 open
-- [x] A 29-minute session through every kind of scene on the release code: no errors, heap 568 to 587 MB from the third round to the seventh
+- [x] A 29-minute session through every kind of scene on the release code: no errors, heap 568 to 587 MB from the third round to the seventh; ten minutes more on `a2b5d0d`: no errors, heap within the same swing (445 to 605 MB)
 - [ ] One null-matrix error while drawing, seen once in about 55 minutes of soak on this code and not traced; it used to stop the game, now a frame is lost and the stack is logged
 - [x] Firefox and WebKit (Playwright's) boot, sail and dock on WebGL2
 - [ ] Real Safari, integrated graphics
