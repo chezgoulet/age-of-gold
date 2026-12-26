@@ -20,8 +20,8 @@ keys, not by a test alone. What is not ticked is not known.
 - [x] Wars break out for a stated reason, and the Crowns page shows it
 - [x] Rank and land conferred by a governor
 - [x] A war ended by carrying an envoy (taken on and landed by hand; the passage between was skipped)
-- [ ] A blockade broken and paid for
-- [ ] A letter of marque, a prize under it, and the prize court
+- [x] A blockade broken and paid for: two Spanish ships boarded off St. Kitts, by keyboard
+- [x] A letter of marque, two prizes under it, and one sold at the shipwright
 - [x] Whole careers simulated, five ways of life, three difficulties, to retirement
 - [x] The last page for revenge, family and marriage, in the browser (the deeds were set by script, not played)
 

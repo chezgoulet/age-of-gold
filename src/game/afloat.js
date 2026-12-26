@@ -50,7 +50,7 @@ export class Afloat {
     e.hull = Math.max(1, e.hull - toHer); e.crew = Math.max(1, e.crew - Math.round(toHer * 0.05)); g.damagePlayer(Math.min(toUs, w.ship.hull * 0.5), 'collision');
     g.naval.shake = 1.2; g.audio.sfx('hit'); g.audio.sfx('board'); if (toHer > e.hullMax * 0.04) this.spill(e, 1);
     if (g.mode === 'battle' && g.combatTarget === e.id) { this.rammedAt = this.t; g.ui.toast(head ? `You drive your bow into ${e.name}!` : `You grind along ${e.name}'s side.`, head ? 'good' : 'info', 2600); } else {
-      g.ui.toast(`You run foul of ${e.name}!`, 'bad', 3000); if (e.nation && !['Pirate', 'Native'].includes(e.nation) && !w.isHostile(e.nation, w.player.nation)) w.addReputation(e.nation, -3);
+      g.ui.toast(`You run foul of ${e.name}!`, 'bad', 3000); if (head && e.nation && !['Pirate', 'Native'].includes(e.nation) && !w.isHostile(e.nation, w.player.nation)) w.addReputation(e.nation, -3);
     }
   }
   /** Locked together by a collision: the moment to go over the rail. */

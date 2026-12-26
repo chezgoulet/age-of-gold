@@ -8,6 +8,7 @@ import { AI, NATIONS } from './config.js';
 import { course } from './hunters.js';
 import { legendAfloat, tableOf, living } from './legends.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
+import { giveWay } from './giveway.js';
 import { portPosition, islandReach, avoidIslands, toOpenWater, landDistance, projectLonLat } from './geography.js';
 import { factionsAtWar, EUROPE } from './politics.js';
 import { rigFactor } from './combat.js';
@@ -284,7 +285,7 @@ export class AIDirector {
     }
     const via = !job && (e.guards || e.out || !bound) ? seaMark(e, tx, tz) : avoidIslands(e.x, e.z, tx, tz, job ? job.port : e.goalPort);
     const dx = via.x - e.x, dz = via.z - e.z;
-    const desired = underWind(w, e, Math.atan2(dx, dz));
+    const desired = giveWay(e, underWind(w, e, Math.atan2(dx, dz)), e.speed || baseSpeed, cls.length || 24, w.underWay && w.playerPos && Math.hypot(w.underWay.x - w.playerPos.x, w.underWay.z - w.playerPos.z) < 40 ? w.underWay : null);
     let diff = desired - e.heading;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;

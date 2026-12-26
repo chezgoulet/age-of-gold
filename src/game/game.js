@@ -857,7 +857,7 @@ export class Game {
 
     const result = this.body.update(dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed * (1 + (w.weather.gust || 0)) }, ocean: this.ocean, modifiers: w.modifiers });
     (this.afloat ||= new Afloat(this)).update(dt);
-    this.runOn(dt);
+    this.runOn(dt); w.underWay = { x: this.body.x, z: this.body.z, heading: this.body.heading, speed: this.body.speed * (this.pace || 1), length: this.body.cls?.length || 24 };
     this.drift(dt);
     this.collideWithIslands();
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
