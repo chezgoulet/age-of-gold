@@ -1,12 +1,12 @@
 # Golden Age 1.0
 
-A captain's life in the Caribbean, from 1560 onward, in a browser. The islands lie
+A captain's life in the Caribbean, begun in any of six years from 1600 to 1680, in a browser. The islands lie
 where they lie, the towns are founded when they were founded, and the crowns fall
 out over real quarrels. What you do can bend all of it.
 
 ## What you can do
 
-- Sail by the wind, trade, smuggle, carry passengers and mail, hunt pirates or be one.
+- Sail by the wind, trade, smuggle, carry passengers, hunt pirates or be one.
 - Fight at sea with broadsides, board, and cross swords. A beaten ship may strike.
 - Raid a town by night or land in force; govern what you take.
 - Dance, court and marry; find a scattered family; hunt the men who scattered it.
@@ -14,7 +14,7 @@ out over real quarrels. What you do can bend all of it.
 - Grow old, retire, and hand the ship to an heir.
 
 Every one of these is taught the first time you meet it. A quartermaster will stand
-by you as far as your second harbour if you ask him to.
+by you as far as the next harbour if you ask him to.
 
 ## What it needs
 
