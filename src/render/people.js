@@ -253,7 +253,7 @@ const EYE = (w) => `
 metallicRoughness.g=mix(metallicRoughness.g,0.07,wet);
 ${w ? 'let' : 'float'} lock${w ? ': f32' : ''}=smoothstep(0.38,0.46,surfaceMetallicOrReflectivityColorMap.r)*(1.0-smoothstep(0.54,0.62,surfaceMetallicOrReflectivityColorMap.r));metallicRoughness.g=mix(metallicRoughness.g,0.86,lock);
 ${w ? 'let' : 'float'} hide${w ? ': f32' : ''}=smoothstep(0.87,0.96,surfaceMetallicOrReflectivityColorMap.r);${w ? 'let e: vec2f=fragmentInputs.vReflectivityUV*3770.0;' : 'vec2 e=vReflectivityUV*3770.0;'}
-metallicRoughness.g=clamp(metallicRoughness.g+hide*(0.09*sin(e.x*0.83+sin(e.y*0.37)*2.0)*sin(e.y*0.71+sin(e.x*0.29)*2.0)*(1.0-smoothstep(0.7,2.2,length(fwidth(e))))+0.10*sin(e.x*0.043+sin(e.y*0.031)*2.0)*sin(e.y*0.037+1.3)),0.05,1.0);}
+metallicRoughness.r*=1.0-hide;metallicRoughness.g=clamp(metallicRoughness.g+hide*(0.09*sin(e.x*0.83+sin(e.y*0.37)*2.0)*sin(e.y*0.71+sin(e.x*0.29)*2.0)*(1.0-smoothstep(0.7,2.2,length(fwidth(e))))+0.10*sin(e.x*0.043+sin(e.y*0.031)*2.0)*sin(e.y*0.037+1.3)),0.05,1.0);}
 #endif
 `;
 // The lids were modelled low: looking straight ahead, half the iris lay under them and white showed beneath, which reads as sleep or contempt.
@@ -286,11 +286,21 @@ surfaceAlbedo+=${v}(1.25,1.3,1.35)*smoothstep(0.976,0.990,dot(rf,gl))*(1.0-fine)
 `; };
 // A beard's stubble is a second skin a hair's breadth over the first. Filtering its cut edge passes through every alpha between, which
 // elsewhere means dyed cloth, and ringed the beard with a dark line: keep only what is wholly stubble.
-const RIM = (w) => `
+// Within, it is drawn hair by hair from the thickness kept in the blue of the roughness map (tools/build-world-beards.py): short
+// strokes combed down the cheek, each there or not by its own chance, so growth thins into bare skin instead of stopping at a line.
+const RIM = (w) => { const f = (n) => (w ? `let ${n}: f32` : `float ${n}`), v2 = w ? 'vec2f' : 'vec2', at = w ? 'fragmentInputs.vGaEye' : 'vGaEye'; return `
 #if defined(GAFACE) && defined(REFLECTIVITY)
-if (${w ? 'fragmentInputs.' : ''}vGaEye.z<-30.0 && albedoTexture.a<0.97 && ${w ? 'textureSampleLevel(reflectivitySampler,reflectivitySamplerSampler,fragmentInputs.vReflectivityUV,0.0)' : 'textureLod(reflectivitySampler,vReflectivityUV,0.0)'}.r>0.8) {discard;}
+{${w ? 'let bm: vec4f=textureSampleLevel(reflectivitySampler,reflectivitySamplerSampler,fragmentInputs.vReflectivityUV,0.0)' : 'vec4 bm=textureLod(reflectivitySampler,vReflectivityUV,0.0)'};
+${w ? 'let bp: vec2f' : 'vec2 bp'}=${v2}(${w ? 'atan2' : 'atan'}(${at}.x,abs(${at}.z+40.0)+0.02)*0.10,${at}.y);${f('bx')}=(bp.x+sin(bp.y*310.0+bp.x*90.0)*0.0006)*1250.0;${f('bc')}=floor(bx);${f('bj')}=fract(sin(bc*12.99)*4375.85);
+${f('by')}=bp.y*170.0+bj*7.0;${f('br')}=floor(by);${f('bh')}=fract(sin(bc*78.23+br*37.72)*9631.73);${f('blur')}=clamp(fwidth(bp.y)*1500.0-0.6,0.0,1.0);
+if (${at}.z<-30.0 && bm.r>0.8) {
+if (albedoTexture.a<0.97) {discard;}
+if (bm.b>0.03) {
+${f('body')}=smoothstep(0.55,1.0,bm.b);${f('lean')}=abs(fract(bx)-0.5)*2.0;${f('tip')}=abs(fract(by)-0.5)*2.0;
+if (mix(max(bh,max(lean,tip*tip)*(1.0-body)*0.9),0.45,blur)>bm.b) {discard;}
+surfaceAlbedo*=mix(mix(0.62+0.5*bh,0.46+0.42*bh+0.16*(1.0-lean),body),0.76,blur);}}}
 #endif
-`;
+`; };
 // The face's own chart (tools/build-world-complexion.py), wrapped round the head from ear to ear: red is the fine drawing the atlas
 // was too small for, green the relief of pores and creases, which turns the light.
 // (vGaEye serves three masters, for there is no room for another: skin puts its place on the unposed head there, twenty metres back.)
