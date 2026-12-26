@@ -24,5 +24,6 @@ describe('enemies with habits', () => {
     w.playerPos = { x: at.x, z: at.z }; w.ai.updateNemeses(); const e = w.entities.find((x) => x.nemesisId === 'raymondo'); expect(e.lair).toBe(w.nemesisState.raymondo.lastSeen); expect(course(w, e, w.playerPos)).toMatchObject({ waiting: true, gone: false });
     for (let i = 0; i < 600; i++) w.ai.moveHunter(e, 0.1); expect(Math.hypot(e.x - at.x, e.z - at.z)).toBeLessThan(800); e.inFight = true; expect(course(w, e, w.playerPos).waiting).toBe(false);
     e.inFight = false; w.nemesisState.raymondo.hunting = true; w.ai.updateNemeses(); expect(e.lair).toBeFalsy(); expect(w.entities.filter((x) => x.nemesisId === 'raymondo').length).toBe(1);
+    const v = make(); v.playerPos = { x: at.x, z: at.z }; for (const s of Object.values(v.nemesisState)) s.lastSeen = w.nemesisState.raymondo.lastSeen; v.ai.updateNemeses(); expect(v.entities.filter((x) => x.lair).length).toBe(1); // one villain to a harbour
   });
 });

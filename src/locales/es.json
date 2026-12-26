@@ -1830,7 +1830,7 @@
 "{0} gleams with lanterns, silk coats and well-fed merchants.": "{0} brilla con faroles, casacas de seda y mercaderes bien alimentados.",
 "{0} looks threadbare: mud, boarded shutters and empty stalls.": "{0} parece raída: barro, postigos clavados y puestos vacíos.",
 "{0}: contraband, cut-throats and not a customs officer in sight.": "{0}: contrabando, degolladores y ni un solo aduanero a la vista.",
-"{0}: a workaday {1} harbour, busy with trade and gossip.": "{0}: un puerto trabajador de {1}, lleno de comercio y chismes.",
+"{0}: a workaday {1} harbour, busy with trade and gossip.": "{0}: un puerto {1} trabajador, lleno de comercio y chismes.",
 "attack": "atacar",
 "pause": "pausa",
 "NE {0}kn": "NE {0} nudos",
@@ -5295,5 +5295,8 @@
 "{0} is lying off {1}.": "{0} está fondeado frente a {1}.",
 "{0} has found you. {1}": "{0} le ha encontrado. {1}",
 "{0} was plundered off {1}. It cost you {2} gold.": "{0} fue saqueado frente a {1}. Le ha costado {2} de oro.",
-"{0} is given away by her father, at length. The crew behave, until the punch.": "El padre de {0} la entrega, con un discurso largo. La tripulación se porta bien, hasta el ponche."
+"{0} is given away by her father, at length. The crew behave, until the punch.": "El padre de {0} la entrega, con un discurso largo. La tripulación se porta bien, hasta el ponche.",
+"Welcome to {0}. Sit, eat, and then say what you came for.": "Bienvenido a {0}. Siéntese, coma, y luego diga a qué ha venido.",
+"The last is kept by the priest of {0}.": "La última la guarda el cura de {0}.",
+"The last is kept by the cacique of {0}.": "La última la guarda el cacique de {0}."
 }

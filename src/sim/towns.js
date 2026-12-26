@@ -4,6 +4,7 @@
 // mood. The port renderer consumes this profile, so the town visibly changes
 // when the simulation changes — not a fixed decoration set.
 import { clamp, RNG } from '../core/rng.js';
+import { ADJECTIVE } from './nations.js';
 
 export const NATION_UNIFORMS = {
   England: { coat: '#a1292b', trim: '#e8c56a', hat: '#191b20', name: 'Redcoat' },
@@ -244,5 +245,5 @@ export function townMoodLine(profile, port) {
   if (profile.lights && profile.wealth >= 4) return `${port.name} gleams with lanterns, silk coats and well-fed merchants.`;
   if (profile.wealth <= 1) return `${port.name} looks threadbare: mud, boarded shutters and empty stalls.`;
   if (profile.isHaven) return `${port.name}: contraband, cut-throats and not a customs officer in sight.`;
-  return `${port.name}: a workaday ${profile.owner.toLowerCase()} harbour, busy with trade and gossip.`;
+  return `${port.name}: a workaday ${ADJECTIVE[profile.owner] || 'free'} harbour, busy with trade and gossip.`;
 }

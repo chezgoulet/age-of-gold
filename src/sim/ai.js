@@ -334,7 +334,7 @@ export class AIDirector {
       const active = w.entities.find((e) => e.alive && e.kind === 'nemesis' && e.nemesisId === id);
       if (active?.lair && st.hunting) active.lair = null;
       // The talk is that he was seen in some port: a captain who goes and looks finds him riding off it, and may leave him be.
-      const den = !st.hunting && !active && w.playerPos && !sheltered(w) && w.ports[st.lastSeen], off = den && roadstead(den);
+      const den = !st.hunting && !active && w.playerPos && !sheltered(w) && !w.flags.inBattle && !w.entities.some((e) => e.alive && e.lair) && w.ports[st.lastSeen], off = den && roadstead(den);
       if (off && Math.hypot(off.x - w.playerPos.x, off.z - w.playerPos.z) < DEN) { this.spawnNemesis(n, st, toOpenWater({ x: off.x + 160, z: off.z + 420 }), den.id); continue; }
       if (st.hunting && !active && w.playerPos && !sheltered(w) && !(st.lostUntil > w.time.totalDays)) {
         const angle = w.rng.float(0, Math.PI * 2);

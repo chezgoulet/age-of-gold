@@ -5295,5 +5295,8 @@
 "{0} is lying off {1}.": "{0} est au mouillage devant {1}.",
 "{0} has found you. {1}": "{0} vous a trouvé. {1}",
 "{0} was plundered off {1}. It cost you {2} gold.": "{0} a été pillé au large de {1}. Cela vous coûte {2} pièces d'or.",
-"{0} is given away by her father, at length. The crew behave, until the punch.": "Le père de {0} la conduit à l'autel, longuement. L'équipage se tient bien, jusqu'au punch."
+"{0} is given away by her father, at length. The crew behave, until the punch.": "Le père de {0} la conduit à l'autel, longuement. L'équipage se tient bien, jusqu'au punch.",
+"Welcome to {0}. Sit, eat, and then say what you came for.": "Bienvenue à {0}. Asseyez-vous, mangez, et dites ensuite ce qui vous amène.",
+"The last is kept by the priest of {0}.": "La dernière est gardée par le prêtre de {0}.",
+"The last is kept by the cacique of {0}.": "La dernière est gardée par le cacique de {0}."
 }

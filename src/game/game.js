@@ -26,7 +26,7 @@ import { armHoles } from '../render/architecture.js';
 import { buildPortVisuals, distantIslandSteps, generateTownLayout, islandHeightAt, walkHeightAt, shipLamps, hangLamps } from '../render/port.js';
 import { createOceanWildlife } from '../render/fauna.js';
 import { createCharacter, prewarmCharacters } from '../render/character.js';
-import { loadTerrainTextures, groundAt } from '../render/terrain.js';
+import { loadTerrainTextures, groundAt, rawHeight } from '../render/terrain.js';
 import { landfall } from '../sim/ranges.js';
 import { Mainland } from '../render/mainland.js';
 import { behindHills } from '../render/horizon.js';
@@ -124,7 +124,7 @@ import { useLandmark, landmarkOffer, SPOTS } from '../sim/landmarks.js';
 import { deckAt } from '../render/quays.js';
 import { shoreDeck, shoreSpot, stairBlocks, onTower } from '../render/shoreline.js';
 import { KIN, kinAct, bringHome, nemesisYields, fatherBehind } from '../sim/kin.js';
-import { fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFragment, noteLead, doorOf, doorNotes, buyChart, chartAmongPapers, giveChart, hoardDirections, cityDirections } from '../sim/clues.js';
+import { clueNow, fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFragment, noteLead, doorOf, doorNotes, buyChart, chartAmongPapers, giveChart, hoardDirections, cityDirections } from '../sim/clues.js';
 import { frontOf } from '../render/townplan.js';
 import { governorMissions, acceptQuest, completeQuest, questMarkers, notifyQuest, localErrand } from '../sim/quests.js';
 import { capturePort, factionsAtWar } from '../sim/politics.js';
@@ -1049,6 +1049,9 @@ export class Game {
   // The sea samples real terrain depth for colour, surf and calm water.
   bindBathymetry() {
     const terra = (id) => this.layoutFor(id).terra;
+    // The treasure beaches and ruins lie off the chart, where the chart's own soundings are of deep water.
+    const isle = this.digScene ? { at: this.digScene.base, terra: this.digScene.layout.terra } : this.cityScene ? { at: this.cityScene.origin, terra: this.cityScene.layout.terra } : null, reach = isle && isle.terra.islandRadius * 1.5;
+    if (isle) { this.ocean.setBathymetry((x, z) => (Math.hypot(x - isle.at.x, z - isle.at.z) > reach ? null : -rawHeight(isle.terra, x - isle.at.x, z - isle.at.z))); return; }
     this.ocean.setBathymetry((x, z) => (landDistance(x, z) < -420 ? null : -groundAt(x, z, terra)), (x, z, reach) => this.rocksNear(x, z, reach));
   }
 
@@ -1674,7 +1677,7 @@ export class Game {
     this.ui.toast(`Ashore at ${port.name}. ${port.tagline}`, 'info', 5000);
     if (!this.lessons.teaching) this.ui.toast(townMoodLine(townProf, port), 'info', 6500);
     if (!this.portSeen) { this.portSeen = true; }
-    if (!this.lessons.teaching) this.ui.toast(`${port.governor}: ${unwelcome(w, port) ? 'You are not welcome here, captain. Say your business and be gone.' : port.type === 'village' && port.folk !== 'natives' ? 'Sit down, Captain, if you can find something to sit on. What news? What year is it?' : `Welcome to ${port.name}. Mind the law, the prices and the governor's daughter.`}`, 'info', 6000);
+    if (!this.lessons.teaching) this.ui.toast(`${port.governor}: ${unwelcome(w, port) ? 'You are not welcome here, captain. Say your business and be gone.' : port.type === 'village' && port.folk !== 'natives' ? 'Sit down, Captain, if you can find something to sit on. What news? What year is it?' : port.type !== 'port' ? `Welcome to ${port.name}. Sit, eat, and then say what you came for.` : `Welcome to ${port.name}. Mind the law, the prices and the governor's daughter.`}`, 'info', 6000);
     this.ui.hideDialogue();
     const stop = customsStop(w, port); if (stop) this.openCustoms(port, stop); this.watchmen.enter();
     this.enterTimings = { ...(this.enterTimings || {}), syncMs: +(performance.now() - _t0).toFixed(1) };
@@ -2311,7 +2314,7 @@ export class Game {
     if (!res.ok) { this.ui.toast(res.reason, 'bad'); return; }
     this.audio.sfx('discover'); notifyQuest(w, 'fragmentFound', { fragment: res.fragment });
     const city = CITIES.find((c) => c.id === res.fragment.city);
-    this.ui.dialogue({ speaker: res.fragment.name, text: `${res.told} The glyph is the ${res.glyph}. ${res.charted ? `The three parts make one map: ${city.name}, ${cityDirections(city).text}.` : res.next ? res.next.clue : ''}`, choices: [{ text: 'Put it in the log.' }] });
+    this.ui.dialogue({ speaker: res.fragment.name, text: `${res.told} The glyph is the ${res.glyph}. ${res.charted ? `The three parts make one map: ${city.name}, ${cityDirections(city).text}.` : res.next ? clueNow(w, res.next) : ''}`, choices: [{ text: 'Put it in the log.' }] });
     this.autosave?.();
   }
 
@@ -2392,7 +2395,7 @@ export class Game {
     if (city) lines.push(`A diver swears the ${city.culture} ruins at ${city.name.split(',')[0]} are full of gold and snakes.`);
     else { // the talk that starts a trail goes into the log
       const lead = rumourLead(w, port.id); if (lead && noteLead(w, lead.id)) this.ui.toast('A rumour worth writing down. See Trails in your log.', 'info', 5000);
-      lines.push(lead ? `There is a city in the jungle with steps that go down into water. The way was cut in pieces. ${lead.clue}` : 'A drunk claims he has seen a city in the jungle with steps that go down into water.');
+      lines.push(lead ? `There is a city in the jungle with steps that go down into water. The way was cut in pieces. ${clueNow(w, lead)}` : 'A drunk claims he has seen a city in the jungle with steps that go down into water.');
     }
     const poor = Object.values(w.ports).filter((p) => p.isPort && p !== port && p.wealth <= 1 && !p.makes?.food && !unwelcome(w, p)).sort((a, b) => priceFor(b, 'food', 'sell') - priceFor(a, 'food', 'sell'))[0];
     if (poor) lines.push(`${poor.name} is starving. A cargo of food would make a man a hero there.`);
@@ -2854,7 +2857,7 @@ export class Game {
         for (const info of outcome.info) {
           let text = null;
           if (info.kind === 'treasure') { const lost = TREASURES.filter((t) => !w.treasureState[t.id]?.found && !(w.quests.maps || []).some((m) => m.treasureId === t.id)), t = lost[Math.floor(w.rng.next() * lost.length)]; if (t && giveChart(w, t.id) !== false) text = '\u201CThis was in my grandfather\u2019s prayer book.\u201D A chart, folded small, passes from her glove to yours.'; }
-          if (info.kind === 'city') { const f = promisedFragment(w); if (f && noteLead(w, f.id)) text = `She tells you where to ask. ${f.clue}`; }
+          if (info.kind === 'city') { const f = promisedFragment(w); if (f && noteLead(w, f.id)) text = `She tells you where to ask. ${clueNow(w, f)}`; }
           if (info.kind === 'villain' || !text) text = villainNews(w) || text;
           if (!text) continue;
           this.ui.toast(text, 'gold', 9000);
@@ -3261,7 +3264,7 @@ export class Game {
     this.mode = 'treasure';
     this.ui.clearModeHud();
     this.ui.setHudVisible(true);
-    this.digScene = buildDigSite(this.scene, treasure, { quality: this.renderer.quality }); this.wildGun = null; this._limp = 0;
+    this.digScene = buildDigSite(this.scene, treasure, { quality: this.renderer.quality }); this.bindBathymetry(); this.wildGun = null; this._limp = 0;
     if (!this.playerChar) this.playerChar = createCharacter(this.scene, { kind: 'captain', name: 'player' });
     this.playerChar.root.setEnabled(true);
     const { spot, landing } = this.digScene.hunt; this.hunt = new Hunt(this.digScene.hunt, this.world.difficulty); this._soundT = 0;
@@ -3342,7 +3345,7 @@ export class Game {
     this.ui.clearModeHud();
     this.ui.prompt(null);
     this.digScene?.dispose();
-    this.digScene = null;
+    this.digScene = null; if (this.world) this.bindBathymetry();
     this.dig = null; this.hunt = null; this._digPart = 0;
     this.playerChar?.setIdleMode?.();
     this.playerChar?.root.setEnabled(false);
@@ -3358,7 +3361,7 @@ export class Game {
     if (!this.world.cityState[cityId]?.discovered) { this.ui.toast('You have not charted this city.', 'bad'); return; }
     this.cityRun = new LostCityRun(city, { rng: this.world.rng.next.bind(this.world.rng), difficulty: (this.world.difficulty === 'hard' ? 1.3 : 1) * [1, 1, 0.65, 0.35][cityChainStatus(this.world, cityId).sets], player: this.world.player, door: doorOf(this.world, cityId) });
     this.mode = 'city';
-    const been = this.world.cityState[cityId]; this.cityScene = buildRuinScene(this.scene, city, { quality: this.renderer.quality, relicTaken: !!been.relic }); this.wildGun = null; this._limp = 0;
+    const been = this.world.cityState[cityId]; this.cityScene = buildRuinScene(this.scene, city, { quality: this.renderer.quality, relicTaken: !!been.relic }); this.bindBathymetry(); this.wildGun = null; this._limp = 0;
     this.jaguar = city.culture === 'Inca' ? null : new Jaguar(Math.random, { side: Math.random() < 0.5 ? -1 : 1, hurt: 13 + city.danger, ground: (x, z) => this.cityScene?.heightAt(x, z) > 0.7 }); this.ruinTraps = new RuinTraps(city, { difficulty: this.cityRun.difficulty });
     this.ui.clearModeHud();
     this.ui.banner(city.name, 3000);
@@ -3635,7 +3638,7 @@ export class Game {
     this.ui.prompt(null);
     if (this._nearest != null) { this.camera.lowerRadiusLimit = this._nearest; this._nearest = null; }
     this.cityScene?.dispose();
-    this.cityScene = null;
+    this.cityScene = null; if (this.world) this.bindBathymetry();
     this.cityRun = null;
     this.playerChar?.root.setEnabled(false);
     this.audio.setMode('sail', 0.4);
