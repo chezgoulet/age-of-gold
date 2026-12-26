@@ -51,7 +51,7 @@ export class AIDirector {
     this.world = world;
     this.spawnClock = 0;
     this.thinkClock = 0;
-    this.encounterCooldown = 0;
+    this.encounterCooldown = 45; // from the first moment, not the first tick: a career opened beside an enemy must not begin in his guns
   }
 
   /** No two hulls in one piece of water: whoever is lighter gives way. Ships in the player's fight are steered by the fight. */

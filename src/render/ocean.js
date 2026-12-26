@@ -84,6 +84,7 @@ uniform vec2 uWindDir;
 uniform vec4 uShips[8];
 uniform vec4 uHulls[8];
 uniform vec4 uMurk;
+uniform vec3 uRainHaze;
 ${ATMOS_GLSL}
 ${FIELD_GLSL}
 float gLod = 0.0;
@@ -230,7 +231,7 @@ void main() {
 
   float fog = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
   fog = max(fog, smoothstep(3500.0, 8200.0, dist));
-  col = mix(col, atmosphere(normalize(vec3(-V.x, 0.004, -V.z))), clamp(fog, 0.0, 1.0));
+  col = mix(col, mix(atmosphere(normalize(vec3(-V.x, 0.004, -V.z))), uRainHaze, smoothstep(0.12, 0.6, storm)), clamp(fog, 0.0, 1.0)); // in rain the sea ends in what the sky and the hills end in
   // Shallows are genuinely see-through, dissolving onto the beach.
   float path = depth / max(V.y, 0.22), a = 1.0 - exp(-path * 0.42);
   a = max(a, fres * 0.9); a = max(a, foam);
@@ -573,11 +574,12 @@ export class FFTOcean {
     if (sun) this.applySun(sun);
   }
 
-  applySun({ direction, night, fogDensity, storm, sunColor, zenith, horizon, ldr = 0 }) {
+  applySun({ direction, night, fogDensity, storm, sunColor, zenith, horizon, skyColor, ldr = 0 }) {
     this._storm = storm ?? this._storm;
     for (const m of this.materials) {
       m.setVector3('sunDir', direction); m.setFloat('night', night); m.setFloat('uLdr', ldr);
       if (sunColor) m.setColor3('sunColor', sunColor);
+      if (skyColor) m.setColor3('uRainHaze', skyColor);
       if (zenith) m.setColor3('zenith', zenith);
       if (horizon) m.setColor3('horizon', horizon);
       if (fogDensity != null) m.setFloat('uFogDensity', fogDensity);
@@ -604,7 +606,7 @@ export class FFTOcean {
     mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh.alphaIndex = 1; mesh.applyFog = false;
     const mat = new ShaderMaterial('oceanSheetMat', this.scene, { vertex: 'gaOcean', fragment: 'gaOcean' }, {
       attributes: ['position'], samplers: ['heightMap', 'depthMap', 'noiseTex'], needAlphaBlending: true,
-      uniforms: ['viewProjection', 'uOffset', 'cameraPosition', 'time', 'uAmp', 'uGale', 'uTile', 'uRes', 'uDepth', 'uFogDensity', 'uWind', 'uWindDir', 'uShips', 'uHulls', 'uMurk', ...ATMOS_UNIFORMS],
+      uniforms: ['viewProjection', 'uOffset', 'cameraPosition', 'time', 'uAmp', 'uGale', 'uTile', 'uRes', 'uDepth', 'uFogDensity', 'uWind', 'uWindDir', 'uShips', 'uHulls', 'uMurk', 'uRainHaze', ...ATMOS_UNIFORMS],
     });
     mat.backFaceCulling = false; mat.needDepthPrePass = false; mat.forceDepthWrite = true;
     mat.setTexture('heightMap', this.texture); mat.setTexture('depthMap', this.depthTex); mat.setTexture('noiseTex', noiseTexture(this.scene));
