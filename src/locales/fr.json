@@ -5281,5 +5281,14 @@
 "Hands, at the tavern": "Des bras, à la taverne",
 "Peace": "Paix",
 "The envoy": "L’envoyé",
-"See him up the steps. ({0} gold)": "Aidez-le à monter les marches. ({0} d’or)"
+"See him up the steps. ({0} gold)": "Aidez-le à monter les marches. ({0} d’or)",
+"Not with that sail in sight.": "Pas avec cette voile en vue.",
+"Not in this weather. She would lose her masts.": "Pas par ce temps. Il y perdrait ses mâts.",
+"Every stitch, as soon as she has sea room.": "Toute la toile, dès qu’il aura de l’eau à courir.",
+"Every stitch she has! The miles will go by now.": "Toute la toile qu’il a ! Les milles vont défiler.",
+"every stitch set": "toutes voiles dehors",
+"Every stitch of sail": "Toute la toile",
+"Open water and nobody about. With all sail set, press <kbd>R</kbd> once more and she will run at twice the pace until there is land or trouble ahead. <kbd>F</kbd> takes it in.": "Mer libre et personne en vue. Toutes voiles établies, appuyez encore une fois sur <kbd>R</kbd> et il filera deux fois plus vite, jusqu’à ce qu’il y ait une terre ou un danger devant. <kbd>F</kbd> réduit la toile.",
+"Open water and nobody about. With all sail set, press": "Mer libre et personne en vue. Toutes voiles établies, appuyez sur",
+"once more and she will run at twice the pace until there is land or trouble ahead.": "encore une fois et il filera deux fois plus vite, jusqu’à ce qu’il y ait une terre ou un danger devant."
 }

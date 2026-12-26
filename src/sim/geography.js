@@ -136,6 +136,8 @@ export function avoidIslands(x, z, tx, tz, goalId = null) {
   }
   return mark || { x: w.x, z: w.z };
 }
+/** Metres still to go by water from here to a harbour, round whatever lies between; never less than the straight line. */
+export function byWater(x, z, id) { const q = roadstead({ id, size: SIZE.get(id) }), d = Math.hypot(q.x - x, q.z - z), w = water(q.x, q.z), o = water(x, z), k = wayTo(cell(w.x, w.z))[cell(o.x, o.z)]; return Number.isFinite(k) ? Math.max(d, k * S) : d; }
 /** Metres to sail from one port to another, round the land. */
 export function passage(a, b) { const q = roadstead(b), w = water(q.x, q.z), f = wayTo(cell(w.x, w.z)), o = roadstead(a), v = water(o.x, o.z); return f[cell(v.x, v.z)] * S; }
 

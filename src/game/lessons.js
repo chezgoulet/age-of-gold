@@ -8,7 +8,7 @@ import { FENCING } from '../sim/fencing.js';
 import { Drill, DRILLS } from './drill.js';
 import { ROUND, KIN_IDS } from '../sim/kin.js';
 import { acceptQuest, localErrand } from '../sim/quests.js';
-import { portPosition, roadstead, avoidIslands, clearCourse } from '../sim/geography.js';
+import { portPosition, roadstead, avoidIslands, byWater, clearCourse } from '../sim/geography.js';
 import { GOODS } from '../sim/content.js';
 import { cargoFree } from '../sim/economy.js';
 import { QUARTERMASTERS, fledgling, planVoyage, spawnRogue, sheltered } from '../sim/firstvoyage.js';
@@ -32,7 +32,7 @@ export function beat(g, m) {
 const seaway = (g, id) => beat(g, course(g, id));
 const course = (g, id) => {
   const h = harbour(g, id), b = g.body, q = roadstead(g.world.ports[id]), d = Math.hypot(h.x - b.x, h.z - b.z); if (d < 420 || clearCourse(b.x, b.z, q.x, q.z)) return h;
-  const v = avoidIslands(b.x, b.z, q.x, q.z, id); return { x: v.x, y: 12, z: v.z, label: h.label, d };
+  const v = avoidIslands(b.x, b.z, q.x, q.z, id); return { x: v.x, y: 12, z: v.z, label: h.label, d: byWater(b.x, b.z, id) };
 };
 const door = (g, id, label) => { const p = g.portVisual?.layout?.points?.[id], o = g.portOrigin; return p && o ? { x: o.x + p.x, y: 4.2, z: o.z + p.z, label } : null; };
 const rogue = (g, v) => g.world.entities.find((e) => e.id === v.rogue && e.alive && !e.sunk);
@@ -63,6 +63,7 @@ const FIGHT = new Set(['guns', 'shatter', 'board', 'duel']);
 /** Said once, the first time it matters. */
 export const TIPS = [
   { id: 'irons', title: 'Sailing too near the wind', when: (g, s, dt) => { s.t = g.mode === 'sail' && g.body.sailState > 0 && Math.abs(g.body.speed) < 2 && !g.dockCandidate ? (s.t || 0) + dt : 0; return s.t > 7; }, how: () => 'No ship sails straight into the wind. Turn until the needle leaves the red, then work your way there in slants.' },
+  { id: 'crowd', title: 'Every stitch of sail', when: (g, s, dt) => { s.t = g.mode === 'sail' && g.body.sailState > 1 && g.world.flags.voyage?.step !== 'rogue' && !g.world.flags.crowded && !g.dockCandidate && g.body.speed > 3 && !g.inTheWay?.() ? (s.t || 0) + dt : 0; return s.t > 6; }, how: () => 'Open water and nobody about. With all sail set, press <kbd>R</kbd> once more and she will run at twice the pace until there is land or trouble ahead. <kbd>F</kbd> takes it in.' },
   { id: 'beat', title: 'Working to windward', when: (g) => g.mode === 'sail' && !!g._beat?.side, how: () => 'The wind blows from where we want to go, so we go there in a zigzag: a leg to one side of it, then a leg to the other. Follow the mark, and turn when it turns.' },
   { id: 'guns', title: 'The guns', when: (g) => g.mode === 'battle', how: () => 'Show her your side. Hold down <kbd>Space</kbd> to lay the guns and let go when the marks turn gold. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> choose the shot. To break off, outrun her.' },
   { id: 'duel', title: 'Swords', when: (g) => g.mode === 'duel', how: () => 'Hold a direction to set your guard. <kbd>Space</kbd> strikes on that line, <kbd>H</kbd> parries it. <kbd>P</kbd> fires a pistol, <kbd>B</kbd> lands a kick, <kbd>N</kbd> makes a feint.' },

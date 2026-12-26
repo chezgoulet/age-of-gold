@@ -93,6 +93,7 @@ import { CONTEXTS, label } from '../core/keymap.js';
 import { KeyCaps, listenForKey, nameOf } from '../ui/keys.js';
 import { PadNav } from '../ui/padnav.js';
 import { Lessons } from './lessons.js';
+import { gather, hindrance } from '../sim/allsail.js';
 import { skirt, standsClear } from '../sim/skirt.js';
 import { firstHarbour, firstStanding, spares } from '../sim/firstvoyage.js';
 import { Waymark } from '../ui/waymark.js';
@@ -657,7 +658,7 @@ export class Game {
     // Advance simulation when appropriate.
     if (!paused) {
       const simModes = new Set(['sail', 'battle', 'port', 'stealth', 'land']);
-      if (simModes.has(this.mode) && !this._loading) this.world.advance(this.stealth ? dt * 0.08 : this.mode === 'land' ? dt * 0.2 : dt, { paused: false }); // a raid is one night and a landing one morning
+      if (simModes.has(this.mode) && !this._loading) this.world.advance(this.stealth ? dt * 0.08 : this.mode === 'land' ? dt * 0.2 : this.mode === 'sail' && !this.uiPaused ? dt * (this.pace || 1) : dt, { paused: false }); // a raid is one night and a landing one morning
     }
     // Weather, sky, ocean every frame.
     this.ocean.update(dt, { wind: { dir: this.world.weather.windDir + Math.PI, speed: this.world.weather.windSpeed } });
@@ -803,8 +804,19 @@ export class Game {
   /** The point of sail, with a word from the mate when the yards want bracing or the wind is stolen. */
   sailPoint() {
     const b = this.body, p = pointOfSail(b.heading, this.world.weather.windDir), e = b.trimError || 0;
-    const note = b.lee > 0.35 ? 'in her lee' : Math.abs(e) > 0.3 && b.sailState ? `brace ${this.keyCaps.say(e > 0 ? 'Z' : 'Q', 'sail')}` : this.world.weather.calm > 0 ? 'becalmed' : this.sea?.edge > 0.05 ? 'against the current' : this.sea?.name || '';
+    const note = b.lee > 0.35 ? 'in her lee' : Math.abs(e) > 0.3 && b.sailState ? `brace ${this.keyCaps.say(e > 0 ? 'Z' : 'Q', 'sail')}` : this.world.weather.calm > 0 ? 'becalmed' : this.pace > 1.6 ? 'every stitch set' : this.sea?.edge > 0.05 ? 'against the current' : this.sea?.name || '';
     return note ? { ...p, name: `${p.name} \u00b7 ${note}` } : p;
+  }
+  inTheWay() { const b = this.body, w = this.world; return hindrance({ body: b, land: landDistance(b.x, b.z), storm: Math.max(w.weather.storm || 0, w.weather.force || 0), fog: w.weather.fog, foe: !!this.nearbyEnemy, ships: [...w.entities.filter((e) => e.alive), ...this.consorts.ships.filter((p) => Number.isFinite(p.x) && !p.master)] }); }
+  /** Every sail set already: now the ones that only come out for a long passage. */
+  crowdSail() {
+    if (this.crowded) return; const no = this.inTheWay();
+    if (no === 'foe' || no === 'gale') { this.ui.toast(no === 'foe' ? 'Not with that sail in sight.' : 'Not in this weather. She would lose her masts.', 'info', 3500); return; }
+    this.crowded = true; (this.world.flags ||= {}).crowded = true; this.ui.toast(no ? 'Every stitch, as soon as she has sea room.' : 'Every stitch she has! The miles will go by now.', 'good', 3500);
+  }
+  runOn(dt) {
+    const b = this.body, no = this.crowded ? this.inTheWay() : null; if (this.crowded && (b.sailState < 2 || no === 'foe' || no === 'gale')) this.crowded = false;
+    this.pace = gather(this.pace || 1, this.crowded && !no, dt); if (this.pace > 1.01) { b.x += Math.sin(b.heading) * b.speed * dt * (this.pace - 1); b.z += Math.cos(b.heading) * b.speed * dt * (this.pace - 1); }
   }
   /** The sea carries the ship along with it, and past the charted sea it carries her home, in fog. */
   drift(dt) {
@@ -833,8 +845,8 @@ export class Game {
     if (input.consume('radial')) { this.openRadial(); return; }
     if (input.consume('timeSkip')) { this.skipHours(1); }
     if (input.consume('photo')) this.togglePhotoMode();
-    if (input.consume('raiseSails')) { this.body.sailState = Math.min(2, (this.body.sailState ?? 2) + 1); this.audio.sfx('sail'); }
-    if (input.consume('lowerSails')) { this.body.sailState = Math.max(0, (this.body.sailState ?? 2) - 1); this.audio.sfx('sail'); }
+    if (input.consume('raiseSails')) { if ((this.body.sailState ?? 2) > 1) this.crowdSail(); else this.body.sailState = (this.body.sailState ?? 2) + 1; this.audio.sfx('sail'); }
+    if (input.consume('lowerSails')) { if (this.crowded) this.crowded = false; else this.body.sailState = Math.max(0, (this.body.sailState ?? 2) - 1); this.audio.sfx('sail'); }
     let rudder = 0;
     if (input.isDown('left')) rudder -= 1;
     if (input.isDown('right')) rudder += 1;
@@ -845,6 +857,7 @@ export class Game {
 
     const result = this.body.update(dt, { wind: { dir: w.weather.windDir, speed: w.weather.windSpeed * (1 + (w.weather.gust || 0)) }, ocean: this.ocean, modifiers: w.modifiers });
     (this.afloat ||= new Afloat(this)).update(dt);
+    this.runOn(dt);
     this.drift(dt);
     this.collideWithIslands();
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
@@ -962,7 +975,7 @@ export class Game {
     if (orbit.idle > 5 && !this.photoMode) { const k = Math.exp(-dt * 0.9); orbit.yaw = Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * k; orbit.pitch *= k; }
     cam.alpha = -(this.body.heading + orbit.yaw) - Math.PI / 2;
     cam.beta = clamp(1.33 + orbit.pitch, 0.35, Math.max(1.52, deep));
-    const desired = (cls.length * 1.55 + 13) * (this.depths.on ? 0.72 : 1);
+    const desired = (cls.length * 1.55 + 13) * (this.depths.on ? 0.72 : 1) * (this.mode === 'sail' ? 1 + 0.16 * ((this.pace || 1) - 1) : 1);
     cam.radius = cam.radius + (desired - cam.radius) * Math.min(1, dt * 2);
     cam.radius = clamp(cam.radius, 18, 220);
     const q = this.naval.shake ** 2 * 0.7; if (q > 0.001) cam.target.addInPlaceFromFloats((Math.random() - 0.5) * q, (Math.random() - 0.5) * q, (Math.random() - 0.5) * q);

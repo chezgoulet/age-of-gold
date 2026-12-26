@@ -7,7 +7,7 @@ import { haul, seasonWind } from './trades.js';
 import { contrabandAt } from './economy.js';
 import { clamp } from '../core/rng.js';
 import { QUEST_TEMPLATES, GOODS, NEMESES, LEGENDS, CITIES } from './content.js';
-import { portPosition } from './geography.js';
+import { passage, portPosition } from './geography.js';
 import { unfoundTreasures } from './treasure.js';
 import { TRAIL, giveChart, noteLead } from './clues.js';
 import { forecast } from './history.js';
@@ -275,6 +275,7 @@ export function localErrand(world, portId, { nearest = false } = {}) {
   let near = by(all.filter((p) => p.type === 'port')); const wild = !near.length; if (wild) near = by(all.filter((p) => p.type === 'haven' || p.population >= 20)); // before there were colonies, somebody still wanted hatchets
   if (!near.length) return null;
   near = near.filter((p) => far(p) <= Math.max(4500, far(near[0])));
+  if (green && !nearest) { const round = new Map(near.map((p) => { const o = portPosition(p); return [p, far(p) * Math.max(1, passage(port, p) / Math.hypot(o.x - here.x, o.z - here.z))]; })); near.sort((a, b) => round.get(a) - round.get(b)); near = near.filter((p, i) => i < 2 && round.get(p) <= round.get(near[0]) * 1.4); } // a town over the hill may be a week away by water
   const q = generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: port, dest: nearest ? near[0] : world.rng.pick(green ? near.slice(0, 2) : near) }), to = world.ports[q.dest].name; q.reward.gold = Math.round(q.reward.gold * 0.6 * Math.max(0.4, Math.min(1, far(world.ports[q.dest]) / 3200))); // paid by the mile, and a mile to windward is a long one
   if (wild) Object.assign(q, { title: 'Hatchets and Needles', brief: `They have hides and smoke at ${to}, and nothing to cut or sew with. Carry a chest of trade goods there from ${port.name}.`, objective: `Carry trade goods to ${to}` });
   q.local = true; log.available.unshift(q); return q;
