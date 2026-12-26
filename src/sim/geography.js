@@ -60,14 +60,14 @@ const S = 60, W = Math.ceil(WORLD.xMax / S), H = Math.ceil(WORLD.zMax / S), ROOM
 const cx = (i) => (i + 0.5) * S, cell = (x, z) => clamp(Math.floor(z / S), 0, H - 1) * W + clamp(Math.floor(x / S), 0, W - 1);
 const wet = new Float32Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) wet[j * W + i] = -landDistance(cx(i), cx(j));
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-/** Steps over water from one cell to every other, keeping off the shore where there is room to. */
+/** Steps over water from one cell to every other, keeping off the shore where there is room to. Bound `until` one cell, it searches that way first and stops there. */
 function flow(start, until = -1) {
-  const room = ROOM; let stop = Infinity;
-  const cost = new Float64Array(W * H).fill(Infinity), rings = Array.from({ length: 64 }, () => []); cost[start] = 0; rings[0].push(start); let live = 1;
-  for (let d = 0; live && d < stop; d++) { if (until >= 0 && stop === Infinity && cost[until] < Infinity) stop = d + 14; // a wheel of buckets, half a cell wide: steps never exceed 31 of them
+  const room = ROOM, ui = until % W, uj = (until / W) | 0, ahead = until < 0 ? () => 0 : (m) => { const a = Math.abs(m % W - ui), b = Math.abs(((m / W) | 0) - uj); return a > b ? a + b * 0.414 : b + a * 0.414; }; let stop = Infinity; // no way is shorter than a clear one
+  const cost = new Float64Array(W * H).fill(Infinity), rings = Array.from({ length: 64 }, () => []); const first = Math.floor(ahead(start) * 2); cost[start] = 0; rings[first % 64].push(start); let live = 1;
+  for (let d = first; live && d < stop; d++) { if (until >= 0 && stop === Infinity && cost[until] < Infinity) stop = d + 14; // a wheel of buckets, half a cell wide: steps never exceed 31 of them
     const now = rings[d % 64]; for (let n = 0; n < now.length; n++) {
-      const k = now[n]; live--; const c = cost[k]; if (Math.floor(c * 2) !== d) continue; const i = k % W, j = (k / W) | 0;
-      for (const [di, dj] of AROUND) { const u = i + di, v = j + dj; if (u < 0 || v < 0 || u >= W || v >= H) continue; const m = v * W + u, w = wet[m]; if (w < room && w < wet[k] + 1) continue; if (di && dj && (wet[j * W + u] < room * 0.6 || wet[v * W + i] < room * 0.6)) continue; const t = c + (di && dj ? 1.414 : 1) * (1 + clamp((170 - w) / 90, 0, 1.6)); if (t < cost[m] - 0.01) { cost[m] = t; rings[Math.floor(t * 2) % 64].push(m); live++; } }
+      const k = now[n]; live--; const c = cost[k]; if (Math.floor((c + ahead(k)) * 2) !== d) continue; const i = k % W, j = (k / W) | 0;
+      for (const [di, dj] of AROUND) { const u = i + di, v = j + dj; if (u < 0 || v < 0 || u >= W || v >= H) continue; const m = v * W + u, w = wet[m]; if (w < room && w < wet[k] + 1) continue; if (di && dj && (wet[j * W + u] < room * 0.6 || wet[v * W + i] < room * 0.6)) continue; const t = c + (di && dj ? 1.414 : 1) * (1 + clamp((170 - w) / 90, 0, 1.6)); if (t < cost[m] - 0.01) { cost[m] = t; rings[Math.floor((t + ahead(m)) * 2) % 64].push(m); live++; } }
     }
     now.length = 0;
   }
@@ -125,7 +125,7 @@ function wayTo(k) { let f = tides.get(k); if (f) { tides.delete(k); tides.set(k,
 export function avoidIslands(x, z, tx, tz, goalId = null) {
   const goal = goalId && PLACES.has(goalId) ? roadstead({ id: goalId, size: SIZE.get(goalId) }) : { x: tx, z: tz }, d = Math.hypot(goal.x - x, goal.z - z);
   if (d < 1500 && clearCourse(x, z, goal.x, goal.z)) return goalId ? goal : { x: tx, z: tz };
-  const w = water(goal.x, goal.z), end = cell(w.x, w.z); let k = cell(x, z), mark = null; const f = goalId ? wayTo(end) : flow(end, k); // a passing mark is not worth remembering
+  const w = water(goal.x, goal.z), end = cell(w.x, w.z); let k = cell(x, z), mark = null; const f = goalId ? wayTo(end) : flow(end, sea[k] < Infinity ? k : (({ x: u, z: v }) => cell(u, v))(water(x, z))); // a passing mark is not worth remembering; a ship in the shallows is sought from the water beside her, or the whole sea would be searched in vain
   if (f[k] === Infinity) { // too close in: out by whichever way lies on the course
     let best = null; for (const room of [24, 8]) if (!best) for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) { const m = cell(x + u * S, z + v * S), c = f[m] + Math.hypot(u, v) * 1.5; if (c < (best?.c ?? Infinity) && clearCourse(x, z, cx(m % W), cx((m / W) | 0), room)) best = { c, x: cx(m % W), z: cx((m / W) | 0) }; }
     if (best) return { x: best.x, z: best.z }; const q = water(x, z); return { x: q.x, z: q.z };
