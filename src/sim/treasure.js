@@ -1,6 +1,7 @@
 // Treasure maps, digging, map-fragment chains and lost-city expeditions.
 // The clue text is authoritative data; these functions resolve where the hoard
 // is, whether the spade finds it, and what waits inside the ruins.
+import { found } from './deeds.js';
 import { clamp } from '../core/rng.js';
 import { TREASURES, CITIES, FRAGMENTS, PORT_BY_ID } from './content.js';
 import { treasurePosition, cityPosition } from './geography.js';
@@ -75,6 +76,7 @@ export function claimTreasure(world, treasure) {
   world.player.stats.treasuresFound++;
   world.awardFame(2, `Found ${treasure.name}`);
   if (treasure.item) world.player.items[treasure.item] = (world.player.items[treasure.item] || 0) + 1;
+  found(world, 'hoard', world.ports[treasure.nearPort], treasure.name);
   world.log(`Raised ${treasure.name}: ${gold} gold.`, 'treasure');
   world.events.emit('treasureFound', { treasure });
   return { ok: true, gold, item: treasure.item || null };
@@ -211,6 +213,7 @@ export class LostCityRun {
     world.player.stats.citiesFound++;
     world.awardFame(10, `Explored ${this.city.name}`);
     if (this.reward?.item) world.player.items[this.reward.item] = (world.player.items[this.reward.item] || 0) + 1;
+    { const at = cityWorldPos(this.city), port = Object.values(world.ports).filter((p) => p.isPort !== false).sort((a, b) => Math.hypot(a.coords.x - at.x, a.coords.z - at.z) - Math.hypot(b.coords.x - at.x, b.coords.z - at.z))[0]; found(world, 'city', port, this.city.name); }
     world.log(`You plundered ${this.city.name}: ${this.reward?.gold || 0} gold.`, 'treasure');
     world.events.emit('cityCleared', { city: this.city });
     return { ok: true, gold: this.reward?.gold || 0, item: this.reward?.item || null };

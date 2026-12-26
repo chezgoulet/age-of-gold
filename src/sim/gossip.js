@@ -1,5 +1,6 @@
 // What people in the street talk about: hand-written lore for the port and the
 // trade, mixed with news read straight from the running simulation. Pure logic.
+import { deedsHeard } from './deeds.js';
 import lore from '../data/lore.json' with { type: 'json' };
 import { kinNews } from './kin.js';
 import { seaNews } from './chases.js';
@@ -63,6 +64,13 @@ export function townNews(world, port) {
   const fame = world.player?.fame || 0, rep = world.reputation?.(owner) || 0;
   if (fame > 60) add('player', 3, `That's ${world.player.name}. The ${world.player.name}. Don't stare. Well, stare a little.`);
   else if (fame > 15) add('player', 2, `Aren't you Captain ${world.player.name}? There's a song about you. It isn't finished, and it isn't kind.`);
+  for (const d of deedsHeard(world, port, near(world, port))) {
+    const at = d.town?.name || 'the coast';
+    if (d.kind === 'repulsed') add('deed', d.here ? 5 : 2.5, d.here ? 'They came up the beach with drums, and went down it without them. My window is still in the street.' : `Somebody tried ${at} from the beach and was thrown back into the sea. They have sent for soldiers.`);
+    if (d.kind === 'gaol') add('deed', d.here ? 5 : 2.5, d.here ? 'The gaol door was open this morning, and the turnkey asleep with a lump on his head. He says there were twenty of them.' : `They have lost a prisoner at ${at}. Walked out by night, like a guest leaving supper.`);
+    if (d.kind === 'hoard') add('deed', d.here ? 4 : 2, d.here ? 'A hole on the beach as deep as a grave, and nothing in it. Half the town has bought a spade.' : `Somebody has dug up a fortune near ${at}. My brother has gone to look for the rest of it.`);
+    if (d.kind === 'city') add('deed', d.here ? 6 : 3, d.here ? `${d.name}! So it was there all along. Every bed in town is taken by men with maps.` : `They say ${d.name} is found, inland of ${at}, and that the finder came out alive.`);
+  }
   if (rep < -25) add('player', 3, `You've a nerve, walking about under ${owner}'s guns.`);
   else if (rep > 40) add('player', 2, 'Captain! Your money\u2019s no good here. I say that, but do leave some.');
   if (port.governor) add('governor', 0.8, `${port.governor.replace(/^Governor /, 'Old ')} walks the wall at dusk and counts the ships. Counts them twice, if he's worried.`);
@@ -88,6 +96,7 @@ const REPLY = {
   unrest: ['Lower your voice. Walls have cousins.', 'You throw like a clerk.'], conquest: ['A tax is a tax. I only learn a new word for it.', 'I kept the old flag. It\u2019ll be back.'],
   trade: ['If you had a ship you\u2019d have sunk it.', 'And freight? And pirates? And worms?'], nemesis: ['Then talk about something else.', 'Somebody ought to put a rope to that one.'],
   history: ['They said that last year.', 'And who told you? The parrot?', 'It is a long way off. So was the last one.'], prize: ['Your cousin also saw a mermaid.', 'You didn\u2019t hear that from us, mind.'], weather: ['My knee knew yesterday.', 'You said that last week.'], player: ['Shh! They\u2019re looking.', 'Shorter than the song says.'],
+  deed: ['Twenty? It was one captain and a lantern.', 'I heard it from a man who was there. He was running, but he was there.', 'And who will pay for it? We will.'],
   governor: ['He counts better than he rules.', 'I\u2019d count too, with that garrison.'], daughter: ['Sensible girl.', 'I heard it was four.'], lore: ['You tell that one every week.', 'My father told it better.', 'And I suppose you were there.', 'God\u2019s truth. I saw it myself, near enough.'],
 };
 export const REPLIES = Object.keys(REPLY);

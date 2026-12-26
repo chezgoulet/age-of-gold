@@ -2,6 +2,7 @@
 // ship body and every gameplay mode (sailing, naval battle, boarding, deck duel,
 // port exploration, market/tavern/shipwright/governor, courtship dance, stealth,
 // land battle, treasure digging, lost cities, retirement and dynasty).
+import { repulsed, gaolbreak } from '../sim/deeds.js';
 import { ride } from '../sim/buoyancy.js';
 import { rescued } from '../sim/chases.js';
 import { prisonerIn, describePrisoner, deliverPrisoner, papersIn, readPapers, villainNews } from '../sim/raids.js';
@@ -3041,7 +3042,7 @@ export class Game {
     if (ev.type === 'lost') { this.ui.toast('They have lost you. The lanterns go back to their beats, slowly.', 'good', 4000); }
     if (ev.type === 'prisonerFreed') {
       const kin = stealth.prisoner?.kin; this.audio.sfx('discover'); this.ui.banner(kin ? `${stealth.prisoner.name}!` : 'The prisoner is free'); w.awardFame(4, 'Freed a prisoner', 'prisoner');
-      jailbreak.offence(w, w.ports[this.stealthPortId]).forEach((t) => this.ui.toast(t, 'bad', 7000)); notifyQuest(w, 'prisonerFreed', { portId: this.stealthPortId }); w.player.stats.stealthRuns++;
+      gaolbreak(w, this.stealthPortId, stealth.prisoner?.name); jailbreak.offence(w, w.ports[this.stealthPortId]).forEach((t) => this.ui.toast(t, 'bad', 7000)); notifyQuest(w, 'prisonerFreed', { portId: this.stealthPortId }); w.player.stats.stealthRuns++;
       this.ui.toast(`${stealth.prisoner?.name || 'The prisoner'} keeps at your heels. Make for the boat.`, 'gold', 6000);
     }
     if (ev.type === 'papers') { const r = readPapers(w, this.stealthPortId); if (r) { this.audio.sfx('discover'); stealth.haul.push(...r.lines); this.ui.toast(r.lines.join(' '), 'gold', 14000); } }
@@ -3269,7 +3270,8 @@ export class Game {
     } else {
       this.ui.banner('The landing fails');
       this.world.ship.crew = Math.max(1, Math.floor(this.world.ship.crew * 0.75));
-      this.ui.toast('You fall back to the boats. The town holds.', 'bad', 7000);
+      const foes = battle.enemySquads, whole = foes.reduce((n, q) => n + q.maxSoldiers, 0), r = repulsed(this.world, this.landPortId, whole ? 1 - foes.reduce((n, q) => n + q.soldiers, 0) / whole : 0);
+      this.ui.toast(r?.relief ? 'You fall back to the boats. The town holds, with fewer to hold it, and a transport is coming to make up the number.' : 'You fall back to the boats. The town holds.', 'bad', 8000);
       this.placeShipAt(this.landPortId, 1.2);
     }
     this.landBattle = null;
