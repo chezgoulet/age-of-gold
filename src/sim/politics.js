@@ -9,6 +9,7 @@ import { portPosition, toOpenWater } from './geography.js';
 import { TIME, WORLD } from './config.js';
 import { grieve, overWhat, nextWar, heat, affairsTick } from './affairs.js';
 import { serve } from './honours.js';
+import { fledgling } from './firstvoyage.js';
 
 const EMPIRES = ['England', 'France', 'Spain', 'Netherlands'];
 /** Politics runs on its own quick clock: so many of its days go by in one night of the captain's. */
@@ -250,7 +251,7 @@ export function nemesisTick(world) {
       st.sightings++;
     }
     // Hunt the player once they are notorious enough and near the nemesis port.
-    if (!st.hunting && p.fame > (n.fame || 12) && world.rng.next() < 0.015) {
+    if (!st.hunting && p.fame > (n.fame || 12) && !fledgling(world) && world.rng.next() < 0.015) {
       st.hunting = true;
       world.events.emit('nemesisHunt', { nemesis: n });
       world.log(`${n.name} has taken up your trail.`, 'danger');

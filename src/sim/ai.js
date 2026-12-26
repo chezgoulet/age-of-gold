@@ -21,6 +21,7 @@ import { commissioned } from './convoy.js';
 import { minding, canvasPower } from './topmen.js';
 import { prospects, errand, engage, chaseTick, underWind, way } from './chases.js';
 
+const GLOATS = 40; // days a villain who has beaten you leaves you alone: twenty minutes of play
 const DEN = 1100; // how near his harbour a villain is found at home
 /** Off the beach. Only a ship that is nearly ashore is moved: a pilot's shallow is still water, and pushing her out of it held her there for ever. */
 const afloat = (e) => { if (landDistance(e.x, e.z) > -25) toOpenWater(e, 25); };
@@ -33,7 +34,9 @@ const NAMES = {
   Pirate: ['Revenge', 'Black Tern', 'Sea Wolf', 'Gilded Drake', 'Pearl Diver', 'Merry Christmas', 'Second Helping', 'Bachelor\u2019s Delight'],
 };
 /** A ship is named in the tongue of the people who launched her. */
-export const christen = (nation, roll) => { const l = NAMES[nation] || NAMES.Pirate; return l[Math.floor(roll * l.length)]; };
+/** A name from her own country, and not one already borne by a ship of yours or one in sight while there is another to give. */
+export const christen = (nation, roll, borne = new Set()) => { const all = NAMES[nation] || NAMES.Pirate, l = all.filter((n) => !borne.has(n)), from = l.length ? l : all; return from[Math.floor(roll * from.length)]; };
+const borneNow = (w) => new Set([w.ship, ...(w.fleet || []), ...w.entities.filter((e) => e.alive)].map((s) => s?.name).filter(Boolean));
 /** Traders and passenger ships run from an enemy. They never begin a fight; whether there is one is the captain's choice. */
 export const seeksFight = (e) => !['merchant', 'smuggler', 'immigrant', 'governor', 'treasure', 'war_declaration'].includes(e.kind);
 
@@ -157,7 +160,7 @@ export class AIDirector {
     const crewCap = cls.maxCrew;
     const goal = goalPort || this.pickPort(nation, x, z)?.id;
     const e = w.spawnEntity({
-      kind, nation, shipClass: cls.id, name: name || (cls.id === 'war_canoe' ? 'War Canoe' : christen(kind === 'pirate' ? 'Pirate' : nation, r.next())),
+      kind, nation, shipClass: cls.id, name: name || (cls.id === 'war_canoe' ? 'War Canoe' : christen(kind === 'pirate' ? 'Pirate' : nation, r.next(), borneNow(w))),
       x, z, heading: r.float(0, Math.PI * 2),
       hull: cls.hull, hullMax: cls.hull,
       sails: 1, crew: Math.max(8, Math.round(crewCap * r.float(0.45, 0.85))), crewMax: crewCap,
@@ -367,7 +370,9 @@ export class AIDirector {
   moveHunter(e, dt) {
     const w = this.world;
     const pos = w.playerPos || { x: 0, z: 0 };
-    const to = course(w, e, pos); e.waiting = to.waiting; if (to.gone) { e.alive = false; const st = w.nemesisState[e.nemesisId]; if (st && !e.lair) st.lostUntil = w.time.totalDays + 3; return; }
+    const had = sated(e, clockOf(w)), away = Math.atan2(e.x - pos.x, e.z - pos.z); // he has had his victory, and stands off with it
+    if (had && Math.hypot(e.x - pos.x, e.z - pos.z) > 1500) { e.alive = false; const st = w.nemesisState[e.nemesisId]; if (st) st.lostUntil = w.time.totalDays + GLOATS; return; }
+    const to = had ? { x: e.x + Math.sin(away) * 900, z: e.z + Math.cos(away) * 900 } : course(w, e, pos); e.waiting = to.waiting; if (to.gone) { e.alive = false; const st = w.nemesisState[e.nemesisId]; if (st && !e.lair) st.lostUntil = w.time.totalDays + 3; return; }
     if (e.pounced) { e.pounced = false; w.log(`${NEMESIS_BY_ID.get(e.nemesisId).name} has seen enough, and is coming down on you.`, 'danger'); w.events.emit('nemesisPounces', { nemesis: NEMESIS_BY_ID.get(e.nemesisId) }); }
     if (!(e.pilot?.t > 0)) { const v = avoidIslands(e.x, e.z, to.x, to.z); e.pilot = v.x === to.x && v.z === to.z ? { t: 0.5 } : { t: 1.2, x: v.x, z: v.z }; } e.pilot.t -= dt; // round the headland, not through it
     const d = Math.hypot(to.x - e.x, to.z - e.z) || 1, dx = (e.pilot.x ?? to.x) - e.x, dz = (e.pilot.z ?? to.z) - e.z;

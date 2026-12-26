@@ -66,7 +66,7 @@ function plan(e, foe, d, b, { skill, rng, wind, want }) {
 }
 
 /** Sail one step. `foe` is {x, z, heading, speed, length, guns}; `shoal(x, z)` is true where she would ground. */
-export function sailFoe(e, foe, dt, { wind, skill = 0.5, rng, shoal = null }) {
+export function sailFoe(e, foe, dt, { wind, skill = 0.5, rng, shoal = null, via = null }) {
   const cls = SHIP_BY_ID.get(e.shipClass || e.classId) || SHIP_BY_ID.get('sloop'), dx = foe.x - e.x, dz = foe.z - e.z, d = Math.hypot(dx, dz) || 0.01, b = Math.atan2(dx, dz);
   e.heading ??= 0; e.way ??= Math.min(e.speed || 0, cls.speed); e.sideSign ||= 1;
   if (e.yielded) { e.way *= Math.exp(-0.35 * dt); e.speed = e.way; e.x += Math.sin(e.heading) * e.way * dt; e.z += Math.cos(e.heading) * e.way * dt; return e; }
@@ -84,6 +84,7 @@ export function sailFoe(e, foe, dt, { wind, skill = 0.5, rng, shoal = null }) {
     const lean = clamp((d - want) / want, -0.9, 1) * 0.75; goal = b + e.sideSign * (Math.PI / 2 - lean);
     drive = Math.cos(b - e.heading) < -0.25 ? 0.55 : 1; // foe dropping astern: back a topsail and wait for him
   }
+  if (via && !e.fleeing) { goal = Math.atan2(via.x - e.x, via.z - e.z); drive = 1; } // land between them: round it, and not up against it
   { // no ship sails into the wind's eye: fall off to the nearer tack
     const rel = wrap(goal - wind.dir); if (Math.abs(rel) < 0.62) goal = wind.dir + (Math.abs(rel) < 0.12 ? Math.sign(wrap(e.heading - wind.dir)) || 1 : Math.sign(rel)) * 0.62;
   }

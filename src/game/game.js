@@ -71,7 +71,7 @@ import { Settings } from '../core/settings.js';
 import { SaveManager, migrate, newCareer, autoSlot, newSlot } from '../core/save.js';
 import { RNG, clamp, fmt } from '../core/rng.js';
 import { World } from '../sim/world.js';
-import { portPosition, islandReach, toOpenWater, landDistance, isIsle, roadstead } from '../sim/geography.js';
+import { avoidIslands, portPosition, islandReach, toOpenWater, landDistance, isIsle, roadstead } from '../sim/geography.js';
 import { PLAYER, WORLD, TIME, SHIP, CREW, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
 import { GOOD_BY_ID,
   SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID,
@@ -1256,8 +1256,9 @@ export class Game {
   updateEnemyCombat(enemy, dt, dist) {
     const cls = SHIP_BY_ID.get(enemy.shipClass), w = this.world, skill = captainSkill(enemy, w.difficultyData), ran = enemy.fleeing;
     const mark = this.consorts.target(enemy), mc = mark && SHIP_BY_ID.get(mark.classId);
+    const aim = mark && !enemy.fleeing ? mark : this.body; if (!((enemy.look = (enemy.look ?? 0) - dt) > 0)) { enemy.look = 1; let barred = false; for (let q = 0.1; q < 1 && !barred; q += 0.1) barred = this.shoals(enemy.x + (aim.x - enemy.x) * q, enemy.z + (aim.z - enemy.z) * q, 1.5); const v = !barred ? aim : avoidIslands(enemy.x, enemy.z, aim.x, aim.z); enemy.via = v.x === aim.x && v.z === aim.z ? null : { x: v.x, z: v.z }; }
     sailFoe(enemy, mark && !enemy.fleeing ? { x: mark.x, z: mark.z, heading: mark.heading, speed: mark.way || 0, length: mc?.length, guns: mc?.maxGuns } : { x: this.body.x, z: this.body.z, heading: this.body.heading, speed: this.body.speed, length: this.body.cls.length, guns: this.body.cls.maxGuns }, dt, {
-      wind: { dir: w.weather.windDir, speed: w.weather.windSpeed }, skill, rng: w.rng, shoal: (x, z) => this.shoals(x, z, 1.5 + (cls?.length || 24) * 0.035),
+      wind: { dir: w.weather.windDir, speed: w.weather.windSpeed }, skill, rng: w.rng, via: enemy.via, shoal: (x, z) => this.shoals(x, z, 1.5 + (cls?.length || 24) * 0.035),
     });
     if (enemy.fleeing && !ran) { this.ui.toast(`${enemy.name} is making a run for it! Chain shot will slow her.`, 'gold', 5000); this.replay?.event('flee', `${enemy.name} breaks off and runs`); }
     if (givesUp(enemy, dist, dt, SHIP.cannonRange)) { this.ui.banner('She strikes!', 3000); this.ui.toast(`${enemy.name} has hauled down her colours. Lay us alongside, and she is yours without a fight.`, 'gold', 8000); this.audio.sfx('bell'); }
@@ -1391,8 +1392,8 @@ export class Game {
     if (this._shipLost || this.crossing) return;
     this._shipLost = true; const w = this.world, foe = w.entities.find((e) => e.id === this.combatTarget);
     if (this.mode === 'battle') this.exitBattle(false);
-    if (foe) foe.engaged = false;
-    w.ai.encounterCooldown = 45; w.flags.inBattle = false;
+    if (foe) { foe.engaged = false; makeOff(foe, clockOf(w)); }
+    w.ai.encounterCooldown = 60; w.flags.inBattle = false;
     const next = shiftFlag(w);
     if (next) {
       const at = next.ship; this.ui.banner(`You shift your flag to ${at.name}`, 4200);

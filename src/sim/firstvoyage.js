@@ -14,7 +14,7 @@ export const sheltered = (world) => { const v = world.flags?.voyage; if (!v || v
 /** The afternoon waits for a beginner: a first fight in the dark teaches nobody anything. A quarter of an hour of it, at most. */
 export const LINGER = 900;
 /** For the first few jobs after the voyage nothing goes looking for a captain it could easily sink. He may still pick the fight himself. */
-export const fledgling = (world) => { const v = world.flags?.voyage; return !!v?.done && !v.left && (world.player?.stats?.questsDone || 0) < 4 && world.time.totalDays - (v.over ?? 0) < 120; };
+export const fledgling = (world) => { const v = world.flags?.voyage; return !!v?.done && !v.left && (world.player?.stats?.questsDone || 0) < 8 && world.time.totalDays - (v.over ?? 0) < 120; };
 const gunsOf = (id) => SHIP_BY_ID.get(id)?.maxGuns || 4;
 export const spares = (world, e) => !e.green && e.kind !== 'nemesis' && !e.wronged && fledgling(world) && gunsOf(e.shipClass || e.classId) > gunsOf(world.ship?.classId) * 0.7;
 export function lingers(world, dt) { const v = world.flags?.voyage; if (!sheltered(world) || v.done || world.time.hour < 15 || world.time.hour > 17 || (v.held || 0) >= LINGER) return false; v.held = (v.held || 0) + dt; return true; }
