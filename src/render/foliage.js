@@ -475,16 +475,17 @@ function stand(list) {
   });
   return { mat, col };
 }
-function plantMesh(scene, sp, l, parent) {
+/** `shaded`: whether shadows fall on it. They end at 95 m, and every leaf of a far wood would look for them in vain. */
+function plantMesh(scene, sp, l, parent, shaded = true) {
   const g = geoFor(sp, l), m = new Mesh(`flora_${sp}_${l}`, scene);
   g.vd.applyToMesh(m);
   m.setVerticesBuffer(new VertexBuffer(scene.getEngine(), g.sway, 'sway', false, false, 2));
   m.material = foliageMaterial(scene); m.useVertexColors = true; m.hasVertexAlpha = false;
-  m.isPickable = false; m.receiveShadows = true; m.parent = parent; m.gaFlora = true;
+  m.isPickable = false; m.receiveShadows = shaded; m.parent = parent; m.gaFlora = true;
   return m;
 }
 function instanced(scene, sp, l, list, parent) {
-  const m = plantMesh(scene, sp, l, parent), { mat, col } = stand(list);
+  const m = plantMesh(scene, sp, l, parent, false), { mat, col } = stand(list);
   m.thinInstanceSetBuffer('matrix', mat, 16, true); m.thinInstanceSetBuffer('color', col, 4, true); m.thinInstanceRefreshBoundingInfo(false);
   return m;
 }
@@ -634,7 +635,7 @@ const SHADE = 66;
 class Bed {
   constructor(scene, sp, l, root, cells) { Object.assign(this, { scene, sp, l, root, cells, mesh: null, cap: 0, dirty: false, slot: 0 }); }
   _room(n) {
-    if (!this.mesh) { const m = (this.mesh = plantMesh(this.scene, this.sp, this.l, this.root)); m.alwaysSelectAsActiveMesh = true; m.gaSpan = new Float32Array(6); m.setEnabled(false); m.freezeWorldMatrix(); }
+    if (!this.mesh) { const m = (this.mesh = plantMesh(this.scene, this.sp, this.l, this.root, this.slot < 2)); m.alwaysSelectAsActiveMesh = true; m.gaSpan = new Float32Array(6); m.setEnabled(false); m.freezeWorldMatrix(); }
     if (n <= this.cap) return; this.cap = Math.ceil(n * 1.4) + 16; this.mat = new Float32Array(this.cap * 16); this.col = new Float32Array(this.cap * 4);
     this.mesh.thinInstanceSetBuffer('matrix', this.mat, 16, false); this.mesh.thinInstanceSetBuffer('color', this.col, 4, false);
   }

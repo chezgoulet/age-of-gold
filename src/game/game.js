@@ -32,7 +32,7 @@ import { Mainland } from '../render/mainland.js';
 import { behindHills } from '../render/horizon.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
-import { loadPeople, peopleReady, personFor, hashSeed, kinOf, wardrobeDye, dyeColor } from '../render/people.js';
+import { loadPeople, limberUp, peopleReady, personFor, hashSeed, kinOf, wardrobeDye, dyeColor } from '../render/people.js';
 import { ShipHands } from '../render/shipcrew.js';
 import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
@@ -418,6 +418,7 @@ export class Game {
       ],
     });
     this._introChoices = true;
+    limberUp(this.scene, () => this._introChoices && this.dialogueOpen); // while they read
   }
 
   _prepareScene() {

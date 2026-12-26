@@ -454,6 +454,10 @@ export async function loadPeople(scene) {
   return lib.loading;
 }
 export const peopleReady = () => lib.people.size > 0;
+/** Work every body's joints out ahead of need, one at a time, for as long as `idle()` says nobody would notice a slow frame. */
+export async function limberUp(scene, idle) {
+  for (const p of lib.people.values()) { if (p.vat) continue; await new Promise((r) => setTimeout(r, 60)); if (!idle() || lib.scene !== scene) return; bakePerson(scene, p); }
+}
 export const getPerson = (name) => lib.people.get(name) || null;
 
 // Which bodies can play a role; index by seed for variety.

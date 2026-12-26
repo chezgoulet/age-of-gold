@@ -509,7 +509,7 @@ try {
   await page.evaluate(async () => { const G = window.__GAME__, g = G.game; g.ui.hideScreen(); g.ui.hideDialogue(); if (g.mode === 'port') g.leavePort(); g.world.player.gold = 9000; g.world.ship.cargo = {}; await G.sailTo('port_royale'); await G.step(1 / 30, 5); await G.dock(); });
   await page.waitForFunction(() => window.__GAME__.game.portVisual?.peopleReady && window.__GAME__.game.portVisual.stage, null, { timeout: 30000 }).catch(() => {});
   await page.evaluate(() => { const g = window.__GAME__.game, st = g.portVisual.stage; g.ui.hideScreen(); g.ui.hideDialogue(); g.world.time.hour = 10; st.first = true; const n = st.start('auction'); if (n?.sale) { n.sale.rivals = []; n.left = 300; } g.charPos.x = n.x; g.charPos.z = n.z + 4.8; });
-  await page.waitForTimeout(900); await page.keyboard.press('e');
+  await page.waitForTimeout(900); for (let i = 0; i < 6 && !(await page.evaluate(() => window.__GAME__.game.portVisual.stage.now?.sale?.holder === 'you')); i++) { await page.keyboard.press('e'); await page.waitForTimeout(500); }
   await page.waitForFunction(() => Object.keys(window.__GAME__.game.world.ship.cargo).length > 0, null, { timeout: 30000 }).catch(() => {});
   const square = await page.evaluate(() => { const g = window.__GAME__.game, n = g.portVisual.stage.now; return { gold: g.world.player.gold, cargo: g.world.ship.cargo, cast: n?.cast.length, watch: n?.watch.filter((w) => w.user).length }; });
   check('a lot is won at auction by key, in front of a crowd', square.gold < 9000 && Object.keys(square.cargo).length === 1 && square.cast === 3 && square.watch > 2, JSON.stringify(square));
