@@ -332,7 +332,7 @@ export class Game {
     bus.on('calm', () => this.ui?.toast('The wind dies. The sails hang like washing.', 'info', 6000));
     bus.on('seaVolley', ({ from, to, res, type }) => { const a = this.aiVisuals.get(from), b = this.aiVisuals.get(to); if (a && b && this.mode !== 'port') this.showBroadside(a, b, res, { type, ally: true }); });
     bus.on('seaAffair', (n) => this.seaAffair(n));
-    bus.on('nemesisNear', ({ nemesis }) => this.ui?.toast(nemesis.behavior === 'hunter' ? `Strange sail! ${nemesis.name} has found you.` : nemesis.behavior === 'raider' ? `Strange sail! ${nemesis.name} is keeping you in sight, and no closer.` : `Strange sail! ${nemesis.name} holds the water ahead.`, 'bad', 7000));
+    bus.on('nemesisNear', ({ nemesis, entity }) => this.ui?.toast(entity?.lair ? `${nemesis.name} is lying off ${this.world.ports[entity.lair].name}, and has no quarrel with you today. Close with ${entity.name} and press <kbd>X</kbd> to give one.` : nemesis.behavior === 'hunter' ? `Strange sail! ${nemesis.name} has found you.` : nemesis.behavior === 'raider' ? `Strange sail! ${nemesis.name} is keeping you in sight, and no closer.` : `Strange sail! ${nemesis.name} holds the water ahead.`, 'bad', 7000));
     bus.on('nemesisPounces', ({ nemesis }) => this.ui?.toast(`${nemesis.name} has seen enough, and is coming down on you.`, 'bad', 7000));
     bus.on('aged', ({ age }) => { if (age === 36) this.ui?.toast('You are 36. Your sword arm is not what it was.', 'info', 7000); if (age >= PLAYER.retirementAge && !this.world.player.retired) this._ageCall = age >= PLAYER.maxAge ? 'forced' : (age - PLAYER.retirementAge) % 4 === 0 ? 'offer' : this._ageCall; });
     bus.on('nemesisEscaped', ({ nemesis }) => this.ui?.toast(`${nemesis.name} has slipped his irons and gone over the side.`, 'bad', 8000));
@@ -2385,7 +2385,7 @@ export class Game {
       const [a, b] = wars[0];
       lines.push(`They say ${theNation(a)} and ${theNation(b)} are at each other's throats${overWhat(w, a, b)}. Every prize is legal if you fly the right flag.`);
     } else lines.push('Peace, for now. The merchants are fat and the navies are bored.');
-    const nemesis = NEMESES.find((n) => !w.nemesisState[n.id]?.defeated);
+    const nemesis = NEMESES.filter((n) => !w.nemesisState[n.id]?.defeated).sort((a, b) => a.fame - b.fame)[0]; // the one a captain is likeliest to be ready for
     if (nemesis) lines.push(`${nemesis.name} was seen near ${w.ports[w.nemesisState[nemesis.id]?.lastSeen || nemesis.port]?.name || 'the Main'}. ${nemesis.taunt}`);
     const city = CITIES.find((c) => w.cityState[c.id]?.discovered && !w.cityState[c.id]?.cleared);
     if (city) lines.push(`A diver swears the ${city.culture} ruins at ${city.name.split(',')[0]} are full of gold and snakes.`);

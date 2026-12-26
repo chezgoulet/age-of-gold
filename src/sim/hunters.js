@@ -14,6 +14,8 @@ export function tempted(world) {
 /** Where this enemy steers: a point, and whether he is only watching. `gone` means he has given you up. */
 export function course(world, e, at) {
   const how = NEMESIS_BY_ID.get(e.nemesisId)?.behavior || 'hunter', d = Math.hypot(at.x - e.x, at.z - e.z), beaten = { x: at.x, z: at.z, waiting: false };
+  // Found at home, he rides off his harbour until somebody picks the quarrel.
+  if (e.lair && !e.inFight) { const b = e.beat ||= { x: e.x, z: e.z }, a = Math.atan2(e.x - b.x, e.z - b.z) + 0.6; return { x: b.x + Math.sin(a) * 110, z: b.z + Math.cos(a) * 110, waiting: true, gone: Math.hypot(at.x - b.x, at.z - b.z) > WAYS.lose }; }
   if (e.inFight || how === 'hunter') return beaten;
   if (how === 'raider') {
     if (tempted(world) || (e.waiting && d < WAYS.corner) || (world.quests?.active || []).some((q) => q.targetNemesis === e.nemesisId)) { if (e.waiting) e.pounced = true; return beaten; }

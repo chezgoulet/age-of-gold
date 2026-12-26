@@ -353,13 +353,14 @@ export function tradeRouteTick(world, days) {
     const from = world.ports[r.from], to = world.ports[r.to];
     if (!from || !to) continue;
     if (contrabandAt(from).has(r.goodId) || contrabandAt(to).has(r.goodId)) { r.runs++; r.note = 'Lying idle: the goods are forbidden now'; continue; }
-    if (world.rng.next() < ROUTE_LOSS) { // the sea takes its share of other people's captains too
-      const loss = Math.min(world.player.gold, Math.round(priceFor(from, r.goodId, 'buy') * r.qty * 0.5)); world.player.gold -= loss; r.profit -= loss; r.runs++; r.note = 'Plundered on the last run'; world.log(`${r.captain} was plundered off ${to.name}. It cost you ${loss} gold.`, 'trade'); world.events?.emit?.('routeLoss', { route: r, loss }); continue;
+    const n = Math.max(1, Math.round(Math.min(r.qty, (from.market[r.goodId]?.stock || 0) * 0.08, (to.market[r.goodId]?.target || 0) * 0.04))); // no more than one quay can spare and the other wants
+    if (world.rng.next() < ROUTE_LOSS) { // the sea takes its share of other people's captains too: the lading she had, not the hold she might have filled
+      const loss = Math.min(world.player.gold, Math.round(priceFor(from, r.goodId, 'buy') * n)); world.player.gold -= loss; r.profit -= loss; r.runs++; r.note = 'Plundered on the last run'; world.log(`${r.captain} was plundered off ${to.name}. It cost you ${loss} gold.`, 'trade'); world.events?.emit?.('routeLoss', { route: r, loss }); continue;
     }
     r.note = null;
     const buy = priceFor(from, r.goodId, 'buy');
     const sell = priceFor(to, r.goodId, 'sell');
-    const n = Math.max(1, Math.round(Math.min(r.qty, (from.market[r.goodId]?.stock || 0) * 0.08, (to.market[r.goodId]?.target || 0) * 0.04))), gross = Math.max(0, (sell - buy) * n); // no more than one quay can spare and the other wants
+    const gross = Math.max(0, (sell - buy) * n);
     const wages = Math.round(r.qty * 0.8 + 40);
     const profit = Math.round(gross - wages);
     r.runs++;

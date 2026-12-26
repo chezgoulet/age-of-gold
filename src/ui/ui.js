@@ -135,7 +135,7 @@ export class UI {
   toast(text, kind = 'info', ms = 4200) {
     if (this._held) { this._held.push(['toast', [text, kind, ms]]); return; }
     for (const old of this.toasts.children) if (old.textContent === text || old._said === text) { old.remove(); break; } // said again, it is said once
-    const n = el('div', `toast ${kind}`, esc(text)); n._said = text;
+    const n = el('div', `toast ${kind}`, esc(text).replace(/&lt;(\/?kbd)&gt;/g, '<$1>')); // a key in a message is drawn as a key n._said = text;
     this.toasts.appendChild(n);
     requestAnimationFrame(() => n.classList.add('show'));
     setTimeout(() => {

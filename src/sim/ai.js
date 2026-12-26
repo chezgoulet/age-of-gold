@@ -8,7 +8,7 @@ import { AI, NATIONS } from './config.js';
 import { course } from './hunters.js';
 import { legendAfloat, tableOf, living } from './legends.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
-import { portPosition, islandReach, avoidIslands, toOpenWater, landDistance, projectLonLat } from './geography.js';
+import { portPosition, islandReach, avoidIslands, toOpenWater, landDistance, projectLonLat, roadstead } from './geography.js';
 import { factionsAtWar, EUROPE } from './politics.js';
 import { rigFactor } from './combat.js';
 import { shunned, stationSquadrons } from './standing.js';
@@ -19,6 +19,7 @@ import { commissioned } from './convoy.js';
 import { minding, canvasPower } from './topmen.js';
 import { prospects, errand, engage, chaseTick, underWind, way } from './chases.js';
 
+const DEN = 1100; // how near his harbour a villain is found at home
 /** Off the beach. Only a ship that is nearly ashore is moved: a pilot's shallow is still water, and pushing her out of it held her there for ever. */
 const afloat = (e) => { if (landDistance(e.x, e.z) > -25) toOpenWater(e, 25); };
 
@@ -331,28 +332,32 @@ export class AIDirector {
       const n = NEMESIS_BY_ID.get(id);
       if (!n) continue;
       const active = w.entities.find((e) => e.alive && e.kind === 'nemesis' && e.nemesisId === id);
+      if (active?.lair && st.hunting) active.lair = null;
+      // The talk is that he was seen in some port: a captain who goes and looks finds him riding off it, and may leave him be.
+      const den = !st.hunting && !active && w.playerPos && !sheltered(w) && w.ports[st.lastSeen], off = den && roadstead(den);
+      if (off && Math.hypot(off.x - w.playerPos.x, off.z - w.playerPos.z) < DEN) { this.spawnNemesis(n, st, toOpenWater({ x: off.x + 160, z: off.z + 420 }), den.id); continue; }
       if (st.hunting && !active && w.playerPos && !sheltered(w) && !(st.lostUntil > w.time.totalDays)) {
         const angle = w.rng.float(0, Math.PI * 2);
         const dist = 700 + w.rng.float(0, 200);
-        const cls = SHIP_BY_ID.get(n.flagship), might = n.strength * (1 + 0.12 * (st.grudge || 0)); // a man with a grudge refits
-        const e = w.spawnEntity({
-          kind: 'nemesis', nemesisId: id, nation: n.nation, shipClass: n.flagship,
-          name: n.flagshipName || cls.name, x: w.playerPos.x + Math.cos(angle) * dist, z: w.playerPos.z + Math.sin(angle) * dist,
-          heading: 0, hull: cls.hull * might, hullMax: cls.hull * might,
-          sails: 1, crew: Math.round(cls.maxCrew * 0.9), crewMax: cls.maxCrew,
-          valuable: n.gold, gold: n.gold, cargo: { silver: 20, jewels: 4 },
-          speed: cls.speed, ai: { mode: 'hunt', timer: 999 }, engaged: true, cannotFlee: true,
-        });
-        w.events.emit('nemesisNear', { nemesis: n, entity: e });
-        w.log(`${n.name} has found you. ${n.taunt || ''}`, 'danger');
+        this.spawnNemesis(n, st, { x: w.playerPos.x + Math.cos(angle) * dist, z: w.playerPos.z + Math.sin(angle) * dist });
       }
     }
+  }
+  /** He comes in sight. `lair` is the port he is riding off, when it is he who has been found. */
+  spawnNemesis(n, st, at, lair = null) {
+    const w = this.world, cls = SHIP_BY_ID.get(n.flagship), might = n.strength * (1 + 0.12 * (st.grudge || 0)); // a man with a grudge refits
+    const e = w.spawnEntity({
+      kind: 'nemesis', nemesisId: n.id, nation: n.nation, shipClass: n.flagship, name: n.flagshipName || cls.name, x: at.x, z: at.z,
+      heading: 0, hull: cls.hull * might, hullMax: cls.hull * might, sails: 1, crew: Math.round(cls.maxCrew * 0.9), crewMax: cls.maxCrew,
+      valuable: n.gold, gold: n.gold, cargo: { silver: 20, jewels: 4 }, speed: cls.speed, ai: { mode: 'hunt', timer: 999 }, engaged: true, cannotFlee: true, lair, waiting: !!lair,
+    });
+    w.events.emit('nemesisNear', { nemesis: n, entity: e }); w.log(lair ? `${n.name} is lying off ${w.ports[lair].name}.` : `${n.name} has found you. ${n.taunt || ''}`, 'danger'); return e;
   }
 
   moveHunter(e, dt) {
     const w = this.world;
     const pos = w.playerPos || { x: 0, z: 0 };
-    const to = course(w, e, pos); e.waiting = to.waiting; if (to.gone) { e.alive = false; const st = w.nemesisState[e.nemesisId]; if (st) st.lostUntil = w.time.totalDays + 3; return; }
+    const to = course(w, e, pos); e.waiting = to.waiting; if (to.gone) { e.alive = false; const st = w.nemesisState[e.nemesisId]; if (st && !e.lair) st.lostUntil = w.time.totalDays + 3; return; }
     if (e.pounced) { e.pounced = false; w.log(`${NEMESIS_BY_ID.get(e.nemesisId).name} has seen enough, and is coming down on you.`, 'danger'); w.events.emit('nemesisPounces', { nemesis: NEMESIS_BY_ID.get(e.nemesisId) }); }
     if (!(e.pilot?.t > 0)) { const v = avoidIslands(e.x, e.z, to.x, to.z); e.pilot = v.x === to.x && v.z === to.z ? { t: 0.5 } : { t: 1.2, x: v.x, z: v.z }; } e.pilot.t -= dt; // round the headland, not through it
     const d = Math.hypot(to.x - e.x, to.z - e.z) || 1, dx = (e.pilot.x ?? to.x) - e.x, dz = (e.pilot.z ?? to.z) - e.z;
