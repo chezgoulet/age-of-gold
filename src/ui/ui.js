@@ -463,11 +463,12 @@ export class UI {
       </div>`, { id: 'create', className: 'create-screen', escapeAction: 'to-title' });
   }
 
-  pauseMenu(world) {
+  pauseMenu(world, away = false) {
     return this.showScreen(`
       ${this.panelHeader('Paused', `${world.player.name} · ${world.time.year} · Fame ${Math.round(world.player.fame)}`)}
       <div class="pause-grid">
         <button class="btn primary" data-action="resume">Resume</button>
+        ${away ? '<button class="btn" data-action="back-aboard">Go back to the ship</button>' : ''}
         <button class="btn" data-action="save-menu">Save Game</button>
         <button class="btn" data-action="open-controls">Controls</button>
         <button class="btn" data-action="open-settings">Settings</button>

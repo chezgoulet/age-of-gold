@@ -940,8 +940,8 @@ export class Game {
     if (this.mode === 'dance') return '<kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye';
     if (this.mode === 'stealth') return '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run (loud) · <kbd>C</kbd> crouch · <kbd>E</kbd> take down, work a lock, board · <kbd>G</kbd> throw a stone' + (this.stealth?.runners ? ' · <kbd>F</kbd> hands stand fast, or come on' : '');
     if (this.mode === 'land') return '<kbd>1-4</kbd> squad · <kbd>click</kbd> send · <kbd>Q</kbd> charge · <kbd>C</kbd> hold · <kbd>F</kbd> follow · <kbd>E</kbd> bombard · <kbd>Space</kbd> strike';
-    if (this.mode === 'treasure') return this.hunt && !this.hunt.found ? '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>C</kbd> creep · <kbd>E</kbd> try the ground · <kbd>F</kbd> fire · <kbd>Esc</kbd> leave' : '<kbd>Space</kbd> dig · <kbd>Esc</kbd> leave';
-    if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>Shift</kbd> run · <kbd>C</kbd> creep · <kbd>E</kbd> press a glyph · <kbd>F</kbd> fire · <kbd>Esc</kbd> leave';
+    if (this.mode === 'treasure') return this.hunt && !this.hunt.found ? '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>C</kbd> creep · <kbd>E</kbd> try the ground · <kbd>F</kbd> fire · <kbd>Esc</kbd> pause or leave' : '<kbd>Space</kbd> dig · <kbd>Esc</kbd> pause or leave';
+    if (this.mode === 'city') return '<kbd>WASD</kbd> explore · <kbd>Shift</kbd> run · <kbd>C</kbd> creep · <kbd>E</kbd> press a glyph · <kbd>F</kbd> fire · <kbd>Esc</kbd> pause or leave';
     return '';
   }
 
@@ -3311,7 +3311,7 @@ export class Game {
 
   updateTreasure(dt, paused) {
     if (paused) return;
-    if (this.input.consume('pause')) { this.cross(this.world.ship.name, 'You leave the spade in the sand.', () => this.finishTreasure(false)); return; }
+    if (this.input.consume('pause')) { this.openPause(); return; }
     if (!this.hunt.found && this.dig.status !== 'found') { this.updateHunt(dt); return; }
     this.dig.update(dt); { const m = document.getElementById('dig-swing'); if (m) m.style.left = `${50 + 50 * this.dig.swing}%`; }
     this.digScene.update(dt, this.dig.status === 'found' ? 1 : this.dig.progress / this.dig.required);
@@ -3448,7 +3448,7 @@ export class Game {
     const run = this.cityRun;
     if (!run) { this.mode = 'sail'; return; }
     if (paused) return;
-    if (this.input.consume('pause')) { const won = run.status === 'cleared' && this._cityDone && !this._cityBack; this.cross(this.world.ship.name, 'The jungle closes behind you.', () => this.finishCity(won)); return; }
+    if (this.input.consume('pause')) { if (this.cityScene.ascent?.taken && !this._cityBack) this.backAboard(); else this.openPause(); return; }
     const origin = this.cityScene.origin;
     this.cityScene.update(dt, performance.now() / 1000, run.status); this.cityScene.smoke(dt, this.naval);
     if (run.status === 'cleared') {
@@ -3740,11 +3740,17 @@ export class Game {
   }
 
   // ---------- Menus / panels ----------
+  /** Out of the ruins or off the treasure beach, whatever is left undone there. */
+  backAboard() {
+    if (this.crossing) return; const run = this.cityRun;
+    if (this.mode === 'treasure') this.cross(this.world.ship.name, 'You leave the spade in the sand.', () => this.finishTreasure(false));
+    else if (this.mode === 'city' && run) { const won = run.status === 'cleared' && this._cityDone && !this._cityBack; this.cross(this.world.ship.name, 'The jungle closes behind you.', () => this.finishCity(won)); }
+  }
   openPause() {
     if (this.mode === 'title') return; if (this.photoMode) { this.togglePhotoMode(); return; }
     this.ui.hideDialogue();
     this.audio.sfx('ui');
-    this.ui.pauseMenu(this.world);
+    this.ui.pauseMenu(this.world, ['treasure', 'city'].includes(this.mode));
   }
   openMap() {
     if (!this.world) return;
@@ -4013,6 +4019,7 @@ export class Game {
       case 'open-church': this.openChurch(w.flags.atPort); break;
       case 'close-panel': this.closePanel(); break;
       case 'resume': this.closePanel(); break;
+      case 'back-aboard': this.closePanel(); this.backAboard(); break;
       case 'credits': this._rememberPanelReturn(); this.ui.creditsScreen(); break;
       case 'choose-create': {
         const [k, v] = String(value).split(':');
