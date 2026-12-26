@@ -20,6 +20,13 @@ SubMesh.prototype._removeDrawWrapper = function (id, ...rest) { if (id < this._d
 /** WebGPU remembers how it bound every mesh it ever drew, long after the mesh is gone. Past this many it starts afresh; what is being drawn keeps its own. */
 export function trimBindings(cache, most = 12000) { if (cache && cache.NumBindGroupsCreatedTotal > most) { cache.ResetCache(); return true; } return false; }
 
+/** Every compiled shader keeps half a dozen drafts of its own text, two thirds of a megabyte for one coat of paint. One copy is enough to begin again if the graphics card is lost; returns how many were lightened. */
+export function shedDrafts(engine) {
+  let n = 0; for (const e of Object.values(engine._compiledEffects || {})) { if (e.__lean || !e.isReady?.()) continue; e.__lean = true; n++;
+    e._vertexSourceCodeBeforeMigration = e._fragmentSourceCodeBeforeMigration = e._rawVertexSourceCode = e._rawFragmentSourceCode = ''; if (e._pipelineContext?.sources && e._fragmentSourceCode) e._pipelineContext.sources = undefined; }
+  return n;
+}
+
 /** This browser can draw with neither WebGPU nor WebGL2. */
 export class NoGraphics extends Error { constructor(why) { super(why); this.name = 'NoGraphics'; } }
 
@@ -82,6 +89,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     }); } catch (err) { throw new NoGraphics(err?.message || String(err)); }
     if (engine.webGLVersion < 2) { engine.dispose(); throw new NoGraphics('Only WebGL 1 is available'); }
   }
+  let frames = 0; engine.onEndFrameObservable.add(() => { if (++frames % 300 === 0) shedDrafts(engine); });
   const scene = new Scene(engine);
   scene.autoClear = true;
   scene.autoClearColor = true;
