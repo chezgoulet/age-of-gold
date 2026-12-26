@@ -469,8 +469,9 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
       const moving = rig.trim(dt, sailState, relTo), strength = Math.min(1, windSpeed / 20); tick++;
       // At her moorings with the canvas stowed, the captain's own ship needs no more care than any other.
       const own = hero && ((d < 60 && tick % 3 === 0) || moving || rig.furl.some((f) => f < 0.98));
-      if (d < 1500 && (own || (moving && tick % 3 === 0) || (d < 320 && tick % 5 === 0) || tick < 8)) rig.apply(time, windSpeed / 14);
-      if (d < 700 && ((hero && d < 60) || own || tick % 2 === 0)) { flag.updateFlag(time, windDir + Math.PI, strength); for (const p of pennants) p.updateFlag(time + 1.7, windDir + Math.PI, strength); }
+      const v = cam && tick > 8 && scene.activeCamera.getViewMatrix().m, astern = v && (root.position.x - cam.x) * v[2] + (root.position.y - cam.y) * v[6] + (root.position.z - cam.z) * v[10] < -(cls.length + 12); // wholly behind the camera, her cloth can hang still
+      if ((!astern || moving) && d < 1500 && (own || (moving && tick % 3 === 0) || (d < 320 && tick % 5 === 0) || tick < 8)) rig.apply(time, windSpeed / 14);
+      if (!astern && d < 700 && ((hero && d < 60) || own || tick % 2 === 0)) { flag.updateFlag(time, windDir + Math.PI, strength); for (const p of pennants) p.updateFlag(time + 1.7, windDir + Math.PI, strength); }
       for (const c of crew) c.update(dt, 0, 0);
       if (sinking) root.position.y -= dt * 1.2;
       if (wreck?.fall) { wreck.t += dt; const q = Math.min(1, wreck.t / 2.6); wreck.fall.rotation.z = wreck.side * q * q * 1.85; wreck.fall.rotation.x = q * q * 0.25; if (wreck.t > 3.5) { wreck.fall.position.y -= dt * 0.7; wreck.fall.position.x -= wreck.side * dt * 0.5; } if (wreck.t > 14) { wreck.fall.dispose(false, false); wreck.fall = null; } }
