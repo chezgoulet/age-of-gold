@@ -100,5 +100,6 @@ export function scatterRocks(scene, layout, parent) {
     m.thinInstanceSetBuffer('matrix', buf, 16, true);
     m.thinInstanceRefreshBoundingInfo(false);
     m.material = src.material; m.parent = parent; m.isPickable = false; m.receiveShadows = true; m.gaFlora = true;
+    m.gaBoulders = list.filter(([, , k]) => k === 1).map(([r]) => r); // where they lie, for whoever asks which are near enough to need a shadow
   }
 }

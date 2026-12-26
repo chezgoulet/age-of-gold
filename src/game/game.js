@@ -526,6 +526,7 @@ export class Game {
     const list = [], solid = (m) => m.getTotalVertices() > 0 && m.isVisible && !m.gaFlora && !m.name.startsWith('island_');
     if (pv) {
       for (const m of pv.root.getChildMeshes()) {
+        if (m.gaBoulders && m.isEnabled()) { const o = m.getWorldMatrix().m; if (m.gaBoulders.some((r) => Math.hypot(r.x + o[12] - cam.x, r.z + o[14] - cam.z) < 40)) list.push(m); }
         if (!solid(m) || !m.isEnabled()) continue;
         const b = m.getBoundingInfo().boundingSphere;
         if (Math.hypot(b.centerWorld.x - cam.x, b.centerWorld.z - cam.z) - b.radiusWorld < 62) list.push(m);

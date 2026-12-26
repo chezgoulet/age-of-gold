@@ -92,8 +92,10 @@ void main() {
     }
     float far = smoothstep(0.012, 0.15, dir.y);
     // Wisps and cauliflower, cut once per pixel into what the march found.
-    { vec3 b = dir * (mix(LO, HI, 0.3) / dir.y) * 0.00062 + vec3(time * 0.006, 0.0, time * 0.0035); float px = 1.0 / max(dir.y, 0.05);
-      float w1 = n3(b * 8.0) - 0.5, w2 = (n3(b * 19.0 + 3.7) - 0.5) * (1.0 - smoothstep(5.0, 14.0, px)), w3 = (n3(b * 43.0 + 9.1) - 0.5) * (1.0 - smoothstep(2.5, 7.0, px));
+    // Read on two shells about as far off as the cloud, one fading into the next: on a flat ceiling it would smear sideways towards the horizon.
+    { float px = 1.0 / max(dir.y, 0.05), lt = log2(mix(LO, HI, 0.3) * px * 0.00062), l0 = floor(lt), lf = smoothstep(0.2, 0.8, lt - l0);
+      vec3 drift = vec3(time * 0.006, 0.0, time * 0.0035), b0 = dir * exp2(l0) + drift, b1 = dir * exp2(l0 + 1.0) + drift;
+      float w1 = mix(n3(b0 * 8.0), n3(b1 * 8.0), lf) - 0.5, w2 = (mix(n3(b0 * 19.0 + 3.7), n3(b1 * 19.0 + 3.7), lf) - 0.5) * (1.0 - smoothstep(7.0, 18.0, px)), w3 = (mix(n3(b0 * 43.0 + 9.1), n3(b1 * 43.0 + 9.1), lf) - 0.5) * (1.0 - smoothstep(4.0, 10.0, px));
       float w = w1 * 0.9 + w2 * 0.75 + w3 * 0.5, was = trans, edge = smoothstep(0.0, 0.12, 1.0 - trans);
       trans = clamp(trans - w * edge * (0.25 + 2.6 * was * (1.0 - was)), 0.0, 1.0); trans = mix(was, trans, 0.9);
       sum *= (1.0 - trans) / max(1.0 - was, 0.02) * (1.0 + w * 0.42); }

@@ -322,7 +322,7 @@ class TerrainPlugin extends MaterialPluginBase {
         float reach = 0.52 + (n1 - 0.5) * 0.34 + (n2 - 0.5) * 0.30 + (n3 - 0.5) * 0.05, lap = beach * (1.0 - smoothstep(reach - 0.10, reach + 0.03, y));
         wet = max(wet * (1.0 - beach), lap);
         alb *= mix(1.0, 0.56, wet);
-        alb = mix(alb, vec3(0.62, 0.60, 0.55), beach * 0.30 * smoothstep(0.035, 0.0, abs(y - reach - 0.03)) * smoothstep(0.35, 0.6, n3) * (1.0 - far));
+        alb = mix(alb, vec3(0.62, 0.60, 0.55), beach * 0.26 * smoothstep(0.09 * max(length(normalW.xz), 0.01), 0.0, abs(y - reach - 0.03)) * smoothstep(0.35, 0.6, n3) * (1.0 - far));
         gTShine = lap * (1.0 - smoothstep(reach - 0.30, reach - 0.02, y) * 0.65);
         // Above it the tide has left its line: weed, broken shell and small sticks, in a wavering band.
         float line = 0.86 + (n1 - 0.5) * 0.40 + (n2 - 0.5) * 0.22, band = beach * smoothstep(0.16, 0.02, abs(y - line));

@@ -233,7 +233,8 @@ void main() {
   col = mix(col, atmosphere(normalize(vec3(-V.x, 0.004, -V.z))), clamp(fog, 0.0, 1.0));
   // Shallows are genuinely see-through, dissolving onto the beach.
   float path = depth / max(V.y, 0.22), a = 1.0 - exp(-path * 0.42);
-  a = max(a, fres * 0.9); a = max(a, foam); a *= smoothstep(0.0, 0.16, depth + 0.02);
+  a = max(a, fres * 0.9); a = max(a, foam);
+  a *= smoothstep(0.02, 0.42, depth + (lc - 0.5) * 0.24 + (nz(p * 0.9) - 0.5) * 0.12); // the last of it runs out in lace, not to a cut edge
   gl_FragColor = vec4(finishColor(col), clamp(a, 0.0, 1.0));
 }
 `;
