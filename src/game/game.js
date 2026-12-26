@@ -331,6 +331,7 @@ export class Game {
     // Ships of state are news in the waters they cross, or when the captain paid for them.
     bus.on('specialShip', ({ id, message }) => queueMicrotask(() => { const e = this.world?.entities.find((x) => x.id === id), p = this.world?.playerPos, to = e && this.world.ports[e.goalPort]; if (!e || e.sponsored || this.lessons.teaching) return; const q = to && portPosition(to); if (p && (Math.hypot(p.x - e.x, p.z - e.z) < 900 || (q && Math.hypot(p.x - q.x, p.z - q.z) < 700))) this.ui?.toast(message, 'info', 7000); }));
     bus.on('questFailed', ({ quest }) => this.ui?.toast(`Commission lost: ${quest.title}. ${quest.failReason || ''}`.trim(), 'bad', 6000));
+    bus.on('questFailed', ({ quest }) => { const of = quest.standing < 0 && this.world?.ports[quest.origin]; if (of) this.ui?.toast(`${of.name} was counting on you. You stand lower there.`, 'bad', 6000); });
     bus.on('convoy', ({ text, bad }) => this.ui?.toast(text, bad ? 'bad' : 'info', 6500));
     bus.on('calm', () => this.ui?.toast('The wind dies. The sails hang like washing.', 'info', 6000));
     bus.on('seaVolley', ({ from, to, res, type }) => { const a = this.aiVisuals.get(from), b = this.aiVisuals.get(to); if (a && b && this.mode !== 'port') this.showBroadside(a, b, res, { type, ally: true }); });
@@ -2411,7 +2412,7 @@ export class Game {
     const wars = w.politics.wars, word = [tavernWord(w, port), plateWord(w), planters(w)].filter(Boolean); lines.push(...word.slice(0, 2));
     if (wars.length) {
       const [a, b] = wars[0];
-      lines.push(`They say ${theNation(a)} and ${theNation(b)} are at each other's throats${overWhat(w, a, b)}. Every prize is legal if you fly the right flag.`);
+      lines.push(`They say ${theNation(a)} and ${theNation(b)} are at each other's throats, over ${overWhat(w, a, b)}. Every prize is legal if you fly the right flag.`);
     } else lines.push('Peace, for now. The merchants are fat and the navies are bored.');
     const nemesis = NEMESES.filter((n) => !w.nemesisState[n.id]?.defeated).sort((a, b) => a.fame - b.fame)[0]; // the one a captain is likeliest to be ready for
     if (nemesis) lines.push(`${nemesis.name} was seen near ${w.ports[w.nemesisState[nemesis.id]?.lastSeen || nemesis.port]?.name || 'the Main'}. ${nemesis.taunt}`);

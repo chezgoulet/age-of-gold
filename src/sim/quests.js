@@ -1,6 +1,7 @@
 // Quests: a persistent generated contract board (30+ live contracts at world
 // creation), governor missions shaped by live simulation state, and event-driven
 // progress hooks used by combat, stealth, trade, treasure and conquest.
+import { word } from './deeds.js';
 import { POINTS } from './clues.js';
 import { serve } from './honours.js';
 import { envoyLanded } from './affairs.js';
@@ -207,6 +208,7 @@ export function completeQuest(world, questId, { silent = false } = {}) {
   if (q.reward.item) {
     world.player.items[q.reward.item] = (world.player.items[q.reward.item] || 0) + 1;
   }
+  q.standing = word(world, q, true);
   if (!silent) {
     world.events.emit('questComplete', { quest: q });
     world.log(`Completed ${q.title}. ${q.reward.gold} gold.`, 'quest');
@@ -221,7 +223,7 @@ export function failQuest(world, questId, reason = 'The deadline passed.') {
   const [q] = log.active.splice(idx, 1); release(world, q);
   q.status = 'failed';
   q.failReason = reason;
-  log.failed.push(q);
+  log.failed.push(q); q.standing = word(world, q, false);
   world.log(`Failed: ${q.title}. ${reason}`, 'quest');
   world.events.emit('questFailed', { quest: q });
   return { ok: true };

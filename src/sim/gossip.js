@@ -68,6 +68,8 @@ export function townNews(world, port) {
     const at = d.town?.name || 'the coast';
     if (d.kind === 'repulsed') add('deed', d.here ? 5 : 2.5, d.here ? 'They came up the beach with drums, and went down it without them. My window is still in the street.' : `Somebody tried ${at} from the beach and was thrown back into the sea. They have sent for soldiers.`);
     if (d.kind === 'gaol') add('deed', d.here ? 5 : 2.5, d.here ? 'The gaol door was open this morning, and the turnkey asleep with a lump on his head. He says there were twenty of them.' : `They have lost a prisoner at ${at}. Walked out by night, like a guest leaving supper.`);
+    if (d.kind === 'broken' && d.here) add('deed', 3, 'The governor gave a captain his trust and a paper with a ribbon on it. He has neither back.');
+    if (d.kind === 'kept' && d.here) add('deed', 2, 'There is a captain who does what was agreed, for the price that was agreed. The governor tells everyone, as if he had invented it.');
     if (d.kind === 'hoard') add('deed', d.here ? 4 : 2, d.here ? 'A hole on the beach as deep as a grave, and nothing in it. Half the town has bought a spade.' : `Somebody has dug up a fortune near ${at}. My brother has gone to look for the rest of it.`);
     if (d.kind === 'city') add('deed', d.here ? 6 : 3, d.here ? `${d.name}! So it was there all along. Every bed in town is taken by men with maps.` : `They say ${d.name} is found, inland of ${at}, and that the finder came out alive.`);
   }

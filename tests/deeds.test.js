@@ -4,6 +4,7 @@ import { repulsed, gaolbreak, deedsHeard } from '../src/sim/deeds.js';
 import { declareWar } from '../src/sim/politics.js';
 import { claimTreasure } from '../src/sim/treasure.js';
 import { TREASURES } from '../src/sim/content.js';
+import { completeQuest, failQuest } from '../src/sim/quests.js';
 import { townNews } from '../src/sim/gossip.js';
 
 const start = () => { const w = new World({ seed: 9, eraId: '1660', player: { name: 'A', specialty: 'Gunnery', nation: 'England' } }); w.giveStartingShip('sloop'); return w; };
@@ -22,6 +23,11 @@ describe('what the captain does is felt by the world', () => {
   it('a hoard enriches the nearest harbour, and the story takes days to reach the next one and is then forgotten', () => {
     const w = start(), t = TREASURES.find((x) => w.ports[x.nearPort]), port = w.ports[t.nearPort], was = port.prosperity; claimTreasure(w, t); expect(port.prosperity).toBeGreaterThan(was); expect(talk(w, port)).toMatch(/spade/);
     const other = Object.values(w.ports).find((p) => p !== port); expect(deedsHeard(w, other, [port]).length).toBe(0); w.time.totalDays += 6; expect(deedsHeard(w, other, [port]).length).toBe(1); w.time.totalDays += 200; expect(deedsHeard(w, port).length).toBe(0);
+  });
+  it('a commission kept or broken is remembered by the crown that signed it, but not one from a cellar or one nobody could keep', () => {
+    const run = (type, kept, why) => { const w = start(), q = { id: 'q', type, origin: 'cartagena', title: 'T', reward: { gold: 1, fame: 1 }, status: 'active' }; w.quests.active.push(q); const was = w.reputation('Spain'); kept ? completeQuest(w, 'q') : failQuest(w, 'q', why); return [Math.sign(w.reputation('Spain') - was), talk(w, w.ports.cartagena)]; };
+    expect(run('escort', true)[0]).toBe(1); expect(run('escort', true)[1]).toMatch(/agreed/); expect(run('delivery', false)[0]).toBe(-1); expect(run('delivery', false)[1]).toMatch(/trust/);
+    expect(run('smuggle', false)[0]).toBe(0); expect(run('conquest', false, 'Somebody else took the town first.')[0]).toBe(0);
   });
   it('deeds are kept in a save', () => { const w = start(); gaolbreak(w, 'cartagena', 'Tom'); const again = World.deserialize(JSON.parse(JSON.stringify(w.serialize()))); expect(again.flags.deeds.length).toBe(1); });
 });

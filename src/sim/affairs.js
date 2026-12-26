@@ -25,10 +25,10 @@ export const mood = (world, a, b) => { if (factionsAtWar(world, a, b)) return 'w
 export function grieve(world, a, b, amount, cause = null, mine = false) {
   if (!CROWNS.includes(a) || !CROWNS.includes(b) || a === b) return null;
   const q = quarrel(world, a, b), was = mood(world, a, b); q.sore = clamp(q.sore + amount, 0, 100); if (cause) q.cause = { text: cause, year: world.time.year, mine };
-  if (was !== 'war' && was !== 'bitter' && mood(world, a, b) === 'bitter') { const t = `${TheNation(a)} and ${theNation(b)} are a word away from war${overWhat(world, a, b)}.`; world.log(t, 'politics'); world.events.emit('worldEvent', { text: t, kind: 'quarrel' }); }
+  if (was !== 'war' && was !== 'bitter' && mood(world, a, b) === 'bitter') { const t = `${TheNation(a)} and ${theNation(b)} are a word away from war, over ${overWhat(world, a, b)}.`; world.log(t, 'politics'); world.events.emit('worldEvent', { text: t, kind: 'quarrel' }); }
   return q;
 }
-export const overWhat = (world, a, b) => { return `, over ${quarrel(world, a, b)?.cause?.text || OLD[key(a, b)]}`; };
+export const overWhat = (world, a, b) => quarrel(world, a, b)?.cause?.text || OLD[key(a, b)];
 
 const INCIDENTS = [
   [14, (a, b, t) => `the seizure of ${ADJECTIVE[a]} traders at ${t}`, 'b'], [12, (a, b, t) => `${ADJECTIVE[a]} woodcutters burned out near ${t}`, 'b'], [16, (a, b, t) => `insults to the ${ADJECTIVE[a]} flag at ${t}`, 'b'],

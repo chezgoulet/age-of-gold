@@ -5109,7 +5109,7 @@
 "Affairs of the crowns": "Affaires des couronnes",
 "Your people have just been thrown off that deck. Give them a minute, or give her the guns.": "On vient de jeter vos gens de ce pont. Donnez-leur une minute, ou donnez-lui du canon.",
 "{0} by the grace of {1}": "{0} par la grâce de {1}",
-"They say {0} and {1} are at each other's throats{2}. Every prize is legal if you fly the right flag.": "On dit que {0} et {1} se sautent à la gorge{2}. Toute prise est légale sous le bon pavillon.",
+"They say {0} and {1} are at each other's throats, over {2}. Every prize is legal if you fly the right flag.": "On dit que {0} et {1} se sautent à la gorge, à cause de {2}. Toute prise est légale sous le bon pavillon.",
 "Swordplay": "Escrime",
 "One thing before we sail. When did you last hold a sword? Come outside. Mine is blunt, and so is yours.": "Une chose avant d’appareiller. Quand avez-vous tenu une épée pour la dernière fois ? Venez dehors. La mienne est émoussée, et la vôtre aussi.",
 "Choose the sword. Or go back to the boat, if you know how to fence.": "Choisissez l’épée. Ou retournez au canot, si vous savez vous battre.",
@@ -5124,7 +5124,7 @@
 "the western half of Hispaniola": "la moitié ouest d’Hispaniola",
 "who sells to the French islands": "qui vend aux îles françaises",
 "the salt pans, and a very long rebellion": "les salines, et une très longue rébellion",
-"{0} and {1} are a word away from war{2}.": "{0} et {1} sont à un mot de la guerre{2}.",
+"{0} and {1} are a word away from war, over {2}.": "{0} et {1} sont à un mot de la guerre, à cause de {2}.",
 ", over {0}": ", à cause de {0}",
 "the seizure of {0} traders at {1}": "la saisie de marchands sous pavillon {0} à {1}",
 "insults to the {0} flag at {1}": "des insultes au pavillon {0} à {1}",
@@ -5210,8 +5210,8 @@
 "There is nobody out here she would rather please.": "Il n’y a personne ici à qui elle aimerait mieux plaire.",
 "There is nothing higher to give you. They have looked.": "Il n’y a rien de plus haut à vous donner. On a cherché.",
 "You were {0} by the grace of {1}, with {2} acres and people on them who had never seen you.": "Vous fûtes {0} par la grâce de {1}, avec {2} acres et dessus des gens qui ne vous avaient jamais vu.",
-"{0} and {1} are at war{2}. Every flag is a question now.": "{0} et {1} sont en guerre{2}. Chaque pavillon est désormais une question.",
-"{0} declares war on {1}{2}.": "{0} déclare la guerre à {1}{2}.",
+"{0} and {1} are at war, over {2}. Every flag is a question now.": "{0} et {1} sont en guerre, à cause de {2}. Chaque pavillon est désormais une question.",
+"{0} declares war on {1}, over {2}.": "{0} déclare la guerre à {1}, à cause de {2}.",
 "the loss of {0}": "la perte de {0}",
 "ran her errands": "a fait ses commissions",
 "hunted pirates": "a chassé les pirates",
@@ -5570,5 +5570,8 @@
 "They say {0} is found, inland of {1}, and that the finder came out alive.": "On dit qu'on a trouvé {0}, dans les terres derrière {1}, et que le découvreur en est ressorti vivant.",
 "Twenty? It was one captain and a lantern.": "Vingt ? C'était un capitaine et une lanterne.",
 "I heard it from a man who was there. He was running, but he was there.": "Je le tiens d'un homme qui y était. Il courait, mais il y était.",
-"And who will pay for it? We will.": "Et qui va payer ? Nous."
+"And who will pay for it? We will.": "Et qui va payer ? Nous.",
+"{0} was counting on you. You stand lower there.": "{0} comptait sur vous. On vous y estime moins.",
+"The governor gave a captain his trust and a paper with a ribbon on it. He has neither back.": "Le gouverneur a donné à un capitaine sa confiance et un papier avec un ruban. Il n'a revu ni l'une ni l'autre.",
+"There is a captain who does what was agreed, for the price that was agreed. The governor tells everyone, as if he had invented it.": "Il y a un capitaine qui fait ce qui était convenu, au prix convenu. Le gouverneur le raconte à tout le monde, comme s'il l'avait inventé."
 }
