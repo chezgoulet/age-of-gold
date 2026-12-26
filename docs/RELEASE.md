@@ -28,7 +28,7 @@ keys, not by a test alone. What is not ticked is not known.
 ## Does it run?
 
 - [x] Tests and production build
-- [ ] 60 fps at 1080p on an RX 590: sea and Port Royale do; St. Kitts 58-59, Caracas 51-52
+- [ ] 60 fps at 1080p high on an RX 590, everywhere. Measured alone on the merged build, by day, turning, at dusk: Port Royale 60, 59, 60; Havana 60, 59, 60; St. Kitts 57, 59, 56; Caracas 49, 56, 51; open sea 60
 - [x] WebGL2 in rain and storm, by day and night, beside WebGPU
 - [x] From a sub-path with no outside network; old saves of versions 4 to 6 open
 - [x] A 29-minute session through every kind of scene on the release code: no errors, heap 568 to 587 MB from the third round to the seventh
