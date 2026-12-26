@@ -29,9 +29,12 @@ keys, not by a test alone. What is not ticked is not known.
 
 - [x] Tests and production build
 - [ ] 60 fps at 1080p on an RX 590: sea and Port Royale do; St. Kitts 53, Caracas 48
-- [ ] WebGL2 in rain and storm
-- [ ] A long soak on the release build
-- [ ] Safari, integrated graphics
+- [x] WebGL2 in rain and storm, by day and night, beside WebGPU
+- [x] From a sub-path with no outside network; old saves of versions 4 to 6 open
+- [x] A 29-minute session through every kind of scene on the release code: no errors, heap 568 to 587 MB from the third round to the seventh
+- [ ] One null-matrix error while drawing, seen once in about 55 minutes of soak on this code and not traced; it used to stop the game, now a frame is lost and the stack is logged
+- [x] Firefox and WebKit (Playwright's) boot, sail and dock on WebGL2
+- [ ] Real Safari, integrated graphics
 
 ## Known and accepted for 1.0
 

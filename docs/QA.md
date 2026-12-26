@@ -84,11 +84,28 @@ governor, duel, dance, battle, stealth, land, treasure, retirement, final).
 * 20-hour scripted campaign: attempted in November, did not finish.
 * Real WebGPU adapter (the test machine has none; the engine falls back to
   WebGL2 as designed).
-* Cross-browser matrix (Chrome tested; Edge/Firefox/Safari remain untested).
+* Real Safari, and WebGPU in Firefox or WebKit. Playwright's Firefox 153 and WebKit
+  26.5 boot, sail and dock without errors on WebGL2; WebKit here draws at about 1 fps.
+* Integrated graphics.
 * Audio output is exercised (no exceptions) but not listened to in CI.
 
 `docs/COMPLETION.md` lists the feature-by-feature status with these gaps called
 out explicitly.
+
+## The release build
+
+* `scripts/release-check.mjs` serves `dist` from a sub-path with the outside world
+  blocked: missing files, download size, console, licences, no graphics, no storage,
+  damaged and old saves.
+* `scripts/plays/soak.mjs` (through `scripts/play.mjs`) plays every kind of scene in
+  turn and counts what is alive. `MIN` sets the minutes, `PLAN` the scenes. A town stays
+  in memory until the next load or far passage, so compare like points only.
+* `scripts/plays/webgl2-weather.mjs` photographs fair, rain and storm by day and night;
+  run it with and without `NOGPU=1`.
+
+* `scripts/e2e.mjs` needs the dev server, not a build: it imports source modules. On
+  software drawing its timed checks (the parry, the ball, the crew, the conversation
+  camera) can fail for slowness alone; `REAL_GPU=1` with `CHROME_PATH` runs it on a card.
 
 ## Firefox and WebKit
 
