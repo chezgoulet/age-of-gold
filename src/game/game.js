@@ -1387,7 +1387,7 @@ export class Game {
     this._shipLost = true; const w = this.world, foe = w.entities.find((e) => e.id === this.combatTarget);
     if (this.mode === 'battle') this.exitBattle(false);
     if (foe) foe.engaged = false;
-    w.ai.encounterCooldown = 45;
+    w.ai.encounterCooldown = 45; w.flags.inBattle = false;
     const next = shiftFlag(w);
     if (next) {
       const at = next.ship; this.ui.banner(`You shift your flag to ${at.name}`, 4200);
@@ -1504,7 +1504,8 @@ export class Game {
       this.ui.clearModeHud();
       this.audio.setMode('tense', 0.3); face(this, 'duel', () => {});
     }
-    this.boardContext = null;
+    this.boardContext = null; this.world.flags.inBattle = false;
+    this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, this._mercyFor ? 40 : 20); // time to count the prize, and to look a beaten man in the face
   }
 
   /** The butcher's bill, by name where there is a name. */
