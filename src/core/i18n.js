@@ -20,5 +20,7 @@ export async function setLocale(locale) {
 export function getLocale() { return current; }
 /** What has been shown in English for want of a translation. */
 export function missed() { return book ? [...book.missed] : []; }
+/** English left standing inside a line that was otherwise translated. */
+export function half() { return book ? [...book.half] : []; }
 /** For words that are drawn and not written on the page. */
 export function say(text) { return book ? book.say(text) : text; }

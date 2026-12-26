@@ -44,7 +44,7 @@ import { setFoliageWind, subject } from '../render/foliage.js';
 import { forestDensity } from '../render/terrain.js';
 import { loadQuaterniusAssets, loadSpareOutfits, assetStats, getAssetLib } from '../render/assets.js';
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
-import { townProfile, townMoodLine } from '../sim/towns.js';
+import { townProfile, townMoodLine, sortOfTown } from '../sim/towns.js';
 import { createTownGI, createGodRays } from '../render/gi.js';
 import { NightWatch, Companies } from '../render/fieldops.js';
 import { setBreeze } from '../render/faces.js';
@@ -128,7 +128,7 @@ import { clueNow, fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFr
 import { frontOf } from '../render/townplan.js';
 import { governorMissions, acceptQuest, completeQuest, questMarkers, notifyQuest, localErrand } from '../sim/quests.js';
 import { capturePort, factionsAtWar } from '../sim/politics.js';
-import { spawnEncounter, nearbyShips, spawnNemesisAt } from '../sim/ai.js';
+import { spawnEncounter, nearbyShips, spawnNemesisAt, seeksFight } from '../sim/ai.js';
 import { BattleReplay } from '../sim/replay.js';
 import { UI } from '../ui/ui.js';
 import { setLocale } from '../core/i18n.js';
@@ -720,7 +720,7 @@ export class Game {
           swordName: effectiveLoadout(this.world.player, this.world.modifiers).sword.name,
           firearmName: effectiveLoadout(this.world.player, this.world.modifiers).firearm.name,
           portLabel: this.world.ports[this.world.flags.atPort]?.name || 'Ashore',
-          townLine: this.portVisual?.profile?.isVillage ? settlementAt(this.world, this.world.flags.atPort)?.label || 'village' : this.portVisual?.profile ? `${this.portVisual.profile.wealthTier} ${this.portVisual.profile.owner} ${this.portVisual.profile.isHaven ? 'haven' : this.portVisual.profile.isVillage ? 'village' : 'port'} · ${this.portVisual.profile.dress}${this.portVisual.profile.atWar ? ' · war footing' : ''}` : '',
+          townLine: this.portVisual?.profile?.isVillage ? settlementAt(this.world, this.world.flags.atPort)?.label || 'village' : this.portVisual?.profile ? `${sortOfTown(this.portVisual.profile)} · ${this.portVisual.profile.dress}${this.portVisual.profile.atWar ? ' · war footing' : ''}` : '',
         } : null,
       },
     });
@@ -924,7 +924,7 @@ export class Game {
 
     // Combat.
     const enemies = nearbyShips(w, 900);
-    this.nearbyEnemy = enemies.find((e) => !e.waiting && this.isEnemyEntity(e) && !this.leftAstern(e) && !spares(w, e)) || null; fortGuns(this, dt); if (this.mode !== 'sail') return;
+    this.nearbyEnemy = enemies.find((e) => !e.waiting && seeksFight(e) && this.isEnemyEntity(e) && !this.leftAstern(e) && !spares(w, e)) || null; fortGuns(this, dt); if (this.mode !== 'sail') return;
     if (this.nearbyEnemy) {
       const d = Math.hypot(this.nearbyEnemy.x - this.body.x, this.nearbyEnemy.z - this.body.z);
       if (d < 780 && this.mode === 'sail' && !(w.ai.encounterCooldown > 0) && !this.lessons.teaching) { // a beginner chooses the first fight

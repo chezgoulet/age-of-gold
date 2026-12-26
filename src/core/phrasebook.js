@@ -42,9 +42,13 @@ export class Phrasebook {
     const e = this.exact.get(s) ?? this._cased(s); if (e !== undefined) return e; if (depth > 4 || !/\p{L}{2}/u.test(s)) return undefined;
     const day = /^(\d{1,2}) (\p{L}+) (\d{4})$/u.exec(s), month = day && DATES[this.lang] && this.exact.get(day[2]); if (month) return DATES[this.lang](day[1], month, day[3]);
     const end = /^(· )?(.*?)( ·)?$/s.exec(s); if (end[1] || end[3]) { const t = this._find(end[2], depth + 1); return t === undefined ? undefined : (end[1] || '') + t + (end[3] || ''); } // beside a name in its own tag
-    if (s.startsWith(', ')) { const t = this._find(s.slice(2), depth + 1); return t === undefined ? undefined : `, ${t}`; } // a clause hung on the end
+    if (/^[,.] ./.test(s)) { const t = this._find(s.slice(2), depth + 1); if (t !== undefined) return s.slice(0, 2) + t; } // a clause hung on the end
     const said = /^[“"]([^“”"]+)[”"]$/.exec(s); if (said) { const t = this._find(said[1], depth + 1), [a, b] = QUOTES[this.lang] || ['“', '”']; return t === undefined ? undefined : a + t + b; }
-    return this._mould(this.firm, s, depth) ?? this._split(s, /(?<=[.!?…][”"’)]?) (?=\S)/, ' ', depth) ?? this._split(s, / · /, ' · ', depth) ?? this._split(s, /; /, '; ', depth) ?? this._mould(this.loose, s, depth) ?? this._split(s, /, /, ', ', depth);
+    return this._mould(this.firm, s, depth) ?? this._split(s, /(?<=[.!?…][”"’)]?) (?=\S)/, ' ', depth) ?? this._split(s, / · /, ' · ', depth) ?? this._split(s, /; /, '; ', depth) ?? this._mould(this.loose, s, depth) ?? this._told(s, depth) ?? this._split(s, /, /, ', ', depth);
+  }
+  /** A speaker's name, and what he says. */
+  _told(s, depth) {
+    const m = /^(\p{Lu}[^:.!?“”]{1,44}: )(.+)$/su.exec(s), t = m ? this._find(m[2], depth + 1) : undefined; return t === undefined ? undefined : m[1] + t;
   }
   /** "sugar" is known if "Sugar" is, and the other way about. */
   _cased(s) {
@@ -61,6 +65,7 @@ export class Phrasebook {
         for (let k = 1; k < Math.min(words.length, 7); k++) { const a = words.slice(0, k).join(' '), rest = this._find(words.slice(k).join(' '), depth + 1); if (rest !== undefined) { fill[m.pair] = put(a); fill[m.pair + 1] = rest; hit[m.pair + 1] = a; hit[m.pair + 2] = ''; break; } }
       }
       if (fill.includes(undefined)) continue; // never half in one language
+      if (m.weight < 8 && fill.some((v, i) => v === hit[i + 1] && /^\p{Ll}{2,}/u.test(v))) continue; // a small mould takes names and sums, not loose English
       hit.slice(1).forEach((v, i) => { if (fill[i] === v && /(?:^|\s)\p{Ll}{2,}/u.test(v) && this.half.size < 2000) this.half.add(v); });
       return m.to.replace(HOLE, (_, i) => fill[i] ?? '');
     }

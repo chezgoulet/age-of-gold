@@ -237,6 +237,9 @@ function profileGuards(p) {
   return clamp(n, 1, 12);
 }
 
+/** "wealthy English port" */
+export const sortOfTown = (p) => `${p.wealthTier} ${ADJECTIVE[p.owner] || 'free'} ${p.isHaven ? 'haven' : 'port'}`;
+
 // Narrative flavour for the town HUD toast/dialogue.
 export function townMoodLine(profile, port) {
   const camp = profile.isVillage && { hunters: 'beef smoking on green sticks, hides pegged out in the sun, and a great many flies', castaways: 'a few huts of ship\u2019s timber, and somebody running down the beach with no trousers on', cimarrons: 'maize, goats and a man with a musket who is deciding about you', smugglers: 'bales under sailcloth, and a boat with her oars still in', soldiers: 'forty bored men and a flag' }[port.folk]; if (camp) return `${port.name}: ${camp}.`;

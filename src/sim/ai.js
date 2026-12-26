@@ -24,9 +24,17 @@ const DEN = 1100; // how near his harbour a villain is found at home
 /** Off the beach. Only a ship that is nearly ashore is moved: a pilot's shallow is still water, and pushing her out of it held her there for ever. */
 const afloat = (e) => { if (landDistance(e.x, e.z) > -25) toOpenWater(e, 25); };
 
-const NAMES = ['Sea Sprite', 'Morning Star', 'Gilded Drake', 'Le Soleil', 'Santa Ana', 'De Vergulde Draeck',
-  'Black Tern', 'Wandering Gull', 'Lucky Martha', 'San Cristóbal', 'Revenge', 'Nuestra Señora',
-  'Fair Wind', 'Cormorant', 'Kestrel', 'Sea Wolf', 'Pearl Diver', 'Crown and Anchor'];
+const NAMES = {
+  England: ['Sea Sprite', 'Morning Star', 'Wandering Gull', 'Lucky Martha', 'Fair Wind', 'Cormorant', 'Kestrel', 'Crown and Anchor', 'Good Intent'],
+  France: ['Le Soleil', 'La Bonne Aventure', 'Le Cormoran', 'La Belle Marie', 'Le Saint-Louis', 'L\u2019Espérance', 'La Mouette', 'Le Dauphin'],
+  Spain: ['Santa Ana', 'San Cristóbal', 'Nuestra Señora', 'San José', 'La Candelaria', 'Santa Rosalía', 'El Gavilán', 'San Telmo'],
+  Netherlands: ['De Vergulde Draeck', 'De Zeemeeuw', 'Vrouw Anna', 'De Hoop', 'Het Witte Paard', 'De Eendracht', 'De Goede Vrouw', 'Sint Joris'],
+  Pirate: ['Revenge', 'Black Tern', 'Sea Wolf', 'Gilded Drake', 'Pearl Diver', 'Merry Christmas', 'Second Helping', 'Bachelor\u2019s Delight'],
+};
+/** A ship is named in the tongue of the people who launched her. */
+export const christen = (nation, roll) => { const l = NAMES[nation] || NAMES.Pirate; return l[Math.floor(roll * l.length)]; };
+/** Traders and passenger ships run from an enemy. They never begin a fight; whether there is one is the captain's choice. */
+export const seeksFight = (e) => !['merchant', 'smuggler', 'immigrant', 'governor', 'treasure', 'war_declaration'].includes(e.kind);
 
 /** The way to somewhere that is no harbour. Finding it is dear, so the next mark is kept until it is reached or the end has moved. */
 export function seaMark(e, tx, tz) {
@@ -148,7 +156,7 @@ export class AIDirector {
     const crewCap = cls.maxCrew;
     const goal = goalPort || this.pickPort(nation, x, z)?.id;
     const e = w.spawnEntity({
-      kind, nation, shipClass: cls.id, name: name || (cls.id === 'war_canoe' ? 'War Canoe' : NAMES[Math.floor(r.next() * NAMES.length)]),
+      kind, nation, shipClass: cls.id, name: name || (cls.id === 'war_canoe' ? 'War Canoe' : christen(kind === 'pirate' ? 'Pirate' : nation, r.next())),
       x, z, heading: r.float(0, Math.PI * 2),
       hull: cls.hull, hullMax: cls.hull,
       sails: 1, crew: Math.max(8, Math.round(crewCap * r.float(0.45, 0.85))), crewMax: crewCap,

@@ -6,7 +6,7 @@ import { World } from '../src/sim/world.js';
 import { runPlaystyle, allPlaystyles } from '../src/sim/playstyles.js';
 
 describe('what a career says', () => {
-  const said = new Set(), take = (o) => { for (const t of typeof o === 'string' ? [o] : [o?.text, o?.line, o?.reason]) if (typeof t === 'string' && / /.test(t)) said.add(t); };
+  const said = new Set(), take = (o) => { for (const t of typeof o === 'string' ? [o] : [o?.text, o?.line, o?.reason, o?.quest?.brief, o?.quest?.objective]) if (typeof t === 'string' && / /.test(t)) said.add(t); };
   it('is a great deal', () => {
     const log = World.prototype.log, heard = new WeakSet();
     World.prototype.log = function (text, kind) { take(text); if (!heard.has(this)) { heard.add(this); const emit = this.events.emit; this.events.emit = function (name, o) { take(o); return emit.apply(this, arguments); }; } return log.call(this, text, kind); };

@@ -45,7 +45,7 @@ export function fromCode(src) {
   function walkHoles(n) { if (n.type === 'BinaryExpression' && n.operator === '+') { walkHoles(n.left); walkHoles(n.right); } else if (n.type === 'TemplateLiteral') n.expressions.forEach((e) => walk(e, visitIn, n)); else if (n.type !== 'Literal') walk(n, visitIn, n); }
   return [...out];
 }
-export function fromData(value, out = new Set()) { if (typeof value === 'string') pieces(value).forEach((p) => out.add(p)); else if (value && typeof value === 'object') Object.values(value).forEach((v) => fromData(v, out)); return [...out]; }
+export function fromData(value, out = new Set()) { if (typeof value === 'string') pieces(value.replace(/\{[a-z]\w*\}/gi, '\u0002')).forEach((p) => out.add(p)); else if (value && typeof value === 'object') Object.values(value).forEach((v) => fromData(v, out)); return [...out]; }
 
 export function catalogue() {
   const out = {};
