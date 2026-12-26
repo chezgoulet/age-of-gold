@@ -4,13 +4,21 @@
 import { createEnvironment } from './materials.js';
 import {
   Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight,
-  ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves,
+  ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves, SubMesh,
 } from '@babylonjs/core';
 // WebGPU needs these two to translate shaders. The engine would fetch them from its maker's server; carried with the game, it plays without the internet.
 import glslangJs from '@babylonjs/core/assets/glslang/glslang.js?url';
 import glslangWasm from '@babylonjs/core/assets/glslang/glslang.wasm?url';
 import twgslJs from '@babylonjs/core/assets/twgsl/twgsl.js?url';
 import twgslWasm from '@babylonjs/core/assets/twgsl/twgsl.wasm?url';
+
+// Every town's light probe takes six render passes, whose numbers are never used again. When one is let go the engine writes an empty
+// place at its number in every mesh there is, and those lists only grow: tens of megabytes in an evening ashore. A mesh that never drew the pass has nothing to forget.
+const forget = SubMesh.prototype._removeDrawWrapper;
+SubMesh.prototype._removeDrawWrapper = function (id, ...rest) { if (id < this._drawWrappers.length || id < this._currentMaterials.length) forget.call(this, id, ...rest); };
+
+/** WebGPU remembers how it bound every mesh it ever drew, long after the mesh is gone. Past this many it starts afresh; what is being drawn keeps its own. */
+export function trimBindings(cache, most = 12000) { if (cache && cache.NumBindGroupsCreatedTotal > most) { cache.ResetCache(); return true; } return false; }
 
 /** This browser can draw with neither WebGPU nor WebGL2. */
 export class NoGraphics extends Error { constructor(why) { super(why); this.name = 'NoGraphics'; } }
@@ -56,6 +64,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
       ]);
       // Cached per-draw bind groups: roughly halves CPU cost per draw call.
       gpu.compatibilityMode = false;
+      const { WebGPUCacheBindGroups } = await import('@babylonjs/core/Engines/WebGPU/webgpuCacheBindGroups'); gpu.onEndFrameObservable.add(() => trimBindings(WebGPUCacheBindGroups));
       engine = gpu;
       backend = 'webgpu';
     } catch (err) {
