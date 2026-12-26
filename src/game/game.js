@@ -2780,7 +2780,8 @@ export class Game {
       this._danceShown = `talk${dance.movement}`; this.ui.modeHud.classList.add('hidden');
       setTimeout(() => { if (this.dance === dance && dance.phase === 'dialogue') this.ui.danceDialogue(dance); }, 900);
     } else if (this._danceOver && !this.crossing && !this.ui.currentPanel) { // the last word has been said
-      this.cross('The last dance', this.world.ports[this.world.flags.atPort]?.name, () => this.leaveBall());
+      const wed = this._wed; this._wed = null; if (wed) { this.audio.sfx('bell'); this.cross('A wedding in the Indies', `${wed} is given away by her father, at length. The crew behave, until the punch.`, () => this.leaveBall()); }
+      else this.cross('The last dance', this.world.ports[this.world.flags.atPort]?.name, () => this.leaveBall());
     } else if (dance.phase === 'done' && !this._danceDone) {
       this._danceDone = true; this.ui.hideScreen(); this.audio.score?.hush();
       if (dance.outcome.duel) this.danceDuel(dance); else setTimeout(() => { if (this.dance === dance) this.finishDance(); }, 700);
@@ -4230,7 +4231,7 @@ export class Game {
       case 'marry': {
         const res = marry(w, value);
         this.ui.toast(res.ok ? `You marry ${res.name}.` : res.reason, res.ok ? 'gold' : 'bad', 8000);
-        if (res.ok) this.ui.banner('A wedding in the Indies');
+        if (res.ok) this._wed = res.name;
         this.closePanel();
         break;
       }

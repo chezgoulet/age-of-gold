@@ -4,7 +4,7 @@ export default async (kit) => {
   const { shot, wait } = kit; await wait(1200); const h = await hands(kit), { run, press, log } = h, town = process.env.TOWN || 'port_royale';
   await h.begin({}, async (town) => { g.world.player.gold = 6000; g.world.addReputation('England', 30); await window.__GAME__.sailTo(town); }, town); await wait(1500); await press('KeyE'); await h.settle(); await h.news();
   // Something to give her: whatever the market keeps in that line.
-  await h.enter('market', 'market'); const gifts = (await h.buttons()).filter((b) => /buy-item=gift/.test(b)); log('gifts', gifts.join(' | ')); await shot('market'); for (const id of [...new Set(gifts.map((b) => b.match(/=(\w+)/)[1]))].slice(0, 3)) await h.click(`[data-action="buy-item"][data-value="${id}"]`); await press('Escape', 700);
+  await h.enter('market', 'market'); await h.click('[data-action="market-tab"][data-value="sundries"]'); const gifts = (await h.buttons()).filter((b) => /buy-item=gift/.test(b)); log('gifts', gifts.join(' | ')); await shot('market'); for (const id of [...new Set(gifts.map((b) => b.match(/=(\w+)/)[1]))].slice(0, 3)) await h.click(`[data-action="buy-item"][data-value="${id}"]`); await press('Escape', 700);
   for (let eve = 1; eve <= 6; eve++) {
     await h.enter('governor', 'governor'); await shot(`gov${eve}`); if (eve === 1) log(await h.words()); if (!await h.click('[data-action="call-daughter"]')) return; await h.settle(); await h.news(); await wait(1500); log('evening', eve, JSON.stringify(await h.look())); await shot(`ball${eve}`);
     const end = Date.now() + 260e3; let last = ''; while (Date.now() < end) {

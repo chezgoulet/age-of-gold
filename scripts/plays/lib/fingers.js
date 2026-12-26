@@ -3,10 +3,10 @@ window.fingers = (() => {
   const send = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true })), down = new Set();
   const hold = (code) => { if (!down.has(code)) { down.add(code); send('keydown', code); } }, lift = (code) => { if (down.delete(code)) send('keyup', code); }, tap = (code) => { send('keydown', code); setTimeout(() => send('keyup', code), 60); };
   const GUARD = { high: 'KeyW', low: 'KeyS', left: 'KeyA', right: 'KeyD' }, CUT = { high: 'KeyI', mid: 'KeyJ', low: 'KeyK', left: 'KeyU', right: 'KeyO' }, STEP = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', look: 'Space' };
-  let seen = null, at = 0, struck = 0;
+  let seen = null, at = 0, struck = 0, fought = false;
   /** A fair swordsman: sees a cut coming after a quarter of a second, parries or covers it, and strikes where the guard is not. */
   function fence(now) {
-    const d = g.duel; if (!d?.active || g.uiPaused) { for (const c of Object.values(GUARD)) lift(c); return; } const e = d.enemy, me = d.player, key = d.raider ? `r${d.raider.stance}` : e.attackQueued ? `e${e.telegraphStance}` : null;
+    const d = g.duel; if (!d?.active || g.uiPaused) { if (fought) for (const c of Object.values(GUARD)) lift(c); fought = false; return; } fought = true; const e = d.enemy, me = d.player, key = d.raider ? `r${d.raider.stance}` : e.attackQueued ? `e${e.telegraphStance}` : null;
     if (key !== seen) { seen = key; at = now; } const line = d.raider?.stance || (e.attackQueued ? e.telegraphStance : null);
     if (line) { if (now - at > 260) { for (const [k, c] of Object.entries(GUARD)) (k === line ? hold : lift)(c); if (!d.raider && e.windup < 0.24 && !me.parryTimer && !me.parryLock && me.stamina > 10) tap('KeyH'); } return; }
     for (const c of Object.values(GUARD)) lift(c); if (now - struck < 720 || me.stagger > 0 || me.recover > 0 || me.stamina < 34) return; struck = now;
