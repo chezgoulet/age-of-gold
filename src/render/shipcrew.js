@@ -40,11 +40,11 @@ export class ShipHands {
     this.crowd.render(camera, range);
   }
 
-  /** One man a frame until she has her number; when the crew falls, so do they. */
+  /** One man a frame until she has her number; when the crew falls, so do they, and there are never more in sight than are aboard. */
   _man(s) {
     const { e } = s, want = Math.min(muster(e.vis.cls.length, e.crew, e.max), 1 + s.at.stand.length), all = s.men.filter((m) => !m.down), up = all.filter((m) => m.post !== 'top'), tops = this._perches(s), high = all.length - up.length;
-    if (up.length < want && s.men.length < 20 && !(s.lost && !e.own)) this._sign(s);
-    else if (up.length > want + 1 || (e.crew <= 0 && all.length)) { const m = up.filter((q) => q.post !== 'helm').pop() || all[0]; if (m) { m.down = 9; s.lost = true; m.c.setBaseState('death'); if (m.job?.leg && m.y > e.vis.floorAt(m.x, m.z) + 1) m.fall = 0.01; } }
+    if (up.length < want && all.length < e.crew && s.men.length < 20 && !(s.lost && !e.own)) this._sign(s);
+    else if (up.length > want + 1 || all.length > Math.max(0, Math.ceil(e.crew))) { const m = up.filter((q) => q.post !== 'helm').pop() || all.at(-1); if (m) { m.down = 9; s.lost = true; m.c.setBaseState('death'); if (m.job?.leg && m.y > e.vis.floorAt(m.x, m.z) + 1) m.fall = 0.01; } }
     else if (high < tops.length && !s.lost) this._station(s, tops.find((t) => !all.some((m) => m.perch?.m === t.m && m.perch.n === t.n)));
   }
   /** Who lives in the tops under way: a lookout at the highest, and topmen by every topsail. */

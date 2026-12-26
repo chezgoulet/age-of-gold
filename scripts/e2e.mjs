@@ -182,11 +182,11 @@ try {
   const decks = await page.evaluate(async () => {
     const G = window.__GAME__, g = G.game, w = g.world, W = (ms) => new Promise((r) => setTimeout(r, ms)), was = g.renderer.quality; g.renderer.quality = 'high'; if (g.mode !== 'sail') g.leavePort?.(); g.mode = 'sail'; g.playerVisual.root.setEnabled(true); w.ai.encounterCooldown = 9999; w.entities.length = 0;
     const id = await G.spawnEnemy('pirate'), e = w.entities.find((q) => q.id === id); Object.assign(e, { x: g.body.x + 60, z: g.body.z - 40, crewMax: 100, crew: 90 });
-    const up = () => { const s = g.shipHands?.ships.get(g.aiVisuals.get(e.id)); return s ? s.men.filter((m) => !m.down).length : 0; }; for (let i = 0; i < 40 && up() < 6; i++) { await W(200); }
+    const up = () => { const s = g.shipHands?.ships.get(g.aiVisuals.get(e.id)); return s ? s.men.filter((m) => !m.down).length : 0; }; let last = -1, still = 0; for (let i = 0; i < 60 && still < 5; i++) { await W(200); const n = up(); still = n > 4 && n === last ? still + 1 : 0; last = n; } // until she is fully manned
     const mine = g.shipHands?.ships.get(g.playerVisual)?.men.length || 0, before = up(); e.crew = 5; for (let i = 0; i < 20; i++) { await W(100); } const after = up(); w.entities.length = 0; g.renderer.quality = was; await W(300);
     return { mine, before, after, cleared: g.shipHands.ships.size, mode: g.mode };
   });
-  check('crews are seen on deck, and thin as they are cut down', decks.mine >= 3 && decks.before >= 5 && decks.after < decks.before, JSON.stringify(decks));
+  check('crews are seen on deck, and thin as they are cut down', decks.mine >= 3 && decks.before >= 5 && decks.after < decks.before && decks.after <= 5, JSON.stringify(decks));
 
   await calm(); console.log('• lost city to completion');
   const city = await page.evaluate(async () => {
