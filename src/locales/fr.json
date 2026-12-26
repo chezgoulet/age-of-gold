@@ -5290,5 +5290,11 @@
 "Every stitch of sail": "Toute la toile",
 "Open water and nobody about. With all sail set, press <kbd>R</kbd> once more and she will run at twice the pace until there is land or trouble ahead. <kbd>F</kbd> takes it in.": "Mer libre et personne en vue. Toutes voiles établies, appuyez encore une fois sur <kbd>R</kbd> et il filera deux fois plus vite, jusqu’à ce qu’il y ait une terre ou un danger devant. <kbd>F</kbd> réduit la toile.",
 "Open water and nobody about. With all sail set, press": "Mer libre et personne en vue. Toutes voiles établies, appuyez sur",
-"once more and she will run at twice the pace until there is land or trouble ahead.": "encore une fois et il filera deux fois plus vite, jusqu’à ce qu’il y ait une terre ou un danger devant."
+"once more and she will run at twice the pace until there is land or trouble ahead.": "encore une fois et il filera deux fois plus vite, jusqu’à ce qu’il y ait une terre ou un danger devant.",
+"She strikes!": "Il amène !",
+"{0} has hauled down her colours. Lay us alongside and <kbd>E</kbd> takes her without a fight.": "{0} a amené son pavillon. Mettez-vous bord à bord et <kbd>E</kbd> le prend sans combat.",
+"She has struck. Lay us alongside": "Il a amené. Mettez-nous bord à bord",
+"She is running. Chain shot slows her": "Il fuit. Les boulets ramés le ralentissent",
+"{0} has hauled down her colours. Lay us alongside and": "{0} a amené son pavillon. Mettez-vous bord à bord et",
+"takes her without a fight.": "le prend sans combat."
 }

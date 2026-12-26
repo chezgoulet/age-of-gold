@@ -931,7 +931,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
     const r = document.getElementById('battle-range'); if (r) { r.textContent = `Range ${Math.round(range)} m${range > SHIP.cannonRange ? ' · too far for the guns' : { stern: ' · across her stern: rake her!', bow: ' · across her bows: rake her!', glancing: ' · at a slant' }[angle] || ''}`; r.classList.toggle('rake', range <= SHIP.cannonRange && (angle === 'stern' || angle === 'bow')); }
     for (const [id, k] of [['port', -1], ['star', 1]]) { const n = document.getElementById(`guns-${id}`), t = guns?.load[k] || 0; if (n) { n.style.width = `${Math.round(100 * (1 - Math.min(1, t / (guns?.full || 6))))}%`; n.parentElement.parentElement.classList.toggle('ready', t <= 0); } }
     const l = document.getElementById('battle-reload'); if (l) {
-      const word = guns?.braced ? 'Hands down behind the bulwarks' : enemy.runOut > 0 ? 'Her guns are run out! Turn, or take cover' : guns?.aim ? (guns.sure > 0.5 ? 'On her. Fire!' : 'Wait for the deck to come level') : '';
+      const word = guns?.braced ? 'Hands down behind the bulwarks' : enemy.runOut > 0 ? 'Her guns are run out! Turn, or take cover' : guns?.aim ? (guns.sure > 0.5 ? 'On her. Fire!' : 'Wait for the deck to come level') : enemy.yielded ? 'She has struck. Lay us alongside' : enemy.fleeing ? 'She is running. Chain shot slows her' : '';
       if (l.textContent !== word) l.textContent = word; l.classList.toggle('danger', enemy.runOut > 0 && !guns?.braced);
     }
   }

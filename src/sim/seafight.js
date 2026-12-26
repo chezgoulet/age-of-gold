@@ -42,6 +42,12 @@ export function wouldRun(e) {
   const hull = e.hull / Math.max(1, e.hullMax || e.hull), crew = (e.crew ?? 1) / Math.max(1, e.crewMax || e.crew || 1);
   return TIMID.has(e.kind) ? hull < 0.62 || crew < 0.5 : hull < 0.28 || crew < 0.25;
 }
+const PRESSED = 18;
+/** A beaten ship that cannot shake off her pursuer hauls down her colours sooner or later. True on the moment she does. */
+export function givesUp(e, d, dt, range) {
+  if (e.yielded || !e.fleeing || e.kind === 'nemesis' || e.green || e.hull > (e.hullMax || e.hull) * 0.35 && (e.crew ?? 1) > (e.crewMax || 1) * 0.3) return false;
+  e.pressed = Math.max(0, (e.pressed || 0) + (d < range ? dt * (d < range * 0.5 ? 1.6 : 1) : -dt * 0.4)); if (e.pressed < PRESSED) return false; e.yielded = true; return true;
+}
 export const bears = (e, foe) => { const off = Math.abs(wrap(Math.atan2(foe.x - e.x, foe.z - e.z) - (e.heading || 0))); return off > Math.PI * 0.27 && off < Math.PI * 0.75; };
 
 function plan(e, foe, d, b, { skill, rng, wind, want }) {
@@ -63,6 +69,7 @@ function plan(e, foe, d, b, { skill, rng, wind, want }) {
 export function sailFoe(e, foe, dt, { wind, skill = 0.5, rng, shoal = null }) {
   const cls = SHIP_BY_ID.get(e.shipClass || e.classId) || SHIP_BY_ID.get('sloop'), dx = foe.x - e.x, dz = foe.z - e.z, d = Math.hypot(dx, dz) || 0.01, b = Math.atan2(dx, dz);
   e.heading ??= 0; e.way ??= Math.min(e.speed || 0, cls.speed); e.sideSign ||= 1;
+  if (e.yielded) { e.way *= Math.exp(-0.35 * dt); e.speed = e.way; e.x += Math.sin(e.heading) * e.way * dt; e.z += Math.cos(e.heading) * e.way * dt; return e; }
   const want = clamp(72 + ((foe.guns || 8) - cls.maxGuns) * 1.1, 55, 125);
   if (!e.fleeing && wouldRun(e)) { e.fleeing = true; e.think = 0; }
   e.think = (e.think ?? 0) - dt; if (e.think <= 0 || !e.plan) e.plan = plan(e, foe, d, b, { skill, rng, wind, want });

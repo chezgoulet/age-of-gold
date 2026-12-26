@@ -110,7 +110,7 @@ import { pickMod, dropMod, takeMod } from '../ui/mods.js';
 import { setReader } from '../ui/reader.js';
 import { hail, hailed } from './hail.js';
 import * as jailbreak from './jailbreak.js';
-import { sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
+import { givesUp, sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
 import { homePort, homeOfDaughter, placeKey, settlementAt, storied, factorAt, unwelcome } from '../sim/settlements.js';
 import { tavernWord, plateWord, planters, warn } from '../sim/history.js';
@@ -1169,6 +1169,7 @@ export class Game {
       }
       if (this.input.consume('interact')) {
         if (enemy.repelled > w.time.totalDays) this.ui.toast('Your people have just been thrown off that deck. Give them a minute, or give her the guns.', 'bad');
+        else if (enemy.yielded && dist < (SHIP.boardRange + 20) * (1 + (w.modifiers.board || 0))) { this.boardContext = { enemy, fight: null, crew0: w.ship.crew }; w.flags.inBattle = false; this.finishBoarding({ outcome: 'win' }); return; }
         else if (dist < (SHIP.boardRange + 20) * (1 + (w.modifiers.board || 0)) && (enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5 || (this.afloat?.locked && enemy.hull / enemy.hullMax < 0.9))) this.startBoarding(enemy);
         else this.ui.toast(enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5 ? 'She is beaten, but too far off to board. Lay us alongside.' : 'She is still too strong to board. Shatter her first.', 'bad');
       }
@@ -1253,6 +1254,8 @@ export class Game {
       wind: { dir: w.weather.windDir, speed: w.weather.windSpeed }, skill, rng: w.rng, shoal: (x, z) => this.shoals(x, z, 1.5 + (cls?.length || 24) * 0.035),
     });
     if (enemy.fleeing && !ran) { this.ui.toast(`${enemy.name} is making a run for it! Chain shot will slow her.`, 'gold', 5000); this.replay?.event('flee', `${enemy.name} breaks off and runs`); }
+    if (givesUp(enemy, dist, dt, SHIP.cannonRange)) { this.ui.banner('She strikes!', 3000); this.ui.toast(`${enemy.name} has hauled down her colours. Lay us alongside and <kbd>E</kbd> takes her without a fight.`, 'gold', 8000); this.audio.sfx('bell'); }
+    if (enemy.yielded) { enemy.runOut = 0; if (enemy.crew <= 0) this.onEnemyDefeated(enemy, false); return; }
     enemy.fireTimer = Math.max(0, (enemy.fireTimer ?? 4) - dt);
     if (mark && enemy.fireTimer <= 0 && bears(enemy, mark)) {
       const range = Math.hypot(mark.x - enemy.x, mark.z - enemy.z);
