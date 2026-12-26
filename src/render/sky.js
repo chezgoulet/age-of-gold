@@ -3,7 +3,7 @@
 // and storm darkening; particle systems add rain and spray. Lighting is driven
 // from the same solar model so ocean, ships and towns stay consistent.
 import {
-  MeshBuilder, ShaderMaterial, Effect, Vector3, Color3, Color4,
+  MeshBuilder, ShaderMaterial, Effect, Vector3, Vector4, Color3, Color4,
   ParticleSystem, DynamicTexture, Texture, TransformNode, StandardMaterial,
 } from '@babylonjs/core';
 import { ATMOS_GLSL, ATMOS_UNIFORMS, noiseTexture } from './atmosphere.js';
@@ -27,6 +27,7 @@ uniform float cloudCover;
 uniform float time;
 uniform float flash;
 uniform float uSteps;
+uniform vec4 uHaze; // what the land fades into, and how thick it is
 ${ATMOS_GLSL}
 float n3(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -102,13 +103,17 @@ void main() {
     sum += flash * vec3(1.6, 1.8, 2.4) * (1.0 - trans);
     // A storm shuts the sky with one low ceiling: rolls and pouches lit from the pale edge of the world, trailing rain.
     if (storm > 0.12) {
-      vec2 b = dir.xz / max(dir.y, 0.03) * 0.95 + vec2(time * 0.010, time * 0.006), side = vec2(0.6, 0.8);
+      float bow = 1.0 / (max(dir.y, 0.0) + 0.20); vec2 b = dir.xz * bow * 1.25 + vec2(time * 0.010, time * 0.006), side = vec2(0.6, 0.8);
       b += (vec2(n3(vec3(b * 0.9, 3.0 + time * 0.008)), n3(vec3(b * 0.9 + 9.0, 7.0))) - 0.5) * 0.7;
-      float body = 0.0, relief = 0.0, amp = 0.52, fq = 0.75, reach = 1.0 / max(dir.y, 0.03);
+      float body = 0.0, relief = 0.0, amp = 0.52, fq = 0.75, reach = bow * 1.4;
       for (int i = 0; i < 6; i++) { // each octave bows out before it would shimmer
         float k = amp * (1.0 - smoothstep(26.0, 60.0, fq * reach)), a = n3(vec3(b * fq, float(i) * 5.0 + time * 0.012)), c = n3(vec3(b * fq + side * 0.30, float(i) * 5.0 + time * 0.012));
         body += (a - 0.5) * k; relief += (a - c) * k; amp *= 0.56; fq *= 2.13; b = vec2(0.8 * b.x - 0.6 * b.y, 0.6 * b.x + 0.8 * b.y);
       }
+      // pouches hang from it: these have sides, so they stay round however low they are
+      vec3 pd = dir * vec3(5.0, 8.0, 5.0) + vec3(time * 0.010, 0.0, time * 0.006);
+      float pa = n3(pd) * 0.6 + n3(pd * 2.3 + 4.0) * 0.4, pb = n3(pd + vec3(0.0, 0.35, 0.0)) * 0.6 + n3(pd * 2.3 + vec3(4.0, 4.5, 4.0)) * 0.4;
+      relief += (pb - pa) * 0.42; body += (pa - 0.5) * 0.30;
       float zl = dot(zenith, vec3(0.3, 0.5, 0.2)), hl = dot(horizon, vec3(0.3, 0.5, 0.2));
       float shade = clamp(0.44 + relief * 1.5 + body * 1.5, 0.0, 1.2);
       vec3 deck = mix(vec3(0.84, 0.99, 1.17) * zl * 0.62, vec3(0.94, 1.01, 1.06) * mix(hl, zl, 0.35) * 0.95, shade); deck += flash * vec3(1.2, 1.4, 1.9) * (0.6 + body);
@@ -131,6 +136,8 @@ void main() {
     float az = atan(dir.z, dir.x) * 7.0, veil = smoothstep(0.42, 0.75, n3(vec3(az, dir.y * 1.5 + az * 0.05, time * 0.01))) * smoothstep(0.24, 0.03, dir.y) * smoothstep(-0.02, 0.03, dir.y);
     col = mix(col, col * vec3(0.60, 0.64, 0.68), veil * smoothstep(0.12, 0.7, storm) * (0.75 + 0.25 * n3(vec3(az * 9.0, 0.0, 2.0))));
   }
+  // Rain hangs between here and the ceiling as it does before the hills, or they stand out like cut paper.
+  if (storm > 0.12) { float thick = 200.0 / max(dir.y, 0.02) * uHaze.w; col = mix(col, uHaze.rgb, (1.0 - exp(-thick * thick)) * smoothstep(0.12, 0.6, storm)); }
   col += vec3(0.8, 0.85, 1.0) * flash * 0.25;
   gl_FragColor = vec4(finishColor(col), 1.0);
 }
@@ -158,7 +165,7 @@ export class SkySystem {
     this.dome.applyFog = false;
     this.mat = new ShaderMaterial('skyMat', scene, {
       vertex: 'gaSky', fragment: 'gaSky',
-      uniforms: ['worldViewProjection', 'cloudColor', 'cloudCover', 'time', 'flash', 'uSteps', ...ATMOS_UNIFORMS],
+      uniforms: ['worldViewProjection', 'cloudColor', 'cloudCover', 'time', 'flash', 'uSteps', 'uHaze', ...ATMOS_UNIFORMS],
       samplers: ['noiseTex'],
       attributes: ['position'],
       backFaceCulling: false,
@@ -186,7 +193,7 @@ export class SkySystem {
     this._lastFogDensity = -1;
     this._rain = null;
     this._spray = null;
-    this.state = { night: 0, sunDir: new Vector3(0, 1, 0), fogColor: new Color3(0.6, 0.7, 0.8), skyColor: new Color3(0.6, 0.7, 0.8) };
+    this._haze = new Vector4(); this.state = { night: 0, sunDir: new Vector3(0, 1, 0), fogColor: new Color3(0.6, 0.7, 0.8), skyColor: new Color3(0.6, 0.7, 0.8) };
   }
 
   /** Three sleeves of falling streaks about the eye, each farther, finer and slower than the last: hundreds of drops for three draws. */
@@ -284,7 +291,7 @@ export class SkySystem {
     Object.assign(this.state, { sunColor: sunColor.scale(lid), zenith, horizon, ldr });
     // Haze matches the band of sky it fades into. Babylon expects gamma space.
     const grey = (horizon.r + horizon.g + horizon.b) / 3 * 0.55;
-    const haze = mixC3(horizon.scale(0.92), new Color3(grey * 0.85, grey * 0.95, grey * 1.05), w.storm * 0.85);
+    const haze = mixC3(horizon.scale(0.92), new Color3(grey * 0.85, grey * 0.95, grey * 1.05), w.storm * 0.85).scale(1 - w.storm * 0.24);
     this.state.fogColor = haze.toGammaSpace();
     this.state.skyColor = haze;
 
@@ -323,6 +330,7 @@ export class SkySystem {
     if (this.scene.fogColor) this.scene.fogColor.copyFrom(this.state.fogColor);
     const fogDensity = (quality === 'low' ? 0.00026 : 0.00016) + w.storm * 0.0006 + gale * 0.0042 + (w.fog || 0) * 0.0042;
     this.state.fogDensity = fogDensity;
+    this.mat.setVector4('uHaze', this._haze.set(this.state.skyColor.r, this.state.skyColor.g, this.state.skyColor.b, fogDensity));
     if (Math.abs(fogDensity - this._lastFogDensity) > 1e-6) {
       this._lastFogDensity = fogDensity;
       this.scene.fogDensity = fogDensity;
