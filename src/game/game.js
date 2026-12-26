@@ -110,7 +110,7 @@ import { pickMod, dropMod, takeMod } from '../ui/mods.js';
 import { setReader } from '../ui/reader.js';
 import { hail, hailed } from './hail.js';
 import * as jailbreak from './jailbreak.js';
-import { givesUp, sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
+import { givesUp, clockOf, makeOff, sated, sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
 import { homePort, homeOfDaughter, placeKey, settlementAt, storied, factorAt, unwelcome } from '../sim/settlements.js';
 import { tavernWord, plateWord, planters, warn } from '../sim/history.js';
@@ -924,7 +924,7 @@ export class Game {
 
     // Combat.
     const enemies = nearbyShips(w, 900);
-    this.nearbyEnemy = enemies.find((e) => !e.waiting && seeksFight(e) && this.isEnemyEntity(e) && !this.leftAstern(e) && !spares(w, e)) || null; fortGuns(this, dt); if (this.mode !== 'sail') return;
+    this.nearbyEnemy = enemies.find((e) => !e.waiting && seeksFight(e) && !sated(e, clockOf(w)) && this.isEnemyEntity(e) && !this.leftAstern(e) && !spares(w, e)) || null; fortGuns(this, dt); if (this.mode !== 'sail') return;
     if (this.nearbyEnemy) {
       const d = Math.hypot(this.nearbyEnemy.x - this.body.x, this.nearbyEnemy.z - this.body.z);
       if (d < 780 && this.mode === 'sail' && !(w.ai.encounterCooldown > 0) && !this.lessons.teaching) { // a beginner chooses the first fight
@@ -1174,7 +1174,7 @@ export class Game {
         this.ui.toast({ hold: 'Fleet: keep station on me and hold fire.', engage: 'Fleet: engage the enemy.', fireship: `${inCompany(w)[0]?.name} is being rigged as a fire ship. Give another order to recall her.` }[this.fleetOrder], this.fleetOrder === 'fireship' ? 'bad' : 'info', this.fleetOrder === 'fireship' ? 5000 : 1800);
       }
       if (this.input.consume('interact')) {
-        if (enemy.repelled > w.time.totalDays) this.ui.toast('Your people have just been thrown off that deck. Give them a minute, or give her the guns.', 'bad');
+        if (enemy.repelled > clockOf(w)) this.ui.toast('Your people have just been thrown off that deck. Give them a minute, or give her the guns.', 'bad');
         else if (enemy.yielded && dist < (SHIP.boardRange + 20) * (1 + (w.modifiers.board || 0))) { this.boardContext = { enemy, fight: null, crew0: w.ship.crew }; w.flags.inBattle = false; this.finishBoarding({ outcome: 'win' }); return; }
         else if (dist < (SHIP.boardRange + 20) * (1 + (w.modifiers.board || 0)) && (enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5 || (this.afloat?.locked && enemy.hull / enemy.hullMax < 0.9))) this.startBoarding(enemy);
         else this.ui.toast(enemy.hull / enemy.hullMax < 0.65 || enemy.crew < enemy.crewMax * 0.5 ? 'She is beaten, but too far off to board. Lay us alongside.' : 'She is still too strong to board. Shatter her first.', 'bad');
@@ -1210,7 +1210,7 @@ export class Game {
     const c = (this._clear ||= { t: 0 }), gone = drawnClear(c, dist, dt);
     const near = c.t > 0.5 && !gone; if (near !== !!c.told) { c.told = near; this.ui.prompt(near ? `<b>Drawing clear of ${enemy.name}</b> · hold your course` : null); }
     if (!gone) return;
-    enemy.shookOff = this.world.time.totalDays + HEELS.peace / TIME.secondsPerDay; if (enemy.ai) { enemy.ai.mode = 'patrol'; enemy.ai.timer = 30; }
+    enemy.shookOff = clockOf(this.world) + HEELS.peace; if (enemy.ai) { enemy.ai.mode = 'patrol'; enemy.ai.timer = 30; }
     this.ui.toast(`You have shown ${enemy.name} your heels.`, 'good', 5000); this.replay?.event('flee', 'You break off and run'); this.exitBattle(false);
     this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, 30);
   }
@@ -1504,13 +1504,13 @@ export class Game {
       this.world.player.gold = Math.floor(this.world.player.gold * 0.9);
       this.ui.toast('You are carried back to your own deck, bleeding and beaten. The prize escapes.', 'bad', 7000);
       enemy.engaged = false; enemy.inFight = false;
-      enemy.repelled = this.world.time.totalDays + 90 / TIME.secondsPerDay; enemy.shookOff = this.world.time.totalDays + HEELS.peace / TIME.secondsPerDay; if (enemy.ai) { enemy.ai.mode = 'flee'; enemy.ai.timer = 30; } // she cuts the lines and runs, and nobody follows her over the rail again at once
+      enemy.repelled = clockOf(this.world) + 90; enemy.shookOff = clockOf(this.world) + HEELS.peace; makeOff(enemy, clockOf(this.world)); // she cuts the lines and runs, and nobody follows her over the rail again at once
       this.mode = 'sail';
       this.ui.clearModeHud();
       this.audio.setMode('tense', 0.3); face(this, 'duel', () => {});
     }
     this.boardContext = null; this.world.flags.inBattle = false;
-    this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, this._mercyFor ? 40 : 20); // time to count the prize, and to look a beaten man in the face
+    this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, result.outcome !== 'win' ? 60 : this._mercyFor ? 40 : 20); // time to count the prize, and to look a beaten man in the face
   }
 
   /** The butcher's bill, by name where there is a name. */
@@ -1547,7 +1547,7 @@ export class Game {
   }
 
   /** She was outrun a little while ago, and is still too far off to try again. */
-  leftAstern(e) { return e.kind !== 'nemesis' && e.shookOff > this.world.time.totalDays && Math.hypot(e.x - this.body.x, e.z - this.body.z) > 380; }
+  leftAstern(e) { return e.kind !== 'nemesis' && e.shookOff > clockOf(this.world) && Math.hypot(e.x - this.body.x, e.z - this.body.z) > 380; }
 
   isEnemyEntity(e) {
     const w = this.world;

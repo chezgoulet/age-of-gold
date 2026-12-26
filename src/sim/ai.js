@@ -9,6 +9,7 @@ import { course } from './hunters.js';
 import { legendAfloat, tableOf, living } from './legends.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
 import { giveWay } from './giveway.js';
+import { sated, clockOf } from './seafight.js';
 import { portPosition, islandReach, avoidIslands, toOpenWater, landDistance, projectLonLat, roadstead } from './geography.js';
 import { factionsAtWar, EUROPE } from './politics.js';
 import { rigFactor } from './combat.js';
@@ -195,7 +196,7 @@ export class AIDirector {
   }
 
   decide(e) {
-    const w = this.world; if (e.green) { e.ai.mode = 'hunt'; return; } // the Magpie comes to be caught
+    const w = this.world; if (sated(e, clockOf(w))) { e.ai.mode = 'flee'; return; } if (e.green) { e.ai.mode = 'hunt'; return; } // the Magpie comes to be caught
     const player = w.player;
     const px = w.playerPos?.x ?? 0, pz = w.playerPos?.z ?? 0;
     const dist = Math.hypot(e.x - px, e.z - pz);

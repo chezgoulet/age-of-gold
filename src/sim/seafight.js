@@ -103,3 +103,10 @@ export function sailFoe(e, foe, dt, { wind, skill = 0.5, rng, shoal = null }) {
 }
 /** Seconds until she can fire again: drill, and hands left to serve the guns. */
 export const reloadTime = (e, skill, rng) => SHIP.reloadSeconds * (1.35 - 0.35 * skill + rng.next() * 0.5) * (1 + 0.5 * (1 - clamp((e.crew ?? 1) / Math.max(1, e.crewMax || e.crew || 1), 0, 1)));
+
+/** Seconds of play. The calendar runs eight days to one of the captain's, so a grace of so many seconds is never counted in days. */
+export const clockOf = (world) => world._simClock || 0;
+const SATED = 300;
+/** She has thrown the captain off her deck and has his purse: she makes off with it, and does not come back for his boots. */
+export function makeOff(e, now) { e.sated = now + SATED; if (e.ai) { e.ai.mode = 'flee'; e.ai.timer = 60; } }
+export const sated = (e, now) => e.sated > now;
