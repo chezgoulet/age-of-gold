@@ -343,9 +343,9 @@ export function createTradeRoute(world, { from, to, goodId, shipClass = 'fluyt',
   return { ok: true, route, cost };
 }
 
-/** Freight a hired captain can fill for you: a corner of the hold, the rest being other people's. One passage carries no more than one quay can spare and the other wants, whatever the hold would take. And what it costs in wages. */
-export const holdFor = (goodId, shipClass = 'fluyt') => Math.min(8, Math.floor((SHIP_BY_ID.get(shipClass)?.cargo ?? 100) / 2 / (GOOD_BY_ID.get(goodId)?.weight || 1)));
-export const ladingOf = (from, to, goodId, qty) => Math.max(1, Math.round(Math.min(qty, 8, (from.market[goodId]?.stock || 0) * 0.08, (to.market[goodId]?.target || 0) * 0.04)));
+/** Freight a hired captain can fill for you: sixteen units or about nine hundred gold's worth, the rest of the hold being other people's. One passage carries no more than one quay can spare and the other wants, whatever the hold would take. And what it costs in wages. */
+export const holdFor = (goodId, shipClass = 'fluyt') => Math.min(16, Math.floor((SHIP_BY_ID.get(shipClass)?.cargo ?? 100) / 2 / (GOOD_BY_ID.get(goodId)?.weight || 1)));
+export const ladingOf = (from, to, goodId, qty) => Math.max(1, Math.round(Math.min(qty, 16, 900 / Math.max(1, priceFor(from, goodId, 'buy')), (from.market[goodId]?.stock || 0) * 0.08, (to.market[goodId]?.target || 0) * 0.04)));
 export const routeWages = (qty) => Math.round(qty * 0.8 + 40);
 const ROUTE_LOSS = 0.05;
 export function tradeRouteTick(world, days) {

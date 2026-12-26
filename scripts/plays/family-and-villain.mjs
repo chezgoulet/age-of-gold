@@ -13,7 +13,7 @@ export default async (kit) => {
   }
   if (part === 'family') return;
   // The villain nearest to a match, in the harbour the taverns name.
-  await run(async () => { const w = g.world; w.giveStartingShip('frigate'); w.ship.crew = w.ship.crewMax; w.player.gold = 3000; w.player.fame = 12; w.player.items.sword_masterwork ||= 1; g.ensurePlayerVisual(); }); const who = 'raymondo', den = await run((n) => g.world.nemesisState[n].lastSeen, who); log(who, 'is said to be at', den);
+  await run(async () => { const w = g.world; w.giveStartingShip('frigate'); w.ship.crew = w.ship.crewMax; w.player.gold = 3000; w.player.fame = 12; w.player.items.sword_masterwork ||= 1; g.ensurePlayerVisual(); }); const who = process.env.WHO || "raymondo", den = await run((n) => g.world.nemesisState[n].lastSeen, who); log(who, 'is said to be at', den);
   await run((id) => { window.__GAME__.sailTo(id); g.body.z += 60; }, den); await wait(6500); await h.news(); await shot('sighted'); log('sails', JSON.stringify(await run(() => g.world.entities.filter((e) => e.alive).map((e) => [e.name, e.kind, Math.hypot(e.x - g.body.x, e.z - g.body.z) | 0]).sort((a, b) => a[2] - b[2]).slice(0, 5))));
   let last = '', n = 0; const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), end = Date.now() + 420e3;
   while (Date.now() < end) {
