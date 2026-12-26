@@ -651,6 +651,8 @@ export class UI {
           ${hireHTML(world, port)}
         </div>
         <div class="tavern-col">
+          <h3>Commissions</h3>
+          ${world.quests.available.slice(0, 5).map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Take</button></div>`).join('')}
           <h3>Gossip</h3>
           ${gossip.map((g) => `<p class="gossip">“${esc(g)}”</p>`).join('')}
           ${taleOf(port.id) && storied(world, port) ? this.actions([{ action: 'hear-tale', label: hasHeard(world, port.id) ? `Hear “${esc(taleOf(port.id).title)}” again` : `Ask for a story of ${esc(port.name)}` }]) : ''}
@@ -658,8 +660,6 @@ export class UI {
           ${((c) => (c ? `<div class="list-row"><div><strong>A chart to ${esc(c.treasure.name)}</strong><span>The man selling it has a cough, one eye and no doubts. “${esc(c.treasure.clue)}”</span></div><button class="btn small" data-action="buy-chart" ${world.player.gold < c.price ? 'disabled' : ''}>${fmt(c.price)}g</button></div>` : ''))(chartForSale(world, port.id))}
           ${legendsHTML(world, port)}
           ${this.loanHTML(world, port)}
-          <h3>Commissions</h3>
-          ${world.quests.available.slice(0, 5).map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Take</button></div>`).join('')}
         </div>
       </div>
       ${this.actions([{ action: 'close-panel', label: 'Leave' }])}`, { id: 'tavern', className: 'tavern-screen', closeable: true });

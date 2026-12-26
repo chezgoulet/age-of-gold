@@ -93,6 +93,7 @@ import { CONTEXTS, label } from '../core/keymap.js';
 import { KeyCaps, listenForKey, nameOf } from '../ui/keys.js';
 import { PadNav } from '../ui/padnav.js';
 import { Lessons } from './lessons.js';
+import { skirt, standsClear } from '../sim/skirt.js';
 import { firstHarbour, firstStanding, spares } from '../sim/firstvoyage.js';
 import { Waymark } from '../ui/waymark.js';
 import { face, answer } from './ruin.js';
@@ -2050,7 +2051,8 @@ export class Game {
       const right = { x: Math.cos(go), z: -Math.sin(go) };
       const dx = (fwd.x * mz + right.x * mx) * this._pace * dt;
       const dz = (fwd.z * mz + right.z * mx) * this._pace * dt;
-      const next = this.resolveWalkCollision({ x: this.charPos.x + dx, z: this.charPos.z + dz });
+      const town = this.mode === 'port' && held && this.portVisual?.layout, round = town && skirt(standsClear(town.obstacles || [], town.clutter || [], GIRTH), this.charPos, dx, dz, this._round ||= {});
+      const next = this.resolveWalkCollision({ x: this.charPos.x + (round ? round.x : dx), z: this.charPos.z + (round ? round.z : dz) });
       const layout = this.portVisual?.layout;
       let ok = true;
       if (layout) {
