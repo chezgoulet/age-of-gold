@@ -3,7 +3,7 @@
 // a whole fleet cheap. Hulls come from tools/build-world-ships.py.
 import { peopleReady } from './people.js';
 import {
-  LoadAssetContainerAsync, Mesh, VertexData, TransformNode, PBRMaterial, DynamicTexture, Color3, MeshBuilder, Vector3, BoundingInfo,
+  LoadAssetContainerAsync, Mesh, VertexData, TransformNode, PBRMaterial, MaterialPluginBase, DynamicTexture, RawTexture, Texture, Color3, MeshBuilder, Vector3, BoundingInfo,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { SHIP_BY_ID } from '../sim/content.js';
@@ -102,11 +102,45 @@ function sharedMats(scene) {
   const glow = new PBRMaterial('shipLantern', scene); glow.albedoColor = new Color3(1, 0.7, 0.35); glow.emissiveColor = new Color3(1, 0.55, 0.2); glow.emissiveIntensity = 2.2; glow.roughness = 0.5; glow.metallic = 0;
   s = { spar, glow, sail: new Map() }; mats.set(scene, s); return s;
 }
+/** The sun behind a sail lights it like a lampshade. The engine's own version is lost here, because a sail lies in its own shadow. */
+class SailLight extends MaterialPluginBase {
+  constructor(material) { super(material, 'GaSailLight', 165, { GASAIL: false }, true, true); }
+  getClassName() { return 'SailLight'; }
+  prepareDefines(d) { d.GASAIL = true; }
+  getUniforms() { return { ubo: [{ name: 'gaSailSun', size: 4, type: 'vec4' }, { name: 'gaSailLit', size: 4, type: 'vec4' }], fragment: 'uniform vec4 gaSailSun; uniform vec4 gaSailLit;' }; }
+  bindForSubMesh(ubo, scene) {
+    const sun = scene.__gaSun, d = sun?.direction, c = sun?.diffuse;
+    ubo.updateFloat4('gaSailSun', d ? -d.x : 0, d ? -d.y : 1, d ? -d.z : 0, sun ? sun.intensity : 0); ubo.updateFloat4('gaSailLit', c ? c.r : 1, c ? c.g : 1, c ? c.b : 1, scene.__gaNight || 0);
+  }
+  getCustomCode(type) {
+    return type === 'vertex' ? null : { CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `{
+      vec3 gaFace = normalize(normalW); if (dot(gaFace, viewDirectionW) < 0.0) gaFace = -gaFace;
+      float gaBehind = clamp(dot(-gaFace, normalize(gaSailSun.xyz)), 0.0, 1.0), gaToward = pow(clamp(dot(-viewDirectionW, normalize(gaSailSun.xyz)), 0.0, 1.0), 3.0);
+      finalEmissive += surfaceAlbedo * vec3(1.0, 0.87, 0.64) * gaSailLit.rgb * gaSailSun.w * gaBehind * (0.16 + 0.16 * gaToward) * (1.0 - 0.8 * gaSailLit.w);
+    }` };
+  }
+}
+/** The lie of the cloth, the same for every flag: panels that belly between their seams, reef bands, and creases drawn out from the corners. */
+function sailRelief(scene) {
+  const S = sharedMats(scene); if (S.relief) return S.relief;
+  const W = 1024, H = 512, h = new Float32Array(W * H), px = new Uint8Array(W * H * 4), TAU = Math.PI * 2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = (x % 512) / 512, v = y / H, p = (u * 10) % 1, seam = Math.min(p, 1 - p); let q = 0.9 * Math.sin(Math.PI * p) + 1.1 * Math.exp(-((seam / 0.035) ** 2)); // y runs down the sail
+    for (const [cx, cy, n] of [[0, 0, 15], [1, 0, 17], [0, 1, 13], [1, 1, 12]]) { const dx = u - cx, dy = v - cy, r = Math.hypot(dx, dy); q += 1.5 * Math.exp(-r * 3.4) * Math.min(1, r * 9) * Math.sin(Math.atan2(dy, dx) * n + r * 3); }
+    q += 0.55 * Math.sin(v * TAU * 5.3 + Math.sin(u * TAU * 1.6) * 1.2) * (0.35 + v * 0.65) + 0.3 * Math.sin((u * 3.1 + v * 7.7) * TAU + Math.sin(v * 9)); for (const b of [0.188, 0.337]) q += 1.2 * Math.exp(-(((v - b) / 0.011) ** 2));
+    h[y * W + x] = q;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const half = x < 512 ? 0 : 512, l = h[y * W + Math.max(half, x - 1)], r = h[y * W + Math.min(half + 511, x + 1)], a = h[Math.max(0, y - 1) * W + x], b = h[Math.min(H - 1, y + 1) * W + x], nx = (l - r) * 1.7, ny = (b - a) * 1.7, k = 127.5 / Math.hypot(nx, ny, 1), o = ((H - 1 - y) * W + x) * 4;
+    px[o] = 127.5 + nx * k; px[o + 1] = 127.5 + ny * k; px[o + 2] = 127.5 + k; px[o + 3] = 255;
+  }
+  return (S.relief = RawTexture.CreateRGBATexture(px, W, H, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE));
+}
 // Hand-sewn canvas. Left half plain, right half carries the emblem if any.
 function sailMaterial(scene, nation, torn = 0) {
   const S = sharedMats(scene), key = torn ? `${nation}_torn${torn}` : nation, hit = S.sail.get(key); if (hit) return hit;
   const t = new DynamicTexture(`sail_${key}`, { width: 1024, height: 512 }, scene, true), c = t.getContext();
-  const old = nation === 'Pirate', base = old ? [150, 136, 114] : nation === 'Spain' ? [218, 200, 166] : [214, 203, 178];
+  const old = nation === 'Pirate', base = old ? [150, 136, 114] : nation === 'Spain' ? [238, 220, 184] : [236, 225, 198];
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (const ox of [0, 512]) {
     c.save(); c.beginPath(); c.rect(ox, 0, 512, 512); c.clip();
@@ -128,10 +162,10 @@ function sailMaterial(scene, nation, torn = 0) {
     c.restore();
   }
   t.update();
-  const m = new PBRMaterial(`sailMat_${key}`, scene); if (torn) { t.hasAlpha = true; m.transparencyMode = 1; m.alphaCutOff = 0.45; }
+  const m = new PBRMaterial(`sailMat_${key}`, scene, true); if (torn) { t.hasAlpha = true; m.transparencyMode = 1; m.alphaCutOff = 0.45; }
   m.albedoTexture = t; m.metallic = 0; m.roughness = 0.95; m.backFaceCulling = false; m.twoSidedLighting = true; m.environmentIntensity = 0.7;
   // Sun glows through the weave when the canvas is between it and the eye.
-  m.subSurface.isTranslucencyEnabled = true; m.subSurface.translucencyIntensity = 0.55; m.subSurface.tintColor = new Color3(1, 0.88, 0.68);
+  m.bumpTexture = sailRelief(scene); m.bumpTexture.level = 0.8; new SailLight(m);
   S.sail.set(key, m); return m;
 }
 
