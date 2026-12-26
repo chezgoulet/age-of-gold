@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import { NullEngine, Scene, TransformNode } from '@babylonjs/core';
 import lore from '../src/data/lore.json';
 import { World } from '../src/sim/world.js';
 import { PORTS } from '../src/sim/content.js';
 import { RNG } from '../src/core/rng.js';
 import { harbourHail, townNews, townLine, townTalk, townName } from '../src/sim/gossip.js';
 import { declareWar } from '../src/sim/politics.js';
-import { NavGrid, appetite, townSpots } from '../src/render/townlife.js';
+import { NavGrid, appetite, createTownLife, townSpots } from '../src/render/townlife.js';
 import { BRINK, COURSE, HarbourBoats, STORE, planHarbour, porter, trackOf } from '../src/render/harbourlife.js';
 import { toolFor, pieceFor } from '../src/render/tools.js';
 import { generateTownLayout, walkHeightAt } from '../src/render/port.js';
@@ -92,5 +93,33 @@ describe('the harbour', () => {
     const w = new World({ seed: 7 }); w.giveStartingShip('sloop'); const port = w.ports.havana; w.ship.hull = w.ship.hullMax; w.ship.crew = w.ship.crewMax;
     expect(harbourHail(w, port)[0]).toContain(w.ship.name); expect(harbourHail(w, port).length).toBeGreaterThan(1); expect(harbourHail(w, port).join(' ')).not.toMatch(/undefined|NaN/);
     w.ship.hull = w.ship.hullMax * 0.3; expect(harbourHail(w, port)[1]).toMatch(/shipwright/); w.ship.hull = w.ship.hullMax; w.ship.crew = 2; expect(harbourHail(w, port).join(' ')).toMatch(/short of hands/);
+  });
+});
+
+describe('ground that is taken for a while', () => {
+  const town = () => {
+    const port = world.ports.port_royale, layout = generateTownLayout(PORTS.find((p) => p.id === 'port_royale')), prof = townProfile(port, world), scene = new Scene(new NullEngine()), root = new TransformNode('town', scene);
+    layout.buildings = layout.buildings.filter((b) => b.type !== 'shipwright'); // his trestle wants the asset library
+    const hits = (x, z, pad = 0.9) => layout.obstacles.some((o) => Math.abs(x - o.x) < o.w / 2 + pad && Math.abs(z - o.z) < o.d / 2 + pad);
+    const life = createTownLife({ scene, root, layout, prof, port, seats: [], heightAt: (x, z) => walkHeightAt(layout, x, z), hits }), sq = layout.plan.square;
+    const body = () => ({ root, distance: 999, state: 'idle', setState(s) { this.state = s; }, setBaseState() {}, setEnabled() {}, setPosition() {}, setRotation() {}, update() {}, playAction() {} });
+    life.ctx.world = world; ['vendor', 'merchant', 'dockworker', 'sailor', 'patrician', 'child', 'vendor', 'merchant', 'drunk', 'courtier'].flatMap((r) => [r, r, r, r]).forEach((role, i) => life.add({ character: body(), role, x: sq.x + (i % 7) - 3, z: sq.z + (i % 5) - 2 }));
+    return { life, run(seconds, see = () => {}) { for (let t = 0; t < seconds; t += 1 / 20) { life.update(1 / 20); see(t); } } };
+  };
+  const inside = (life, q, r = q.r) => life.agents.filter((a) => !a.inside && Math.hypot(a.x - q.x, a.z - q.z) < r);
+  it('is left to two people with swords out, who are watched from the edge', () => {
+    const { life, run } = town(); run(5); const chat = life.spots.filter((s) => s.type === 'chat' && s.user).map((s) => s)[0], bout = { x: chat.x, z: chat.z, r: 2.5 }; expect(inside(life, bout).length).toBeGreaterThan(0);
+    life.makeRoom({ x: bout.x, z: bout.z }, 0, 6); let worst = 0; run(40, (t) => { if (t > 5) worst = Math.max(worst, inside(life, bout, 2.2).length); }); expect(worst).toBe(0);
+    const eyes = life.agents.filter((a) => a.mode === 'do' && a.spot?.type === 'watch'); expect(eyes.length).toBeGreaterThan(1);
+    for (const a of eyes) { const b = Math.atan2(a.x - bout.x, a.z - bout.z); expect(Math.abs(b)).toBeGreaterThan(0.8); } // nobody stands in front of the camera
+    life.makeRoom(null); expect(life.ctx.bout).toBe(null); expect(life.spots.some((s) => s.type === 'watch')).toBe(false); expect(life.agents.some((a) => a.spot?.type === 'watch')).toBe(false); run(60); expect(life.agents.some((a) => a.mode === 'do' && a.spot)).toBe(true);
+  });
+  it('is not shared with a sentry at his post, nor stood on by onlookers', () => {
+    const { life, run } = town(), chat = life.spots.find((s) => s.type === 'chat'), post = { x: chat.x, z: chat.z, stationary: true }; life.ctx.others = [post]; run(60); let worst = 0; run(90, () => { worst = Math.max(worst, life.agents.filter((a) => a.mode === 'do' && Math.hypot(a.x - post.x, a.z - post.z) < 0.6).length); }); expect(worst).toBe(0);
+    const places = [{ type: 'watch', x: post.x + 0.3, z: post.z, yaw: 0, state: 'idle', user: null }, { type: 'watch', x: post.x + 2, z: post.z, yaw: 0, state: 'idle', user: null }]; life.gather(places, true); expect(places.length).toBe(1);
+  });
+  it('is not talked across while a play or a drill is on', () => {
+    const { life, run } = town(); run(5); const chat = life.spots.find((s) => s.type === 'chat' && s.user), ring = { x: chat.x, z: chat.z, r: 2.6 };
+    life.keepOff(ring); let worst = 0; run(60, (t) => { if (t > 6) worst = Math.max(worst, inside(life, ring, 2).filter((a) => a.mode === 'do').length); }); expect(worst).toBe(0); life.keepOff(null);
   });
 });

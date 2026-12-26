@@ -2456,6 +2456,7 @@ export class Game {
     this.duelEnemyChar.setPosition(ePos.x, ePos.y, ePos.z);
     this.duelEnemyChar.setRotation(Math.atan2(pPos.x - ePos.x, pPos.z - ePos.z));
     this.duelEnemyChar.setBaseState?.('swordIdle');
+    if (stage && this.preDuelMode === 'port') { const o = this.portOrigin; this.portVisual?.life?.makeRoom({ x: (pPos.x + ePos.x) / 2 - o.x, z: (pPos.z + ePos.z) / 2 - o.z }, Math.atan2(pPos.x - ePos.x, pPos.z - ePos.z), context === 'practice' ? 6 : 0); }
     this.duelMarks = [pPos, ePos]; this.duelCenter = Vector3.Center(pPos, ePos).add(new Vector3(0, 1.05, 0));
     if (!stage && deckVis) this.duelCenter = Vector3.TransformCoordinates(this.duelCenter, deckVis.root.computeWorldMatrix(true));
     this.duelRoot = stage ? null : deckVis?.root || null;
@@ -2674,6 +2675,7 @@ export class Game {
   }
 
   cleanupDuel() {
+    this.portVisual?.life?.makeRoom(null);
     this.stunts?.dispose(); this.stunts = null; this.endMelee(); this.duelStage = null; this.camera.lowerRadiusLimit = 6;
     for (const ch of [this.duelPlayerChar, this.duelEnemyChar]) if (ch) ch.root.parent = null;
     this.duelPlayerChar?.setAnimationActive?.(false);

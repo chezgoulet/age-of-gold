@@ -1065,11 +1065,12 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         if (g.pause <= 0) {
           const target = post[g.pointIndex % post.length];
           const dx = target.x + g.abreast - g.x, dz = target.z + g.abreast - g.z, d = Math.hypot(dx, dz);
-          if (d < (guards.some((o) => o !== g && Math.hypot(o.x - target.x - g.abreast, o.z - target.z - g.abreast) < 1) ? 1.5 : 0.4)) { g.pointIndex = (g.pointIndex + 1) % post.length; g.pause = 1.1 + (g.pointIndex % 3) * 0.4; }
+          const there = (o) => o !== g && !o.inside && Math.hypot(o.x - target.x - g.abreast, o.z - target.z - g.abreast) < 1, bout = life?.ctx.bout; // a comrade, or townsfolk with something to discuss: he stops short of them
+          if (bout && Math.hypot(target.x - bout.x, target.z - bout.z) < bout.r + 0.6 || d < (guards.some(there) || d < 1.6 && life?.agents.some(there) ? 1.5 : 0.4)) { g.pointIndex = (g.pointIndex + 1) % post.length; g.pause = 1.1 + (g.pointIndex % 3) * 0.4; }
           else {
             const step = Math.min(d, g.speed * dt);
             // Round anybody on the way: a comrade, a porter, the captain.
-            const hx = dx / d, hz = dz / d; g.look = (g.look || 0) - dt; if (g.look <= 0 || !g.near) { g.look = 0.2; const you = life?.ctx.player && life.ctx.self; g.near = [...guards, ...(life?.agents || []), ...(you ? [you] : [])].filter((o) => o !== g && !o.inside && Math.abs(o.x - g.x) < 4.5 && Math.abs(o.z - g.z) < 4.5); }
+            const hx = dx / d, hz = dz / d; g.look = (g.look || 0) - dt; if (g.look <= 0 || !g.near) { g.look = 0.2; const you = life?.ctx.player && life.ctx.self; g.near = [...guards, ...(life?.agents || []), ...(you ? [you] : []), ...(bout ? [{ x: bout.x, z: bout.z, r: bout.r / 0.72 }] : [])].filter((o) => o !== g && !o.inside && Math.abs(o.x - g.x) < 4.5 && Math.abs(o.z - g.z) < 4.5); }
             const w = steer(g, hx, hz, g.speed, g.near), give = giveWay(g, g.near, dt), nx = g.x + w.x * step * w.slow + give.x, nz = g.z + w.z * step * w.slow + give.z;
             g.vx = w.x * g.speed * w.slow; g.vz = w.z * g.speed * w.slow;
             if (!hitsBuilding(nx, nz, 0.7)) { g.x = nx; g.z = nz; }
