@@ -170,8 +170,10 @@ export class Lessons {
     }
     if (v.seek && KIN_IDS.some((id) => w.player.family[id]?.notes?.length || w.player.family[id]?.letters?.length)) v.seek = null; // asked, and answered
     if (v.seek) return g.mode === 'sail' ? seaway(g, v.seek) : w.flags.atPort === v.seek ? door(g, 'tavern', 'The tavern') : null;
-    const q = g.mode === 'sail' && w.player.stats.questsDone < 3 && w.quests.active.find((e) => ['delivery', 'escort', 'smuggle'].includes(e.type) && w.ports[e.dest]); return q ? seaway(g, q.dest) : null;
+    const q = g.mode === 'sail' && w.player.stats.questsDone < 3 && w.quests.active.find((e) => ['delivery', 'escort', 'smuggle'].includes(e.type) && w.ports[e.dest]); return q ? this.wayTo(q.dest) : null;
   }
+  /** The way to a port by deep water. */
+  wayTo(id) { return seaway(this.g, id); }
   html() {
     const g = this.g, l = this.now; if (!l || (panel(g) && !['tavern', 'market', 'map'].includes(panel(g)))) return null; const v = this.v, i = v ? STEPS.findIndex((s) => s.id === v.step) : -1;
     return `<div class="qm-head"><b translate="no">${this.name}</b><span>${l.title}</span></div>${l.say ? `<p class="qm-say">${l.say(g, v)}</p>` : ''}<p class="qm-how">${l.how(g, v)}</p>${l.pips ? `<div class="qm-pips">${Array.from({ length: l.pips[1] }, (_, k) => `<i class="${k < l.pips[0] ? 'did' : ''}"></i>`).join('')}</div>` : l.part ? `<div class="qm-way">${Array.from({ length: l.part[1] }, (_, k) => `<i class="${k < l.part[0] ? 'did' : k === l.part[0] ? 'now' : ''}"></i>`).join('')}</div>` : l.say && v ? `<div class="qm-way">${STEPS.map((_, k) => `<i class="${k < i ? 'did' : k === i ? 'now' : ''}"></i>`).join('')}</div>` : ''}`;
