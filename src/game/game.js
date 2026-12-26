@@ -1626,6 +1626,7 @@ export class Game {
 
   updateEnvironmentVisuals(dt) {
     this.manShips(dt);
+    this.renderer.restShadows?.(this.mode === 'port' && !this.room);
     // Port visuals update when ashore.
     if (this.portVisual) {
       const night = this.lampLit();

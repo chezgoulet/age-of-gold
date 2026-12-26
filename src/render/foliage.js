@@ -703,7 +703,7 @@ export function* foliageSteps(scene, plan, parent, { distant = false } = {}) {
           if (c.on >= 0) { // in view, with room to turn one's head: more of it the farther off
             const near = !!S.shadow && c.d < SHADE * range; let room = 1e9; const x = o.x + c.x, y = o.y + (c.y0 + c.y1) / 2 + 4, z = o.z + c.z, r = c.r + (c.y1 - c.y0) / 2 + 6;
             if (!near) for (const p of planes) { const e = p.normal.x * x + p.normal.y * y + p.normal.z * z + p.d; if (e + r < room) room = e + r; }
-            c.seen = near || room > (c.seen ? -(16 + c.d * 0.3) : -(5 + c.d * 0.16)); if (c.seen) slot = c.on === 0 ? 0 : S.shadow && !near ? (S.lod.length > 2 && c.d > (230 - (c.slot === 3 ? 10 : 0)) * range ? 3 : 2) : 1;
+            c.seen = near || room > (c.seen ? -(16 + c.d * 0.3) : -(5 + c.d * 0.16)); if (c.seen) slot = c.on === 0 ? 0 : S.shadow && !near ? (S.lod.length > 2 && c.d > (140 - (c.slot === 3 ? 10 : 0)) * range ? 3 : 2) : 1;
           } else c.seen = false;
           if (slot !== c.slot) { if (c.slot >= 0) k.beds[c.slot].dirty = true; if (slot >= 0) k.beds[slot].dirty = true; c.slot = slot; }
         }

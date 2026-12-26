@@ -268,8 +268,10 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
       if (renderer.hdr && !pipeline) pipeline = renderer.pipeline = buildPipeline();
       else if (!renderer.hdr && pipeline) { pipeline.dispose(); pipeline = renderer.pipeline = null; ip.applyByPostProcess = false; scene.autoClear = true; }
       // The shadow map is never disposed: frozen scenery and its shaders hold on to it. On low it goes blank instead.
-      const map = shadows.getShadowMap(); map.getCustomRenderList = level === 'low' ? () => [] : sorted; map.refreshRate = level === 'low' ? 60 : 1;
+      const map = shadows.getShadowMap(); map.getCustomRenderList = level === 'low' ? () => [] : sorted; map.refreshRate = level === 'low' ? 60 : renderer.shadowsRest ? 2 : 1;
     },
+    /** Ashore the shadow maps are drawn every second frame: nobody there moves far in a sixtieth of a second, and the woods need the time. */
+    restShadows(on) { if (!!renderer.shadowsRest === on) return; renderer.shadowsRest = on; if (renderer.quality !== 'low') shadows.getShadowMap().refreshRate = on ? 2 : 1; },
     setQuality: (level) => renderer.applyQuality(level),
     setGlow: (v) => { renderer.glowWanted = !!v; if (pipeline) pipeline.bloomEnabled = !!v; },
     resize() { engine.resize(); },
