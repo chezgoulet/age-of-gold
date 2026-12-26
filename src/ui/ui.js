@@ -24,7 +24,7 @@ import { bestKnown, runOffers } from '../sim/smuggle.js';
 import { contrabandAt, quoteFor, victualOffer, loanOffer, cargoFree, bestSellPorts, sundriesStock, availabilityForShipyard } from '../sim/economy.js';
 import { SPECIALISTS, crewReport, storesDays, SPECIALIST_BY_ID, shareDue } from '../sim/crew.js';
 import { repairCost, damageReport, SHOT_TYPES } from '../sim/combat.js';
-import { questSummary } from '../sim/quests.js';
+import { questSummary, whither } from '../sim/quests.js';
 import { HALL_OF_FAME, hallOfFame } from '../sim/player.js';
 import { knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { KIN, KIN_IDS, reunionOf, kinRows, kinNotes, kinDesc, kinKnown, isHome } from '../sim/kin.js';
@@ -240,14 +240,14 @@ export class UI {
     const deg = (world.weather.windDir * 180 / Math.PI + 360) % 360;
     const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     const dirName = dirs[Math.round(deg / 45) % 8];
-    const q = world.quests?.active?.[0];
+    const q = world.quests?.active?.[0], way = q && ['sail', 'battle'].includes(mode) && extras.playerPos ? whither(extras.playerPos, (extras.questMarkers || []).find((m) => m.quest === q)?.pos) : null;
     let objective;
     if (mode === 'port' && extras.onFoot) {
       const f = extras.onFoot;
       const weapon = f.drawn === 'sword' ? `${f.swordName} drawn` : f.drawn === 'firearm' ? `${f.firearmName} (${f.ammo} shot${f.ammo === 1 ? '' : 's'}${f.reload > 0 ? ', reloading' : ''})` : 'Blade sheathed · Q sword · F firearm';
       objective = `<div class="obj-title">${f.view === 'first' ? 'First person' : 'Third person'} · ${esc(f.portLabel)}</div><div>${esc(weapon)}</div><div class="obj-sub">${esc(f.townLine || '')}</div>`;
     } else {
-      objective = q ? `<div class="obj-title">Current Commission</div><div>${esc(q.title)}</div><div class="obj-sub">${esc(q.objective)}</div>` : '';
+      objective = q ? `<div class="obj-title">Current Commission</div><div>${esc(q.title)}</div><div class="obj-sub">${esc(q.objective)}</div>${way ? `<div class="obj-sub">Lies to the ${way.to}, ${fmt(way.yards)} yards off</div>` : ''}` : '';
     }
     const controls = extras.controls || '';
     const pos = extras.pointOfSail ? extras.pointOfSail : null;

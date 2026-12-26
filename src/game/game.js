@@ -1254,7 +1254,7 @@ export class Game {
       wind: { dir: w.weather.windDir, speed: w.weather.windSpeed }, skill, rng: w.rng, shoal: (x, z) => this.shoals(x, z, 1.5 + (cls?.length || 24) * 0.035),
     });
     if (enemy.fleeing && !ran) { this.ui.toast(`${enemy.name} is making a run for it! Chain shot will slow her.`, 'gold', 5000); this.replay?.event('flee', `${enemy.name} breaks off and runs`); }
-    if (givesUp(enemy, dist, dt, SHIP.cannonRange)) { this.ui.banner('She strikes!', 3000); this.ui.toast(`${enemy.name} has hauled down her colours. Lay us alongside and <kbd>E</kbd> takes her without a fight.`, 'gold', 8000); this.audio.sfx('bell'); }
+    if (givesUp(enemy, dist, dt, SHIP.cannonRange)) { this.ui.banner('She strikes!', 3000); this.ui.toast(`${enemy.name} has hauled down her colours. Lay us alongside, and she is yours without a fight.`, 'gold', 8000); this.audio.sfx('bell'); }
     if (enemy.yielded) { enemy.runOut = 0; if (enemy.crew <= 0) this.onEnemyDefeated(enemy, false); return; }
     enemy.fireTimer = Math.max(0, (enemy.fireTimer ?? 4) - dt);
     if (mark && enemy.fireTimer <= 0 && bears(enemy, mark)) {

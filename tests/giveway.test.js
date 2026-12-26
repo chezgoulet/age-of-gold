@@ -11,5 +11,8 @@ describe('ships that give way', () => {
   it('pass clear head on, crossing and overtaken, then take up their course again', () => {
     for (const him of [{ x: 3, z: 300, heading: Math.PI, speed: 6 }, { x: 150, z: 150, heading: -Math.PI / 2, speed: 5 }, { x: -2, z: 120, heading: 0, speed: 0 }]) { const r = meet({ x: 0, z: 0, heading: 0, speed: 5 }, him); expect(r.near, JSON.stringify(him)).toBeGreaterThan(38); expect(r.off).toBeLessThan(0.1); }
   });
+  it('sheer off when they are foul of somebody, on whichever side they lie', () => {
+    for (const x of [-12, 12]) { const r = meet({ x, z: 4, heading: 0, speed: 5 }, { x: 0, z: 0, heading: 0, speed: 5 }, 20); expect(Math.sign(r.e.x)).toBe(Math.sign(x)); expect(Math.abs(r.e.x)).toBeGreaterThan(30); }
+  });
   it('do not when they are hunting', () => { expect(meet({ x: 0, z: 0, heading: 0, speed: 5 }, { x: 0, z: 200, heading: Math.PI, speed: 5 }, 30, 'hunt').near).toBeLessThan(5); });
 });

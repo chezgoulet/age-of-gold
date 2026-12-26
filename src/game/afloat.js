@@ -37,7 +37,7 @@ export class Afloat {
       const mine = SHIP_BY_ID.get(w.ship.classId)?.hull || 100, share = clamp((c.hull || 100) / ((c.hull || 100) + mine), 0.25, 0.75);
       body.x += ux * gap * share; body.z += uz * gap * share; e.x -= ux * gap * (1 - share); e.z -= uz * gap * (1 - share);
       const closing = body.speed * (Math.sin(body.heading) * ux + Math.cos(body.heading) * uz) - (e.speed || 0) * 0.6 * (Math.sin(e.heading || 0) * ux + Math.cos(e.heading || 0) * uz);
-      if (closing > 2.5 && this.cool <= 0) this.ram(e, c, closing, Math.sin(body.heading) * ux + Math.cos(body.heading) * uz);
+      if (closing > 2.5 && this.cool <= 0 && (g.mode === 'battle' || this.fouled !== e.id || this.t - this.fouledAt > 20)) this.ram(e, c, closing, Math.sin(body.heading) * ux + Math.cos(body.heading) * uz);
       if (closing > 0) body.speed = Math.max(0, body.speed * Math.exp(-dt * 5));
     }
     body.lee = body.lee == null ? lee : body.lee + (lee - body.lee) * Math.min(1, dt * 1.2);
@@ -50,6 +50,7 @@ export class Afloat {
     e.hull = Math.max(1, e.hull - toHer); e.crew = Math.max(1, e.crew - Math.round(toHer * 0.05)); g.damagePlayer(Math.min(toUs, w.ship.hull * 0.5), 'collision');
     g.naval.shake = 1.2; g.audio.sfx('hit'); g.audio.sfx('board'); if (toHer > e.hullMax * 0.04) this.spill(e, 1);
     if (g.mode === 'battle' && g.combatTarget === e.id) { this.rammedAt = this.t; g.ui.toast(head ? `You drive your bow into ${e.name}!` : `You grind along ${e.name}'s side.`, head ? 'good' : 'info', 2600); } else {
+      this.fouled = e.id; this.fouledAt = this.t; // one knock is one knock, however long they lie together
       g.ui.toast(`You run foul of ${e.name}!`, 'bad', 3000); if (head && e.nation && !['Pirate', 'Native'].includes(e.nation) && !w.isHostile(e.nation, w.player.nation)) w.addReputation(e.nation, -3);
     }
   }

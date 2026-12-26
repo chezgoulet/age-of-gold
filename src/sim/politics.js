@@ -44,7 +44,7 @@ export function declareWar(world, a, b, { dated = false, text = null } = {}) {
   world.politics.tension = clamp(world.politics.tension + 0.2, 0, 1);
   world.politics.warHistory.push({ day: world.time.totalDays, year: world.time.year, a, b, action: 'war' });
   world.events.emit('worldEvent', { text: text || `${TheNation(a)} and ${theNation(b)} are at war${overWhat(world, a, b)}. Every flag is a question now.`, kind: 'war' });
-  world.log(text || `${a} declares war on ${b}${overWhat(world, a, b)}.`, 'politics'); grieve(world, a, b, 25);
+  world.log(text || `${TheNation(a)} declares war on ${theNation(b)}${overWhat(world, a, b)}.`, 'politics'); grieve(world, a, b, 25);
   return true;
 }
 

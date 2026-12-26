@@ -9,7 +9,7 @@ const DATES = { es: (d, m, y) => `${d} de ${m} de ${y}`, fr: (d, m, y) => `${d =
 const prose = (s) => /(?:^|\s)\p{Ll}+[,;]?\s+(?:\S+\s+)?\p{Ll}+[,;]?\s+(?:\S+\s+)?\p{Ll}+/u.test(s);
 const JOINS = {
   es: [[/\b([Dd])e el (?=\p{Ll})/gu, '$1el '], [/\b([Aa]) el (?=\p{Ll})/gu, '$1l ']],
-  fr: [[/\b([Dd])e le (?=\p{Ll})/gu, '$1u '], [/\b([Dd])e les (?=\p{Ll})/gu, '$1es '], [/(^|[\s(])à le (?=\p{Ll})/gu, '$1au '], [/(^|[\s(])à les (?=\p{Ll})/gu, '$1aux '], [/\b([Dd])e (?=[aeiouyâàéèêîôûAEIOUYÂÀÉÈÊÎÔÛ])/gu, '$1’']],
+  fr: [[/\bau (?=est\b|ouest\b)/gu, 'à l’'], [/\b([Dd])e le (?=\p{Ll})/gu, '$1u '], [/\b([Dd])e les (?=\p{Ll})/gu, '$1es '], [/(^|[\s(])à le (?=\p{Ll})/gu, '$1au '], [/(^|[\s(])à les (?=\p{Ll})/gu, '$1aux '], [/\b([Dd])e (?=[aeiouyâàéèêîôûAEIOUYÂÀÉÈÊÎÔÛ])/gu, '$1’']],
 };
 
 /** "Wealth {1} · {2}" also teaches "Wealth {0}". */
@@ -20,12 +20,12 @@ function pieces(from, to) {
 
 export class Phrasebook {
   constructor(table, lang = '') {
-    this.exact = new Map(); this.moulds = []; this.known = new Map(); this.lang = lang; this.missed = new Set(); // English that went by untranslated
+    this.exact = new Map(); this.moulds = []; this.known = new Map(); this.lang = lang; this.missed = new Set(); this.half = new Set(); // English that went by untranslated, whole or inside another line
     for (const [from, to] of [...Object.entries(table).flatMap(([a, b]) => pieces(a, b)), ...Object.entries(table)]) {
       if (!from.includes('{')) { this.exact.set(from, to); continue; }
       const parts = from.split(/\{\d+\}/), lit = parts.reduce((a, b) => (letters(b) > letters(a) ? b : a), ''), weight = parts.reduce((n, p) => n + letters(p), 0);
       if (weight < 2) continue;
-      this.moulds.push({ lit, weight, to, re: new RegExp(`^${parts.map(escape).join('(.*?)')}$`, 's') });
+      const two = parts.indexOf(' ', 1); this.moulds.push({ lit, weight, to, pair: two > 0 && two < parts.length - 1 ? two - 1 : undefined, re: new RegExp(`^${parts.map(escape).join('(.*?)')}$`, 's') });
     }
     this.moulds.sort((a, b) => b.weight - a.weight); this.firm = this.moulds.filter((m) => m.weight >= 8); this.loose = this.moulds.filter((m) => m.weight < 8);
   }
@@ -42,8 +42,9 @@ export class Phrasebook {
     const e = this.exact.get(s) ?? this._cased(s); if (e !== undefined) return e; if (depth > 4 || !/\p{L}{2}/u.test(s)) return undefined;
     const day = /^(\d{1,2}) (\p{L}+) (\d{4})$/u.exec(s), month = day && DATES[this.lang] && this.exact.get(day[2]); if (month) return DATES[this.lang](day[1], month, day[3]);
     const end = /^(· )?(.*?)( ·)?$/s.exec(s); if (end[1] || end[3]) { const t = this._find(end[2], depth + 1); return t === undefined ? undefined : (end[1] || '') + t + (end[3] || ''); } // beside a name in its own tag
+    if (s.startsWith(', ')) { const t = this._find(s.slice(2), depth + 1); return t === undefined ? undefined : `, ${t}`; } // a clause hung on the end
     const said = /^[“"]([^“”"]+)[”"]$/.exec(s); if (said) { const t = this._find(said[1], depth + 1), [a, b] = QUOTES[this.lang] || ['“', '”']; return t === undefined ? undefined : a + t + b; }
-    return this._mould(this.firm, s, depth) ?? this._split(s, /(?<=[.!?…][”"’)]?) (?=\S)/, ' ', depth) ?? this._split(s, / · /, ' · ', depth) ?? this._mould(this.loose, s, depth) ?? this._split(s, /, /, ', ', depth);
+    return this._mould(this.firm, s, depth) ?? this._split(s, /(?<=[.!?…][”"’)]?) (?=\S)/, ' ', depth) ?? this._split(s, / · /, ' · ', depth) ?? this._split(s, /; /, '; ', depth) ?? this._mould(this.loose, s, depth) ?? this._split(s, /, /, ', ', depth);
   }
   /** "sugar" is known if "Sugar" is, and the other way about. */
   _cased(s) {
@@ -53,8 +54,14 @@ export class Phrasebook {
   _mould(list, s, depth) {
     for (const m of list) {
       if (!s.includes(m.lit)) continue; const hit = m.re.exec(s); if (!hit) continue;
-      if (m.weight < 8 && hit.slice(1).some((v) => v.length > 40 || /[.!?](?!\d)/.test(v))) continue; // too small a mould for a whole sentence
-      const fill = hit.slice(1).map((v) => this._find(v, depth + 1) ?? (prose(v) ? undefined : v)); if (fill.includes(undefined)) continue; // never half in one language
+      if (m.weight < 8 && hit.slice(1).some((v) => (v.length > 40 || /[.!?](?!\d)/.test(v)) && this._find(v, depth + 1) === undefined)) continue; // too small a mould for a whole sentence
+      const put = (v) => this._find(v, depth + 1) ?? (prose(v) ? undefined : v), fill = hit.slice(1).map(put);
+      if (m.pair !== undefined && fill.includes(undefined)) { // two holes with only a space between: the name may be longer than one word
+        const words = `${hit[m.pair + 1]} ${hit[m.pair + 2]}`.split(' ');
+        for (let k = 1; k < Math.min(words.length, 7); k++) { const a = words.slice(0, k).join(' '), rest = this._find(words.slice(k).join(' '), depth + 1); if (rest !== undefined) { fill[m.pair] = put(a); fill[m.pair + 1] = rest; hit[m.pair + 1] = a; hit[m.pair + 2] = ''; break; } }
+      }
+      if (fill.includes(undefined)) continue; // never half in one language
+      hit.slice(1).forEach((v, i) => { if (fill[i] === v && /(?:^|\s)\p{Ll}{2,}/u.test(v) && this.half.size < 2000) this.half.add(v); });
       return m.to.replace(HOLE, (_, i) => fill[i] ?? '');
     }
     return undefined;

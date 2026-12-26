@@ -30,7 +30,7 @@ export function fromCode(src) {
   const out = new Set(), take = (raw) => pieces(raw).forEach((p) => out.add(p));
   walk(parseAst(src), (n, up) => {
     if (n.type === 'ImportDeclaration' || n.type === 'ExportAllDeclaration') return false;
-    if (n.type === 'CallExpression' && /^(querySelector(All)?|getElementById|addEventListener|warn|error|log|getContext|startsWith|includes|endsWith|test|play|cue|hashSeed|\$)$/.test(n.callee.property?.name || n.callee.name || '')) { n.arguments.forEach((a) => { if (!/Literal$/.test(a.type)) walk(a, visitIn, n); }); return false; }
+    if (n.type === 'CallExpression' && !(n.callee.property?.name === 'log' && !/^(console|Math)$/.test(n.callee.object?.name)) && /^(querySelector(All)?|getElementById|addEventListener|warn|error|log|getContext|startsWith|includes|endsWith|test|play|cue|hashSeed|\$)$/.test(n.callee.property?.name || n.callee.name || '')) { n.arguments.forEach((a) => { if (!/Literal$/.test(a.type)) walk(a, visitIn, n); }); return false; }
     return visitIn(n, up);
   });
   function visitIn(n, up) {

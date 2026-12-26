@@ -1,6 +1,7 @@
 // Quests: a persistent generated contract board (30+ live contracts at world
 // creation), governor missions shaped by live simulation state, and event-driven
 // progress hooks used by combat, stealth, trade, treasure and conquest.
+import { POINTS } from './clues.js';
 import { serve } from './honours.js';
 import { envoyLanded } from './affairs.js';
 import { haul, seasonWind } from './trades.js';
@@ -304,6 +305,11 @@ export function questSummary(world) {
     completed: log.completed.length,
     failed: log.failed.length,
   };
+}
+
+/** Which way a place lies and how far, in round figures, for a captain with no chart open. */
+export function whither(from, to) {
+  if (!to) return null; const x = to.x - from.x, z = to.z - from.z; return { to: POINTS[((Math.round(Math.atan2(x, z) / (Math.PI / 4)) % 8) + 8) % 8], yards: Math.max(100, Math.round(Math.hypot(x, z) * 1.09 / 100) * 100) };
 }
 
 export function questMarkers(world) {
