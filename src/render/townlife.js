@@ -2,7 +2,7 @@
 // person picks the most useful thing to do for the hour, walks there around
 // the buildings, does it, and moves on. Speech comes from sim/gossip.js.
 import { localSize } from './townplan.js';
-import { Mesh, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
+import { Frustum, Mesh, Matrix, Plane, Quaternion, Vector3 } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
 import { propParts, stallSpots } from './dressing.js';
 import { harbourHail, townLine, townTalk, warning } from '../sim/gossip.js';
@@ -114,14 +114,17 @@ export function appetite(role, type, hour, storm = 0) {
 
 // Things in hands: one thin-instanced mesh per prop.
 export class Held {
-  constructor(scene, parent) { this.scene = scene; this.parent = parent; this.kinds = new Map(); parent?.onEnabledStateChangedObservable.add(() => { if (!parent.isEnabled()) { this.begin(); this.end(); } }); } // tools go away with the hands
-  begin() { for (const k of this.kinds.values()) k.n = 0; }
+  constructor(scene, parent) { this.scene = scene; this.parent = parent; this.kinds = new Map(); this.planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0)); parent?.onEnabledStateChangedObservable.add(() => { if (!parent.isEnabled()) { this.begin(); this.end(); } }); } // tools go away with the hands
+  begin() { Frustum.GetPlanesToRef(this.scene.getTransformMatrix(), this.planes); for (const k of this.kinds.values()) k.n = 0; }
+  /** Whether the camera could see something set down here; nothing in this file throws a shadow, so what is behind the captain can wait. */
+  sees(m) { for (const p of this.planes) if (p.normal.x * m[12] + p.normal.y * m[13] + p.normal.z * m[14] + p.d < -5) return false; return true; }
   put(id, m) {
+    if (!this.sees(m.m)) return;
     let k = this.kinds.get(id);
     if (!k) { k = { n: 0, buf: new Float32Array(16 * 64), meshes: (TOOLS.includes(id) ? toolParts(id, this.scene) : propParts(id)).map((p, i) => { const h = new Mesh(`held_${id}_${i}`, this.scene); p.data.applyToMesh(h); h.material = p.mat; h.isPickable = false; h.hasVertexAlpha = false; h.alwaysSelectAsActiveMesh = true; h.metadata = { noMerge: true }; return h; }) }; for (const h of k.meshes) h.thinInstanceSetBuffer('matrix', k.buf, 16, false); this.kinds.set(id, k); }
     if (k.n < 64) m.copyToArray(k.buf, k.n++ * 16);
   }
-  end() { for (const k of this.kinds.values()) for (const h of k.meshes) { h.setEnabled(k.n > 0); h.thinInstanceCount = k.n; if (k.n) h.thinInstanceBufferUpdated('matrix'); } }
+  end() { for (const k of this.kinds.values()) for (const h of k.meshes) { if (h.isEnabled(false) !== k.n > 0) h.setEnabled(k.n > 0); h.thinInstanceCount = k.n; if (k.n) h.thinInstanceBufferUpdated('matrix'); } }
   dispose() { for (const k of this.kinds.values()) for (const h of k.meshes) h.dispose(false, false); }
 }
 

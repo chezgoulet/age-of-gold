@@ -1,11 +1,11 @@
 // Tropical vegetation. Every plant is built from one atlas of leaf cards baked
 // from photoscanned trees (tools/build-world-foliage.py), so a species is one
-// draw call per chunk. Plants are thin-instanced in chunks that swap between a
+// draw call. Plants are thin-instanced from a grid of cells that swap between a
 // full and a reduced mesh by camera distance, and sway in a shared wind.
 import { finish } from '../core/steps.js';
 import { shadeTrees } from './furnish.js';
 import {
-  Mesh, VertexData, VertexBuffer, PBRMaterial, MaterialPluginBase, Texture, Color3, Matrix, Quaternion, Vector3, TransformNode,
+  Frustum, Mesh, Plane, VertexData, VertexBuffer, PBRMaterial, MaterialPluginBase, Texture, Color3, Matrix, Quaternion, Vector3, TransformNode,
 } from '@babylonjs/core';
 import { RNG, clamp } from '../core/rng.js';
 import { byQuay } from './quays.js';
@@ -464,10 +464,8 @@ const SPECIES = {
 const GEO = new Map();
 const geoFor = (sp, l) => { const k = `${sp}${l}`; if (!GEO.has(k)) GEO.set(k, SPECIES[sp].lod[l]()); return GEO.get(k); };
 
-function instanced(scene, sp, l, list, parent, live = false) {
-  const g = geoFor(sp, l), m = new Mesh(`flora_${sp}_${l}`, scene);
-  g.vd.applyToMesh(m);
-  m.setVerticesBuffer(new VertexBuffer(scene.getEngine(), g.sway, 'sway', false, false, 2));
+/** Where each plant of a list stands and what colour it is, as the instance buffers want it. */
+function stand(list) {
   const mat = new Float32Array(list.length * 16), col = new Float32Array(list.length * 4);
   const M = new Matrix(), q = new Quaternion(), sc = new Vector3(), tr = new Vector3();
   list.forEach((p, i) => {
@@ -475,11 +473,19 @@ function instanced(scene, sp, l, list, parent, live = false) {
     Matrix.ComposeToRef(sc, q, tr, M); M.copyToArray(mat, i * 16);
     col.set(p.c || [1, 1, 1, 1], i * 4);
   });
-  m.thinInstanceSetBuffer('matrix', mat, 16, !live);
-  m.thinInstanceSetBuffer('color', col, 4, !live); if (live) { m._gaMat = mat; m._gaCol = col; }
-  m.thinInstanceRefreshBoundingInfo(false);
+  return { mat, col };
+}
+function plantMesh(scene, sp, l, parent) {
+  const g = geoFor(sp, l), m = new Mesh(`flora_${sp}_${l}`, scene);
+  g.vd.applyToMesh(m);
+  m.setVerticesBuffer(new VertexBuffer(scene.getEngine(), g.sway, 'sway', false, false, 2));
   m.material = foliageMaterial(scene); m.useVertexColors = true; m.hasVertexAlpha = false;
   m.isPickable = false; m.receiveShadows = true; m.parent = parent; m.gaFlora = true;
+  return m;
+}
+function instanced(scene, sp, l, list, parent) {
+  const m = plantMesh(scene, sp, l, parent), { mat, col } = stand(list);
+  m.thinInstanceSetBuffer('matrix', mat, 16, true); m.thinInstanceSetBuffer('color', col, 4, true); m.thinInstanceRefreshBoundingInfo(false);
   return m;
 }
 
@@ -622,62 +628,79 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
 }
 
 export function buildFoliage(scene, plan, parent, o) { return finish(foliageSteps(scene, plan, parent, o)); }
+/** Trees within this many metres are planted whether they are in view or not: their shadows may be. */
+const SHADE = 66;
+/** One mesh for all the plants of a kind drawn at one detail, holding only the cells wanted at the moment. */
+class Bed {
+  constructor(scene, sp, l, root, cells) { Object.assign(this, { scene, sp, l, root, cells, mesh: null, cap: 0, dirty: false, slot: 0 }); }
+  _room(n) {
+    if (!this.mesh) { const m = (this.mesh = plantMesh(this.scene, this.sp, this.l, this.root)); m.alwaysSelectAsActiveMesh = true; m.gaSpan = new Float32Array(6); m.setEnabled(false); m.freezeWorldMatrix(); }
+    if (n <= this.cap) return; this.cap = Math.ceil(n * 1.4) + 16; this.mat = new Float32Array(this.cap * 16); this.col = new Float32Array(this.cap * 4);
+    this.mesh.thinInstanceSetBuffer('matrix', this.mat, 16, false); this.mesh.thinInstanceSetBuffer('color', this.col, 4, false);
+  }
+  /** Fills the bed again from its cells. */
+  plant(o) {
+    this.dirty = false; let n = 0; for (const c of this.cells) if (c.slot === this.slot) n += c.n; if (!n) { if (this.mesh?.isEnabled(false)) this.mesh.setEnabled(false); return; }
+    this._room(n); let k = 0; const b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
+    for (const c of this.cells) if (c.slot === this.slot) {
+      this.mat.set(c.mat, k * 16); this.col.set(c.col, k * 4); k += c.n;
+      b[0] = Math.min(b[0], c.x - c.r); b[1] = Math.max(b[1], c.x + c.r); b[2] = Math.min(b[2], c.y0); b[3] = Math.max(b[3], c.y1); b[4] = Math.min(b[4], c.z - c.r); b[5] = Math.max(b[5], c.z + c.r);
+    }
+    const m = this.mesh; m.gaSpan.set([b[0] + o.x, b[1] + o.x, b[2] + o.y, b[3] + o.y + 14, b[4] + o.z, b[5] + o.z]);
+    m.thinInstanceCount = n; m.thinInstanceBufferUpdated('matrix'); m.thinInstanceBufferUpdated('color'); if (!m.isEnabled(false)) m.setEnabled(true);
+  }
+}
+
+/** Plants an island, a cell to a step. Far-off islands get still meshes; the one underfoot is drawn from beds, a mesh for each kind
+ *  and detail, filled with whatever cells are near enough and in view: a wooded town would otherwise be 160 meshes a frame. */
 export function* foliageSteps(scene, plan, parent, { distant = false } = {}) {
   const root = new TransformNode('flora', scene); root.parent = parent;
   const size = distant ? 4000 : 44, turf = 26, chunks = new Map();
   for (const p of plan) {
-    const small = p.sp === 'fern', k = distant ? size : p.sp.startsWith('grass') || p.sp.startsWith('flower') || p.sp === 'litter' ? turf : small ? size : size * 1.7;
+    const k = distant ? size : p.sp.startsWith('grass') || p.sp.startsWith('flower') || p.sp === 'litter' ? turf : p.sp === 'fern' ? size : size * 1.7;
     const key = distant ? p.sp : `${p.sp}:${Math.floor(p.x / k)}:${Math.floor(p.z / k)}`;
     if (!chunks.has(key)) chunks.set(key, { sp: p.sp, list: [], x: 0, z: 0, k });
     const c = chunks.get(key); c.list.push(p); c.x += p.x; c.z += p.z;
   }
-  const items = [], pools = new Map();
+  if (distant) {
+    const still = []; for (const c of chunks.values()) { yield; still.push(instanced(scene, c.sp, SPECIES[c.sp].lod.length - 1, c.list, root)); }
+    return { root, count: plan.length, chunks: still.length, shadowCasters: () => [], update: () => false, freeze() { for (const m of still) m.freezeWorldMatrix(); }, dispose() { root.dispose(false, false); } };
+  }
+  const kinds = new Map();
   for (const c of chunks.values()) {
-    yield; const S = SPECIES[c.sp], n = c.list.length;
-    // Far trees are drawn as one mesh per species and region, not per cell:
-    // the region's instance buffer is repacked whenever a cell changes detail.
-    const pooled = !distant && S.lod.length > 1 && S.far > 1e8;
-    const lods = distant ? [instanced(scene, c.sp, S.lod.length - 1, c.list, root)] : pooled ? [instanced(scene, c.sp, 0, c.list, root)] : S.lod.map((_, l) => instanced(scene, c.sp, l, c.list, root));
-    if (!distant) for (const m of lods) m.setEnabled(false);
-    const item = { S, sp: c.sp, list: c.list, lods, x: c.x / n, z: c.z / n, r: c.k * 0.62, on: -1 };
-    if (pooled) { const R = c.k * 3, key = `${c.sp}:${Math.floor(item.x / R)}:${Math.floor(item.z / R)}`; if (!pools.has(key)) pools.set(key, { cells: [], dirty: true }); const p = pools.get(key); p.cells.push(item); item.pool = p; }
-    items.push(item);
+    yield; const n = c.list.length; let y0 = 1e9, y1 = -1e9; for (const p of c.list) { if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+    if (!kinds.has(c.sp)) kinds.set(c.sp, { S: SPECIES[c.sp], cells: [], beds: [] });
+    kinds.get(c.sp).cells.push({ x: c.x / n, z: c.z / n, y0, y1, r: c.k * 0.62, n, ...stand(c.list), on: -1, seen: false, slot: -1 });
   }
-  for (const p of pools.values()) {
-    p.mesh = instanced(scene, p.cells[0].sp, 1, p.cells.flatMap((c) => c.list), root, true); p.mesh.setEnabled(false);
-    p.mat = p.mesh._gaMat; p.col = p.mesh._gaCol; p.srcMat = p.mat.slice(); p.srcCol = p.col.slice();
-    let o = 0; for (const c of p.cells) { c.from = o; o += c.list.length; }
-  }
-  const repack = (p) => {
-    let n = 0; p.dirty = false;
-    for (const c of p.cells) { if (c.on !== 1) continue; const a = c.from, b = a + c.list.length; p.mat.set(p.srcMat.subarray(a * 16, b * 16), n * 16); p.col.set(p.srcCol.subarray(a * 4, b * 4), n * 4); n += c.list.length; }
-    p.mesh.setEnabled(n > 0); p.mesh.thinInstanceCount = n; if (n) { p.mesh.thinInstanceBufferUpdated('matrix'); p.mesh.thinInstanceBufferUpdated('color'); }
-  };
-  const meshOf = (c, l) => (c.pool && l === 1 ? c.pool.mesh : c.lods[l]);
+  // Full detail; simple; and for whatever throws a shadow, simple and too far off for it to matter, so the shadow map is spared the far woods.
+  for (const [sp, k] of kinds) k.beds = [0, 1, 1].slice(0, k.S.shadow ? 3 : 2).map((l, i) => Object.assign(new Bed(scene, sp, Math.min(l, k.S.lod.length - 1), root, k.cells), { slot: i }));
+  const planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0)), was = { x: 1e9, z: 1e9, range: 0, m: new Float32Array(16) };
   return {
-    root, count: plan.length, chunks: items.length,
-    shadowCasters: (cx, cz, reach) => {
-      const o = root.getAbsolutePosition();
-      return items.filter((c) => c.S.shadow && c.on >= 0 && Math.hypot(o.x + c.x - cx, o.z + c.z - cz) - c.r < reach).map((c) => meshOf(c, c.on)).filter((m, i, a) => a.indexOf(m) === i);
-    },
-    // Returns true when the visible set changed (so shadow lists can refresh).
-    update(cx, cz, range = 1) {
-      if (distant) return false;
-      let changed = false;
-      const o = root.getAbsolutePosition();
-      for (const c of items) {
-        const d = Math.max(0, Math.hypot(o.x + c.x - cx, o.z + c.z - cz) - c.r), h = c.on < 0 ? 0 : 6;
-        let want = d > c.S.far * range + h ? -1 : (c.pool || c.lods.length > 1) && d > c.S.swap * range + (c.on === 0 ? 8 : 0) ? 1 : 0;
-        if (want === c.on) continue;
-        c.lods[c.on]?.setEnabled(false); c.lods[want]?.setEnabled(true);
-        if (c.pool) c.pool.dirty = true;
-        c.on = want; changed = true;
+    root, count: plan.length, chunks: chunks.size, get beds() { return [...kinds.values()].flatMap((k) => k.beds); },
+    shadowCasters: () => { const out = []; for (const k of kinds.values()) if (k.S.shadow) for (const b of k.beds) if (b.mesh && b.slot < 2) out.push(b.mesh); return out; },
+    // Returns true when a new mesh has come into being (so shadow lists can refresh).
+    update(cx, cz, range = 1, view = scene.getTransformMatrix()) {
+      const o = root.getAbsolutePosition(), moved = Math.hypot(cx - was.x, cz - was.z) > 0.6 || range !== was.range || was.ox !== o.x || was.oz !== o.z; let turned = moved;
+      if (!turned) for (let i = 0; i < 16; i++) if (Math.abs(view.m[i] - was.m[i]) > 0.012 * (i > 11 ? 50 : 1)) { turned = true; break; } if (!turned) return false;
+      if (moved) { was.x = cx; was.z = cz; was.range = range; was.ox = o.x; was.oz = o.z; } was.m.set(view.m); Frustum.GetPlanesToRef(view, planes); let changed = false;
+      for (const k of kinds.values()) {
+        const S = k.S, far = S.far * range, swap = S.swap * range;
+        for (const c of k.cells) {
+          if (moved) { const d = (c.d = Math.max(0, Math.hypot(o.x + c.x - cx, o.z + c.z - cz) - c.r)); c.on = d > far + (c.on < 0 ? 0 : 6) ? -1 : d > swap + (c.on === 0 ? 8 : 0) ? 1 : 0; }
+          let slot = -1;
+          if (c.on >= 0) { // in view, with room to turn one's head: more of it the farther off
+            const near = !!S.shadow && c.d < SHADE * range; let room = 1e9; const x = o.x + c.x, y = o.y + (c.y0 + c.y1) / 2 + 4, z = o.z + c.z, r = c.r + (c.y1 - c.y0) / 2 + 6;
+            if (!near) for (const p of planes) { const e = p.normal.x * x + p.normal.y * y + p.normal.z * z + p.d; if (e + r < room) room = e + r; }
+            c.seen = near || room > (c.seen ? -(16 + c.d * 0.3) : -(5 + c.d * 0.16)); if (c.seen) slot = c.on === 0 ? 0 : S.shadow && !near ? 2 : 1;
+          } else c.seen = false;
+          if (slot !== c.slot) { if (c.slot >= 0) k.beds[c.slot].dirty = true; if (slot >= 0) k.beds[slot].dirty = true; c.slot = slot; }
+        }
+        for (const b of k.beds) if (b.dirty) { const fresh = !b.mesh; b.plant(o); if (fresh && b.mesh) changed = true; }
       }
-      if (changed) for (const p of pools.values()) if (p.dirty) repack(p);
       return changed;
     },
-    // Static matrices need no per-frame work once the island is in place.
-    freeze() { for (const c of items) for (const m of c.lods) m.freezeWorldMatrix(); for (const p of pools.values()) p.mesh.freezeWorldMatrix(); },
+    // (Beds are frozen as they are made; the first look round comes after the island is in place.)
+    freeze() { for (const k of kinds.values()) for (const b of k.beds) b.mesh?.freezeWorldMatrix(); },
     dispose() { root.dispose(false, false); },
   };
 }
