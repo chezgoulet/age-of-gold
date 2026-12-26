@@ -118,7 +118,13 @@ void main() {
     col = mix(col, sunColor * 0.62 + horizon * 0.4, smoothstep(0.50, 0.86, ci) * 0.42 * far * (1.0 - storm) * (1.0 - night * 0.9));
     trans = mix(1.0, trans, far); sum *= far;
     col = (col + disc) * trans + sum;
-  } else col += disc;
+  } else {
+    col += disc;
+    if (uSteps < 0.5 && dir.y > 0.012 && storm > 0.12) { // without clouds to march, a storm still puts a lid on the sky, stars and all
+      vec2 b = dir.xz / (dir.y + 0.10) * 0.035 + time * 0.0004; float rolls = texture2DLodEXT(noiseTex, b * vec2(1.0, 1.7), 0.0).r * 0.65 + texture2DLodEXT(noiseTex, b * 3.1 + 0.4, 0.0).r * 0.35;
+      vec3 w = vec3(0.3, 0.5, 0.2); col = mix(col, vec3(0.90, 1.0, 1.12) * mix(dot(zenith, w) * 0.62, dot(horizon, w) * 0.8, rolls), smoothstep(0.12, 0.62, storm) * smoothstep(0.012, 0.15, dir.y));
+    }
+  }
   if (storm > 0.12) { // curtains of rain under the far cloud
     float az = atan(dir.z, dir.x) * 7.0, veil = smoothstep(0.42, 0.75, n3(vec3(az, dir.y * 1.5 + az * 0.05, time * 0.01))) * smoothstep(0.24, 0.03, dir.y) * smoothstep(-0.02, 0.03, dir.y);
     col = mix(col, col * vec3(0.60, 0.64, 0.68), veil * smoothstep(0.12, 0.7, storm) * (0.75 + 0.25 * n3(vec3(az * 9.0, 0.0, 2.0))));
