@@ -218,7 +218,7 @@ export class Game {
   }
 
   async init() {
-    this.renderer = await createRenderer(this.canvas, { quality: this.settings.data.quality });
+    this.renderer = await createRenderer(this.canvas, { quality: this.settings.data.quality }); this.canvas = this.renderer.engine.getRenderingCanvas?.() || this.canvas;
     this.scene = this.renderer.scene;
     this.camera = this.renderer.camera;
     hangLamps(this.scene, this.renderer.quality);
@@ -3815,7 +3815,7 @@ export class Game {
   // ---------- Save / load ----------
   async autosave() {
     if (!this.world) return;
-    try { await this.saves.save(this._saveState(), { slot: autoSlot(this.world), name: 'Autosave' }); } catch (e) { console.warn('[autosave]', e); }
+    try { await this.saves.save(this._saveState(), { slot: autoSlot(this.world), name: 'Autosave' }); this._saveFailed = false; } catch (e) { console.warn('[autosave]', e); if (!this._saveFailed) { this._saveFailed = true; this.ui.toast('Your career could not be saved. The browser may be out of room, or told to keep nothing.', 'bad', 9000); } }
   }
 
   _saveState() {
@@ -3856,7 +3856,7 @@ export class Game {
   async saveToSlot(slot) {
     const mode = this.mode, moment = momentOf(this), row = (await this.saves.list()).find((r) => r.id === slot);
     if (row && row.career !== (this.world.flags.career || null) && !this.sureOf(`over:${slot}`, 'That is another captain\u2019s career. Press again to write over it.')) return;
-    await this.saves.save(this._saveState(), { slot, name: `${this.world.player.name} — ${this.world.time.year}` });
+    try { await this.saves.save(this._saveState(), { slot, name: `${this.world.player.name} — ${this.world.time.year}` }); } catch (e) { console.warn('[save]', e); this.ui.toast('Your career could not be saved. The browser may be out of room, or told to keep nothing.', 'bad', 9000); return; }
     this.ui.toast(warnOf(moment), warnOf(moment) === 'Game saved' ? 'good' : 'info', 5000);
     if (mode === 'title') return;
     this._panelReturn = null;
@@ -3870,6 +3870,7 @@ export class Game {
   }
 
   async loadFromSlot(slot) {
+    const before = this.world;
     try {
       const data = await this.saves.load(slot);
       this._panelReturn = null;
@@ -3883,7 +3884,8 @@ export class Game {
       this.ui.showLoading(false);
       this.lastLoadError = err.stack || err.message;
       console.error('[load]', err);
-      this.ui.toast(`Could not load: ${err.message}`, 'bad');
+      this.ui.toast('That save is damaged and cannot be opened. Your other saves are not touched.', 'bad', 9000);
+      if (this.world !== before) { this.world = null; await this.toTitle(); } // it broke halfway: neither the old career nor the new one is whole, so begin again from the title
     }
   }
 

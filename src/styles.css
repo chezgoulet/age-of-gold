@@ -642,3 +642,8 @@ html[data-reduce-motion=true] #overlay.inroom{animation:none}
 .chance{font-size:13.5px;line-height:1.45;color:#e6dcc3;padding-left:13px;border-left:2px solid rgba(232,194,106,.5);margin:0 0 8px} .honour{border:1px solid var(--gold);border-radius:6px;padding:10px 14px;margin:0 0 10px;background:rgba(232,194,106,.08)} .honour strong{font-family:var(--serif);font-size:16px;color:var(--gold)} .honour p{margin:4px 0 0;font-size:13px;color:#e6dcc3}
 #tutorial-box.fence{left:50%;top:auto;bottom:26px;transform:translateX(-50%);width:min(620px,92vw);padding:13px 20px} #tutorial-box.fence .qm-say{font-size:18px} #tutorial-box.fence .qm-how{font-size:14.5px} #tutorial-box.fence kbd{font-size:14px;padding:2px 8px}
 .dance-hint.teach-step{font-size:18px;font-family:var(--serif);color:#f6ecd2} .dance-hint.teach-step kbd{font-size:15px;padding:2px 9px}
+.aground{max-width:min(620px,88vw)}
+.aground h2{font-family:var(--serif);color:var(--gold);font-weight:400;margin:14px 0}
+.loading-inner.aground p{font-size:15px;line-height:1.6;letter-spacing:0;text-transform:none;color:#c0ccd0}
+.aground pre{max-height:30vh;overflow:auto;white-space:pre-wrap;color:#e08a8a;font-size:11px;text-align:left}
+.credits a{color:var(--gold)}

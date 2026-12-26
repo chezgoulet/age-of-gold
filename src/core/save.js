@@ -15,8 +15,11 @@ export const newCareer = () => `c${stamp()}`;
 export const autoSlot = (world) => (world.flags?.career ? `auto-${world.flags.career}` : 'auto');
 export const newSlot = () => `save-${stamp()}`;
 
+/** A browser told to keep nothing throws when its stores are so much as looked at. */
+export const browserStore = (name) => { try { return globalThis[name] || null; } catch { return null; } };
+
 export class SaveManager {
-  constructor({ indexedDB = globalThis.indexedDB, localStorage = globalThis.localStorage } = {}) {
+  constructor({ indexedDB = browserStore('indexedDB'), localStorage = browserStore('localStorage') } = {}) {
     this.idx = indexedDB;
     this.local = localStorage;
     this.db = null;
@@ -66,7 +69,8 @@ export class SaveManager {
     try { return JSON.parse(this.local?.getItem(LOCAL_KEY) || '{}'); } catch { return {}; }
   }
   _writeLocal(all) {
-    try { this.local?.setItem(LOCAL_KEY, JSON.stringify(all)); } catch (err) { console.warn('[save] local write failed', err); }
+    if (!this.local) throw new Error('This browser keeps nothing');
+    this.local.setItem(LOCAL_KEY, JSON.stringify(all)); // a full store throws, and the captain is told
   }
   async list() {
     await this.ready;
@@ -100,6 +104,7 @@ export class SaveManager {
     await this.ready;
     const rec = await this._tx('readonly', (store) => store.get(slot));
     if (!rec) throw new Error(`No save in slot "${slot}"`);
+    if (!whole(rec)) throw new Error(`The save in slot "${slot}" is damaged`);
     return migrate(rec);
   }
   async remove(slot) {
@@ -119,6 +124,9 @@ export class SaveManager {
     return migrate(data);
   }
 }
+
+/** Has a save the parts without which no career can be raised? */
+export const whole = (d) => ['player', 'ports', 'time'].every((k) => d?.[k] && typeof d[k] === 'object');
 
 // Migration chain. Each step upgrades one version; add new steps at the end.
 export function migrate(data) {

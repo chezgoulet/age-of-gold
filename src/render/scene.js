@@ -6,6 +6,14 @@ import {
   Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight,
   ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves,
 } from '@babylonjs/core';
+// WebGPU needs these two to translate shaders. The engine would fetch them from its maker's server; carried with the game, it plays without the internet.
+import glslangJs from '@babylonjs/core/assets/glslang/glslang.js?url';
+import glslangWasm from '@babylonjs/core/assets/glslang/glslang.wasm?url';
+import twgslJs from '@babylonjs/core/assets/twgsl/twgsl.js?url';
+import twgslWasm from '@babylonjs/core/assets/twgsl/twgsl.wasm?url';
+
+/** This browser can draw with neither WebGPU nor WebGL2. */
+export class NoGraphics extends Error { constructor(why) { super(why); this.name = 'NoGraphics'; } }
 
 /** New materials, about to be drawn: light them for six lamps, let them speak up again, and refresh whatever wears them in one pass. */
 export function introduce(scene, fresh) {
@@ -43,7 +51,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
       const { WebGPUEngine } = await import('@babylonjs/core/Engines/webgpuEngine');
       gpu = new WebGPUEngine(canvas, { antialias: true, stencil: true, adaptToDeviceRatio: true });
       await Promise.race([
-        gpu.initAsync(),
+        gpu.initAsync({ jsPath: glslangJs, wasmPath: glslangWasm }, { jsPath: twgslJs, wasmPath: twgslWasm }),
         new Promise((_, reject) => setTimeout(() => reject(new Error('WebGPU init timeout')), 4000)),
       ]);
       // Cached per-draw bind groups: roughly halves CPU cost per draw call.
@@ -54,14 +62,16 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
       console.info('[render] WebGPU unavailable, falling back to WebGL2:', err?.message);
       try { gpu?.dispose?.(); } catch { /* ignore cleanup errors */ }
       engine = null;
+      if (gpu && canvas.replaceWith) { const fresh = canvas.cloneNode(false); canvas.replaceWith(fresh); canvas = fresh; } // a canvas once promised to WebGPU will not give WebGL a context
     }
   }
   if (!engine) {
-    engine = new Engine(canvas, true, {
+    try { engine = new Engine(canvas, true, {
       preserveDrawingBuffer: false, stencil: true, antialias: true,
       powerPreference: 'high-performance', adaptToDeviceRatio: true,
       doNotHandleContextLost: false,
-    });
+    }); } catch (err) { throw new NoGraphics(err?.message || String(err)); }
+    if (engine.webGLVersion < 2) { engine.dispose(); throw new NoGraphics('Only WebGL 1 is available'); }
   }
   const scene = new Scene(engine);
   scene.autoClear = true;

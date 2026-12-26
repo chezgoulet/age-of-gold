@@ -1,6 +1,7 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { version } from '../../package.json';
 import { lessonsHTML } from '../game/lessons.js';
 import { companyHTML, hireHTML, fleetRows } from '../game/companyDesk.js';
 import { bears } from '../sim/hunt.js';
@@ -426,7 +427,7 @@ export class UI {
           <button class="btn ghost" data-action="credits">Credits</button>
         </div>
         <p class="title-controls"><kbd>R</kbd>/<kbd>F</kbd> raise/lower sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>E</kbd> dock / interact · in battle: <kbd>Space</kbd> — fire broadside · <kbd>Esc</kbd> pause</p>
-        <p class="title-foot">Babylon.js · WebGPU/WebGL2 · A Pirate’s Tale</p>
+        <p class="title-foot">Babylon.js · WebGPU/WebGL2 · A Pirate’s Tale · <span translate="no">${version}</span></p>
       </div>`, { id: 'title', className: 'title-screen' });
   }
 
@@ -1193,9 +1194,11 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
     return this.showScreen(`
       ${this.panelHeader('Credits', 'A browser-native love letter to Sid Meier\u2019s Pirates! (2004)')}
       <div class="credits"><p>Design, code and procedural content: the Golden Age team.</p>
-      <p>Engine: Babylon.js. Ocean: Phillips-spectrum FFT with GPU displacement. Audio: synthesised WebAudio score.</p>
+      <p>Engine: <a href="./licenses/babylonjs.md" target="_blank" rel="noopener">Babylon.js</a>, under the Apache License 2.0. The game’s own code and art are under the <a href="./licenses/golden-age.txt" target="_blank" rel="noopener">MIT License</a>.</p>
+      <p>Models, animation and scans: Quaternius, Poly Haven and MakeHuman. Recorded sound: the contributors of OpenGameArt. All of it is given to the public domain under CC0 1.0. <a href="./licenses/credits.md" target="_blank" rel="noopener">Every source, by name</a> · <a href="./audio/CREDITS.md" target="_blank" rel="noopener">Every sound, by name</a></p>
+      <p>Music: traditional airs, and new tunes written for this game.</p>
       <p>Historical inspiration: the buccaneers, privateers and merchants of the seventeenth-century Caribbean. Any resemblance between the Marquis de Montalban and a real person is a libel he richly deserves.</p>
-      <p class="muted">No assets were harmed in the making of this game. Everything is generated.</p></div>
+      <p class="muted" id="game-version">Golden Age <span translate="no">${version}</span></p></div>
       <div class="actions"><button class="btn" data-action="close-panel">Back</button></div>`, { id: 'credits', className: 'credits-screen', closeable: true });
   }
 
