@@ -19,6 +19,18 @@ export function shunned(world, nation) {
   return rep < 20 && (factionsAtWar(world, nation, world.player.nation) || (!!letter && factionsAtWar(world, nation, letter)));
 }
 
+const BOUNTY_REACH = 3200;
+/** A governor who has offered a bounty on enemy sails this week pays it, if the deed was done off his coast and his chest will bear it. */
+export function headMoney(world, e, cls, navy) {
+  const at = world.playerPos || e; let best = null, near = BOUNTY_REACH;
+  for (const p of Object.values(world.ports)) {
+    if (p.policy !== 'privateers' || !CROWNS.includes(p.owner) || p.owner === e.nation || !factionsAtWar(world, p.owner, e.nation) || shunned(world, p.owner)) continue;
+    const o = portPosition(p), d = Math.hypot(o.x - at.x, o.z - at.z); if (d < near) { near = d; best = p; }
+  }
+  if (!best) return null; const gold = Math.round(Math.min((best.treasury || 0) * 0.6, (cls?.price ?? 2000) * (navy ? 0.09 : 0.05)) / 10) * 10; if (gold < 20) return null;
+  best.treasury -= gold; world.player.gold += gold; world.player.stats.goldEarned += gold; return { port: best, gold };
+}
+
 /** Settle up after a ship is sunk or taken. Returns the lines worth telling the captain. */
 export function shipTaken(world, e) {
   const out = [], n = e.nation, letter = world.flags.letterOfMarque, cls = SHIP_BY_ID.get(e.classId || e.shipClass), navy = e.kind === 'navy' || e.special === 'troops';
@@ -33,6 +45,7 @@ export function shipTaken(world, e) {
   world.addReputation(n, -(navy ? 9 : e.special ? 8 : 6) * (lawful ? 0.5 : 1));
   for (const c of CROWNS) if (c !== n && factionsAtWar(world, c, n)) world.addReputation(c, (navy ? 5 : 3) + (c === letter ? 2 : 0));
   for (const c of CROWNS) if (c !== n && factionsAtWar(world, c, n) && (c === letter || c === world.player.nation)) serve(world, c, (navy ? 4 : 2) * (c === letter ? 1.25 : 1), 'took her enemies\u2019 ships');
+  const paid = headMoney(world, e, cls, navy); if (paid) out.push(`${paid.port.name} pays ${paid.gold} gold of head money: her governor put a bounty on enemy sails.`);
   const broken = breakTruce(world, n); if (broken) out.push(broken);
   const flag = letter && letter !== n ? letter : world.player.nation !== n ? world.player.nation : null; if (flag) grieve(world, n, flag, navy ? 9 : 5, `the taking of ${e.name || 'a ship'}`, true); // whoever's paper he carries will be blamed for it
   if (lawful) { const pay = Math.round((cls?.price ?? 2000) * (navy ? 0.12 : 0.07) * (1 + favour(world, letter).prize) / 10) * 10; world.player.gold += pay; out.push(`Prize court: ${say(letter)} pays ${pay} gold for a lawful capture.`); }

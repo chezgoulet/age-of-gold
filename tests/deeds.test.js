@@ -5,6 +5,8 @@ import { declareWar } from '../src/sim/politics.js';
 import { claimTreasure } from '../src/sim/treasure.js';
 import { TREASURES } from '../src/sim/content.js';
 import { completeQuest, failQuest } from '../src/sim/quests.js';
+import { shipTaken } from '../src/sim/standing.js';
+import { portPosition } from '../src/sim/geography.js';
 import { townNews } from '../src/sim/gossip.js';
 
 const start = () => { const w = new World({ seed: 9, eraId: '1660', player: { name: 'A', specialty: 'Gunnery', nation: 'England' } }); w.giveStartingShip('sloop'); return w; };
@@ -28,6 +30,12 @@ describe('what the captain does is felt by the world', () => {
     const run = (type, kept, why) => { const w = start(), q = { id: 'q', type, origin: 'cartagena', title: 'T', reward: { gold: 1, fame: 1 }, status: 'active' }; w.quests.active.push(q); const was = w.reputation('Spain'); kept ? completeQuest(w, 'q') : failQuest(w, 'q', why); return [Math.sign(w.reputation('Spain') - was), talk(w, w.ports.cartagena)]; };
     expect(run('escort', true)[0]).toBe(1); expect(run('escort', true)[1]).toMatch(/agreed/); expect(run('delivery', false)[0]).toBe(-1); expect(run('delivery', false)[1]).toMatch(/trust/);
     expect(run('smuggle', false)[0]).toBe(0); expect(run('conquest', false, 'Somebody else took the town first.')[0]).toBe(0);
+  });
+  it('a bounty on enemy sails is paid by the governor who offered it, once per sail and only against his enemies', () => {
+    const w = start(), port = w.ports.port_royale, at = portPosition(port); w.politics.wars = []; declareWar(w, 'England', 'Spain'); port.policy = 'privateers'; port.treasury = 1000; w.playerPos = { x: at.x + 500, z: at.z };
+    const prize = (nation) => { const gold = w.player.gold, lines = shipTaken(w, { nation, kind: 'merchant', shipClass: 'sloop', x: at.x, z: at.z }); return [w.player.gold - gold, lines.join(' ')]; };
+    const [gold, said] = prize('Spain'); expect(gold).toBeGreaterThan(0); expect(said).toMatch(/head money/); expect(port.treasury).toBeLessThan(1000);
+    expect(prize('Netherlands')[1]).not.toMatch(/head money/); port.policy = 'levy'; expect(prize('Spain')[1]).not.toMatch(/Port Royale pays/);
   });
   it('deeds are kept in a save', () => { const w = start(); gaolbreak(w, 'cartagena', 'Tom'); const again = World.deserialize(JSON.parse(JSON.stringify(w.serialize()))); expect(again.flags.deeds.length).toBe(1); });
 });
