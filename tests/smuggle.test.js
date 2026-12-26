@@ -82,5 +82,13 @@ describe('customs', () => {
 
 describe('the price book', () => {
   it('holds what you have seen and heard, and says where to go', () => { const w = make(); askPrices(w, 'port_royale'); expect(Object.keys(w.priceBook)).toHaveLength(4); w.time.totalDays += 9; const b = bestKnown(w, 'sugar', 'port_royale'); expect(b.price).toBe(priceFor(b.port, 'sugar', 'sell')); expect(b.age).toBe(9); const l = World.deserialize(w.serialize()); expect(Object.keys(l.priceBook)).toHaveLength(4); });
+  it('a plundered route costs the lading and no more', () => {
+    const w = make(); askPrices(w, 'port_royale'); askPrices(w, 'barbados'); const r = knownRoutes(w)[0]; w.player.gold = 99999; createTradeRoute(w, { from: r.from, to: r.to, goodId: r.good.id }); const had = w.player.gold; w.rng.next = () => 0; w.time.totalDays += 12; tradeRouteTick(w, 12);
+    const lost = had - w.player.gold, n = lost / priceFor(w.ports[r.from], r.good.id, 'buy'); expect(w.tradeRoutes[0].note).toMatch(/Plundered/); expect(n).toBeGreaterThan(0.9); expect(n).toBeLessThan(w.tradeRoutes[0].qty + 0.1);
+  });
+  it('a route pays its ship back within two years, and pays what the desk said', () => {
+    const w = make(); askPrices(w, 'port_royale'); askPrices(w, 'barbados'); const r = knownRoutes(w)[0]; w.player.gold = 99999; const g0 = w.player.gold; createTradeRoute(w, { from: r.from, to: r.to, goodId: r.good.id }); const had = w.player.gold; w.rng.next = () => 0.5; w.time.totalDays += 12; tradeRouteTick(w, 12);
+    expect(w.player.gold - had).toBe(w.tradeRoutes[0].profit); expect(w.player.gold - had).toBeGreaterThan(r.run * 0.5); for (let i = 0; i < 8; i++) { w.time.totalDays += 12; tradeRouteTick(w, 12); } expect(w.player.gold).toBeGreaterThan(g0);
+  });
   it('offers routes worth sending a ship on', () => { const w = make(); askPrices(w, 'port_royale'); askPrices(w, 'barbados'); const r = knownRoutes(w); expect(r.length).toBeGreaterThan(2); for (const x of r) expect(x.gain).toBeGreaterThan(0); w.player.gold = 99999; const c = createTradeRoute(w, { from: r[0].from, to: r[0].to, goodId: r[0].good.id }); expect(c.ok).toBe(true); const g = w.player.gold; for (let i = 0; i < 8; i++) { w.time.totalDays += 12; tradeRouteTick(w, 12); } expect(c.route.runs).toBe(8); expect(w.player.gold).not.toBe(g); });
 });

@@ -5388,5 +5388,12 @@
 "Recovered {0} ({1}) from {2}.": "Récupéré sur {2} : {0} ({1}).",
 "over {0}": "pour {0}",
 "{0} flag at {1}": "pavillon {0} à {1}",
-"loblolly": "aide-chirurgien"
+"loblolly": "aide-chirurgien",
+"{0} is lying off {1}, and has no quarrel with you today. To start one, close with {2} and press": "{0} est au mouillage devant {1}, et n'a pas de querelle avec vous aujourd'hui. Pour en ouvrir une, approchez {2} et appuyez sur",
+"{0} is lying off {1}.": "{0} est au mouillage devant {1}.",
+"{0} is given away by her father, at length. The crew behave, until the punch.": "Le père de {0} la conduit à l'autel, longuement. L'équipage se tient bien, jusqu'au punch.",
+"Welcome to {0}. Sit, eat, and then say what you came for.": "Bienvenue à {0}. Asseyez-vous, mangez, et dites ensuite ce qui vous amène.",
+"The last is kept by the priest of {0}.": "La dernière est gardée par le prêtre de {0}.",
+"The last is kept by the cacique of {0}.": "La dernière est gardée par le cacique de {0}.",
+"About {0} gold a run, by the prices last heard": "Environ {0} pièces d'or par voyage, d'après les derniers prix"
 }

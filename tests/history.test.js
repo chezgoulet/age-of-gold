@@ -14,7 +14,7 @@ import { petition, intercepted } from '../src/sim/fates.js';
 import { requestLetter } from '../src/sim/standing.js';
 import { priceFor, contrabandAt } from '../src/sim/economy.js';
 import { generateQuest, governorMissions, localErrand, acceptQuest, completeQuest, notifyQuest, questTick } from '../src/sim/quests.js';
-import { TRAIL, askAt, termsFor, recoverFragment } from '../src/sim/clues.js';
+import { TRAIL, askAt, termsFor, recoverFragment, clueNow } from '../src/sim/clues.js';
 import { generateTownLayout } from '../src/render/port.js';
 import { planHarbour } from '../src/render/harbourlife.js';
 import { kinPlace, kinRows, KIN_IDS, askAfter, kinAct, letters } from '../src/sim/kin.js';
@@ -160,4 +160,7 @@ describe('old saves', () => {
     const old = World.deserialize(structuredClone(data)); old.giveStartingShip('sloop'); expect(old.ports.barbados.type).toBe('port'); expect(S(old, 'barbados').stage).toBe('colony'); expect(old.ports.barbados.built).toBe(4); years(old, 5); expect(old.ports.barbados.isPort).toBe(true); expect(old.ports.havana.market.logwood.price).toBeGreaterThan(0); expect(chronicle(old).from).toBe(1600);
   });
   it('and a new one comes back as it was left', () => { const w = years(make('1615'), 10), v = World.deserialize(JSON.parse(JSON.stringify(w.serialize()))); for (const id of Object.keys(w.ports)) expect(S(v, id)).toEqual(S(w, id)); });
+});
+describe('clues in the words of the place', () => {
+  it('sends nobody to a governor where there is none', () => { for (const eraId of ['1600', '1680']) { const w = new World({ seed: 3, eraId }); for (const f of TRAIL.filter((x) => x.holder === 'governor')) expect(/governor/.test(clueNow(w, f))).toBe(w.ports[f.port].type === 'port'); } });
 });

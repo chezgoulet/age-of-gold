@@ -11,6 +11,8 @@ const HOLDERS = [[/harbour wall/, 'wall'], [/dying man/, 'dying'], [/tavern keep
 const longest = [...PORTS].sort((a, b) => b.name.length - a.name.length);
 /** Every fragment, with who holds it and in which town. */
 export const TRAIL = FRAGMENTS.map((f) => ({ ...f, holder: HOLDERS.find(([re]) => re.test(f.clue))[1], port: longest.find((p) => f.clue.endsWith(`${p.name}.`)).id }));
+/** A clue as things stand: a place with no governor has a cacique or a priest instead. */
+export function clueNow(world, f) { const p = world.ports[f.port]; return f.holder !== 'governor' || p.type === 'port' ? f.clue : p.type === 'mission' ? `The last is kept by the priest of ${p.name}.` : `The last is kept by the cacique of ${p.name}.`; }
 const BY_ID = new Map(TRAIL.map((f) => [f.id, f]));
 
 const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };

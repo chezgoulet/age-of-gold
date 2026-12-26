@@ -3,7 +3,7 @@
 import { clamp } from '../core/rng.js';
 import { hashString } from '../core/rng.js';
 import { GOODS, GOOD_BY_ID, PORT_BY_ID } from './content.js';
-import { contrabandAt, priceFor } from './economy.js';
+import { contrabandAt, priceFor, holdFor, ladingOf, routeWages } from './economy.js';
 import { portPosition } from './geography.js';
 
 const WINDOW = 20; // days a buyer takes to find more money
@@ -106,6 +106,6 @@ export function bestKnown(world, goodId, here, side = 'sell') {
 /** Runs worth a hired captain's while, out of your own book. */
 export function knownRoutes(world, limit = 6) {
   const book = Object.entries(world.priceBook || {}).filter(([id]) => !world.shunned?.(world.ports[id]?.owner)), out = [];
-  for (const [a, x] of book) for (const [b, y] of book) { if (a === b) continue; let top = null; for (const g of GOODS) { const buy = x.buy[g.id], sell = y.sell[g.id]; if (buy && sell && (!top || (sell - buy) / g.weight > top.per)) top = { from: a, to: b, good: g, gain: sell - buy, per: (sell - buy) / g.weight }; } if (top?.gain > 0) out.push(top); }
-  const seen = {}; return out.sort((p, q) => q.per - p.per).filter((r) => (seen[r.good.id] = (seen[r.good.id] || 0) + 1) <= 2).slice(0, limit);
+  for (const [a, x] of book) for (const [b, y] of book) { if (a === b) continue; let top = null; for (const g of GOODS) { const buy = x.buy[g.id], sell = y.sell[g.id]; if (!buy || !sell) continue; const qty = holdFor(g.id), run = Math.round((sell - buy) * ladingOf(world.ports[a], world.ports[b], g.id, qty) - routeWages(qty)); if (!top || run > top.run) top = { from: a, to: b, good: g, gain: sell - buy, run }; } if (top?.run > 0) out.push(top); }
+  const seen = {}; return out.sort((p, q) => q.run - p.run).filter((r) => (seen[r.good.id] = (seen[r.good.id] || 0) + 1) <= 2).slice(0, limit);
 }

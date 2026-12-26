@@ -1,10 +1,11 @@
 // Another ship within hail: who she is, and whether you mean to fight her.
 import { greeting, LEGEND_BY_ID } from '../sim/legends.js';
+import { NEMESIS_BY_ID } from '../sim/content.js';
 import { nearbyShips } from '../sim/ai.js';
 import { HAIL_RANGE, warning, openFire } from '../sim/piracy.js';
 
 const TRADE = { navy: 'man-of-war', merchant: 'merchantman', smuggler: 'smuggler', pirate: 'pirate', nemesis: 'man-of-war', immigrant: 'settlers\u2019 ship', troops: 'troop transport', governor: 'governor\u2019s barge', war_declaration: 'dispatch ship' };
-export const describe = (e) => (e.legendId ? `<b translate="no">${LEGEND_BY_ID.get(e.legendId)?.name}</b>` : e.nation === 'Native' ? 'war canoe' : e.kind === 'pirate' ? 'pirate' : `${TRADE[e.kind] || 'ship'} \u00b7 ${e.nation}`);
+export const describe = (e) => (e.nemesisId ? `<b translate="no">${NEMESIS_BY_ID.get(e.nemesisId)?.name}</b>` : e.legendId ? `<b translate="no">${LEGEND_BY_ID.get(e.legendId)?.name}</b>` : e.nation === 'Native' ? 'war canoe' : e.kind === 'pirate' ? 'pirate' : `${TRADE[e.kind] || 'ship'} \u00b7 ${e.nation}`);
 
 /** The nearest ship close enough to speak to. Dispatches and barges go by fast, so they are seen from further off. */
 export const inHail = (world) => nearbyShips(world, HAIL_RANGE * 1.8).sort((a, b) => !!b.green - !!a.green).find((e) => !e.sunk && Math.hypot(e.x - world.playerPos.x, e.z - world.playerPos.z) < HAIL_RANGE * (e.special ? 1.8 : 1)) || null;

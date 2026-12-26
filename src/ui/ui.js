@@ -28,7 +28,7 @@ import { questSummary, whither } from '../sim/quests.js';
 import { HALL_OF_FAME, hallOfFame } from '../sim/player.js';
 import { knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { KIN, KIN_IDS, reunionOf, kinRows, kinNotes, kinDesc, kinKnown, isHome } from '../sim/kin.js';
-import { fragmentsAt, termsFor, chartForSale, knownLeads, doorNotes, hoardDirections, cityDirections } from '../sim/clues.js';
+import { clueNow, fragmentsAt, termsFor, chartForSale, knownLeads, doorNotes, hoardDirections, cityDirections } from '../sim/clues.js';
 import { portPosition, cityPosition } from '../sim/geography.js';
 import { pageOpened, promptRead } from './reader.js';
 import { modsHTML } from './mods.js';
@@ -135,7 +135,7 @@ export class UI {
   toast(text, kind = 'info', ms = 4200) {
     if (this._held) { this._held.push(['toast', [text, kind, ms]]); return; }
     for (const old of this.toasts.children) if (old.textContent === text || old._said === text) { old.remove(); break; } // said again, it is said once
-    const n = el('div', `toast ${kind}`, esc(text)); n._said = text;
+    const n = el('div', `toast ${kind}`, esc(text).replace(/&lt;(\/?kbd)&gt;/g, '<$1>')); n._said = text; // a key in a message is drawn as a key
     this.toasts.appendChild(n);
     requestAnimationFrame(() => n.classList.add('show'));
     setTimeout(() => {
@@ -1033,7 +1033,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
   trailsHTML(world) {
     const maps = knownMaps(world).filter((m) => m.treasure && !world.treasureState[m.treasureId]?.found), leads = knownLeads(world), cities = CITIES.map((c) => ({ c, s: cityChainStatus(world, c.id), st: world.cityState[c.id] || {} })).filter((x) => x.s.found);
     return `<div class="quest-list"><h3>Buried money</h3>${maps.map((m) => `<div class="quest"><strong>${esc(m.treasure.name)}</strong><p>${esc(m.treasure.clue)}</p><span>By the chart, ${esc(hoardDirections(m.treasure).text)}.</span></div>`).join('') || '<p class="muted">No charts in the locker. Most taverns know a man who sells them.</p>'}
-      <h3>The painted skins</h3>${leads.map((f) => `<div class="quest"><strong>${esc(f.name)}</strong><p>${esc(f.clue)}</p></div>`).join('') || '<p class="muted">Nobody has told you where to begin. Listen to the talk in taverns.</p>'}
+      <h3>The painted skins</h3>${leads.map((f) => `<div class="quest"><strong>${esc(f.name)}</strong><p>${esc(clueNow(world, f))}</p></div>`).join('') || '<p class="muted">Nobody has told you where to begin. Listen to the talk in taverns.</p>'}
       ${cities.map(({ c, s, st }) => `<div class="quest"><strong>${st.discovered ? esc(c.name) : 'A city without a name'}</strong><p>${s.found} of ${s.total} parts read${st.cleared ? ', and its treasury emptied.' : st.discovered ? `. It lies ${esc(cityDirections(c).text)}.` : '. Any three of a set will chart it.'}</p><span>On the door: ${doorNotes(world, c.id).map((g) => g || '?').join(' \u00b7 ')}</span></div>`).join('')}</div>`;
   }
 
