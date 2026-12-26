@@ -317,7 +317,7 @@ class TerrainPlugin extends MaterialPluginBase {
           vec3 crown = mix(vec3(0.050, 0.085, 0.022), vec3(0.150, 0.205, 0.060), cr); crown = mix(crown, vec3(0.200, 0.175, 0.085), vTerr.z * 0.6);
           alb = mix(alb, crown, (0.35 + 0.65 * forest) * (1.0 - rock * 0.7)); }
         float wet = 1.0 - smoothstep(0.10, 0.62, y + (n2 - 0.5) * 0.22);
-        float beach = sand * soft * step(0.0, y) * (1.0 - smoothstep(0.10, 0.22, slope));
+        float beach = sand * soft * smoothstep(-0.45, -0.05, y) * (1.0 - smoothstep(0.10, 0.22, slope));
         // The last wave reaches up in tongues: dark, smooth sand that holds the sky, with a thin edge of dried foam.
         float reach = 0.52 + (n1 - 0.5) * 0.34 + (n2 - 0.5) * 0.30 + (n3 - 0.5) * 0.05, lap = beach * (1.0 - smoothstep(reach - 0.10, reach + 0.03, y));
         wet = max(wet * (1.0 - beach), lap);
@@ -353,10 +353,11 @@ class TerrainPlugin extends MaterialPluginBase {
           if (dryS > 0.01) { float ph = dot(wp, vec2(0.83, 0.56)) * 26.0 + n2 * 9.0 + n3 * 3.0; tn += vec2(0.83, 0.56) * cos(ph) * 0.20 * dryS; gTAlb *= 1.0 + sin(ph) * 0.05 * dryS; }
           tn *= 1.0 - lap * 0.8; }
         // Rain: everything darkens as it soaks, stones shine, and the hollows of the street fill.
-        if (terrNight.z > 0.01 && y > 0.3) {
+        if (terrNight.z > 0.01 && y > 0.0) {
           float W = terrNight.z, flat0 = 1.0 - smoothstep(0.03, 0.10, slope), hollow = n2 * 0.60 + n1 * 0.16 + tNoise(wp * 0.55 + 3.0) * 0.24 - (nr.b - 0.7) * 0.10;
           float pool = (1.0 - smoothstep(0.355, 0.425, mix(1.0, hollow, W))) * flat0 * clamp(cob + dirtN * 1.1 + soft * (1.0 - sand) * 0.35, 0.0, 1.0) * (1.0 - far * 0.35);
-          float soak = W * (1.0 - 0.35 * soft * (1.0 - sand));
+          float soak = W * (1.0 - 0.35 * soft * (1.0 - sand)) * smoothstep(0.0, 0.3, y) * (1.0 - wet); // the wave has wetted the rest already
+          pool *= smoothstep(0.2, 0.5, y);
           gTAlb *= mix(vec3(1.0), mix(vec3(0.60, 0.57, 0.54), vec3(0.56, 0.58, 0.60), cob), soak);
           gTRough = mix(gTRough, mix(0.62, 0.34, cob), soak);
           gTAlb = mix(gTAlb, gTAlb * 0.42, pool); gTRough = mix(gTRough, 0.05, pool);
