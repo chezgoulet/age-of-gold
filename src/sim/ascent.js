@@ -5,7 +5,7 @@
 // are measured from the middle of the pyramid, z towards the avenue.
 import { RNG } from '../core/rng.js';
 
-const UP = 0.95, DOWN = 2.0, HOLD = 0.45, SECONDS = 2.4, DECK = 5.15, PASS = 1.05; // PASS: the way through the balustrade at every ledge
+const UP = 1.25, DOWN = 2.0, HOLD = 0.45, SECONDS = 2.4, DECK = 5.15, PASS = 1.05; // PASS: the way through the balustrade at every ledge
 // No two peoples built alike: how many tiers and how steep, half the width of the stair and of its
 // balustrades, which flights have fallen, and how high the temple stands on top.
 const SHAPES = {

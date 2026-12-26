@@ -4309,7 +4309,7 @@ export class Game {
       ${routes}
       <h3>Establish a route</h3>
       <p class="muted">Out of your own book of prices. A ship and her captain cost ${fmt(price)} gold; wages come off the profit, and one run in twenty meets somebody like you.</p>
-      ${options.map((o) => `<div class="list-row"><div><strong>${o.good.name}: ${w.ports[o.from].name} \u2192 ${w.ports[o.to].name}</strong><span>About ${fmt(o.gain)} gold on every unit, when last heard</span></div><button class="btn small" data-action="route-create" data-value="${o.from}>${o.to}>${o.good.id}" ${w.player.gold < price ? 'disabled' : ''}>Send a ship</button></div>`).join('') || '<p class="muted">Look into a few markets first. Nobody sends a ship on a guess.</p>'}
+      ${options.map((o) => `<div class="list-row"><div><strong>${o.good.name}: ${w.ports[o.from].name} \u2192 ${w.ports[o.to].name}</strong><span>About ${fmt(o.run)} gold a run, by the prices last heard</span></div><button class="btn small" data-action="route-create" data-value="${o.from}>${o.to}>${o.good.id}" ${w.player.gold < price ? 'disabled' : ''}>Send a ship</button></div>`).join('') || '<p class="muted">Look into a few markets first. Nobody sends a ship on a guess.</p>'}
       <div class="actions"><button class="btn ghost" data-action="close-panel">Close</button></div>`, { id: 'routes', className: 'routes-screen', closeable: true });
   }
 
