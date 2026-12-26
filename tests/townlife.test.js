@@ -114,6 +114,10 @@ describe('ground that is taken for a while', () => {
     for (const a of eyes) { const b = Math.atan2(a.x - bout.x, a.z - bout.z); expect(Math.abs(b)).toBeGreaterThan(0.8); } // nobody stands in front of the camera
     life.makeRoom(null); expect(life.ctx.bout).toBe(null); expect(life.spots.some((s) => s.type === 'watch')).toBe(false); expect(life.agents.some((a) => a.spot?.type === 'watch')).toBe(false); run(60); expect(life.agents.some((a) => a.mode === 'do' && a.spot)).toBe(true);
   });
+  it('is not shared with a sentry at his post, nor stood on by onlookers', () => {
+    const { life, run } = town(), chat = life.spots.find((s) => s.type === 'chat'), post = { x: chat.x, z: chat.z, stationary: true }; life.ctx.others = [post]; run(60); let worst = 0; run(90, () => { worst = Math.max(worst, life.agents.filter((a) => a.mode === 'do' && Math.hypot(a.x - post.x, a.z - post.z) < 0.6).length); }); expect(worst).toBe(0);
+    const places = [{ type: 'watch', x: post.x + 0.3, z: post.z, yaw: 0, state: 'idle', user: null }, { type: 'watch', x: post.x + 2, z: post.z, yaw: 0, state: 'idle', user: null }]; life.gather(places, true); expect(places.length).toBe(1);
+  });
   it('is not talked across while a play or a drill is on', () => {
     const { life, run } = town(); run(5); const chat = life.spots.find((s) => s.type === 'chat' && s.user), ring = { x: chat.x, z: chat.z, r: 2.6 };
     life.keepOff(ring); let worst = 0; run(60, (t) => { if (t > 6) worst = Math.max(worst, inside(life, ring, 2).filter((a) => a.mode === 'do').length); }); expect(worst).toBe(0); life.keepOff(null);

@@ -187,11 +187,13 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       if (s.group?.slots.some((o) => o.user)) u *= 3; // company draws company
       const d = Math.hypot(s.x - a.x, s.z - a.z);
       u *= (0.35 + rng.next()) / (1 + d / 45); if (s.many) u /= Math.max(1, d / 12);
-      if (u > bs) { bs = u; best = s; }
+      if (u > bs && !filled(s, a)) { bs = u; best = s; }
     }
     return best;
   }
   const within = (q, s) => !!q && Math.hypot(s.x - q.x, s.z - q.z) < q.r, inRing = (s) => within(ctx.ring, s);
+  /** Somebody already stands there, at business of their own. */
+  const filled = (s, me = null) => !s.seat && !s.many && (agents.some((o) => o !== me && !o.inside && o.mode === 'do' && Math.hypot(o.x - s.x, o.z - s.z) < 0.6) || ctx.others.some((g) => g.stationary && Math.hypot(g.x - s.x, g.z - s.z) < 0.75));
   const taken = () => (ctx.bout ? (ctx.ring ? [ctx.ring, ctx.bout] : ctx.bout) : ctx.ring);
   function go(a, s, run = false) {
     leave(a); a.spot = s; a.last = s; if (!s.many) s.user = a;
@@ -359,6 +361,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     dismiss(a) { a.cast = null; a.gone = true; a.character.setBaseState?.('idle'); a.quiet = 1e9; if (a.spot) leave(a); a.mode = 'think'; },
     /** Word gets round: those near and not busy come to look, and more drift up as they finish what they are at. */
     gather(places, there = false) {
+      for (let i = places.length - 1; i >= 0; i--) if (agents.some((a) => a.posts && a.mode === 'do' && Math.hypot(a.x - places[i].x, a.z - places[i].z) < 0.75) || ctx.others.some((g) => g.stationary && Math.hypot(g.x - places[i].x, g.z - places[i].z) < 0.75)) places.splice(i, 1); // not on top of the shopkeepers
       spots.push(...places); const free = agents.filter((a) => !a.cast && !a.gone && !a.posts && !a.fixed && !a.inside && a.mode !== 'flee' && !a.loaded && appetite(a.role, 'watch', ctx.hour, gale(a)) > 0).sort((p, q) => Math.hypot(p.x - places[0]?.x, p.z - places[0]?.z) - Math.hypot(q.x - places[0]?.x, q.z - places[0]?.z));
       places.slice(0, Math.ceil(places.length * 0.8)).forEach((s, i) => { const a = free[i]; if (!a) return; if (there) { leave(a); a.spot = a.last = s; s.user = a; arrive(a); a.yaw = s.yaw; a.floor = undefined; } else setTimeout(() => { if (spots.includes(s) && !s.user && !a.inside && !a.over) go(a, s); }, 400 + i * 350); });
     },
@@ -368,7 +371,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
      *  drift up, and everybody else goes round. `behind` is the way the camera looks from, left open. Null gives the ground back. */
     makeRoom(bout, behind = 0, crowd = 5) {
       if (ctx.bout) { api.scatter(ctx.bout.places); ctx.bout = null; } if (!bout) return; ctx.bout = { r: 2.5, ...bout, places: [] };
-      const R = ctx.bout.r + 0.5, edge = []; for (let i = 0; i < 14; i++) { const t = behind + 0.95 + (i / 13) * (Math.PI * 2 - 1.9), r = R + (i % 3 === 1 ? 0.5 : 0), x = bout.x + Math.sin(t) * r, z = bout.z + Math.cos(t) * r; if (nav.free(x, z)) edge.push({ type: 'watch', x, z, yaw: Math.atan2(bout.x - x, bout.z - z), state: i % 3 ? 'idle' : 'armsFolded', user: null }); }
+      const R = ctx.bout.r + 0.5, edge = []; for (let i = 0; i < 14; i++) { const t = behind + 0.95 + (i / 13) * (Math.PI * 2 - 1.9), r = R + (i % 3 === 1 ? 0.5 : 0), x = bout.x + Math.sin(t) * r, z = bout.z + Math.cos(t) * r; if (nav.free(x, z) && !filled({ x, z })) edge.push({ type: 'watch', x, z, yaw: Math.atan2(bout.x - x, bout.z - z), state: i % 3 ? 'idle' : 'armsFolded', user: null }); }
       const far = (a) => Math.hypot(a.x - bout.x, a.z - bout.z), send = (a) => { const s = edge.filter((q) => !q.user).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0]; if (!s) return false; ctx.bout.places.push(s); spots.push(s); go(a, s); return true; };
       const out = agents.filter((a) => !a.inside && !a.over).sort((a, b) => far(a) - far(b));
       for (const a of out) { if (far(a) < ctx.bout.r + 0.2 && a.mode !== 'walk' && !(a.cast || a.gone)) { if (!send(a)) { leave(a); a.path = null; a.mode = 'think'; } } else if (a.mode === 'walk' && a.spot && a.path?.length) a.path = (within(ctx.bout, a.spot) ? null : nav.path(a, a.spot, taken())) || a.path; }
