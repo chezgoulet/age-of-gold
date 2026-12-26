@@ -2,6 +2,7 @@
 // lighting, fog, shadow and post-processing. Everything else (ocean, sky,
 // ships, towns) attaches to the scene created here.
 import { createEnvironment } from './materials.js';
+import { sortCasters } from './shade.js';
 import {
   Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight,
   ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves,
@@ -124,7 +125,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     for (const c of casters) if (!c.isDisposed()) generator.addShadowCaster(c, false);
     return generator;
   };
-  const shadows = createShadows();
+  const shadows = createShadows(), sorted = sortCasters(shadows);
 
   // Glow is the single largest per-frame cost on mid-range GPUs when run at
   // full resolution. Render its intermediate target at 0.4x and a small blur
@@ -238,7 +239,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
       if (renderer.hdr && !pipeline) pipeline = renderer.pipeline = buildPipeline();
       else if (!renderer.hdr && pipeline) { pipeline.dispose(); pipeline = renderer.pipeline = null; ip.applyByPostProcess = false; scene.autoClear = true; }
       // The shadow map is never disposed: frozen scenery and its shaders hold on to it. On low it goes blank instead.
-      const map = shadows.getShadowMap(); map.getCustomRenderList = level === 'low' ? () => [] : null; map.refreshRate = level === 'low' ? 60 : 1;
+      const map = shadows.getShadowMap(); map.getCustomRenderList = level === 'low' ? () => [] : sorted; map.refreshRate = level === 'low' ? 60 : 1;
     },
     setQuality: (level) => renderer.applyQuality(level),
     setGlow: (v) => { renderer.glowWanted = !!v; if (pipeline) pipeline.bloomEnabled = !!v; },

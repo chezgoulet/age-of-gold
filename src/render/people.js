@@ -634,7 +634,7 @@ export class Crowd {
       fix.decompose(m.scaling, m.rotationQuaternion, m.position);
       m.material = p.material; m.isPickable = false; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; m.metadata = { noMerge: true, crowd: true };
       m.bakedVertexAnimationManager = vat.mgr; if (i === 3) m.layerMask = 0; // no camera sees it; shadow maps, which go by a list, do
-      const l = { mesh: m, cap: 0, n: 0 }; this._grow(l, 24); m.thinInstanceCount = 0; m.setEnabled(false);
+      const l = { mesh: m, cap: 0, n: 0, span: (m.gaSpan = new Float32Array(6)), seen: false }; this._grow(l, 24); m.thinInstanceCount = 0; m.setEnabled(false);
       return l;
     });
     g = { p, vat, lods, fix, unfix, close: false }; this.groups.set(name, g);
@@ -708,25 +708,27 @@ export class Crowd {
     if (l.n >= l.cap) this._grow(l, l.cap * 2);
     const o = l.n * 4; w.copyToArray(l.mats, l.n * 16); l.anim[o] = near || a.distance < 24 ? a.frame : Math.floor(a.frame); l.anim[o + 1] = Math.floor(a.from) + (near ? a.face.packGaze() : 0); l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = near ? a.face.pack() : 0;
     l.dyes[o] = a.dye.r; l.dyes[o + 1] = a.dye.g; l.dyes[o + 2] = a.dye.b; l.dyes[o + 3] = a.kin; l.n++;
+    const x = a.at.x, y = a.at.y, z = a.at.z, s = l.span; if (l.n === 1) { s[0] = s[1] = x; s[2] = s[3] = y; s[4] = s[5] = z; } else { if (x < s[0]) s[0] = x; else if (x > s[1]) s[1] = x; if (y < s[2]) s[2] = y; else if (y > s[3]) s[3] = y; if (z < s[4]) s[4] = z; else if (z > s[5]) s[5] = z; } if (a.seen) l.seen = true;
   }
 
   /** Fill instance buffers for whoever can be seen (or can cast a shadow into view). */
   render(camera, range = 170) {
-    for (const g of this.groups.values()) for (const l of g.lods) l.n = 0;
+    for (const g of this.groups.values()) for (const l of g.lods) { l.n = 0; l.seen = false; }
     Frustum.GetPlanesToRef(this.scene.getTransformMatrix(), this.planes);
     const c = camera.globalPosition; let drawn = 0;
     for (const a of this.actors) {
       if (!a.root.isEnabled()) continue;
       const w = a._matrix(tmpM), m = w.m, d = Math.hypot(m[12] - c.x, m[13] - c.y, m[14] - c.z); a.distance = d;
       if (d > range || inLens(m, c)) continue;
-      if (d > 22) { tmpP.set(m[12], m[13] + 1, m[14]); if (this.planes.some((p) => p.dotCoordinate(tmpP) < -2.2)) continue; }
+      tmpP.set(m[12], m[13] + 1, m[14]); let out = 0; for (const p of this.planes) { const e = p.dotCoordinate(tmpP); if (e < out) out = e; }
+      if (d > 22 && out < -2.2) continue; a.seen = out > -1.6; (a.at ||= {}).x = m[12]; a.at.y = m[13]; a.at.z = m[14]; // near ones out of view may still throw a shadow into it
       const g = a.group, near = d < this.near && g.close, stand = near && d > OWN_SHADOW; if (near) this._gaze(a, c);
       g.fix.multiplyToRef(w, w).multiplyToRef(g.unfix, w); drawn++;
       this._put(g.lods[near ? (stand ? 2 : 0) : 1], a, w, near); if (stand) this._put(g.lods[3], a, w, false);
     }
-    for (const g of this.groups.values()) for (const { mesh, n } of g.lods) {
+    for (const g of this.groups.values()) for (const { mesh, n, seen } of g.lods) {
       if (mesh.isEnabled() !== n > 0) mesh.setEnabled(n > 0);
-      mesh.thinInstanceCount = n;
+      mesh.thinInstanceCount = n; if (n && mesh !== g.lods[3].mesh) mesh.layerMask = seen ? 0x0FFFFFFF : 0; // all of them behind the captain: shadows only
       if (n) for (const k of ['matrix', 'bakedVertexAnimationSettingsInstanced', 'color']) mesh.thinInstanceBufferUpdated(k);
     }
     this.stats.drawn = drawn; this.stats.close = 0; for (const g of this.groups.values()) this.stats.close += g.lods[0].n + g.lods[2].n; this._budget(this.stats.close);
