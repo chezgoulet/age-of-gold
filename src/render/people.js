@@ -70,10 +70,13 @@ const lib = { scene: null, index: null, people: new Map(), loading: null };
 // Family likeness: one number per person, 0.9 to just under 1, stirred into six face shapes
 // and the tone of skin and hair. Exactly 1 leaves the sculpted face alone (the captain's).
 export const KIN = [10, 73.1, 317.3, 97.9, 211.7, 463.9];
+// How far each shape may go (nose width, nose length, jaw, chin, cheeks, mouth), least and most. The same reach for all either way
+// gave one in three no chin to speak of or lips from cheek to cheek.
+export const KIN_REACH = [[-1.1, 1.2], [-0.8, 1.0], [-0.55, 1.0], [-0.3, 0.85], [-0.9, 1.0], [-0.7, 0.55]];
 // The same number settles who goes bareheaded and who is shaven, bearded or moustached.
 // Parts nobody wears are folded to a point (tags come from build-world-people.py).
 const LOOK = ['577.3', '739.1', '853.7'], BARE = '0.36';
-const KIN_MULT = KIN.map((k) => k.toFixed(1)).join(',');
+const KIN_MULT = KIN.map((k) => k.toFixed(1)).join(','), [KIN_LEAST, KIN_MOST] = [0, 1].map((i) => KIN_REACH.map((r) => r[i].toFixed(2)).join(','));
 export const kinOf = (person, seed) => (person === 'captain' ? 1 : 0.9 + ((Math.imul(seed ^ (seed >>> 13), 1540483477) >>> 8) % 9973) / 99800);
 const BROW = '1.44'; // metres up the unposed body; nothing lower belongs to a face (tests/faces.test.js)
 const RELIEF = '0.00016'; // metres from the bottom of the deepest pore to the top of the highest fold
@@ -117,9 +120,9 @@ ks=vertexInputs.instanceColor.a;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
 if (vertexInputs.bakedVertexAnimationSettingsInstanced.w<8388607.0) {ks=1.0;}
 #endif
-if (ks<0.9999 && positionUpdated.y>${BROW}) {let kc: i32=i32(uniforms.gaDye.w+0.5);var km: array<f32,6>=array<f32,6>(${KIN_MULT});
+if (ks<0.9999 && positionUpdated.y>${BROW}) {let kc: i32=i32(uniforms.gaDye.w+0.5);var km: array<f32,6>=array<f32,6>(${KIN_MULT});var kl: array<f32,6>=array<f32,6>(${KIN_LEAST});var kh: array<f32,6>=array<f32,6>(${KIN_MOST});
 for (var k: i32=0;k<6;k++) {let ki: i32=i32(vertexInputs.vertexIndex)+(k+4)*kc;
-positionUpdated+=(textureLoad(gaFaceTex,vec2i(ki&255,ki>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*(fract((ks-0.9)*km[k])*3.0-1.5);}}}
+positionUpdated+=(textureLoad(gaFaceTex,vec2i(ki&255,ki>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*mix(kl[k],kh[k],fract((ks-0.9)*km[k]));}}}
 {var gz: vec2f=uniforms.gaKin.yz;var near: bool=true;vertexOutputs.vGaEye=vec3f(0.0);
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
 let gq: i32=i32(fract(vertexInputs.bakedVertexAnimationSettingsInstanced.y)*2048.0+0.5);
@@ -129,7 +132,7 @@ if (near) {vertexOutputs.vGaEye=vec3f(vertexInputs.position.xy,vertexInputs.posi
 let bare: i32=i32(uniforms.gaKin.w);let lock: bool=i32(vertexInputs.vertexIndex)>=bare;
 if (near&&(lock||(positionUpdated.z>0.09&&positionUpdated.y>1.58&&abs(positionUpdated.x)<0.06))) {var ea: vec3f;let ec: i32=i32(uniforms.gaDye.w+0.5);
 for (var k: i32=0;k<3;k++) {let ei: i32=i32(vertexInputs.vertexIndex)+(k+1)*ec;ea[k]=(textureLoad(gaFaceTex,vec2i(ei&255,ei>>8u),0).w*255.0-128.0)*(0.03/127.0);}
-if (lock) {if (ea.x>0.0219) {vertexOutputs.vGaEye=vec3f(ea.y/0.03,ea.z/0.03,4.0+(ea.x/0.03*127.0-94.0)/34.0);}}
+if (lock) {if (ea.x>0.0219) {let bh: f32=vertexInputs.position.y-uniforms.gaChart.y-0.132;vertexOutputs.vGaEye=vec3f(ea.y/0.03,ea.z/0.03,select(4.0,6.0,bh>0.004&&bh<0.031&&abs(vertexInputs.position.x)<0.056&&vertexInputs.position.z>uniforms.gaChart.x+0.06)+(ea.x/0.03*127.0-94.0)/34.0);}}
 else if (dot(ea,ea)>0.00003) {vertexOutputs.vGaEye=ea*70.0;let gs: vec2f=sin(gz);let gc: vec2f=cos(gz);
 let up: vec3f=vec3f(ea.x,ea.y*gc.y+ea.z*gs.y,ea.z*gc.y-ea.y*gs.y);
 positionUpdated+=vec3f(up.x*gc.x+up.z*gs.x,up.y,up.z*gc.x-up.x*gs.x)-ea;
@@ -181,9 +184,9 @@ ks=instanceColor.a;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
 if (bakedVertexAnimationSettingsInstanced.w<8388607.0) ks=1.0;
 #endif
-if (ks<0.9999 && positionUpdated.y>${BROW}) {int kc=int(gaDye.w+0.5);float km[6]=float[6](${KIN_MULT});
+if (ks<0.9999 && positionUpdated.y>${BROW}) {int kc=int(gaDye.w+0.5);float km[6]=float[6](${KIN_MULT}),kl[6]=float[6](${KIN_LEAST}),kh[6]=float[6](${KIN_MOST});
 for (int k=0;k<6;k++) {int ki=gl_VertexID+(k+4)*kc;
-positionUpdated+=(texelFetch(gaFaceTex,ivec2(ki&255,ki>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*(fract((ks-0.9)*km[k])*3.0-1.5);}}}
+positionUpdated+=(texelFetch(gaFaceTex,ivec2(ki&255,ki>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*mix(kl[k],kh[k],fract((ks-0.9)*km[k]));}}}
 {vec2 gz=gaKin.yz;bool near=true;vGaEye=vec3(0.0);
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
 int gq=int(fract(bakedVertexAnimationSettingsInstanced.y)*2048.0+0.5);
@@ -193,7 +196,7 @@ if (near) vGaEye=vec3(position.xy,position.z-20.0);
 int bare=int(gaKin.w);bool lock=gl_VertexID>=bare;
 if (near&&(lock||(positionUpdated.z>0.09&&positionUpdated.y>1.58&&abs(positionUpdated.x)<0.06))) {vec3 ea;int ec=int(gaDye.w+0.5);
 for (int k=0;k<3;k++) {int ei=gl_VertexID+(k+1)*ec;ea[k]=(texelFetch(gaFaceTex,ivec2(ei&255,ei>>8),0).w*255.0-128.0)*(0.03/127.0);}
-if (lock) {if (ea.x>0.0219) vGaEye=vec3(ea.y/0.03,ea.z/0.03,4.0+(ea.x/0.03*127.0-94.0)/34.0);}
+if (lock) {if (ea.x>0.0219) {float bh=position.y-gaChart.y-0.132;vGaEye=vec3(ea.y/0.03,ea.z/0.03,(bh>0.004&&bh<0.031&&abs(position.x)<0.056&&position.z>gaChart.x+0.06?6.0:4.0)+(ea.x/0.03*127.0-94.0)/34.0);}}
 else if (dot(ea,ea)>0.00003) {vGaEye=ea*70.0;vec2 gs=sin(gz),gc=cos(gz);
 vec3 up=vec3(ea.x,ea.y*gc.y+ea.z*gs.y,ea.z*gc.y-ea.y*gs.y);
 positionUpdated+=vec3(up.x*gc.x+up.z*gs.x,up.y,up.z*gc.x-up.x*gs.x)-ea;
@@ -253,14 +256,16 @@ ${w ? 'let' : 'float'} hide${w ? ': f32' : ''}=smoothstep(0.87,0.96,surfaceMetal
 metallicRoughness.g=clamp(metallicRoughness.g+hide*(0.09*sin(e.x*0.83+sin(e.y*0.37)*2.0)*sin(e.y*0.71+sin(e.x*0.29)*2.0)*(1.0-smoothstep(0.7,2.2,length(fwidth(e))))+0.10*sin(e.x*0.043+sin(e.y*0.031)*2.0)*sin(e.y*0.037+1.3)),0.05,1.0);}
 #endif
 `;
+// The lids were modelled low: looking straight ahead, half the iris lay under them and white showed beneath, which reads as sleep or contempt.
+const DROOP = '0.12';
 /** An eye, drawn from where on the ball we are looking: white, dark-rimmed iris with its fibres, pupil. Dark skins have brown eyes; others may have hazel, blue, green or grey. */
 const IRIS = (w) => { const f = (n) => (w ? `let ${n}: f32` : `float ${n}`), v = w ? 'vec3f' : 'vec3', v3 = (n) => (w ? `let ${n}: vec3f` : `vec3 ${n}`), pick = (a, b, c) => (w ? `select(${b},${a},${c})` : `((${c})?${a}:${b})`); return `
 #ifdef GAFACE
-{${v3('ge')}=${w ? 'fragmentInputs.' : ''}vGaEye;${v3('ed')}=ge/max(length(ge),0.001);${f('er')}=length(ed.xy)+step(ed.z,0.0);${f('soft')}=fwidth(er)+0.012;${f('fine')}=clamp(fwidth(ge.x)*2.4-0.35,0.0,1.0);
-if (ge.z>3.5) { // a lock of hair: four strands, each with its own length and shade
-${f('tw')}=ge.z-4.0;${f('hx')}=(ge.x*0.5+0.5)*4.0+sin(ge.y*5.0+tw*40.0)*0.3*ge.y;${f('hc')}=floor(hx);${f('hh')}=fract(sin(hc*12.99+tw*278.2)*4375.85);${f('hl')}=0.6+0.45*hh;
+{${v3('ge')}=${w ? 'fragmentInputs.' : ''}vGaEye;${v3('ed')}=ge/max(length(ge),0.001);${w ? 'let eo: vec2f' : 'vec2 eo'}=ed.xy+${w ? 'vec2f' : 'vec2'}(0.0,${DROOP});${f('er')}=length(eo)+step(ed.z,0.0);${f('soft')}=fwidth(er)+0.012;${f('fine')}=clamp(fwidth(ge.x)*2.4-0.35,0.0,1.0);
+if (ge.z>3.5) { // a lock of hair: four strands, each with its own length and shade (from six up a hair of the brow, thin enough for the skin to show through)
+${f('hb')}=step(5.5,ge.z);${f('tw')}=ge.z-4.0-hb*2.0;${f('hx')}=(ge.x*0.5+0.5)*4.0+sin(ge.y*5.0+tw*40.0)*0.3*ge.y;${f('hc')}=floor(hx);${f('hh')}=fract(sin(hc*12.99+tw*278.2)*4375.85);${f('hl')}=0.6+0.45*hh;
 if (abs(hx-hc-0.5)>mix(0.5-0.21*smoothstep(0.05,0.35,ge.y)-0.5*smoothstep(hl-0.45,hl,ge.y),0.5,fine)) {discard;}
-surfaceAlbedo*=0.74+0.52*fract(hh*7.31);}
+surfaceAlbedo*=0.74+0.52*fract(hh*7.31);surfaceAlbedo=mix(surfaceAlbedo,${w ? 'uniforms.gaLip' : 'gaLip'}.rgb*${v}(0.95,1.25,1.15),hb*0.42);}
 else if (ge.z>-10.0 && dot(ge,ge)>0.3) {
 ${w ? 'var ek: f32=uniforms.gaKin.x' : 'float ek=gaKin.x'};
 #if defined(INSTANCESCOLOR) && defined(INSTANCES)
@@ -268,7 +273,7 @@ ek=${w ? 'fragmentInputs.' : ''}vColor.a;
 #endif
 ${f('eh')}=fract((ek-0.9)*${LOOK[2]});${w ? 'var hue: vec3f' : 'vec3 hue'}=${v}(0.12,0.050,0.018);
 if (fract(${w ? 'uniforms.' : ''}gaKin.w)>0.46) {hue=${pick(`${v}(0.13,0.055,0.02)`, pick(`${v}(0.15,0.088,0.034)`, pick(`${v}(0.125,0.185,0.255)`, pick(`${v}(0.12,0.145,0.088)`, `${v}(0.19,0.22,0.235)`, 'eh<0.88'), 'eh<0.76'), 'eh<0.50'), 'eh<0.32')};}
-${f('ea')}=${w ? 'atan2' : 'atan'}(ed.y,ed.x);${f('fib')}=sin(ea*23.0+sin(ea*7.0)*2.2)*0.5+sin(ea*41.0+er*30.0)*0.3;
+${f('ea')}=${w ? 'atan2' : 'atan'}(eo.y,eo.x);${f('fib')}=sin(ea*23.0+sin(ea*7.0)*2.2)*0.5+sin(ea*41.0+er*30.0)*0.3;
 ${f('inner')}=smoothstep(0.15,0.21,er)*(1.0-smoothstep(0.21,0.30,er));
 ${v3('ir')}=hue*(0.95+fib*0.38)*(1.0-0.78*smoothstep(0.32,0.41,er))+hue.r*${v}(0.40,0.20,0.05)*inner;
 ${v3('sc')}=mix(${v}(0.47,0.425,0.385),${v}(0.34,0.19,0.16),smoothstep(0.62,0.98,er));
@@ -293,7 +298,7 @@ if (${w ? 'fragmentInputs.' : ''}vGaEye.z<-30.0 && albedoTexture.a<0.97 && ${w ?
 // The slope of vPositionW from pixel to pixel is mostly rounding this far from the origin and speckles the face, so the pixel's
 // footprint is built from the camera's axes and the unposed head (as in relief.js).
 /** How each head is combed; as in tools/build-world-hair.py. */
-const COMB = { captain: 1, sailor: 1, merchant: 1, gentleman: 1, soldier: 1, maid: 1, goodwife: 1, lady: 1, daughter: 1, girl: 1, pirate: 2, buccaneer: 2, kalinago: 2, islander: 2, governor: 2, topman: 3, docker: 3, smith: 3, publican: 3, carpenter: 3, fisher: 3, beggar: 3, boy: 3, friar: 3, market: 4 };
+const COMB = { captain: 1, sailor: 1, merchant: 1, gentleman: 1, soldier: 1, maid: 1, goodwife: 1, lady: 1, daughter: 1, girl: 1, pirate: 2, buccaneer: 2, kalinago: 2, islander: 2, governor: 1, topman: 3, docker: 3, smith: 3, publican: 3, carpenter: 3, fisher: 3, beggar: 3, boy: 3, friar: 3, market: 4 };
 /** Strands: noise across the comb of the hair at three widths, each fading out before it is finer than a pixel (`d`: cells to a pixel). */
 const STRANDS = (w) => { const fn = (n, a, body) => (w ? `fn ${n}(${a.map((k) => `${k}: f32`).join(',')})->f32{${body}}` : `float ${n}(${a.map((k) => `float ${k}`).join(',')}){${body}}`), f = (n) => (w ? `let ${n}: f32` : `float ${n}`); return `
 ${fn('gaTuft', ['s'], `${f('i')}=floor(s);${f('t')}=s-i;return mix(fract(sin(i*127.1)*4375.85),fract(sin((i+1.0)*127.1)*4375.85),t*t*(3.0-2.0*t))-0.5;`)}
@@ -320,7 +325,7 @@ normalW=normalize(abs(hdet)*normalW-sign(hdet)*(gx*h1+gy*h2)*0.0009*mane+normalW
 if (kind>0.9) {surfaceAlbedo.r=min(surfaceAlbedo.r,surfaceAlbedo.g*3.6+0.01);}
 ${f('on')}=smoothstep(0.87,0.96,kind)*(1.0-smoothstep(1.5,1.72,abs(turn)))*smoothstep(0.0,0.05,uv.y)*(1.0-smoothstep(0.93,1.0,uv.y))*step(0.0,rp.z-${chart}.x+0.08)*step(${I}vGaEye.z,-10.0);
 if (on>0.01) {${v('here')}=${look('uv')}.xyz;${f('hx')}=${look('uv+ux')}.y-here.y;${f('hy')}=${look('uv+uy')}.y-here.y;
-surfaceAlbedo*=mix(1.0,here.x*2.0,on);surfaceAlbedo=mix(surfaceAlbedo,${w ? 'uniforms.gaLip' : 'gaLip'}.rgb*here.x*2.0,on*0.8*smoothstep(0.35,0.95,here.z));
+surfaceAlbedo*=mix(1.0,here.x*2.0,on);
 ${v('to')}=normalize(${cam}vEyePosition.xyz-${I}vPositionW);${f('nv')}=dot(normalW,to);${f('square')}=${w ? 'select(1.0,-1.0,nv<0.0)' : '(nv<0.0?-1.0:1.0)'}*max(abs(nv),0.2);
 ${v('cr')}=${V3}(${cam}view[0][0],${cam}view[1][0],${cam}view[2][0]);${v('cu')}=${V3}(${cam}view[0][1],${cam}view[1][1],${cam}view[2][1]);
 ${v('ax')}=cr-to*(dot(normalW,cr)/square);${v('ay')}=cu-to*(dot(normalW,cu)/square);
@@ -383,7 +388,7 @@ finalDiffuse+=(sk*0.05+cloth*0.035)*pow(1.0-nv,3.0)*surfaceAlbedo*sun*(0.4+0.6*l
 #if defined(LIGHT1) && defined(DIRLIGHT1)
 {${w ? 'let talk: vec4f=uniforms.gaTalk;let at: vec3f=fragmentInputs.vPositionW;' : 'vec4 talk=gaTalk;vec3 at=vPositionW;'}if (talk.w>0.001) {
 ${f('got')}=dot(finalDiffuse+finalAmbient,${V3}(0.333))/(dot(surfaceAlbedo,${V3}(0.333))+0.004);
-${f('want')}=max(dot(light1.vLightDiffuse.rgb,${V3}(0.333))*0.17,0.34)*(0.62+0.38*dot(normalW,normalize(viewDirectionW+${V3}(0.0,0.7,0.0))));
+${f('want')}=max(dot(light1.vLightDiffuse.rgb,${V3}(0.333))*0.17,0.48)*(0.62+0.38*dot(normalW,normalize(viewDirectionW+${V3}(0.0,0.7,0.0))));
 ${f('gain')}=1.0+talk.w*(1.0-smoothstep(0.22,0.6,distance(at,talk.xyz)))*0.8*max(0.0,want-got)/max(got,0.01);finalDiffuse*=gain;finalAmbient*=gain;}}
 #endif
 {${v3('h')}=normalize(viewDirectionW*2.1+${V3}(0.22,0.9,0.12));finalDiffuse+=${V3}(0.9,0.95,1.0)*wet*pow(max(dot(normalW,h),0.0),300.0)*(dot(finalDiffuse+finalAmbient,${V3}(0.6))+0.05)*5.0;}}
