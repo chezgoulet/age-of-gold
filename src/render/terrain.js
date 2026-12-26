@@ -276,7 +276,9 @@ class TerrainPlugin extends MaterialPluginBase {
         float sand = 1.0 - smoothstep(20.0, 34.0, shore + (n1 - 0.5) * 16.0 + (n3 - 0.5) * 5.0);
         sand = max(sand, 1.0 - smoothstep(0.7, 1.7, y));
         float cob = mk.r, dirt = mk.g * (1.0 - mk.r);
-        float dirtN = smoothstep(0.25, 0.75, dirt + (n3 - 0.5) * 0.5 + (n2 - 0.5) * 0.35);
+        // Grass gives way to trodden earth in tufts, not in a wash of colour: close by, the edge is cut blade by blade.
+        float nigh = 1.0 - smoothstep(16.0, 60.0, dist), tuft = nigh > 0.01 ? tNoise(wp * 3.7 + 11.0) * 0.55 + tNoise(wp * 14.0) * 0.45 : 0.5, cut = 0.25 - 0.15 * nigh;
+        float dirtN = smoothstep(0.5 - cut, 0.5 + cut, dirt + (n3 - 0.5) * 0.5 + (n2 - 0.5) * 0.35 + (tuft - 0.5) * 0.7 * nigh);
         float soft = (1.0 - rock) * (1.0 - cob) * (1.0 - dirtN);
         float shoal = sand * smoothstep(0.55, 0.8, n1) * smoothstep(0.2, -1.2, y);
         vec3 alb = vec3(0.0), nr = vec3(0.0); float tot = 0.0;
@@ -304,6 +306,20 @@ class TerrainPlugin extends MaterialPluginBase {
           vec3 bare = alb * mix(vec3(0.92, 0.86, 0.78), vec3(0.42, 0.44, 0.42), clamp(stain, 0.0, 1.0));
           alb = mix(alb, mix(bare, alb * vec3(0.80, 1.12, 0.58), green), rock * (1.0 - cob)); }
         alb = mix(alb, alb * vec3(1.16, 1.02, 0.62), (1.0 - sand) * (1.0 - rock) * soft * smoothstep(0.52, 0.85, n1) * 0.7);
+        // Trodden earth: pale and polished where most feet go, dark and crumbled where they do not, with stones and old leaves in it.
+        if (dirtN > 0.02) {
+          float bare = dirtN * (1.0 - rock) * (1.0 - cob), worn = tNoise(wp * 0.16 + 40.0) * 0.55 + tNoise(vec2(dot(wp, vec2(0.8, 0.6)) * 0.12, dot(wp, vec2(-0.6, 0.8)) * 0.55) + 8.0) * 0.45;
+          alb *= mix(vec3(1.0), mix(vec3(0.66, 0.62, 0.58), vec3(1.14, 1.12, 1.08), smoothstep(0.30, 0.68, worn)), bare);
+          if (nigh > 0.01) {
+            vec2 g = wp * 2.6, gi = floor(g), gf = fract(g) - 0.5; float h1 = tHash(gi + 3.0), h2 = tHash(gi + 71.0), h3 = tHash(gi + 139.0);
+            vec2 o = gf - (vec2(h2, h3) - 0.5) * 0.6; float an = h1 * 40.0; o = vec2(cos(an) * o.x - sin(an) * o.y, sin(an) * o.x + cos(an) * o.y);
+            float loose = bare * nigh * (1.0 - smoothstep(0.45, 0.75, worn) * 0.75);
+            float stone = step(0.80, h1) * smoothstep(0.02, -0.015, length(o * vec2(1.0, 1.35)) - 0.05 - 0.07 * h2) * loose;
+            float leaf = step(h1, 0.13) * smoothstep(0.012, -0.012, length(o * vec2(1.0, 2.6 + h3)) - 0.10 - 0.04 * h2) * loose;
+            alb = mix(alb, mix(vec3(0.17, 0.15, 0.13), vec3(0.36, 0.33, 0.29), h3) * (0.75 + 2.6 * clamp(o.y + 0.08, 0.0, 0.16)), stone * 0.85);
+            alb = mix(alb, mix(vec3(0.16, 0.085, 0.030), vec3(0.30, 0.20, 0.070), h3) * (0.8 + 3.0 * smoothstep(0.015, 0.0, abs(o.y)) * 0.15), leaf * 0.9);
+          }
+        }
         // Turf is not a lawn: olive overall, straw where it dries, deep where it holds water.
         float turf = (1.0 - sand) * (1.0 - rock) * soft * (1.0 - forest * 0.6), dry = tNoise(wp * 0.075 + 21.0);
         alb = mix(alb, alb * mix(vec3(0.74, 0.80, 0.74), vec3(1.34, 1.06, 0.66), smoothstep(0.25, 0.8, dry)) * vec3(1.0, 0.92, 0.84), turf);
