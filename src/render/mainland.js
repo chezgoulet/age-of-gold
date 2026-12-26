@@ -68,7 +68,8 @@ export class Mainland {
   constructor(scene, quality = 'high') { this.scene = scene; this.tiles = new Map(); this.job = null; this.sight = { low: 1900, medium: 2600, high: SIGHT }[quality] ?? SIGHT; this.near = quality === 'low' ? 0 : NEAR; this.far = quality === 'low' ? 3600 : FAR; this.blocks = new Map(); this.due = 0; }
   /** Raise what is near, a few milliseconds at a time; hurry when the sea is behind a title card. */
   update(x, z, { budget = 2, hurry = false, sight = this.sight } = {}) { // `sight`: how far off the country is raised tree by tree
-    if (!terrainReady()) return; const want = [], keep = new Set(), R = Math.ceil(sight / TILE), i0 = Math.floor(x / TILE), j0 = Math.floor(z / TILE);
+    if (!terrainReady()) return; const at = this.settled; if (at && at.sight === sight && Math.hypot(at.x - x, at.z - z) < 20) return; // all of it stands, and nobody has moved
+    const want = [], keep = new Set(), R = Math.ceil(sight / TILE), i0 = Math.floor(x / TILE), j0 = Math.floor(z / TILE);
     for (let j = j0 - R; j <= j0 + R; j++) for (let i = i0 - R; i <= i0 + R; i++) {
       if (i < -1 || j < -1 || i * TILE > WORLD.xMax || j * TILE > WORLD.zMax) continue; const d = Math.hypot((i + 0.5) * TILE - x, (j + 0.5) * TILE - z); if (d > sight + TILE) continue;
       const key = `${i}:${j}`, had = this.tiles.get(key); if (had) keep.add(key); if (d > sight || (!had && !worthRaising(i, j))) continue;
@@ -94,6 +95,7 @@ export class Mainland {
       if (!this.job) break; const s = hurry ? { done: true, value: finish(this.job.steps) } : advance(this.job.steps, budget); if (!s.done) break;
       const t = s.value; t.fine = this.job.fine; t.root.computeWorldMatrix(true); for (const m of t.root.getChildMeshes()) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); } const into = this.job.block ? this.blocks : this.tiles; into.get(this.job.key)?.dispose(); into.set(this.job.key, t); this.job = null;
     } while (performance.now() < until);
+    this.settled = this.job || want.length ? null : { x, z, sight };
   }
   show(on) { for (const t of [...this.tiles.values(), ...this.blocks.values()]) t.root.setEnabled(on); this.job?.root.setEnabled(on); }
   dispose() { this.job?.root.dispose(); this.job = null; for (const t of [...this.tiles.values(), ...this.blocks.values()]) t.dispose(); this.tiles.clear(); this.blocks.clear(); }
