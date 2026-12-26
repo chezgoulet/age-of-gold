@@ -15,7 +15,7 @@ export async function hands({ p, wait }) {
   /** Mouse travel, as the browser reports it with the pointer locked or a button down. */
   const turn = (rad) => run((dx) => { const c = g.input.canvas; if (!g.input.pointerLocked && !g.input.mouse.buttons.size) c.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true })); c.dispatchEvent(new MouseEvent('mousemove', { movementX: dx, bubbles: true })); }, rad / 0.0022);
   const news = async () => { for (const t of await run(() => window.toasts.splice(0))) log('  toast:', t); };
-  const look = () => run(() => ({ mode: g.mode, panel: g.ui.currentPanel || null, dlg: !g.ui.dialogueEl.classList.contains('hidden'), crossing: !!g.crossing, prompt: document.querySelector('#hud-prompt,#prompt')?.innerText || '', card: document.querySelector('.qm-head span')?.innerText || '' }));
+  const look = () => run(() => ({ mode: g.mode, panel: g.ui.currentPanel || null, dlg: !g.ui.dialogueEl.classList.contains('hidden'), crossing: !!g.crossing, prompt: document.querySelector('#hud-prompt.show,#prompt.show')?.innerText || '', card: document.querySelector('.qm-head span')?.innerText || '' }));
   const until = async (f, ms = 20000, a) => { const end = Date.now() + ms; while (Date.now() < end) { if (await run(f, a)) return true; await wait(200); } return false; };
   const settle = async () => { await wait(300); await until(() => !g.crossing, 40000); await wait(500); };
   /** Press a button as a player would: it must be on the screen and not covered. */
@@ -40,7 +40,7 @@ export async function hands({ p, wait }) {
   /** Walk to a door, open it, and say what is in the room. */
   const enter = async (id, panel) => { const s = await place(id); if (!s.there) { log('did not reach', id, JSON.stringify(s)); if (s.dlg) await talk(); } await wait(300); log('prompt at', id, (await look()).prompt); await press('KeyE', 1500); await settle(); await news(); await talk(); const l = await look(); if (panel && l.panel !== panel) log('EXPECTED', panel, 'GOT', JSON.stringify(l)); return l; };
   /** Steer to a place at sea with the helm alone. */
-  const steer = async (x, z, near = 60, limit = 120000) => { const end = Date.now() + limit; while (Date.now() < end) { const s = await run(([x, z]) => { const b = g.body; let e = Math.atan2(x - b.x, z - b.z) - b.heading; return { mode: g.mode, d: Math.hypot(x - b.x, z - b.z), e: Math.atan2(Math.sin(e), Math.cos(e)), v: b.speed, prompt: document.querySelector('#hud-prompt,#prompt')?.innerText || '' }; }, [x, z]); if (s.mode !== 'sail' || s.d < near) { await keys([]); return s; } await keys(Math.abs(s.e) < 0.08 ? [] : [s.e > 0 ? 'KeyD' : 'KeyA']); await wait(150); } await keys([]); return { slow: true }; };
+  const steer = async (x, z, near = 60, limit = 120000) => { const end = Date.now() + limit; while (Date.now() < end) { const s = await run(([x, z]) => { const b = g.body; let e = Math.atan2(x - b.x, z - b.z) - b.heading; return { mode: g.mode, d: Math.hypot(x - b.x, z - b.z), e: Math.atan2(Math.sin(e), Math.cos(e)), v: b.speed, prompt: document.querySelector('#hud-prompt.show,#prompt.show')?.innerText || '' }; }, [x, z]); if (s.mode !== 'sail' || s.d < near) { await keys([]); return s; } await keys(Math.abs(s.e) < 0.08 ? [] : [s.e > 0 ? 'KeyD' : 'KeyA']); await wait(150); } await keys([]); return { slow: true }; };
   const place = (id) => walkTo((i) => g.portVisual.layout.points[i], { arg: id, stop: 2.5 });
   return { run, keys, press, turn, news, look, until, settle, click, buttons, words, begin, walkTo, place, enter, talk, steer, log, T };
 }

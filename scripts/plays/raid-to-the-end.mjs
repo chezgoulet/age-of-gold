@@ -8,7 +8,7 @@ export default async (kit) => {
   while (Date.now() < end) {
     const s = await run((style) => {
       const st = g.stealth; if (g.mode !== 'stealth' || !st) return { mode: g.mode }; const B = window.__bot ||= { stage: 'turnkey', wait: 0, path: [], at: 0 }, me = { x: g.charPos.x, z: g.charPos.z }, nav = st.nav, tk = st.guards.find((k) => k.turnkey), now = performance.now(), dt = Math.min(0.5, (now - (B.t || now)) / 1000); B.t = now;
-      if (B.stage === 'turnkey' && (st.keys || !tk || style === 'force')) B.stage = 'prison'; if (B.stage === 'prison' && st.prisonerFreed) B.stage = 'exit'; const calm = !st.alarm, prompt = document.querySelector('#hud-prompt,#prompt')?.innerText || '';
+      if (B.stage === 'turnkey' && (st.keys || !tk || style === 'force')) B.stage = 'prison'; if (B.stage === 'prison' && st.prisonerFreed) B.stage = 'exit'; const calm = !st.alarm, prompt = document.querySelector('#hud-prompt.show,#prompt.show')?.innerText || '';
       const to = st.alarm && !st.prisonerFreed ? st.exit : B.stage === 'turnkey' ? { x: tk.x - Math.sin(tk.heading) * 1.4, z: tk.z - Math.cos(tk.heading) * 1.4 } : st[B.stage];
       if (now - B.at > 400) { B.at = now; B.path = (calm ? plan(nav, st, me, to) : nav.path(me, to)) || [to]; } while (B.path.length > 1 && Math.hypot(B.path[0].x - me.x, B.path[0].z - me.z) < 0.8) B.path.shift();
       const nx = B.path[0] || to, L = Math.hypot(nx.x - me.x, nx.z - me.z) || 1, hd = [(nx.x - me.x) / L, (nx.z - me.z) / L], eyes = (x, z) => st.guards.some((k) => !k.knockedOut && st.perceive(k, { x, z, crouch: true, moving: 1 }) > 0), near = Math.min(...st.guards.filter((k) => !k.knockedOut).map((k) => Math.hypot(k.x - me.x, k.z - me.z)));

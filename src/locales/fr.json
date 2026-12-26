@@ -5290,5 +5290,8 @@
 "Every stitch of sail": "Toute la toile",
 "Open water and nobody about. With all sail set, press <kbd>R</kbd> once more and she will run at twice the pace until there is land or trouble ahead. <kbd>F</kbd> takes it in.": "Mer libre et personne en vue. Toutes voiles établies, appuyez encore une fois sur <kbd>R</kbd> et il filera deux fois plus vite, jusqu’à ce qu’il y ait une terre ou un danger devant. <kbd>F</kbd> réduit la toile.",
 "Open water and nobody about. With all sail set, press": "Mer libre et personne en vue. Toutes voiles établies, appuyez sur",
-"once more and she will run at twice the pace until there is land or trouble ahead.": "encore une fois et il filera deux fois plus vite, jusqu’à ce qu’il y ait une terre ou un danger devant."
+"once more and she will run at twice the pace until there is land or trouble ahead.": "encore une fois et il filera deux fois plus vite, jusqu’à ce qu’il y ait une terre ou un danger devant.",
+"{0} is lying off {1}, and has no quarrel with you today. To start one, close with {2} and press": "{0} est au mouillage devant {1}, et n'a pas de querelle avec vous aujourd'hui. Pour en ouvrir une, approchez {2} et appuyez sur",
+"{0} is lying off {1}.": "{0} est au mouillage devant {1}.",
+"{0} has found you. {1}": "{0} vous a trouvé. {1}"
 }

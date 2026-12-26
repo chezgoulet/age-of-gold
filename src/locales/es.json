@@ -5290,5 +5290,8 @@
 "Every stitch of sail": "Todo el trapo",
 "Open water and nobody about. With all sail set, press <kbd>R</kbd> once more and she will run at twice the pace until there is land or trouble ahead. <kbd>F</kbd> takes it in.": "Mar abierto y nadie a la vista. Con todas las velas largas, pulsad <kbd>R</kbd> una vez más y correrá al doble hasta que haya tierra o peligro por la proa. <kbd>F</kbd> recoge.",
 "Open water and nobody about. With all sail set, press": "Mar abierto y nadie a la vista. Con todas las velas largas, pulsad",
-"once more and she will run at twice the pace until there is land or trouble ahead.": "una vez más y correrá al doble hasta que haya tierra o peligro por la proa."
+"once more and she will run at twice the pace until there is land or trouble ahead.": "una vez más y correrá al doble hasta que haya tierra o peligro por la proa.",
+"{0} is lying off {1}, and has no quarrel with you today. To start one, close with {2} and press": "{0} está fondeado frente a {1}, y hoy no tiene pleito con usted. Para empezar uno, acérquese a {2} y pulse",
+"{0} is lying off {1}.": "{0} está fondeado frente a {1}.",
+"{0} has found you. {1}": "{0} le ha encontrado. {1}"
 }
