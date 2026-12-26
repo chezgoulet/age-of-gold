@@ -18,7 +18,7 @@ function check(name, cond, detail = '') {
 }
 const browser = await chromium.launch({
   executablePath: CHROME, headless: true,
-  args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage', '--enable-webgl', '--ignore-gpu-blocklist'],
+  args: ['--no-sandbox', ...(process.env.REAL_GPU ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--disable-dev-shm-usage', '--enable-webgl', '--ignore-gpu-blocklist'],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on('pageerror', (e) => { errors.push(e.message); console.log('[pageerror]', e.message); });

@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Phrasebook } from '../src/core/phrasebook.js';
+import { tradeLabel } from '../src/sim/gossip.js';
 import { World } from '../src/sim/world.js';
 import { runPlaystyle, allPlaystyles } from '../src/sim/playstyles.js';
 
@@ -14,5 +15,6 @@ describe('what a career says', () => {
     expect(said.size).toBeGreaterThan(300);
   }, 240000);
   it.each(['es', 'fr'])('is all said in %s', (l) => { const b = new Phrasebook(JSON.parse(readFileSync(`src/locales/${l}.json`, 'utf8')), l); for (const t of said) b.say(t); expect([...b.missed]).toEqual([]); });
+  it.each(['es', 'fr'])('knows every trade in the street in %s', (l) => { const t = JSON.parse(readFileSync(`src/locales/${l}.json`, 'utf8')); for (const role of ['dockworker', 'vendor', 'tavern', 'patrician', 'courtier', 'scoundrel', 'native', 'refugee', 'pickpocket', 'guard', 'smuggler', 'drunk', 'fisher', 'keeper', 'salter', 'miller', 'lookout', 'clerk', 'fishwife', 'angler', 'carter', 'rower', 'sailor', 'child', 'beggar', 'soldier', 'elder', 'porter']) expect(t[tradeLabel(role)], role).toBeTruthy(); });
   it('names the towns and countries whole', () => { const b = new Phrasebook(JSON.parse(readFileSync('src/locales/es.json', 'utf8')), 'es'); expect(b.say('The governor of Port Royale mounts new guns on the wall.')).toBe('El gobernador de Port Royale monta cañones nuevos en la muralla.'); expect(b.say('Coro lies to the west. Take her there. The mark keeps to deep water.')).toContain('al oeste'); });
 });
