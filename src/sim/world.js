@@ -1,6 +1,7 @@
 // The living world: clock, weather, ports, politics, fleets, quests and the
 // player. This module owns state only; systems live in sibling modules and the
 // renderer never mutates simulation state directly.
+import { rewindGraces } from './seafight.js';
 import { serve } from './honours.js';
 import { seasonWind, turnWind, veerFor } from './trades.js';
 import { fleetTick, troubleTick } from './company.js';
@@ -379,6 +380,7 @@ export class World {
       _wageClock: this._wageClock || 0,
       _lastAgingDay: this._lastAgingDay,
       _lastPoliticsDay: this._lastPoliticsDay,
+      _simClock: this._simClock || 0,
     });
   }
 
@@ -402,6 +404,7 @@ export class World {
       _lastPoliticsDay: 0,
       _simClock: 0,
     });
+    rewindGraces(w.entities, data._simClock);
     w.ai = new AIDirector(w);
     w.quests.maps = w.quests.maps || [];
     // Normalise arms/equipment on older saves (keeping legacy data usable).

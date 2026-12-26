@@ -8,7 +8,7 @@ import { portPosition } from './geography.js';
 import { adjustMorale } from './crew.js';
 import { debtTick } from './economy.js';
 import { forestall } from './history.js';
-import { unsettled, sendSettlers, factorAt } from './settlements.js';
+import { unsettled, sendSettlers, factorAt, settlementAt } from './settlements.js';
 import { favour, serve } from './honours.js';
 import { grieve } from './affairs.js';
 
@@ -129,4 +129,14 @@ export function shiftFlag(world) {
 export function shipwreck(world, port) {
   const s = world.ship; s.hull = s.hullMax * 0.3; s.crew = Math.max(3, Math.floor(s.crew * 0.5)); s.flooding = 0; s.burning = 0; s.sails = Math.max(0.4, s.sails ?? 1);
   world.player.gold = Math.floor(world.player.gold * 0.7); world.awardFame(-2, 'Lost a battle with the sea or the enemy', 'loss'); world.log(`Beaten and towed into ${port?.name || 'harbour'}.`, 'navy');
+}
+/** Where a beaten ship is towed: the nearest place with a shipwright and a tavern, and a friendly one before an enemy's unless it is much further. */
+export function towPort(world, x, z) {
+  let best = null, least = Infinity;
+  for (const p of Object.values(world.ports)) {
+    const can = settlementAt(world, p.id)?.services; if (!can?.shipwright || !can.tavern) continue;
+    const at = portPosition(p), d = Math.hypot(at.x - x, at.z - z) * (world.isHostile(p.owner, world.player.nation) ? 2.5 : 1);
+    if (d < least) { least = d; best = p; }
+  }
+  return best;
 }

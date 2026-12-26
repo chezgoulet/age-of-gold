@@ -110,3 +110,7 @@ const SATED = 300;
 /** She has thrown the captain off her deck and has his purse: she makes off with it, and does not come back for his boots. */
 export function makeOff(e, now) { e.sated = now + SATED; if (e.ai) { e.ai.mode = 'flee'; e.ai.timer = 60; } }
 export const sated = (e, now) => e.sated > now;
+/** The clock starts again at nought with each load: what was left of a grace is kept, and one from before clocks were saved is dropped. */
+export function rewindGraces(entities, then) {
+  for (const e of entities) for (const k of ['sated', 'shookOff', 'repelled']) if (e[k] != null) { const left = e[k] - then; if (left > 0) e[k] = left; else delete e[k]; }
+}

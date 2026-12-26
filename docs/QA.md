@@ -3,7 +3,7 @@
 ## Commands
 
 ```bash
-npm test                 # Vitest: 954 tests, simulation/content/saves/replay/playstyles
+npm test                 # Vitest: 956 tests, simulation/content/saves/replay/playstyles
 npm run build            # production bundle (Vite/Rolldown)
 npm run dev              # dev server
 GAME_URL=http://localhost:5173/ node scripts/smoke.mjs

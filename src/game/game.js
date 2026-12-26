@@ -64,7 +64,7 @@ import { shipTaken, requestLetter, pardon } from '../sim/standing.js';
 import { layUp } from '../sim/layup.js';
 import { Underwater } from '../render/underwater.js';
 import { buildRoom, roomFor } from '../render/rooms.js';
-import { captureNemesis, decideFate, captives, petition, intercepted, shiftFlag, shipwreck } from '../sim/fates.js';
+import { captureNemesis, decideFate, captives, petition, intercepted, shiftFlag, shipwreck, towPort } from '../sim/fates.js';
 import { Input, DEFAULT_BINDINGS } from '../core/input.js';
 import { AudioEngine } from '../core/audio.js';
 import { Settings } from '../core/settings.js';
@@ -1404,7 +1404,7 @@ export class Game {
     face(this, 'wreck', () => this.towedIn(reason));
   }
   towedIn(reason) {
-    const w = this.world, nearest = w.nearestPort(this.body.x, this.body.z, 1e9), port = nearest?.port;
+    const w = this.world, port = towPort(w, this.body.x, this.body.z);
     shipwreck(w, port);
     // Whoever did it has gone home to tell people, and is not waiting outside the harbour.
     if (port) { const at = portPosition(port); for (const e of w.entities) if (e.alive && !e.special && e.kind !== 'nemesis' && this.isEnemyEntity(e) && (Math.hypot(e.x - at.x, e.z - at.z) < 1600 || Math.hypot(e.x - this.body.x, e.z - this.body.z) < 1600)) { e.alive = false; this.aiVisuals.get(e.id)?.dispose?.(); this.aiVisuals.delete(e.id); } w.entities = w.entities.filter((e) => e.alive); this.combatTarget = null; }
