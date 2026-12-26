@@ -1,6 +1,7 @@
 // Player settings: difficulty, accessibility, audio, locale and remappable
 // controls. Persisted locally; deliberately separate from save games.
 import { DEFAULT_BINDINGS } from './input.js';
+import { browserStore } from './save.js';
 
 const KEY = 'golden-age:settings:v1';
 
@@ -24,7 +25,7 @@ export const DEFAULT_SETTINGS = {
 };
 
 export class Settings {
-  constructor(storage = globalThis.localStorage) {
+  constructor(storage = browserStore('localStorage')) {
     this.storage = storage;
     this.data = structuredClone(DEFAULT_SETTINGS);
     this.load();

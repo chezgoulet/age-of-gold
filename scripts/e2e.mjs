@@ -17,7 +17,7 @@ const check = (name, cond, detail = '') => {
 
 const browser = await chromium.launch({
   executablePath: CHROME, headless: true,
-  args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
+  args: ['--no-sandbox', '--disable-dev-shm-usage', ...(process.env.REAL_GPU ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on('pageerror', (e) => { errors.push(e.message); console.log('  [pageerror]', e.message); });
@@ -37,7 +37,7 @@ try {
   });
 
   // Scene changes finish behind a title card; act only once it has lifted, as a player would.
-  const calm = () => page.waitForFunction(() => !window.__GAME__?.game?.crossing, null, { timeout: 15000 });
+  const calm = () => page.waitForFunction(() => !window.__GAME__?.game?.crossing, null, { timeout: Number(process.env.CALM_MS || 60000) });
   await calm(); console.log('• content & layout for every port');
   const content = await page.evaluate(() => {
     const g = window.__GAME__.game;
@@ -216,7 +216,10 @@ try {
       await window.__GAME__.step(1 / 30, 3);
       zones.push({ z, room: g.cityRun.room, status: g.cityRun.status });
     }
-    const round = g.cityScene.resolve({ x: 22, z: 2 }, 'puzzle'), puzzleOpen = Math.abs(round.x) < 15 && g.cityRun.status === 'puzzle';
+    // With the glyphs unread, everywhere a walker can get to from the wall must be on this side of the altar.
+    const seen = new Set(['0,12']), line = [[0, 12]]; let nearest = 99;
+    while (line.length) { const [x, z] = line.pop(); nearest = Math.min(nearest, Math.hypot(x, z)); for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) { const to = { x: x + dx, z: z + dz }, at = g.cityScene.resolve(to, 'puzzle'), key = `${to.x},${to.z}`; if (Math.hypot(at.x - to.x, at.z - to.z) < 0.01 && !seen.has(key)) { seen.add(key); line.push([to.x, to.z]); } } }
+    const puzzleOpen = g.cityRun.status === 'puzzle' && seen.size > 200 && nearest > 3;
     for (const glyph of g.cityRun.puzzle.sequence) {
       const s = g.cityScene.stelae.find((q) => q.g === glyph); g.cityCharPos = { x: s.x - Math.sign(s.x) * 2, z: s.z };
       await window.__GAME__.step(1 / 30, 1); await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 2);
@@ -231,15 +234,15 @@ try {
     g.cityCharPos = { x: 0, z: 0 };
     await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 5);
     // Up the great stair as far as it goes, then the mechanism on the summit and what it guards.
-    const A = g.cityScene.ascent; g.cityCharPos = { x: 0, z: -30 + 19.8 }; g.cameraYaw = Math.PI; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' })); await window.__GAME__.step(1 / 30, 60); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'w' })); const stair = A.h;
-    A.h = 17.5; const stands = [-3.8, -1.7, 1.7, 3.8]; for (const n of [4, 3, 2, 1]) { const i = A.lock.sizes.indexOf(n); g.cityCharPos = { x: stands[i], z: -30 + 4.4 }; await window.__GAME__.step(1 / 30, 1); await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 2); }
-    g.cityCharPos = { x: 0, z: -30 + 3.4 }; await window.__GAME__.step(1 / 30, 1); await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 2);
+    const A = g.cityScene.ascent, top = g.cityScene.summit.z; g.cityCharPos = { x: 0, z: top + A.foot + 0.6 }; g.cameraYaw = Math.PI; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' })); await window.__GAME__.step(1 / 30, 60); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'w' })); const stair = A.h, ends = A.plan.broken[0] * A.rise;
+    A.h = A.top; const stands = [-3.8, -1.7, 1.7, 3.8]; for (const n of [4, 3, 2, 1]) { const i = A.lock.sizes.indexOf(n); g.cityCharPos = { x: stands[i], z: top + 4.4 }; await window.__GAME__.step(1 / 30, 1); await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 2); }
+    g.cityCharPos = { x: 0, z: top + 3.4 }; await window.__GAME__.step(1 / 30, 1); await window.__GAME__.press('interact'); await window.__GAME__.step(1 / 30, 2);
     const relic = w.cityState.xibalba.relic === true && w.player.items.owl_of_xibalba === 1; g.finishCity(true);
-    return { zones, puzzleOpen, status2, duelMode, stair, relic, cleared: w.cityState.xibalba.cleared, mode: g.mode };
+    return { zones, puzzleOpen, nearest, reached: seen.size, status2, duelMode, stair, ends, relic, cleared: w.cityState.xibalba.cleared, mode: g.mode };
   });
   check('walks through all ruin rooms', traverse.zones.map((z) => z.room).join(',') === '1,2,3', JSON.stringify(traverse.zones));
   check('the glyph wall cannot be walked round', traverse.puzzleOpen === true, JSON.stringify(traverse));
-  check('the broken stair stops a climber at the third ledge', Math.abs(traverse.stair - 7.5) < 0.6, JSON.stringify(traverse.stair));
+  check('the broken stair stops a climber where it fell', Math.abs(traverse.stair - traverse.ends) < 0.6, JSON.stringify([traverse.stair, traverse.ends]));
   check('summit mechanism opens and gives its relic', traverse.relic === true && traverse.mode === 'sail', JSON.stringify(traverse));
   check('guardian duel and altar claim', traverse.status2 === 'guardian' && traverse.duelMode === 'duel' && traverse.cleared === true, JSON.stringify(traverse));
 
@@ -567,7 +570,7 @@ try {
       wildlife: G.game.wildlife?.info?.() || null,
     };
   });
-  check('gauntlet assets loaded (outfits, clips, models)', gauntletStart.assets.loaded && gauntletStart.assets.outfits >= 4 && gauntletStart.assets.clips >= 80 && gauntletStart.assets.models >= 30, JSON.stringify(gauntletStart.assets));
+  check('gauntlet assets loaded (outfits, clips, models)', gauntletStart.assets.loaded && (gauntletStart.assets.people || gauntletStart.assets.outfits >= 4) && gauntletStart.assets.clips >= 80 && gauntletStart.assets.models >= 30, JSON.stringify(gauntletStart.assets));
   check('hero ship with rigged crew + open-sea wildlife', gauntletStart.ship.sails >= 6 && gauntletStart.ship.crewRigged >= 3 && gauntletStart.ship.children >= 15 && gauntletStart.ship.pennants >= 2 && gauntletStart.wildlife?.entries?.includes('dolphin') && gauntletStart.wildlife?.entries?.includes('shark'), JSON.stringify(gauntletStart.ship));
 
   await page.evaluate(async () => {

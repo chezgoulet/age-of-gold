@@ -5,8 +5,31 @@ import { createEnvironment } from './materials.js';
 import { sortCasters } from './shade.js';
 import {
   Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight,
-  ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves,
+  ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves, SubMesh,
 } from '@babylonjs/core';
+// WebGPU needs these two to translate shaders. The engine would fetch them from its maker's server; carried with the game, it plays without the internet.
+import glslangJs from '@babylonjs/core/assets/glslang/glslang.js?url';
+import glslangWasm from '@babylonjs/core/assets/glslang/glslang.wasm?url';
+import twgslJs from '@babylonjs/core/assets/twgsl/twgsl.js?url';
+import twgslWasm from '@babylonjs/core/assets/twgsl/twgsl.wasm?url';
+
+// Every town's light probe takes six render passes, whose numbers are never used again. When one is let go the engine writes an empty
+// place at its number in every mesh there is, and those lists only grow: tens of megabytes in an evening ashore. A mesh that never drew the pass has nothing to forget.
+const forget = SubMesh.prototype._removeDrawWrapper;
+SubMesh.prototype._removeDrawWrapper = function (id, ...rest) { if (id < this._drawWrappers.length || id < this._currentMaterials.length) forget.call(this, id, ...rest); };
+
+/** WebGPU remembers how it bound every mesh it ever drew, long after the mesh is gone. Past this many it starts afresh; what is being drawn keeps its own. */
+export function trimBindings(cache, most = 12000) { if (cache && cache.NumBindGroupsCreatedTotal > most) { cache.ResetCache(); return true; } return false; }
+
+/** Every compiled shader keeps half a dozen drafts of its own text, two thirds of a megabyte for one coat of paint. One copy is enough to begin again if the graphics card is lost; returns how many were lightened. */
+export function shedDrafts(engine) {
+  let n = 0; for (const e of Object.values(engine._compiledEffects || {})) { if (e.__lean || !e.isReady?.()) continue; e.__lean = true; n++;
+    e._vertexSourceCodeBeforeMigration = e._fragmentSourceCodeBeforeMigration = e._rawVertexSourceCode = e._rawFragmentSourceCode = ''; if (e._pipelineContext?.sources && e._fragmentSourceCode) e._pipelineContext.sources = undefined; }
+  return n;
+}
+
+/** This browser can draw with neither WebGPU nor WebGL2. */
+export class NoGraphics extends Error { constructor(why) { super(why); this.name = 'NoGraphics'; } }
 
 /** New materials, about to be drawn: light them for six lamps, let them speak up again, and refresh whatever wears them in one pass. */
 export function introduce(scene, fresh) {
@@ -44,26 +67,30 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
       const { WebGPUEngine } = await import('@babylonjs/core/Engines/webgpuEngine');
       gpu = new WebGPUEngine(canvas, { antialias: true, stencil: true, adaptToDeviceRatio: true });
       await Promise.race([
-        gpu.initAsync(),
+        gpu.initAsync({ jsPath: glslangJs, wasmPath: glslangWasm }, { jsPath: twgslJs, wasmPath: twgslWasm }),
         new Promise((_, reject) => setTimeout(() => reject(new Error('WebGPU init timeout')), 4000)),
       ]);
       // Cached per-draw bind groups: roughly halves CPU cost per draw call.
       gpu.compatibilityMode = false;
+      const { WebGPUCacheBindGroups } = await import('@babylonjs/core/Engines/WebGPU/webgpuCacheBindGroups'); gpu.onEndFrameObservable.add(() => trimBindings(WebGPUCacheBindGroups));
       engine = gpu;
       backend = 'webgpu';
     } catch (err) {
       console.info('[render] WebGPU unavailable, falling back to WebGL2:', err?.message);
       try { gpu?.dispose?.(); } catch { /* ignore cleanup errors */ }
       engine = null;
+      if (gpu && canvas.replaceWith) { const fresh = canvas.cloneNode(false); canvas.replaceWith(fresh); canvas = fresh; } // a canvas once promised to WebGPU will not give WebGL a context
     }
   }
   if (!engine) {
-    engine = new Engine(canvas, true, {
+    try { engine = new Engine(canvas, true, {
       preserveDrawingBuffer: false, stencil: true, antialias: true,
       powerPreference: 'high-performance', adaptToDeviceRatio: true,
       doNotHandleContextLost: false,
-    });
+    }); } catch (err) { throw new NoGraphics(err?.message || String(err)); }
+    if (engine.webGLVersion < 2) { engine.dispose(); throw new NoGraphics('Only WebGL 1 is available'); }
   }
+  let frames = 0; engine.onEndFrameObservable.add(() => { if (++frames % 300 === 0) shedDrafts(engine); });
   const scene = new Scene(engine);
   scene.autoClear = true;
   scene.autoClearColor = true;

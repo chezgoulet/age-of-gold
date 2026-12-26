@@ -49,7 +49,7 @@ try {
     };
   });
   evidence.start = start;
-  check('Quaternius asset library loaded', start.assets.loaded && start.assets.outfits >= 4 && start.assets.clips >= 80 && start.assets.models >= 30, JSON.stringify(start.assets));
+  check('Quaternius asset library loaded', start.assets.loaded && (start.assets.people || start.assets.outfits >= 4) && start.assets.clips >= 80 && start.assets.models >= 30, JSON.stringify(start.assets));
   check('player ship is a detailed hero asset with rigged deck crew', start.ship.sails >= 6 && start.ship.crewRigged >= 3 && start.ship.children >= 15 && start.ship.hasFlag && start.ship.pennants >= 2, JSON.stringify(start.ship));
   check('open-sea wildlife escorts the ship', start.wildlife && start.wildlife.enabled && start.wildlife.entries.includes('dolphin') && start.wildlife.entries.includes('shark') && start.wildlife.gulls > 0, JSON.stringify(start.wildlife));
 

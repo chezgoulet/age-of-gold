@@ -30,8 +30,7 @@ the command.
 ## Quaternius — CC0 1.0 Universal (public domain dedication)
 
 Source: [quaternius.com](https://quaternius.com) · [poly.pizza/@Quaternius](https://poly.pizza/u/Quaternius) ·
-[itch.io](https://quaternius.itch.io). Assets collected from the House library
-staged at `/home/c/assets/quaternius`; every copied file was checked against
+[itch.io](https://quaternius.itch.io). Every copied file was checked against
 its pack `License*.txt` / the library manifest (`CC0-1.0`). No licence-restricted Quaternius kits and no `poly-pizza-ccby` models are
 included.
 
@@ -81,7 +80,7 @@ Characters pack in the staged CC0 library.
   native role recipes; female native arm meshes already include gloved hands.
   The player hero uses the simple native Peasant outfit only (off-white shirt,
   brown breeches/boots, small belt gear, simple parted hair) per the owner's
-  direction; the optional staged CC0-AI donors under `/home/c/assets/cc0-ai/`
+  direction; the optional staged CC0-AI donors
   (Grab3D pirate captain, Mint tricorn) are not copied into or loaded by the
   project.
 - The six hairstyle/beard meshes are shipped as rigid Head-attached GLBs in
@@ -197,6 +196,9 @@ Each file is an individual `CC0-1.0` model from the staged Poly Pizza mirror
 
 - [Babylon.js](https://www.babylonjs.com/) `@babylonjs/core` and
   `@babylonjs/loaders` (Apache-2.0) — rendering and glTF loading.
+- [glslang](https://github.com/KhronosGroup/glslang) (BSD-3-Clause and others) and
+  [Tint](https://dawn.googlesource.com/tint) (BSD-3-Clause), as built and
+  distributed with Babylon.js — they translate shaders for WebGPU in the browser.
 - Vite, Vitest and Playwright Core (MIT / Apache-2.0) — build and QA tooling.
 
 ## Design lineage

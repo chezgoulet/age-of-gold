@@ -5397,5 +5397,22 @@
 "The last is kept by the cacique of {0}.": "La dernière est gardée par le cacique de {0}.",
 "About {0} gold a run, by the prices last heard": "Environ {0} pièces d'or par voyage, d'après les derniers prix",
 "Go back to the ship": "Retourner au navire",
-"pause or leave": "pause ou partir"
+"pause or leave": "pause ou partir",
+"Your saved careers are not touched.": "Vos carrières sauvegardées sont intactes.",
+"This browser cannot draw the sea.": "Ce navigateur ne peut pas dessiner la mer.",
+"The ship could not leave harbour.": "Le navire n’a pas pu quitter le port.",
+"The game needs WebGPU or WebGL 2, and this browser offers neither.": "Le jeu a besoin de WebGPU ou de WebGL 2, et ce navigateur n’offre ni l’un ni l’autre.",
+"Try a current version of Chrome, Edge, Firefox or Safari. If you have one, look in its settings for hardware acceleration and turn it on, then update the graphics driver.": "Essayez une version récente de Chrome, Edge, Firefox ou Safari. Si vous en avez une, cherchez l’accélération matérielle dans ses réglages et activez-la, puis mettez à jour le pilote graphique.",
+"Reload the page to try again. If it happens every time, the words below say what went wrong.": "Rechargez la page pour réessayer. Si cela se produit à chaque fois, les mots ci-dessous disent ce qui a échoué.",
+"Babylon.js · WebGPU/WebGL2 · A Pirate’s Tale ·": "Babylon.js · WebGPU/WebGL2 · Une histoire de pirates ·",
+"Engine:": "Moteur :",
+", under the Apache License 2.0. The game’s own code and art are under the": ", sous licence Apache 2.0. Le code et les images propres au jeu sont sous",
+"MIT License": "licence MIT",
+"Models, animation and scans: Quaternius, Poly Haven and MakeHuman. Recorded sound: the contributors of OpenGameArt. All of it is given to the public domain under CC0 1.0.": "Modèles, animations et numérisations : Quaternius, Poly Haven et MakeHuman. Sons enregistrés : les contributeurs d’OpenGameArt. Le tout est versé au domaine public sous CC0 1.0.",
+"Every source, by name": "Toutes les sources, nommées",
+"Every sound, by name": "Tous les sons, nommés",
+"Music: traditional airs, and new tunes written for this game.": "Musique : des airs traditionnels et de nouvelles mélodies écrites pour ce jeu.",
+"Golden Age": "Golden Age",
+"Your career could not be saved. The browser may be out of room, or told to keep nothing.": "Votre carrière n’a pas pu être sauvegardée. Le navigateur manque peut-être de place, ou il lui est interdit de rien garder.",
+"That save is damaged and cannot be opened. Your other saves are not touched.": "Cette sauvegarde est endommagée et ne peut pas être ouverte. Vos autres sauvegardes sont intactes."
 }

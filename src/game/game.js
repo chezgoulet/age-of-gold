@@ -32,7 +32,7 @@ import { Mainland } from '../render/mainland.js';
 import { behindHills } from '../render/horizon.js';
 import { loadRocks } from '../render/rocks.js';
 import { loadProps } from '../render/dressing.js';
-import { loadPeople, personFor, hashSeed, kinOf, wardrobeDye, dyeColor } from '../render/people.js';
+import { loadPeople, peopleReady, personFor, hashSeed, kinOf, wardrobeDye, dyeColor } from '../render/people.js';
 import { ShipHands } from '../render/shipcrew.js';
 import { loadAnimals } from '../render/herd.js';
 import { tradeLabel } from '../sim/gossip.js';
@@ -42,7 +42,7 @@ import { Converse, hostShot } from './converse.js';
 import { loadShips, shipsReady, prewarmHulls } from '../render/shipsPhoto.js';
 import { setFoliageWind, subject } from '../render/foliage.js';
 import { forestDensity } from '../render/terrain.js';
-import { loadQuaterniusAssets, assetStats, getAssetLib } from '../render/assets.js';
+import { loadQuaterniusAssets, loadSpareOutfits, assetStats, getAssetLib } from '../render/assets.js';
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
 import { townProfile, townMoodLine } from '../sim/towns.js';
 import { createTownGI, createGodRays } from '../render/gi.js';
@@ -218,7 +218,7 @@ export class Game {
   }
 
   async init() {
-    this.renderer = await createRenderer(this.canvas, { quality: this.settings.data.quality });
+    this.renderer = await createRenderer(this.canvas, { quality: this.settings.data.quality }); this.canvas = this.renderer.engine.getRenderingCanvas?.() || this.canvas;
     this.scene = this.renderer.scene;
     this.camera = this.renderer.camera;
     hangLamps(this.scene, this.renderer.quality);
@@ -230,28 +230,29 @@ export class Game {
     // Quaternius CC0 library: rigged outfits, Universal Animation clips and the
     // selected flora/fauna/prop models. Boot waits for it so the first frame
     // of the title/game never pops between primitive and rigged characters.
+    const progress = (pct, label) => {
+      const fill = document.getElementById('loading-fill');
+      if (fill) fill.style.width = `${Math.round(pct * 100)}%`;
+      const txt = document.getElementById('loading-text');
+      if (txt && label) txt.textContent = label;
+    };
     try {
-      this.assets = await loadQuaterniusAssets(this.scene, {
-        onProgress: (pct, label) => {
-          const fill = document.getElementById('loading-fill');
-          if (fill) fill.style.width = `${Math.round(pct * 100)}%`;
-          const txt = document.getElementById('loading-text');
-          if (txt && label) txt.textContent = label;
-        },
-      });
+      this.assets = await loadQuaterniusAssets(this.scene, { onProgress: (pct, label) => progress(pct * 0.2, label) }); // a fifth of the cargo; the rest is below
     } catch (err) {
       console.warn('[assets] Quaternius library failed, using procedural fallback:', err?.message || err);
       this.assets = null;
     }
     // Photoscanned ground and rocks; the world still works without them.
+    let stowed = 0.2; progress(stowed, 'Raising the Caribbean…'); const stow = (share, job) => job.finally(() => { stowed += share; progress(stowed); }); // shares by weight of files
     const scans = await Promise.allSettled([
-      loadTerrainTextures(this.scene, { size: this.renderer.quality === 'low' ? 512 : 1024 }),
-      loadRocks(this.scene),
-      loadShips(this.scene),
-      loadProps(this.scene),
-      loadPeople(this.scene),
-      loadAnimals(this.scene),
+      stow(0.06, loadTerrainTextures(this.scene, { size: this.renderer.quality === 'low' ? 512 : 1024 })),
+      stow(0.01, loadRocks(this.scene)),
+      stow(0.19, loadShips(this.scene)),
+      stow(0.02, loadProps(this.scene)),
+      stow(0.41, loadPeople(this.scene)),
+      stow(0.11, loadAnimals(this.scene)),
     ]);
+    if (!peopleReady()) await loadSpareOutfits(this.scene);
     for (const r of scans) if (r.status === 'rejected') console.warn('[world] scanned asset unavailable:', r.reason?.message || r.reason);
     try {
       this.fpRig = createFirstPersonArms(this.scene, this.camera);
@@ -304,7 +305,8 @@ export class Game {
           this.ui.toast(`A sea monster ate the simulation: ${err.message}`, 'bad', 9000);
         }
       }
-      this.renderer.render();
+      // One frame that cannot be drawn must not be the last: Babylon stops the loop for good if this throws.
+      try { this.renderer.render(); } catch (err) { this._lostFrames = (this._lostFrames || 0) + 1; if (this._lostFrames <= 5) console.error('[game draw]', err?.stack || err); }
     });
     this.scene.onBeforeRenderObservable.add(() => {
       if (this.settings.data.showFps) document.title = `Golden Age — ${Math.round(this._fps)} fps`;
@@ -3832,7 +3834,7 @@ export class Game {
   // ---------- Save / load ----------
   async autosave() {
     if (!this.world) return;
-    try { await this.saves.save(this._saveState(), { slot: autoSlot(this.world), name: 'Autosave' }); } catch (e) { console.warn('[autosave]', e); }
+    try { await this.saves.save(this._saveState(), { slot: autoSlot(this.world), name: 'Autosave' }); this._saveFailed = false; } catch (e) { console.warn('[autosave]', e); if (!this._saveFailed) { this._saveFailed = true; this.ui.toast('Your career could not be saved. The browser may be out of room, or told to keep nothing.', 'bad', 9000); } }
   }
 
   _saveState() {
@@ -3873,7 +3875,7 @@ export class Game {
   async saveToSlot(slot) {
     const mode = this.mode, moment = momentOf(this), row = (await this.saves.list()).find((r) => r.id === slot);
     if (row && row.career !== (this.world.flags.career || null) && !this.sureOf(`over:${slot}`, 'That is another captain\u2019s career. Press again to write over it.')) return;
-    await this.saves.save(this._saveState(), { slot, name: `${this.world.player.name} — ${this.world.time.year}` });
+    try { await this.saves.save(this._saveState(), { slot, name: `${this.world.player.name} — ${this.world.time.year}` }); } catch (e) { console.warn('[save]', e); this.ui.toast('Your career could not be saved. The browser may be out of room, or told to keep nothing.', 'bad', 9000); return; }
     this.ui.toast(warnOf(moment), warnOf(moment) === 'Game saved' ? 'good' : 'info', 5000);
     if (mode === 'title') return;
     this._panelReturn = null;
@@ -3887,6 +3889,7 @@ export class Game {
   }
 
   async loadFromSlot(slot) {
+    const before = this.world;
     try {
       const data = await this.saves.load(slot);
       this._panelReturn = null;
@@ -3900,7 +3903,8 @@ export class Game {
       this.ui.showLoading(false);
       this.lastLoadError = err.stack || err.message;
       console.error('[load]', err);
-      this.ui.toast(`Could not load: ${err.message}`, 'bad');
+      this.ui.toast('That save is damaged and cannot be opened. Your other saves are not touched.', 'bad', 9000);
+      if (this.world !== before) { this.world = null; await this.toTitle(); } // it broke halfway: neither the old career nor the new one is whole, so begin again from the title
     }
   }
 
@@ -4519,7 +4523,7 @@ export class Game {
       async resetFrameStats() { game.resetFrameStats(); return true; },
       async enterTimings() { return { ...(game.enterTimings || {}), boardingMs: game.boardingMs }; },
       async giInfo() { return { probe: !!game.portGI?.probe, materials: game.portGI?.materials || 0, godRays: !!game.godRays, engine: game.renderer.engine.name }; },
-      async assetInfo() { return { ...assetStats(), outfitClips: getAssetLib().outfits.size ? [...getAssetLib().clipMeta.keys()].length : 0 }; },
+      async assetInfo() { return { ...assetStats(), people: peopleReady(), outfitClips: [...getAssetLib().clipMeta.keys()].length }; },
       async oceanInfo() {
         const o = game.ocean;
         return {
