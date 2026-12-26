@@ -356,6 +356,7 @@ export class Game {
     bus.on('nemesisHunt', ({ nemesis }) => this.ui?.toast(`${nemesis.name} is hunting you.`, 'bad', 7000));
     bus.on('romance', () => this.audio.sfx('ding'));
     bus.on('log', () => {});
+    bus.on('routeLoss', ({ route, loss }) => this.ui?.toast(`${route.captain} was plundered off ${this.world.ports[route.to]?.name}. It cost you ${fmt(loss)} gold.`, 'bad', 7000));
     bus.on('routeProfit', ({ profit }) => this.ui?.toast(`A trade route paid ${fmt(profit)} gold.`, 'gold'));
   }
 

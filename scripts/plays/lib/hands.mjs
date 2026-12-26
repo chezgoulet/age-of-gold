@@ -21,7 +21,7 @@ export async function hands({ p, wait }) {
   /** Press a button as a player would: it must be on the screen and not covered. */
   const click = async (sel, after = 700) => { try { await p.locator(sel).first().click({ timeout: 5000 }); await wait(after); await news(); return true; } catch (e) { log('NO CLICK', sel, e.message.split('\n')[0].slice(0, 160)); return false; } };
   const buttons = () => run(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => `${b.dataset.action || ''}${b.dataset.value ? `=${b.dataset.value}` : ''}${b.disabled ? '(off)' : ''}: ${b.innerText.replace(/\s+/g, ' ').slice(0, 70)}`));
-  const words = () => run(() => (document.querySelector('.screen, .panel')?.innerText || '').replace(/\s+/g, ' ').slice(0, 1800));
+  const words = () => run(() => (g.ui.overlay?.innerText || '').replace(/\s+/g, ' ').slice(0, 1500));
   const begin = async (opts = {}, setup = null, arg) => { await run(async (o) => { await window.__GAME__.newGame({ era: '1680', nation: 'England', ...o }); g.ui.hideDialogue(); g._introChoices = false; g._choose = null; g.lessons.begin(false); }, opts); await wait(2500); if (setup) await run(setup, arg); };
   /** Walk in town to a point (town measure) by the street grid, turning with the mouse. */
   const walkTo = async (find, { stop = 2, limit = 90000, run: hurry = true, arg } = {}) => {
@@ -40,7 +40,7 @@ export async function hands({ p, wait }) {
   /** Walk to a door, open it, and say what is in the room. */
   const enter = async (id, panel) => { const s = await place(id); if (!s.there) { log('did not reach', id, JSON.stringify(s)); if (s.dlg) await talk(); } await wait(300); log('prompt at', id, (await look()).prompt); await press('KeyE', 1500); await settle(); await news(); await talk(); const l = await look(); if (panel && l.panel !== panel) log('EXPECTED', panel, 'GOT', JSON.stringify(l)); return l; };
   /** Steer to a place at sea with the helm alone. */
-  const steer = async (x, z, near = 60, limit = 120000) => { const end = Date.now() + limit; while (Date.now() < end) { const s = await run(([x, z]) => { const b = g.body; let e = Math.atan2(x - b.x, z - b.z) - b.heading; return { mode: g.mode, d: Math.hypot(x - b.x, z - b.z), e: Math.atan2(Math.sin(e), Math.cos(e)), v: b.speed, prompt: document.querySelector('#hud-prompt.show,#prompt.show')?.innerText || '' }; }, [x, z]); if (s.mode !== 'sail' || s.d < near) { await keys([]); return s; } await keys(Math.abs(s.e) < 0.08 ? [] : [s.e > 0 ? 'KeyD' : 'KeyA']); await wait(150); } await keys([]); return { slow: true }; };
+  const steer = async (x, z, near = 60, limit = 120000) => { await run(() => { g.world.ai.encounterCooldown = 600; }); const end = Date.now() + limit; while (Date.now() < end) { const s = await run(([x, z]) => { const b = g.body; let e = Math.atan2(x - b.x, z - b.z) - b.heading; return { mode: g.mode, d: Math.hypot(x - b.x, z - b.z), e: Math.atan2(Math.sin(e), Math.cos(e)), v: b.speed, prompt: document.querySelector('#hud-prompt.show,#prompt.show')?.innerText || '' }; }, [x, z]); if (s.mode !== 'sail' || s.d < near) { await keys([]); return s; } await keys(Math.abs(s.e) < 0.08 ? [] : [s.e > 0 ? 'KeyD' : 'KeyA']); await wait(150); } await keys([]); return { slow: true }; };
   const place = (id) => walkTo((i) => g.portVisual.layout.points[i], { arg: id, stop: 2.5 });
   return { run, keys, press, turn, news, look, until, settle, click, buttons, words, begin, walkTo, place, enter, talk, steer, log, T };
 }
