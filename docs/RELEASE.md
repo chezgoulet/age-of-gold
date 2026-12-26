@@ -11,7 +11,7 @@ keys, not by a test alone. What is not ticked is not known.
 - [x] First dance: she waits for each step, then the music, by keyboard
 - [x] First landing taught step by step, by keyboard and mouse, to a win
 - [x] First night raid: its cards come up in turn, by keyboard (that raid ended in a sword fight, not at the gaol)
-- [ ] Half an hour of paid work after the voyage without getting stuck
+- [x] Half an hour of paid work after the voyage without getting stuck, by a script pressing real keys: Spain 1680, seven jobs, 1,000 gold to 3,668; the Dutch 1630, six jobs and one lost boarding, 700 to 1,469
 - [ ] A person who has never seen it plays the first hour
 - [ ] A real gamepad in a real hand
 
