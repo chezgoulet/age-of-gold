@@ -243,7 +243,7 @@ class TerrainPlugin extends MaterialPluginBase {
         uniform highp sampler2DArray terrAlb;
         uniform highp sampler2DArray terrNrm;
         uniform sampler2D terrMask;
-        vec3 gTAlb = vec3(0.5); float gTRough = 0.9; float gTPool = 0.0;
+        vec3 gTAlb = vec3(0.5); float gTRough = 0.9; float gTPool = 0.0; float gTShine = 0.0;
         float tHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float tNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(tHash(i), tHash(i+vec2(1,0)), f.x), mix(tHash(i+vec2(0,1)), tHash(i+vec2(1,1)), f.x), f.y); }
@@ -317,7 +317,24 @@ class TerrainPlugin extends MaterialPluginBase {
           vec3 crown = mix(vec3(0.050, 0.085, 0.022), vec3(0.150, 0.205, 0.060), cr); crown = mix(crown, vec3(0.200, 0.175, 0.085), vTerr.z * 0.6);
           alb = mix(alb, crown, (0.35 + 0.65 * forest) * (1.0 - rock * 0.7)); }
         float wet = 1.0 - smoothstep(0.10, 0.62, y + (n2 - 0.5) * 0.22);
+        float beach = sand * soft * step(0.0, y) * (1.0 - smoothstep(0.10, 0.22, slope));
+        // The last wave reaches up in tongues: dark, smooth sand that holds the sky, with a thin edge of dried foam.
+        float reach = 0.52 + (n1 - 0.5) * 0.34 + (n2 - 0.5) * 0.30 + (n3 - 0.5) * 0.05, lap = beach * (1.0 - smoothstep(reach - 0.10, reach + 0.03, y));
+        wet = max(wet * (1.0 - beach), lap);
         alb *= mix(1.0, 0.56, wet);
+        alb = mix(alb, vec3(0.62, 0.60, 0.55), beach * 0.30 * smoothstep(0.035, 0.0, abs(y - reach - 0.03)) * smoothstep(0.35, 0.6, n3) * (1.0 - far));
+        gTShine = lap * (1.0 - smoothstep(reach - 0.30, reach - 0.02, y) * 0.65);
+        // Above it the tide has left its line: weed, broken shell and small sticks, in a wavering band.
+        float line = 0.86 + (n1 - 0.5) * 0.40 + (n2 - 0.5) * 0.22, band = beach * smoothstep(0.16, 0.02, abs(y - line));
+        if (band > 0.01) {
+          float near = 1.0 - smoothstep(14.0, 55.0, dist); vec2 q = wp + vec2(tNoise(wp * 5.0), tNoise(wp * 5.0 + 31.0)) * 0.11;
+          // strands: thin crossing ridges, heaped where the line is thick and missing for yards where it is not
+          float s1 = 1.0 - abs(tNoise(q * 15.0) * 2.0 - 1.0), s2 = 1.0 - abs(tNoise(mat2(0.6, -0.8, 0.8, 0.6) * q * 27.0 + 9.0) * 2.0 - 1.0);
+          float heap = band * smoothstep(0.36, 0.68, tNoise(wp * 0.8 + 13.0) * 0.55 + tNoise(wp * 2.3) * 0.45), weed = smoothstep(1.02 - heap * 0.42, 1.10 - heap * 0.30, max(s1, s2 * 0.97)) * heap;
+          float shell = step(0.965, tHash(floor(wp * 34.0))) * band * near;
+          alb = mix(alb, mix(vec3(0.050, 0.034, 0.018), vec3(0.135, 0.092, 0.040), s2), mix(heap * 0.34, weed * 0.80 + heap * 0.10, near));
+          alb = mix(alb, vec3(0.60, 0.54, 0.46), shell * (1.0 - weed) * 0.55);
+        }
         if (terrOrigin.w > 0.0 && y < 0.2) { // caustics, seen from below the surface
           float ct = floor(terrOrigin.w) * 0.01, cl = fract(terrOrigin.w); vec2 q = vPositionW.xz * 0.8;
           vec2 cw = vec2(tNoise(q + ct * 0.5), tNoise(q + 40.0 - ct * 0.45)) * 1.7;
@@ -331,6 +348,10 @@ class TerrainPlugin extends MaterialPluginBase {
         gTAlb = alb;
         gTRough = mix(clamp(nr.b * 1.05, 0.45, 1.0), 0.30, wet * step(-0.2, y));
         vec2 tn = (nr.rg * 2.0 - 1.0) * mix(1.15, 0.25, far);
+        // Dry sand lies in low wind ripples; wet sand is pressed flat.
+        { float dryS = beach * (1.0 - lap) * smoothstep(1.0, 1.5, y) * smoothstep(0.35, 0.65, n1 * 0.6 + n2 * 0.4) * (1.0 - smoothstep(12.0, 45.0, dist));
+          if (dryS > 0.01) { float ph = dot(wp, vec2(0.83, 0.56)) * 26.0 + n2 * 9.0 + n3 * 3.0; tn += vec2(0.83, 0.56) * cos(ph) * 0.20 * dryS; gTAlb *= 1.0 + sin(ph) * 0.05 * dryS; }
+          tn *= 1.0 - lap * 0.8; }
         // Rain: everything darkens as it soaks, stones shine, and the hollows of the street fill.
         if (terrNight.z > 0.01 && y > 0.3) {
           float W = terrNight.z, flat0 = 1.0 - smoothstep(0.03, 0.10, slope), hollow = n2 * 0.60 + n1 * 0.16 + tNoise(wp * 0.55 + 3.0) * 0.24 - (nr.b - 0.7) * 0.10;
@@ -347,7 +368,11 @@ class TerrainPlugin extends MaterialPluginBase {
       albedoOpacityOutParams albedoOpacityOut;`,
       CUSTOM_FRAGMENT_UPDATE_ALBEDO: 'surfaceAlbedo = mix(gTAlb, mix(vec3(dot(gTAlb, vec3(0.2126, 0.7152, 0.0722))), gTAlb, 0.45) * 0.85, terrNight.x);',
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: 'metallicRoughness.g = gTRough;',
-      CUSTOM_FRAGMENT_BEFORE_FOG: `if (gTPool > 0.01) { // the sky lies in standing water, broken by the drops
+      CUSTOM_FRAGMENT_BEFORE_FOG: `if (gTShine > 0.01) {
+        vec3 sv = normalize(vEyePosition.xyz - vPositionW); float sf = 0.03 + 0.46 * pow(1.0 - clamp(dot(sv, normalize(normalW)), 0.0, 1.0), 3.0);
+        vec3 sr = reflect(-sv, normalize(normalW)); finalColor.rgb = mix(finalColor.rgb, mix(terrLow.rgb, terrHigh.rgb, smoothstep(0.05, 0.6, sr.y)), sf * gTShine);
+      }
+      if (gTPool > 0.01) { // the sky lies in standing water, broken by the drops
         vec3 pv = normalize(vEyePosition.xyz - vPositionW); float pf = 0.03 + 0.97 * pow(1.0 - clamp(dot(pv, normalize(normalW)), 0.0, 1.0), 4.0);
         vec3 pr = reflect(-pv, normalize(normalW)); finalColor.rgb = mix(finalColor.rgb, finalColor.rgb * 0.5 + dot(mix(terrLow.rgb, terrHigh.rgb, smoothstep(0.1, 0.6, pr.y)), vec3(0.3, 0.5, 0.2)) * mix(vec3(0.16, 0.17, 0.16), vec3(0.72, 0.80, 0.90), smoothstep(0.06, 0.34, pr.y)), gTPool * pf);
       }`,
