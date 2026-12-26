@@ -230,27 +230,27 @@ export class Game {
     // Quaternius CC0 library: rigged outfits, Universal Animation clips and the
     // selected flora/fauna/prop models. Boot waits for it so the first frame
     // of the title/game never pops between primitive and rigged characters.
+    const progress = (pct, label) => {
+      const fill = document.getElementById('loading-fill');
+      if (fill) fill.style.width = `${Math.round(pct * 100)}%`;
+      const txt = document.getElementById('loading-text');
+      if (txt && label) txt.textContent = label;
+    };
     try {
-      this.assets = await loadQuaterniusAssets(this.scene, {
-        onProgress: (pct, label) => {
-          const fill = document.getElementById('loading-fill');
-          if (fill) fill.style.width = `${Math.round(pct * 100)}%`;
-          const txt = document.getElementById('loading-text');
-          if (txt && label) txt.textContent = label;
-        },
-      });
+      this.assets = await loadQuaterniusAssets(this.scene, { onProgress: (pct, label) => progress(pct * 0.3, label) }); // a third of the cargo; the rest is below
     } catch (err) {
       console.warn('[assets] Quaternius library failed, using procedural fallback:', err?.message || err);
       this.assets = null;
     }
     // Photoscanned ground and rocks; the world still works without them.
+    let stowed = 0.3; progress(stowed, 'Raising the Caribbean…'); const stow = (share, job) => job.finally(() => { stowed += share; progress(stowed); }); // shares by weight of files
     const scans = await Promise.allSettled([
-      loadTerrainTextures(this.scene, { size: this.renderer.quality === 'low' ? 512 : 1024 }),
-      loadRocks(this.scene),
-      loadShips(this.scene),
-      loadProps(this.scene),
-      loadPeople(this.scene),
-      loadAnimals(this.scene),
+      stow(0.05, loadTerrainTextures(this.scene, { size: this.renderer.quality === 'low' ? 512 : 1024 })),
+      stow(0.01, loadRocks(this.scene)),
+      stow(0.16, loadShips(this.scene)),
+      stow(0.02, loadProps(this.scene)),
+      stow(0.36, loadPeople(this.scene)),
+      stow(0.1, loadAnimals(this.scene)),
     ]);
     for (const r of scans) if (r.status === 'rejected') console.warn('[world] scanned asset unavailable:', r.reason?.message || r.reason);
     try {
