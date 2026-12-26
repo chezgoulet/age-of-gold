@@ -329,9 +329,9 @@ export class SkySystem {
     if (this._rain) {
       const R = this._rain; R.root.setEnabled(wet > 0);
       if (wet > 0) { // it leans with the wind, and shows by whatever light there is
-        const lean = Math.min(0.85, Math.max(0, w.windSpeed - 6) * 0.021), L = (0.16 + 0.72 * (1 - night)) * (1 - w.storm * 0.15) + this.flash * 0.8; R.root.position.copyFrom(camera.globalPosition || camera.position);
+        const lean = Math.min(0.85, Math.max(0, w.windSpeed - 6) * 0.021), L = (0.4 + 0.48 * (1 - night)) * (1 - w.storm * 0.15) + this.flash * 0.8; R.root.position.copyFrom(camera.globalPosition || camera.position);
         R.root.rotation.set(-Math.cos(w.windDir) * -lean, 0, Math.sin(w.windDir) * -lean);
-        R.sleeves.forEach((q, i) => { q.t.vOffset = (q.t.vOffset + dt * q.speed) % 1; q.t.uOffset = i * 0.37; q.mat.alpha = wet * q.strength * (0.75 + 0.25 * gale); q.mat.emissiveColor.set(L * 0.94, L, L * 1.05); });
+        R.sleeves.forEach((q, i) => { q.t.vOffset = (q.t.vOffset + dt * q.speed) % 1; q.t.uOffset = i * 0.37; q.mat.alpha = wet * q.strength * (0.75 + 0.25 * gale) * (1 + 0.35 * night); q.mat.emissiveColor.set(L * 0.94, L, L * 1.05); });
       }
     }
 
