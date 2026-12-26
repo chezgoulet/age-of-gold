@@ -64,7 +64,7 @@ finalWorld=finalWorld*(vm*(1.0/max(ws,0.001)));}
 };
 ShaderStore.IncludesShadersStoreWGSL.bakedVertexAnimation = VAT(true); ShaderStore.IncludesShadersStore.bakedVertexAnimation = VAT(false);
 
-const BASE = `${import.meta.env?.BASE_URL || '/'}assets/world/people/`;
+const BASE = `${import.meta.env?.BASE_URL || './'}assets/world/people/`;
 const lib = { scene: null, index: null, people: new Map(), loading: null };
 
 // Family likeness: one number per person, 0.9 to just under 1, stirred into six face shapes

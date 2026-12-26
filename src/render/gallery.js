@@ -7,4 +7,4 @@ export function gallery(portId, n) {
   const rng = new RNG(portId, 'gallery'), left = [...SITTERS]; for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }
   return Array.from({ length: n }, (_, i) => left[i % left.length]);
 }
-export const canvasUrl = (who) => `${import.meta.env?.BASE_URL || '/'}assets/world/portraits/${who}.webp`;
+export const canvasUrl = (who) => `${import.meta.env?.BASE_URL || './'}assets/world/portraits/${who}.webp`;

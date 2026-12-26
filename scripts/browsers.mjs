@@ -8,7 +8,8 @@ let failed = 0; const check = (n, ok, d = '') => { console.log(`  ${ok ? '\u2713
 for (const name of (process.env.BROWSERS || 'firefox,webkit').split(',')) {
   console.log(`\u2022 ${name}`); const errors = []; let b;
   try {
-    b = await pw[name].launch({ headless: process.env.HEADED !== '1', firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } });
+    const own = process.env[`${name.toUpperCase()}_PATH`]; // a build other than the one this playwright asks for
+    b = await pw[name].launch({ ...(own ? { executablePath: own } : {}), headless: process.env.HEADED !== '1', firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } });
     const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); p.setDefaultTimeout(150000);
     p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 220)); }); p.on('pageerror', (e) => errors.push(String(e).slice(0, 220)));
     await p.goto(URL, { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => window.__GAME_BOOTED__ || window.__GAME_BOOT_ERROR__);

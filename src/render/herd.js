@@ -6,7 +6,7 @@ import '@babylonjs/loaders/glTF/index.js';
 import { LoadAssetContainerAsync, Matrix, Quaternion, Vector3, RawTexture, Texture, Engine, BakedVertexAnimationManager } from '@babylonjs/core';
 import { Crowd, hashSeed } from './people.js';
 
-const BASE = `${import.meta.env?.BASE_URL || '/'}assets/world/fauna/`;
+const BASE = `${import.meta.env?.BASE_URL || './'}assets/world/fauna/`;
 export const SPECIES = ['goat', 'pig', 'dog', 'cat', 'donkey', 'cow', 'monkey', 'hen', 'rooster', 'pigeon', 'gull', 'pelican', 'egret', 'flamingo', 'macaw', 'gull_fly', 'pelican_fly', 'frigate_fly', 'macaw_fly', 'iguana', 'turtle', 'crab', 'dolphin', 'shark', 'whale', 'manta',
   'deer', 'jaguar', 'tapir', 'agouti', 'coati', 'crocodile', 'seal', 'manatee', 'flyfish', 'parrot_fly', 'egret_fly',
   'doe', 'fawn', 'tapirling', 'piglet', 'kid', 'calf', 'foal', 'puppy', 'chick'];

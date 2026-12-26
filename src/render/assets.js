@@ -10,7 +10,7 @@ import {
 import charStyles from '../data/character_styles.json';
 import garmentRecipes from '../data/garment_recipes.json';
 
-const ROOT = '/assets/quaternius/';
+const ROOT = `${import.meta.env?.BASE_URL || './'}assets/quaternius/`; // from the page itself, wherever it is served
 const OUTFITS = Object.keys(charStyles.recipes);
 const FOUNDRY_OUTFITS = Object.keys(garmentRecipes.outfits || {});
 export const ALL_OUTFITS = [...OUTFITS, ...FOUNDRY_OUTFITS];
