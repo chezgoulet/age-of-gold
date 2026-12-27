@@ -15,9 +15,11 @@ const GATE_Z = 42.6;
 const STEP = { x: 4.28, z: 52.2, d: 2.7, y: 1.94 }; // one tread up from the pier to a quay
 
 /** What a port's waterfront is made of. Decks are the flat ground people can walk on over the water. */
-export function planQuays(id, village = false) {
+export function planQuays(id, village = false, stage = 'grown') {
   const side = new RNG(id, 'front').next() < 0.5 ? 1 : -1, Y = 2.26;
-  const kind = village ? 'jetty' : ROYAL.includes(id) ? 'royal' : LONG.includes(id) ? 'long' : WHARVES.includes(id) ? 'wharves' : STRAND.includes(id) ? 'strand' : 'quays';
+  const full = ROYAL.includes(id) ? 'royal' : LONG.includes(id) ? 'long' : WHARVES.includes(id) ? 'wharves' : STRAND.includes(id) ? 'strand' : 'quays';
+  // A landing on the beach comes first, then timber wharves, and stone when the trade has paid for it.
+  const kind = village ? 'jetty' : stage === 'young' ? 'strand' : stage === 'growing' && full !== 'strand' ? 'wharves' : full;
   const deck = (x0, x1, z0, z1, mat, y = Y) => ({ x0, x1, z0, z1, y, mat }), pair = (mat) => [deck(4.9, 19.4, 44, 61, mat), deck(-19.4, -4.9, 44, 61, mat)];
   // The flagship lies along the pier's east side, so anything reaching out over the water goes west.
   const decks = { royal: () => pair('stone'), quays: () => pair('stone'), long: () => [side > 0 ? deck(4.9, 31, 44, 61, 'stone') : deck(-31, -4.9, 44, 61, 'stone')],

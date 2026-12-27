@@ -28,7 +28,7 @@ export function planShore(layout) {
   const bank = (S, z) => { let x = 20; while (x < R * 1.1 && coastDistance(t, S * x, z) < 3) x += 1; return x; };
   const S = r.next() < 0.5 ? -1 : 1;
   for (const kind of marksOf(layout.portId)) {
-    if (kind === 'mill' && layout.sugar === false) continue;
+    if (kind === 'mill' && layout.sugar === false) continue; if (kind === 'mole' && (layout.bare || (layout.stage || 'grown') !== 'grown')) continue; if (kind === 'tower' && layout.bare) continue; // nobody there to build it
     if (kind === 'mole') {
       const z0 = 100, x0 = bank(S, z0), pts = [];
       for (let i = 0; i <= 9; i++) { const u = i / 9; pts.push({ x: S * (x0 + 3 - (x0 - 45) * u * u), z: z0 + 62 * Math.sin(u * 1.35) }); }

@@ -45,6 +45,10 @@ describe('a colony that has hardly begun', () => {
   it('has no sugar and no windmill until it has grown', async () => {
     for (const [era, id, mill] of [['1600', 'barbados', false], ['1630', 'barbados', false], ['1630', 'nevis', false], ['1630', 'st_kitts', false], ['1660', 'barbados', true], ['1680', 'nevis', true], ['1680', 'antigua', true], ['1600', 'santo_domingo', true]]) { const l = await at(era, id); expect(l.sugar, `${era} ${id}`).toBe(mill); expect((l.shore || []).some((f) => f.kind === 'mill'), `${era} ${id}`).toBe(mill); }
   });
+  it('lands its goods on the beach, then on timber, and on stone when it is grown', async () => {
+    const q = async (e, id) => (await at(e, id)).quay.kind; expect(await q('1600', 'port_royale')).toBe('strand'); expect(await q('1660', 'port_royale')).toBe('wharves'); expect(await q('1680', 'port_royale')).toBe('quays'); expect(await q('1600', 'santo_domingo')).toBe(await q('1680', 'santo_domingo'));
+    for (const [e, id] of [['1600', 'barbados'], ['1600', 'port_royale'], ['1600', 'martinique']]) expect((await at(e, id)).shore.filter((f) => f.kind === 'mole' || f.kind === 'tower'), id).toEqual([]);
+  });
   it('makes do with a chapel and a modest house for its governor', async () => {
     const a = await at('1630', 'nevis'), b = await at('1680', 'nevis'), area = (l, t) => { const q = l.buildings.find((x) => x.type === t); return q.w * q.d; };
     expect(a.young).toBe(true); expect(b.young).toBe(false); for (const t of ['church', 'governor']) expect(area(a, t)).toBeLessThan(area(b, t) * 0.6);

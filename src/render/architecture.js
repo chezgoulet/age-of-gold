@@ -487,7 +487,7 @@ function church(k, W, D, S, mission) {
 }
 
 function fort(k, W, D, S, guns, breach = 0, side = -1) {
-  const H = 6.4, bat = 0.9, slot = S.st === 'spanish' ? 'coral' : 'ashlar', t = [0.95, 0.9, 0.82], a = W / 2, b = D / 2;
+  const H = 6.4, logs = S.young, bat = logs ? 0 : 0.9, slot = logs ? 'planks' : S.st === 'spanish' ? 'coral' : 'ashlar', trim = logs ? 'timber' : 'ashlar', t = logs ? [0.8, 0.7, 0.58] : [0.95, 0.9, 0.82], a = W / 2, b = D / 2;
   // Breached between the gate and one turret, on the side where it will be seen.
   const x0 = side < 0 ? 1.6 - a : 3.4, x1 = side < 0 ? -3.4 : a - 1.6, foot = breach > 1 ? 1.6 : 3.6, holed = (x, e = 0) => breach && x > x0 - e && x < x1 + e, mul3 = (c, m) => c.map((v) => v * m);
   const ring = [[-a, b], [a, b], [a, -b], [-a, -b]], nn = [[0, 0.1, 1], [1, 0.1, 0], [0, 0.1, -1], [-1, 0.1, 0]];
@@ -495,29 +495,34 @@ function fort(k, W, D, S, guns, breach = 0, side = -1) {
     const p = ring[i], q = ring[(i + 1) % 4], B = (v) => [v[0] + Math.sign(v[0]) * bat, 0, v[1] + Math.sign(v[1]) * bat], T = (v) => [v[0], H, v[1]];
     if (i || !breach) k.poly(slot, [B(p), B(q), T(q), T(p)], nn[i], t, { ao: [0.7, 0.7, 1, 1] });
     const len = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / len, uz = (q[1] - p[1]) / len, n = Math.floor(len / 2.6);
-    for (let m = 0; m < n; m++) { const u = (len * (m + 0.5)) / n, x = p[0] + ux * u - nn[i][0] * 0.45, z = p[1] + uz * u - nn[i][2] * 0.45; if (!i && holed(x, 0.8)) continue; k.box(slot, x, H + 0.65, z, ux ? 1.6 : 0.9, 1.3, uz ? 1.6 : 0.9, t, 'u'); }
+    for (let m = 0; m < n; m++) { const u = (len * (m + 0.5)) / n, x = p[0] + ux * u - nn[i][0] * 0.45, z = p[1] + uz * u - nn[i][2] * 0.45; if (logs || (!i && holed(x, 0.8))) continue; k.box(slot, x, H + 0.65, z, ux ? 1.6 : 0.9, 1.3, uz ? 1.6 : 0.9, t, 'u'); }
+    if (logs) { // a palisade: trunks set side by side, each cut to a point
+      const m = Math.floor(len / 0.46); for (let e = 0; e <= m; e++) { const u = len * e / m, x = p[0] + ux * u + nn[i][0] * 0.2, z = p[1] + uz * u + nn[i][2] * 0.2, g = 0.8 + ((e * 7 + i * 3) % 9) * 0.05, c = [1.5 * g, 1.3 * g, 1.05 * g]; if (!i && (holed(x, 0.2) || Math.abs(x) < 2.6)) continue; const y = H + 0.75 + ((e * 5) % 7) * 0.05; k.cyl('timber', x, 0, z, 0.24, 0.22, y, 6, c); k.cyl('timber', x, y, z, 0.22, 0.02, 0.45, 6, c); }
+      k.cyl('timber', p[0], 0, p[1], 0.9, 0.85, H + 0.4, 8, [1.1, 0.95, 0.78]); for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]]) k.beam('timber', [p[0] + dx, H + 0.3, p[1] + dz], [p[0] + dx, H + 2.4, p[1] + dz], 0.14, [1.1, 0.95, 0.8]); k.cyl('thatch', p[0], H + 2.3, p[1], 1.6, 0.05, 1.2, 8);
+      continue;
+    }
     if (i || !breach) k.beam('ashlar', [p[0], H - 0.25, p[1]], [q[0], H - 0.25, q[1]], 0.34);
     k.cyl('ashlar', p[0], H - 1.4, p[1], 0.35, 1.05, 1.4, 10, t, false); k.cyl('plaster', p[0], H, p[1], 1.0, 1.0, 2.4, 10, [0.9, 0.86, 0.78]); for (let d = 0; d < 4; d++) { const c = d / 4 * 1.5, e = (d + 1) / 4 * 1.5; k.cyl('ashlar', p[0], H + 2.4 + Math.sin(c) * 1.1, p[1], Math.cos(c) * 1.15, Math.cos(e) * 1.15, (Math.sin(e) - Math.sin(c)) * 1.1, 10, t, false); }
   }
-  if (!breach) k.poly('setts', [[-a, H, -b], [a, H, -b], [a, H, b], [-a, H, b]], [0, 1, 0]);
+  const deck = logs ? 'planks' : 'setts'; if (!breach) k.poly(deck, [[-a, H, -b], [a, H, -b], [a, H, b], [-a, H, b]], [0, 1, 0]);
   else { // the curtain, battered down to `foot` and spilling its rubble core
-    k.poly('setts', [[-a, H, -b], [a, H, -b], [a, H, b - 4], [-a, H, b - 4]], [0, 1, 0]); const N = 9, xs = [-a, x0], dark = [0.5, 0.46, 0.42], r = new RNG('breach', slot);
+    k.poly(deck, [[-a, H, -b], [a, H, -b], [a, H, b - 4], [-a, H, b - 4]], [0, 1, 0]); const N = 9, xs = [-a, x0], dark = [0.5, 0.46, 0.42], r = new RNG('breach', slot);
     for (let i = 1; i < N; i++) xs.push(x0 + (x1 - x0) * i / N); xs.push(x1, a);
     const hs = xs.map((x, i) => (i < 2 || i > xs.length - 3 ? H : foot + (H - foot) * Math.abs((i - 1) / N * 2 - 1) ** 1.6 * r.float(0.7, 1) + r.float(0, 0.5)));
     for (let i = 0; i < xs.length - 1; i++) {
       const u = xs[i], v = xs[i + 1], h = hs[i], g = hs[i + 1], out = (y) => b + bat * (1 - y / H), hole = i > 0 && i < xs.length - 2;
       k.poly(slot, [[u - (i ? 0 : bat), 0, out(0)], [v + (hole || !i ? 0 : bat), 0, out(0)], [v, g, out(g)], [u, h, out(h)]], nn[0], hole ? mul3(t, 0.72) : t, { ao: [0.7, 0.7, 1, 1] });
-      k.poly(hole ? 'rubble' : 'setts', [[u, h, out(h)], [v, g, out(g)], [v, H, b - 4], [u, H, b - 4]], [0, 1, hole ? 0.6 : 0], hole ? dark : t);
+      k.poly(hole ? 'rubble' : deck, [[u, h, out(h)], [v, g, out(g)], [v, H, b - 4], [u, H, b - 4]], [0, 1, hole ? 0.6 : 0], hole ? dark : t);
     }
     for (const [e, i] of [[x0, 1], [x1, xs.length - 2]]) k.poly('rubble', [[e, 0, b], [e, H, b], [e, H, b - 4], [e, 0, b - 4]], [e === x0 ? 1 : -1, 0, 0], dark);
     const n = breach > 1 ? 60 : 22, c = (x0 + x1) / 2, w = (x1 - x0) / 2; // the slope of fallen stone
     for (let i = 0; i < n; i++) { const d = r.next() ** 1.5, x = c + r.float(-1, 1) * w * (0.7 + d * 0.6), z = b + 0.5 + d * (breach > 1 ? 5.5 : 3.2), s = r.float(0.3, 0.95) * (1.15 - d * 0.5), y = (1 - d) * (breach > 1 ? 1.9 : 0.7); k.cyl(r.next() < 0.6 ? 'rubble' : slot, x, y - s * 0.55, z, s, s * r.float(0.5, 0.8), s * 1.2, 5 + (i % 3), mul3(t, r.float(0.5, 0.85))); }
     if (breach > 1) { k.poly('rubble', [[x0 - 0.5, 0.02, b + 5.2], [x1 + 0.5, 0.02, b + 5.2], [x1 - 0.8, 1.9, b + 0.3], [x0 + 0.8, 1.9, b + 0.3]], [0, 1, 0.5], dark); }
   }
-  k.box(slot, 0, 2.3, b + 0.55, 5.2, 4.6, 1.2, t); k.box('planks', 0, 1.7, b + 1.17, 3.0, 3.4, 0.08); k.box('ashlar', 0, 3.6, b + 1.2, 3.9, 0.4, 0.3);
+  k.box(slot, 0, 2.3, b + 0.55, 5.2, 4.6, 1.2, t); k.box('planks', 0, 1.7, b + 1.17, 3.0, 3.4, 0.08); k.box(trim, 0, 3.6, b + 1.2, 3.9, 0.4, 0.3);
   for (const x of [-0.9, 0, 0.9]) k.box('iron', x, 1.7, b + 1.23, 0.08, 3.3, 0.05); k.box('iron', 0, 2.6, b + 1.23, 2.9, 0.1, 0.05); k.box('iron', 0, 0.9, b + 1.23, 2.9, 0.1, 0.05);
   const up = breach > 1 ? 0.55 : 1; k.box('plaster_worn', -a * 0.3, H + 1.6 * up, -b * 0.35, W * 0.4, 3.2 * up, D * 0.32, [0.8, 0.74, 0.64], 'u'); k.x += 0; // barrack block
-  if (breach < 2) k.box('tile', -a * 0.3, H + 3.3, -b * 0.35, W * 0.43, 0.25, D * 0.37);
+  if (breach < 2) k.box(logs ? 'thatch' : 'tile', -a * 0.3, H + 3.3, -b * 0.35, W * 0.43, 0.25, D * 0.37);
   for (let i = 0; i < guns; i++) { const x = -a + 2.6 + (i * (W - 5)) / Math.max(1, guns - 1); if (!holed(x, 0.6)) cannon(k, x, H, b - 1.3); }
 }
 export function cannon(k, x, y, z, dir = 1) {

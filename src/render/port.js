@@ -381,7 +381,7 @@ export function generateTownLayout(port) {
     paths.push([best, { x: (best.x + d.x) / 2 + deco.float(-2, 2), z: (best.z + d.z) / 2 + deco.float(-2, 2) }, { x: d.x, z: d.z }]);
   }
   const layout = {
-    sugar: sugarAt(port), young: !!plan.young,
+    sugar: sugarAt(port), young: !!plan.young, stage: plan.young ? 'young' : (port.built ?? size) < Math.min(size, 3) ? 'growing' : 'grown', bare: huts != null,
     portId: port.id, name: port.name, style, isVillage, isMission, isHaven, folk, few: huts != null && huts < 9, local: LOCAL[folk] || 'native',
     plan, styleId: Object.keys(STYLES).find((k) => STYLES[k] === style) || 'spanish', terra, islandRadius, plateau, buildings, points, props, guards, lanterns,
     rocks, seaStacks, flotsam, paths,
@@ -392,7 +392,7 @@ export function generateTownLayout(port) {
       })),
   };
   layout.heightAt = (x, z) => islandHeightAt(layout, x, z);
-  layout.quay = planQuays(port.id, isVillage || isMission); layout.obstacles.push(...gateBlocks(layout.quay));
+  layout.quay = planQuays(port.id, isVillage || isMission, layout.stage); layout.obstacles.push(...gateBlocks(layout.quay));
   layout.shore = planShore(layout);
   layout.rocks = rocks.filter((q) => !layout.clear.some((c) => Math.hypot(q.x - c.x, q.z - c.z) < c.r + 3));
   return layout;
