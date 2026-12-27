@@ -53,6 +53,9 @@ export const MANNERS = {
   standBelt: { on: 'idle', at: (u) => ({ k: 1, lean: -0.02, turn: -0.35 * wave(u, 1), nod: 0.03, ...both(HAND.belt) }) },
   standLean: { on: 'idle', at: (u) => ({ k: 1, lean: 0.02, turn: 0.3 * wave(u, 1), nod: 0.08, sway: 0.05, l: HAND.hip }) },
 };
+/** Arms folded, one hand laid on the other arm and one round the elbow. The library's own clip put the hands inside the sleeves. */
+export const FOLDED = { armsFolded: { on: 'idle', at: (u) => ({ k: 1, lean: -0.03, turn: 0.3 * wave(u, 1), nod: 0.03,
+  r: { at: [-0.01, 1.2, 0.235], tip: [-0.88, 0.12, -0.42], thumb: [0.1, 0.95, 0.2], elbow: [1, -0.75, -0.1] }, l: { at: [0.02, 1.115, 0.25], tip: [-0.88, 0.05, -0.42], thumb: [0, 0.95, 0.25], elbow: [1, -0.75, -0.1] } }) } };
 
 const GRIP = { tip: [-0.35, 0.15, 0.9], thumb: [0.1, 1, 0.1] }, YARD = { tip: [-0.25, -0.35, 0.9], thumb: [-0.95, 0.1, 0.1] };
 const climb = (S) => (u) => { // each hand goes with the other foot, up the shrouds while the feet use the ratlines
@@ -86,7 +89,7 @@ export function solveStrokes(sitting, gripping, fps, bodies = {}) {
   const seated = Object.entries(STROKES).map(([name, stroke]) => ({ name, stroke, N: Math.round(SECONDS[name] * fps) })), borne = Object.entries(BEARING).filter(([, b]) => bodies[b.on]).map(([name, b]) => {
     const g = bodies[b.on]; return { name, g, b, N: Math.max(2, Math.round((g.to - g.from) / g.targetedAnimations[0].animation.framePerSecond * fps)) };
   }), whole = (g) => Math.max(2, Math.round((g.to - g.from) / g.targetedAnimations[0].animation.framePerSecond * fps));
-  const said = [...Object.entries(GESTURES), ...Object.entries(MANNERS)].filter(([, m]) => bodies[m.on || 'idle']).map(([name, say]) => { const g = bodies[say.on || 'idle']; return { name, g, b: say, say, N: say.secs ? Math.round(say.secs * fps) : whole(g) }; });
+  const said = [...Object.entries(GESTURES), ...Object.entries(MANNERS), ...Object.entries(FOLDED)].filter(([, m]) => bodies[m.on || 'idle']).map(([name, say]) => { const g = bodies[say.on || 'idle']; return { name, g, b: say, say, N: say.secs ? Math.round(say.secs * fps) : whole(g) }; });
   const aloft = bodies.idle ? Object.entries(ALOFT).map(([name, say]) => ({ name, g: bodies.idle, b: say, say, N: say.frames, still: true })) : [];
   let axes = null, square = null, level = null;
   for (const { name, stroke, N, g, b, say, still } of [...seated, ...borne, ...said, ...aloft]) {
@@ -122,7 +125,7 @@ export function solveStrokes(sitting, gripping, fps, bodies = {}) {
       for (const [s, h, sg] of [['r', r, 1], ['l', l, -1]]) {
         if (!h) continue;
         const A = pos(`upperarm_${s}`), E = pos(`lowerarm_${s}`), W = pos(`hand_${s}`), a = E.subtract(A).length(), b = W.subtract(E).length(), T = hips.add(side.scale(sg * h[0])).add(up.scale(h[1])).add(fwd.scale(h[2])), to = T.subtract(A), d = Math.min(a + b - 0.01, Math.max(0.12, to.length())), dir = to.normalizeToNew();
-        const pole = up.scale(-1).add(side.scale(sg * 0.55)), perp = pole.subtract(dir.scale(Vector3.Dot(pole, dir))).normalize(), c = (a * a + d * d - b * b) / (2 * d), elbow = A.add(dir.scale(c)).add(perp.scale(Math.sqrt(Math.max(0, a * a - c * c))));
+        const o = told?.[s]?.elbow || [0.55, -1, 0], pole = up.scale(o[1]).add(side.scale(sg * o[0])).add(fwd.scale(o[2])), perp = pole.subtract(dir.scale(Vector3.Dot(pole, dir))).normalize(), c = (a * a + d * d - b * b) / (2 * d), elbow = A.add(dir.scale(c)).add(perp.scale(Math.sqrt(Math.max(0, a * a - c * c))));
         spin(`upperarm_${s}`, turnTo(E.subtract(A), elbow.subtract(A)));
         spin(`lowerarm_${s}`, turnTo(pos(`hand_${s}`).subtract(pos(`lowerarm_${s}`)), A.add(dir.scale(d)).subtract(pos(`lowerarm_${s}`))));
         // Knuckles forward over a handle, or thumb uppermost round a rod.
