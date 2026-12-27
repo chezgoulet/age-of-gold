@@ -163,7 +163,7 @@ export class World {
     if (w.storm === w.felt) w.storm = w.front;
     turnWind(this, dt);
     const seasonal = Math.sin((this.time.day / 360) * Math.PI * 2 + 1.2);
-    const targetSpeed = clamp(12 + seasonal * 4 + Math.sin(this._simClock * 0.01) * 3, 2, 30);
+    const targetSpeed = clamp(13.5 + seasonal * 3 + Math.sin(this._simClock * 0.01) * 2.5, 9, 30); // the trades hardly fail; when they do it is a calm, and the log says so
     w.calm = Math.max(0, (w.calm || 0) - dt);
     w.windSpeed = lerp(w.windSpeed, w.calm > 0 && !(w.storm > 0.2) ? targetSpeed * 0.22 : Math.max(targetSpeed, stormWind(w.storm)), clamp(dt * (w.storm > 0.2 ? 0.05 : 0.02), 0, 1));
     const g = this._simClock || 0; w.gust = (Math.sin(g * 0.23) * 0.5 + Math.sin(g * 0.57 + 1.3) * 0.32 + Math.sin(g * 1.31 + 4) * 0.18) * (0.12 + (w.storm || 0) * 0.3);
