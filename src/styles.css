@@ -563,6 +563,8 @@ html[data-reduce-motion=true] *{transition-duration:.01ms!important}
   background:linear-gradient(90deg,rgba(4,9,14,0) 38%,rgba(4,9,14,.55) 78%),linear-gradient(0deg,rgba(4,9,14,.6),rgba(4,9,14,0) 24%)}
 #overlay.inroom .screen{width:min(880px,56vw);min-height:0;max-height:92vh;overflow:auto;padding:26px 30px;animation:none;
   background:linear-gradient(180deg,rgba(14,22,28,.9),rgba(8,14,19,.93))}
+/* the panel stands on the right in a room, with its buttons: say things on the other side */
+body.inroom #toasts{right:auto;left:18px;top:18px;align-items:flex-start;max-width:30vw} body.inroom:has(#tutorial-box.over) #toasts{top:210px}
 body.inroom #hud,body.inroom #hud *{visibility:hidden!important}
 .room-line{position:fixed;left:4vw;bottom:7vh;max-width:36vw;font-family:var(--serif);font-style:italic;font-size:20px;line-height:1.45;color:#f3e6c8;text-shadow:0 2px 12px #000,0 0 3px #000}
 @keyframes doorway{from{background-color:#04090e}to{background-color:transparent}}

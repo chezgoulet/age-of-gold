@@ -14,12 +14,17 @@ export const inHail = (world, foe = () => false) => nearbyShips(world, HAIL_RANG
 export function hailed(game, e) { const g = e?.legendId ? greeting(game.world, e) : null; if (g) setTimeout(() => game.ui.toast(`${g.name}: \u201c${g.text}\u201d`, 'gold', 9000), 900); }
 
 /** The prompt for her, and the two presses that begin a fight with somebody who had no quarrel with you. */
-export function hail(game) {
-  const w = game.world, e = inHail(w, (x) => game.isEnemyEntity(x)); if (!e) return null; hailed(game, e);
+export function hail(game, e = inHail(game.world, (x) => game.isEnemyEntity(x))) {
+  const w = game.world; if (!e) return null; hailed(game, e);
   const foe = game.isEnemyEntity(e), sure = game._sureShip;
   if (game.input.consume('attackTown')) {
     if (!foe && !(sure?.id === e.id && performance.now() - sure.at < 6000)) { game._sureShip = { id: e.id, at: performance.now() }; game.ui.toast(`${warning(w, e)} Press again to open fire.`, 'bad', 6000); }
     else { game._sureShip = null; if (!foe) openFire(w, e).forEach((t, i) => setTimeout(() => game.ui.toast(t, 'bad', 7000), 1200 * (i + 1))); game.enterBattle(e); return null; }
   }
   return `<b translate="no">${e.name}</b> \u00b7 ${describe(e)}${e.convoy ? ' \u00b7 in your care' : ''} ${foe ? ' \u00b7 enemy' : ''} \u00b7 <kbd>X</kbd> attack her`;
+}
+
+/** A villain at home lies within his own harbour's reach: close aboard him, the fight is with him and not with the town. */
+export function atHome(game) {
+  const { x, z } = game.body, e = game.world.entities.find((q) => q.alive && q.lair && Math.hypot(q.x - x, q.z - z) < HAIL_RANGE * 1.8); return e ? hail(game, e) : null;
 }

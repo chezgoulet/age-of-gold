@@ -452,7 +452,7 @@ export class UI {
       <div class="create-wrap">
         ${heir ? this.panelHeader('The Next in Line', heir) : this.panelHeader('A Career Begins', 'Your family is gone. Your name is not. Take it back.')}
         <div class="create-grid">
-          <label class="field"><span>Captain's name</span><input data-input="name" maxlength="24" value="${esc(draft.name ?? 'Diego Valdez')}" aria-label="Captain name" /></label>
+          <label class="field"><span>Captain's name</span><input data-input="name" maxlength="24" value="${esc(draft.name ?? 'Rafael Valdez')}" aria-label="Captain name" /></label>
           <div class="field"><span>Specialty</span><div class="choice-row" data-choice="specialty">
             ${specialties.map(([id, d], i) => `<button class="choice ${id === (specialties.find(([s]) => s === draft.specialty) || specialties[0])[0] ? 'active' : ''}" data-action="choose-create" data-value="specialty:${id}" title="${esc(d)}">${id}</button>`).join('')}
           </div><p class="hint" id="specialty-hint">${(specialties.find(([s]) => s === draft.specialty) || specialties[0])[1]}</p></div>

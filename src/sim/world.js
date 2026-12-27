@@ -47,7 +47,7 @@ export class World {
       season: 'dry', frontTimer: this.rng.float(600, 1800),
     };
     this.player = createPlayer({ ...player, era: this.era, seed: this.seed });
-    this.player.name = player.name || 'Diego Valdez';
+    this.player.name = player.name || 'Rafael Valdez';
     this.player.specialty = player.specialty || 'Swordfighting';
     this.player.nation = player.nation || 'England';
     this.ports = {};

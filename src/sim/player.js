@@ -12,7 +12,7 @@ import { kinBoons, EPILOGUE } from './kin.js';
 import { failure, ENDING_TITLE } from './endings.js';
 import { forgetCourting } from './dance.js';
 
-export function createPlayer({ name = 'Diego Valdez', specialty = 'Swordfighting', nation = 'England', era, seed }) {
+export function createPlayer({ name = 'Rafael Valdez', specialty = 'Swordfighting', nation = 'England', era, seed }) {
   return {
     name, specialty, nation, sex: 'm',
     age: PLAYER.startAge,

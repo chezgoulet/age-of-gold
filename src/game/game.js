@@ -109,7 +109,7 @@ import { signOn, legendBeaten } from '../sim/legends.js';
 import { applyMod } from '../sim/mods.js';
 import { pickMod, dropMod, takeMod } from '../ui/mods.js';
 import { setReader } from '../ui/reader.js';
-import { hail, hailed } from './hail.js';
+import { hail, hailed, atHome } from './hail.js';
 import * as jailbreak from './jailbreak.js';
 import { givesUp, clockOf, makeOff, sated, sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
@@ -195,7 +195,7 @@ export class Game {
     this.mode = 'boot';
     this.world = null;
     this.uiState = { marketTab: 'buy', logTab: 'journal', codexTab: 'Sailing' };
-    this.createDraft = { name: 'Diego Valdez', specialty: 'Swordfighting', nation: 'England', era: '1680' };
+    this.createDraft = { name: 'Rafael Valdez', specialty: 'Swordfighting', nation: 'England', era: '1680' };
     this.layouts = new Map();
     this.portVisuals = new Map();
     this.aiVisuals = new Map(); this.consorts = new Consorts(this); this.company = new CompanyDesk(this);
@@ -923,7 +923,8 @@ export class Game {
     if (this.dockCandidate) {
       const p = this.dockCandidate;
       const hostile = unwelcome(w, p);
-      this.ui.prompt(hostile ? `<b>${p.name}</b> — hostile. <kbd>E</kbd> to sneak in at night · <kbd>X</kbd> attack the town${runOffers(w, p.id).some((o) => o.tons > 0) ? ' · <kbd>N</kbd> run goods in' : ''}` : `<b>${p.name}</b> · ${p.type === 'village' ? settlementAt(w, p.id).label : `${p.owner} · wealth ${p.wealth}`} · <kbd>E</kbd> go ashore · <kbd>X</kbd> attack${runOffers(w, p.id).some((o) => o.tons > 0) ? ' · <kbd>N</kbd> run goods in by night' : ''}`);
+      const his = atHome(this); if (this.mode !== 'sail') return;
+      this.ui.prompt(his ? `${his} · <kbd>E</kbd> ${p.name}` : hostile ? `<b>${p.name}</b> — hostile. <kbd>E</kbd> to sneak in at night · <kbd>X</kbd> attack the town${runOffers(w, p.id).some((o) => o.tons > 0) ? ' · <kbd>N</kbd> run goods in' : ''}` : `<b>${p.name}</b> · ${p.type === 'village' ? settlementAt(w, p.id).label : `${p.owner} · wealth ${p.wealth}`} · <kbd>E</kbd> go ashore · <kbd>X</kbd> attack${runOffers(w, p.id).some((o) => o.tons > 0) ? ' · <kbd>N</kbd> run goods in by night' : ''}`);
       const run = !w.flags.noRun && runOffers(w, p.id).some((o) => o.tons > 0);
       if (run && this.input.consume('feint')) { this.openRun(p.id); return; }
       if (this.input.consume('interact')) hostile ? this.cross(p.name, 'You row in without a light.', () => this.startStealth(p.id)) : this.cross(p.name, p.tagline, () => this.enterPort(p.id));
@@ -4489,10 +4490,15 @@ export class Game {
     this.ui.toast('An hour passes.', 'info', 1200);
   }
 
+  /** A villain found at home is pointed out, or he is one sail among ten. */
+  quarry() {
+    if (this.mode !== 'sail' || this.uiPaused || this.photoMode || this.crossing) return null;
+    const e = this.world.entities.find((x) => x.alive && x.lair); return e ? { x: e.x, y: 14, z: e.z, label: e.name } : null;
+  }
   /** Nothing is taught to a script, in a photograph, or to a captain who has switched it off. */
   get taught() { return this.settings.data.showTutorial !== false && this._tutorialStep <= 5 && !this.photoMode && !this.crossing; }
   _tutorialHtml() {
-    const on = this.taught, goal = on ? this.lessons.goal() : null, at = goal && (this.mode === 'port' ? { x: this.portOrigin.x + this.charPos.x, z: this.portOrigin.z + this.charPos.z } : this.body);
+    const on = this.taught, goal = (on ? this.lessons.goal() : null) || this.quarry(), at = goal && (this.mode === 'port' ? { x: this.portOrigin.x + this.charPos.x, z: this.portOrigin.z + this.charPos.z } : this.body);
     (this.waymark ||= new Waymark(this.ui.hud)).update(goal, at, this.scene, this.camera); return on ? this.lessons.html() : null;
   }
   /** A new career opens off the harbour with bare yards, her head half towards it and the wind on her quarter. */
