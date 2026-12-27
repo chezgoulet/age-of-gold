@@ -3,6 +3,15 @@
 One list. A line is ticked only when it has been done in the real game with real
 keys, not by a test alone. What is not ticked is not known.
 
+## Added to the 1.0 gate (owner, 2026-12-27)
+
+These were added after rc.3; they sit alongside the checklist below.
+
+- [ ] **Linux and Windows packages.** Linux packages (Snap and Flatpak at parity, plus the `.deb`), and a Windows package, each built and smoke-tested; a real Windows machine is still needed for a true Windows check.
+- [x] **The trailer on the site.** The 60-second rc.3 trailer plays from the `#trailer` section of ageofgold.org as a 720p web copy (22 MB, with poster); recut it from the build at every big release.
+- [ ] **Mobile/touch controls and full gamepad support.** The browser build plays with touch on phones and tablets, and every flow is reachable on a physical gamepad, not only the current movement, sailing and combat mappings.
+- [ ] **Playtests by other people.** A few sessions run by a couple of different people beyond the owner, with observations recorded.
+
 **Where it stands:** 1.0 is not released. The latest tag is `v1.0.0-rc.3`; the public
 preview at <https://play.ageofgold.org/> is built from `main` on every push, after the
 unit tests and the production build only. Browser suites, frame rates and soaks are run by
