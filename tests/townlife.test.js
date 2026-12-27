@@ -97,15 +97,20 @@ describe('the harbour', () => {
 });
 
 describe('ground that is taken for a while', () => {
-  const town = () => {
+  const town = (hour = null) => {
     const port = world.ports.port_royale, layout = generateTownLayout(PORTS.find((p) => p.id === 'port_royale')), prof = townProfile(port, world), scene = new Scene(new NullEngine()), root = new TransformNode('town', scene);
     layout.buildings = layout.buildings.filter((b) => b.type !== 'shipwright'); // his trestle wants the asset library
     const hits = (x, z, pad = 0.9) => layout.obstacles.some((o) => Math.abs(x - o.x) < o.w / 2 + pad && Math.abs(z - o.z) < o.d / 2 + pad);
     const life = createTownLife({ scene, root, layout, prof, port, seats: [], heightAt: (x, z) => walkHeightAt(layout, x, z), hits }), sq = layout.plan.square;
     const body = () => ({ root, distance: 999, state: 'idle', setState(s) { this.state = s; }, setBaseState() {}, setEnabled() {}, setPosition() {}, setRotation() {}, update() {}, playAction() {} });
-    life.ctx.world = world; ['vendor', 'merchant', 'dockworker', 'sailor', 'patrician', 'child', 'vendor', 'merchant', 'drunk', 'courtier'].flatMap((r) => [r, r, r, r]).forEach((role, i) => life.add({ character: body(), role, x: sq.x + (i % 7) - 3, z: sq.z + (i % 5) - 2 }));
+    life.ctx.world = world; if (hour != null) { life.ctx.hour = hour; life.ctx.night = hour >= 21.5 || hour < 5.5; } ['vendor', 'merchant', 'dockworker', 'sailor', 'patrician', 'child', 'vendor', 'merchant', 'drunk', 'courtier'].flatMap((r) => [r, r, r, r]).forEach((role, i) => life.add({ character: body(), role, x: sq.x + (i % 7) - 3, z: sq.z + (i % 5) - 2 }));
     return { life, run(seconds, see = () => {}) { for (let t = 0; t < seconds; t += 1 / 20) { life.update(1 / 20); see(t); } } };
   };
+  it('go to bed by degrees, and whoever starts the night indoors is not to be met at his door', () => {
+    const out = [20, 21, 22, 23, 23.9].map((h) => town(h).life.agents.filter((a) => !a.inside).length);
+    for (let i = 1; i < out.length; i++) expect(out[i]).toBeLessThanOrEqual(out[i - 1]); expect(out[0]).toBeGreaterThan(out[2]); expect(out[2]).toBeGreaterThan(out[4]); expect(out[4]).toBeLessThan(out[0] / 2);
+    const { life } = town(23.9), abed = life.agents.find((a) => a.mode === 'inside'); expect(abed.inside).toBe(true); expect(life.addressable({ x: abed.x, z: abed.z }, 0.01)).toBe(null);
+  });
   const inside = (life, q, r = q.r) => life.agents.filter((a) => !a.inside && Math.hypot(a.x - q.x, a.z - q.z) < r);
   it('is left to two people with swords out, who are watched from the edge', () => {
     const { life, run } = town(); run(5); const chat = life.spots.filter((s) => s.type === 'chat' && s.user).map((s) => s)[0], bout = { x: chat.x, z: chat.z, r: 2.5 }; expect(inside(life, bout).length).toBeGreaterThan(0);

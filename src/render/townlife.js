@@ -169,12 +169,13 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     leave(a); a.path = null; a.mode = 'think';
   }
 
+  const hourOf = (a) => (ctx.hour - (a.late || 0) + 24) % 24; // everybody keeps his own hours, so a street empties and fills by degrees
   const gale = (a) => (a.sky === 'storm' ? 1 : 0), abed = (a) => (ctx.night && !a.awake) || a.sky === 'storm';
   function choose(a) {
     if (a.cast) return a.cast; if (a.gone) return door(a);
     const p = a.sky === 'dry' ? 'work' : plan(a);
     if (a.posts && ctx.night && abed(a)) return a.away && door(a) || a.posts[0].door; if (p === 'indoors') return a.fixed || !door(a) ? (a.posts ? a.posts[0].door : null) : door(a);
-    if (p === 'cover' && !(ctx.night && !a.posts && appetite(a.role, 'home', ctx.hour) > 20)) { const s = nearestCover(a, cover, a.fixed ? 9 : a.keeps ? 14 : 62, () => rng.next()), h = a.fixed || a.keeps ? null : door(a), d = (q) => Math.hypot(q.x - a.x, q.z - a.z); if (s && !(h && d(h) * 1.5 + 3 < d(s))) return s; if (h) return h; if (a.fixed) return a.posts[0].door; }
+    if (p === 'cover' && !(ctx.night && !a.posts && appetite(a.role, 'home', hourOf(a)) > 20)) { const s = nearestCover(a, cover, a.fixed ? 9 : a.keeps ? 14 : 62, () => rng.next()), h = a.fixed || a.keeps ? null : door(a), d = (q) => Math.hypot(q.x - a.x, q.z - a.z); if (s && !(h && d(h) * 1.5 + 3 < d(s))) return s; if (h) return h; if (a.fixed) return a.posts[0].door; }
     if (a.posts) { // hands at a landmark keep to their own ground
       if (abed(a)) return a.posts[0].door; if (a.fixed) return a.posts[0];
       const free = a.posts.filter((s) => s !== a.last && (!s.load || !a.loaded) && (!s.unload || a.loaded)); return free[Math.floor(rng.next() * free.length)] || a.posts[1];
@@ -183,7 +184,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     let best = null, bs = 0;
     for (const s of spots) {
       if ((s.user && !s.many) || s === a.last || within(ctx.bout, s) || s.type !== 'watch' && inRing(s)) continue;
-      let u = appetite(a.role, s.type, ctx.hour, gale(a)); if (!u || (a.sky === 'wet' && !s.many && !dry(s) && !WET.has(s.type))) continue;
+      let u = appetite(a.role, s.type, hourOf(a), gale(a)); if (!u || (a.sky === 'wet' && !s.many && !dry(s) && !WET.has(s.type))) continue;
       if (s.group?.slots.some((o) => o.user)) u *= 3; // company draws company
       const d = Math.hypot(s.x - a.x, s.z - a.z);
       u *= (0.35 + rng.next()) / (1 + d / 45); if (s.many) u /= Math.max(1, d / 12);
@@ -217,9 +218,9 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
 
   function add(entry) {
     if (entry.posts) { entry.posts = entry.posts.map((p) => ({ type: 'post', user: null, ...p })); entry.posts[0].door = { ...entry.posts[0], type: 'home', state: 'interact', many: true, load: false, unload: false }; }
-    const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.basket ?? (entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5), walkSpeed: entry.role === 'child' ? 1.5 : 1.15 + rng.next() * 0.35, sky: ctx.sky, roll: rng.next() });
+    const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), late: ((agents.length * 0.618034) % 1) * 3 - 1, yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.basket ?? (entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5), walkSpeed: entry.role === 'child' ? 1.5 : 1.15 + rng.next() * 0.35, sky: ctx.sky, roll: rng.next() });
     // Open on a town already in motion: start most people at their business.
-    const s = choose(a); if (s && !s.many) { a.spot = s; a.last = s; s.user = a; arrive(a); a.left *= rng.next(); a.yaw = s.yaw; } else if (s && appetite(a.role, 'home', ctx.hour, gale(a)) > 20) { a.mode = 'inside'; a.left = 20 + rng.next() * 60; a.character.setEnabled(false); a.x = s.x; a.z = s.z; }
+    const s = choose(a); if (s && !s.many) { a.spot = s; a.last = s; s.user = a; arrive(a); a.left *= rng.next(); a.yaw = s.yaw; } else if (s && appetite(a.role, 'home', hourOf(a), gale(a)) > 20) { a.mode = 'inside'; a.inside = true; a.left = 20 + rng.next() * 60; a.character.setEnabled(false); a.x = s.x; a.z = s.z; }
     a.character.auto = false; // this file says what they are doing; left to itself a slow walker reads as standing still
     agents.push(a); a.character.setPosition(a.x, heightAt(a.x, a.z) + 0.02, a.z); a.character.setRotation(a.yaw);
     return a;
@@ -249,7 +250,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
 
   function step(a, dt) {
     const c = a.character, p = ctx.player, pd = p ? Math.hypot(p.x - a.x, p.z - a.z) : 99; a.quiet -= dt; a.playerDistance = pd; const X = a.x, Z = a.z; weather(a, dt);
-    if (a.mode === 'inside') { a.left -= dt; if (a.left <= 0) { if ((a.posts ? abed(a) : appetite(a.role, 'home', ctx.hour, gale(a)) > 20) || (a.sky !== 'dry' && plan(a) !== 'work')) a.left = 12 + rng.next() * 20; else { a.inside = false; c.setEnabled(true); a.mode = 'think'; } } return; }
+    if (a.mode === 'inside') { a.left -= dt; if (a.left <= 0) { if ((a.posts ? abed(a) : appetite(a.role, 'home', hourOf(a), gale(a)) > 20) || (a.sky !== 'dry' && plan(a) !== 'work')) a.left = 12 + rng.next() * 20; else { a.inside = false; c.setEnabled(true); a.mode = 'think'; } } return; }
     // Steel in the street clears it.
     if (ctx.armed && pd < 7 && a.mode !== 'flee' && !a.fixed) { if (a.quiet < 10) say(a, warning(rng, a.role)); const dx = (a.x - p.x) / (pd || 1), dz = (a.z - p.z) / (pd || 1); leave(a); a.path = nav.path(a, { x: a.x + dx * 13, z: a.z + dz * 13 }) || []; a.mode = 'flee'; a.run = true; }
     // The harbour officer goes to meet a captain who has just stepped ashore.
@@ -281,7 +282,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     } else if (a.mode !== 'hail') {
       a.left -= dt;
       // Nobody lingers once the hour for it has passed.
-      if (a.spot && a.left > 14 && !a.fixed && (a.spot.type === 'shelter' ? ctx.night && (a.posts ? !a.awake : appetite(a.role, 'home', ctx.hour) > 20) : a.posts ? abed(a) : !appetite(a.role, a.spot.type, ctx.hour, gale(a)))) a.left = ctx.storm > 0.55 ? rng.next() * 3 : rng.next() * 14;
+      if (a.spot && a.left > 14 && !a.fixed && (a.spot.type === 'shelter' ? ctx.night && (a.posts ? !a.awake : appetite(a.role, 'home', hourOf(a)) > 20) : a.posts ? abed(a) : !appetite(a.role, a.spot.type, hourOf(a), gale(a)))) a.left = ctx.storm > 0.55 ? rng.next() * 3 : rng.next() * 14;
       if (a.left <= 0) { if (a.spot) finish(a); else a.mode = 'think'; }
       const s = a.spot; if (s?.type === 'shelter') { if (a.playerDistance < 9 && a.quiet <= 0 && rng.next() < dt * 0.05) say(a, rng.pick(REMARKS.waiting)); if (s.state === 'idle' && rng.next() < dt * 0.05) c.setState(c.state === 'talk' ? 'idle' : a.playerDistance < 30 ? 'talk' : 'idle'); }
       if (s?.type === 'tavern' && s.seat && c.state !== 'drink' && rng.next() < dt * 0.09) c.playAction('drink');
@@ -362,7 +363,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     /** Word gets round: those near and not busy come to look, and more drift up as they finish what they are at. */
     gather(places, there = false) {
       for (let i = places.length - 1; i >= 0; i--) if (agents.some((a) => a.posts && a.mode === 'do' && Math.hypot(a.x - places[i].x, a.z - places[i].z) < 0.75) || ctx.others.some((g) => g.stationary && Math.hypot(g.x - places[i].x, g.z - places[i].z) < 0.75)) places.splice(i, 1); // not on top of the shopkeepers
-      spots.push(...places); const free = agents.filter((a) => !a.cast && !a.gone && !a.posts && !a.fixed && !a.inside && a.mode !== 'flee' && !a.loaded && appetite(a.role, 'watch', ctx.hour, gale(a)) > 0).sort((p, q) => Math.hypot(p.x - places[0]?.x, p.z - places[0]?.z) - Math.hypot(q.x - places[0]?.x, q.z - places[0]?.z));
+      spots.push(...places); const free = agents.filter((a) => !a.cast && !a.gone && !a.posts && !a.fixed && !a.inside && a.mode !== 'flee' && !a.loaded && appetite(a.role, 'watch', hourOf(a), gale(a)) > 0).sort((p, q) => Math.hypot(p.x - places[0]?.x, p.z - places[0]?.z) - Math.hypot(q.x - places[0]?.x, q.z - places[0]?.z));
       places.slice(0, Math.ceil(places.length * 0.8)).forEach((s, i) => { const a = free[i]; if (!a) return; if (there) { leave(a); a.spot = a.last = s; s.user = a; arrive(a); a.yaw = s.yaw; a.floor = undefined; } else setTimeout(() => { if (spots.includes(s) && !s.user && !a.inside && !a.over) go(a, s); }, 400 + i * 350); });
     },
     /** Ground taken by a performance: people walk round it until it is given back (null). */
@@ -375,7 +376,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       const far = (a) => Math.hypot(a.x - bout.x, a.z - bout.z), send = (a) => { const s = edge.filter((q) => !q.user).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0]; if (!s) return false; ctx.bout.places.push(s); spots.push(s); go(a, s); return true; };
       const out = agents.filter((a) => !a.inside && !a.over).sort((a, b) => far(a) - far(b));
       for (const a of out) { if (far(a) < ctx.bout.r + 0.2 && a.mode !== 'walk' && !(a.cast || a.gone)) { if (!send(a)) { leave(a); a.path = null; a.mode = 'think'; } } else if (a.mode === 'walk' && a.spot && a.path?.length) a.path = (within(ctx.bout, a.spot) ? null : nav.path(a, a.spot, taken())) || a.path; }
-      for (const a of out) { if (crowd <= 0 || far(a) > 16) break; if (a.mode === 'flee' || a.mode === 'hail' || a.cast || a.gone || a.posts || a.loaded || a.spot?.type === 'watch' || !appetite(a.role, 'watch', ctx.hour, gale(a)) || a.sky !== 'dry') continue; if (send(a)) crowd--; }
+      for (const a of out) { if (crowd <= 0 || far(a) > 16) break; if (a.mode === 'flee' || a.mode === 'hail' || a.cast || a.gone || a.posts || a.loaded || a.spot?.type === 'watch' || !appetite(a.role, 'watch', hourOf(a), gale(a)) || a.sky !== 'dry') continue; if (send(a)) crowd--; }
     },
     /** Heads under cover, out in it and indoors, for tests and photographs. */
     get weatherCount() { const n = { sky: ctx.sky, out: 0, sheltering: 0, running: 0, hooded: 0, inside: 0, total: agents.length }; for (const a of agents) { if (a.inside) { n.inside++; continue; } n.out++; if (a.mode === 'do' && a.spot?.type === 'shelter') n.sheltering++; if (a.mode === 'walk' && a.run) n.running++; if (a.hood && a.spot?.type !== 'shelter' && !(a.hood === 'cowl' && BRIMMED.test(a.character.person))) n.hooded++; } return n; },
