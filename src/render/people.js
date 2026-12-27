@@ -300,14 +300,19 @@ surfaceAlbedo+=${v}(1.25,1.3,1.35)*smoothstep(0.976,0.990,dot(rf,gl))*(1.0-fine)
 const RIM = (w) => { const f = (n) => (w ? `let ${n}: f32` : `float ${n}`), v2 = w ? 'vec2f' : 'vec2', at = w ? 'fragmentInputs.vGaEye' : 'vGaEye'; return `
 #if defined(GAFACE) && defined(REFLECTIVITY)
 {${w ? 'let bm: vec4f=textureSampleLevel(reflectivitySampler,reflectivitySamplerSampler,fragmentInputs.vReflectivityUV,0.0)' : 'vec4 bm=textureLod(reflectivitySampler,vReflectivityUV,0.0)'};
-${w ? 'let bp: vec2f' : 'vec2 bp'}=${v2}(${w ? 'atan2' : 'atan'}(${at}.x,abs(${at}.z+40.0)+0.02)*0.10,${at}.y);${f('bx')}=(bp.x+sin(bp.y*310.0+bp.x*90.0)*0.0006)*1250.0;${f('bc')}=floor(bx);${f('bj')}=fract(sin(bc*12.99)*4375.85);
-${f('by')}=bp.y*170.0+bj*7.0;${f('br')}=floor(by);${f('bh')}=fract(sin(bc*78.23+br*37.72)*9631.73);${f('blur')}=clamp(fwidth(bp.y)*1500.0-0.6,0.0,1.0);
+${w ? 'let bp: vec2f' : 'vec2 bp'}=${v2}(${w ? 'atan2' : 'atan'}(${at}.x,abs(${at}.z+40.0)+0.02)*0.10,${at}.y);${f('bx')}=(bp.x+sin(bp.y*310.0+bp.x*90.0)*0.0006)*2100.0;${f('bc')}=floor(bx);${f('bj')}=fract(sin(bc*12.99)*4375.85);
+${f('by')}=bp.y*150.0+bj*7.0;${f('br')}=floor(by);${f('bh')}=fract(sin(bc*78.23+br*37.72)*9631.73);${f('blur')}=clamp(fwidth(bp.y)*1500.0-0.6,0.0,1.0);
 if (${at}.z<-30.0 && bm.r>0.8) {
 if (albedoTexture.a<0.97) {discard;}
 if (bm.b>0.03) {
-${f('body')}=smoothstep(0.55,1.0,bm.b);${f('lean')}=abs(fract(bx)-0.5)*2.0;${f('tip')}=abs(fract(by)-0.5)*2.0;
-if (mix(max(bh,max(lean,tip*tip)*(1.0-body)*0.9),0.45,blur)>bm.b) {discard;}
-surfaceAlbedo*=mix(mix(0.62+0.5*bh,0.46+0.42*bh+0.16*(1.0-lean),body),0.76,blur);}}
+${f('body')}=smoothstep(0.55,1.0,bm.b);${f('lean')}=abs(fract(bx)-0.5)*2.0;${f('tip')}=1.0-fract(by);
+${f('keep')}=mix(clamp((bm.b-bh*0.85)*2.4,0.0,1.0)*1.5*(1.0-tip*tip*0.85),2.0,body); // each stroke hangs to a point
+if (mix(step(keep,lean),step(bm.b,0.42),blur)>0.5) {discard;}
+#ifdef GASKIN
+// It is hair, in the colour of the head above it, and is lit and tinted as hair; the sparse edge is half skin.
+gaGrown=smoothstep(0.05,0.62,bm.b);surfaceAlbedo=mix(surfaceAlbedo*0.85,${w ? 'uniforms.gaHair' : 'gaHair'}.rgb*0.98,gaGrown);
+#endif
+surfaceAlbedo*=mix(mix(0.70+0.5*bh,0.56+0.42*bh+0.16*(1.0-lean),body),0.82,blur);}}
 }
 #endif
 `; };
