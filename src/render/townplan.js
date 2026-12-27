@@ -97,7 +97,8 @@ export function planTown(port, terra, { size = 2, isHaven = false } = {}) {
   const beats = streets.map((s) => { const k = 0.08, a = { x: s.x0 + (s.x1 - s.x0) * k, z: s.z0 + (s.z1 - s.z0) * k }, b = { x: s.x1 - (s.x1 - s.x0) * k, z: s.z1 - (s.z1 - s.z0) * k }; return { x: a.x, z: a.z, patrol: [a, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, b, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }] }; });
   const y = 6.5, lines = [[corner(1.2, 0), corner(1.2, 3)], [corner(1.2, 1), corner(1.2, 2)], [corner(1.2, 2), corner(1.2, 3)]].map(([a, b]) => [[a[0], y, a[1]], [b[0], y, b[1]]]);
   const banners = [[-5.4, 38], [5.4, 38], ...[-1, 1].map((e) => { const f = frontOf(buildings.find((b) => b.type === 'governor'), e * 4.5, 2.2); return [f.x, f.z]; })].filter(([x, z]) => !hit(x + 0.8, z, 1.5));
-  return { name, mirror: m, dirt: !!spec.dirt, square: sq, squares, streets, buildings, lanterns, trees, well, stocks, carts, chats, beats, lines, banners };
+  // Stone underfoot is for towns that have grown into it; before that a square is trodden earth.
+  return { name, mirror: m, dirt: !!spec.dirt || (port.built ?? size) < 3, square: sq, squares, streets, buildings, lanterns, trees, well, stocks, carts, chats, beats, lines, banners };
 }
 
 /** Villages and missions keep an open commons; this fills in the same fields. */

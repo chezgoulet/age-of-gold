@@ -31,6 +31,13 @@ describe('selling off the ground', () => {
   });
 });
 
+describe('stone underfoot', () => {
+  it('comes to a town as it grows', () => {
+    const dirt = (eraId, id) => generateTownLayout(new World({ seed: 5, eraId }).ports[id]).plan.dirt;
+    expect(dirt('1600', 'santo_domingo')).toBe(false); expect(dirt('1630', 'barbados')).toBe(true); expect(dirt('1680', 'barbados')).toBe(false); expect(dirt('1680', 'nevis')).toBe(true); expect(dirt('1680', 'tortuga')).toBe(true);
+  });
+});
+
 describe('hands at work', () => {
   it('hold the tool for the job, and put it down to walk', () => {
     const yard = { type: 'yard', state: 'workChop' }, bench = { type: 'yard', state: 'workFix' }, post = { type: 'post', state: 'workFix' };

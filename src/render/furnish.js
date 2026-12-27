@@ -179,7 +179,7 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
     put(t.x, t.z, 0, () => bed(k, 1.55), 0, Y); clutter.push({ x: t.x, z: t.z, r: 1.55 });
     for (let i = 0; i < 3; i++) { const a = 0.6 + i * 2.1 + r.float(-0.3, 0.3); seats.push({ x: t.x + Math.sin(a) * 1.5, z: t.z + Math.cos(a) * 1.5, yaw: a, bench: true }); }
   }
-  const plan = layout.plan; if (plan.well) { const grand = !layout.isVillage && !layout.isMission && prof.wealth >= 3; put(plan.well.x, plan.well.z, 0.3, () => (grand ? fountain : well)(k), 0, Y); clutter.push({ x: plan.well.x, z: plan.well.z, r: grand ? 2.65 : 1.2 }); }
+  const plan = layout.plan; if (plan.well) { const grand = !layout.isVillage && !layout.isMission && !plan.dirt && prof.wealth >= 3; put(plan.well.x, plan.well.z, 0.3, () => (grand ? fountain : well)(k), 0, Y); clutter.push({ x: plan.well.x, z: plan.well.z, r: grand ? 2.65 : 1.2 }); }
   const by = (t) => layout.buildings.find((b) => b.type === t), town = !layout.isVillage && !layout.isMission;
   const rural = town ? { hearths: [], spots: [] } : furnishCommons(k, layout, r, { heightAt, free, clutter, seats });
   if (!layout.isVillage) for (const [x, z, yaw] of plan.carts.slice(0, 2 + Math.min(3, prof.wealth || 2))) put(x, z, yaw, () => cart(k, 0.2), 1.3);
