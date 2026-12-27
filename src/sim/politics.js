@@ -241,6 +241,7 @@ export function diplomaticSummary(world) {
 }
 
 // The story nemeses move around the map and hunt the player when strong enough.
+export const TRAIL = 0.003; // each few seconds, for each villain: some six days between one taking up the trail and the next, and only one at a time
 export function nemesisTick(world) {
   const p = world.player;
   for (const n of NEMESES) {
@@ -251,7 +252,7 @@ export function nemesisTick(world) {
       st.sightings++;
     }
     // Hunt the player once they are notorious enough and near the nemesis port.
-    if (!st.hunting && p.fame > (n.fame || 12) && !fledgling(world) && world.rng.next() < 0.015) {
+    if (!st.hunting && p.fame > (n.fame || 12) && !fledgling(world) && !NEMESES.some((o) => world.nemesisState[o.id]?.hunting) && world.rng.next() < TRAIL) {
       st.hunting = true;
       world.events.emit('nemesisHunt', { nemesis: n });
       world.log(`${n.name} has taken up your trail.`, 'danger');

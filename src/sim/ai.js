@@ -26,7 +26,7 @@ export const RESPITE = 3; // days, some twelve minutes
 export const spent = (w) => w.time.totalDays < Math.max(w.flags.villainBeaten ?? -99, w.flags.shipLost ?? -99) + RESPITE || !!w.ship && w.ship.hull < (w.ship.hullMax || 1) * 0.35;
 export const GLOATS = 6; // days a villain who has beaten you leaves you alone: some twenty minutes of play
 /** He has won: he draws off, and does not come back while the beaten captain limps home. */
-export function triumph(w, e) { makeOff(e, clockOf(w)); const st = w.nemesisState?.[e.nemesisId]; if (st) st.lostUntil = Math.max(st.lostUntil || 0, w.time.totalDays + GLOATS); }
+export function triumph(w, e) { makeOff(e, clockOf(w)); const st = w.nemesisState?.[e.nemesisId]; if (st) { st.lostUntil = Math.max(st.lostUntil || 0, w.time.totalDays + GLOATS); st.hunting = false; } } // satisfied, he lets the trail go cold: he may take it up again, or another may
 const DEN = 1100; // how near his harbour a villain is found at home
 /** Off the beach. Only a ship that is nearly ashore is moved: a pilot's shallow is still water, and pushing her out of it held her there for ever. */
 const afloat = (e) => { if (landDistance(e.x, e.z) > -25) toOpenWater(e, 25); };
