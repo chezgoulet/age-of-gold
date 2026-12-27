@@ -111,7 +111,7 @@ import { pickMod, dropMod, takeMod } from '../ui/mods.js';
 import { setReader } from '../ui/reader.js';
 import { hail, hailed, atHome } from './hail.js';
 import * as jailbreak from './jailbreak.js';
-import { givesUp, clockOf, makeOff, sated, sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS } from '../sim/seafight.js';
+import { givesUp, clockOf, sated, sailFoe, captainSkill, bears, reloadTime, drawnClear, ESCAPE_RANGE, HEELS, REST } from '../sim/seafight.js';
 import { taleOf, hasHeard, tellsTales, hearTale } from '../sim/tales.js';
 import { homePort, homeOfDaughter, placeKey, settlementAt, storied, factorAt, unwelcome } from '../sim/settlements.js';
 import { tavernWord, plateWord, planters, warn } from '../sim/history.js';
@@ -129,7 +129,7 @@ import { clueNow, fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFr
 import { frontOf } from '../render/townplan.js';
 import { governorMissions, acceptQuest, completeQuest, questMarkers, notifyQuest, localErrand } from '../sim/quests.js';
 import { capturePort, factionsAtWar } from '../sim/politics.js';
-import { spawnEncounter, nearbyShips, spawnNemesisAt, seeksFight } from '../sim/ai.js';
+import { spawnEncounter, nearbyShips, spawnNemesisAt, seeksFight, triumph } from '../sim/ai.js';
 import { BattleReplay } from '../sim/replay.js';
 import { UI } from '../ui/ui.js';
 import { setLocale } from '../core/i18n.js';
@@ -352,6 +352,7 @@ export class Game {
     bus.on('lightning', () => { if (this.world?.weather.storm > 0.4) this.audio.sfx('thunder'); });
     bus.on('mutiny', () => this.onMutiny()); bus.on('trouble', (ev) => this.company.head(ev)); bus.on('homecoming', (r) => this.company.homecoming(r));
     bus.on('shipSunk', ({ ship }) => this.onShipSunk(ship));
+    bus.on('juryRigged', () => this.ui?.toast('Spare canvas bent and the worst holes plugged. She will get us to a yard.', 'good', 6000));
     bus.on('stores', ({ days }) => this.ui?.toast(days > 0 ? `The cook reports stores for ${days} days. Victual at the next port.` : 'The bread room is empty. The crew are on short commons.', 'bad', 7000));
     bus.on('treasureFound', () => { this.audio.sfx('treasure'); });
     bus.on('questComplete', ({ quest }) => { if (quest.envoy) this.envoyAshore(quest); });
@@ -827,7 +828,7 @@ export class Game {
     const note = b.lee > 0.35 ? 'in her lee' : Math.abs(e) > 0.3 && b.sailState ? `brace ${this.keyCaps.say(e > 0 ? 'Z' : 'Q', 'sail')}` : this.world.weather.calm > 0 ? 'becalmed' : this.pace > 1.6 ? 'every stitch set' : this.sea?.edge > 0.05 ? 'against the current' : this.sea?.name || '';
     return note ? { ...p, name: `${p.name} \u00b7 ${note}` } : p;
   }
-  inTheWay() { const b = this.body, w = this.world; return hindrance({ body: b, land: landDistance(b.x, b.z), storm: Math.max(w.weather.storm || 0, w.weather.force || 0), fog: w.weather.fog, foe: !!this.nearbyEnemy, ships: [...w.entities.filter((e) => e.alive), ...this.consorts.ships.filter((p) => Number.isFinite(p.x) && !p.master)] }); }
+  inTheWay() { const b = this.body, w = this.world; return hindrance({ body: b, land: landDistance(b.x, b.z), storm: Math.max(w.weather.storm || 0, w.weather.force || 0), fog: w.weather.fog, foe: !!this.nearbyEnemy && !(w.ai.encounterCooldown > 0), ships: [...w.entities.filter((e) => e.alive), ...this.consorts.ships.filter((p) => Number.isFinite(p.x) && !p.master)] }); }
   /** Every sail set already: now the ones that only come out for a long passage. */
   crowdSail() {
     if (this.crowded) return; const no = this.inTheWay();
@@ -1128,8 +1129,8 @@ export class Game {
     }
     if (!push) return;
     b.x += push.x * 1.6; b.z += push.z * 1.6;
-    if (b.speed > 5) {
-      this.damagePlayer(Math.min(12, b.speed * 0.5), 'reef');
+    if (b.speed > 5 && !(performance.now() < this._groundedTill)) { // one blow for each time she goes on, not one for every wave that lifts her
+      this._groundedTill = performance.now() + 8000; this.damagePlayer(Math.min(12, b.speed * 0.5), 'reef');
       this.audio.sfx('hit');
       this.ui.toast('She strikes the shoal!', 'bad', 3000);
     }
@@ -1411,8 +1412,9 @@ export class Game {
     if (this._shipLost || this.crossing) return;
     this._shipLost = true; const w = this.world, foe = w.entities.find((e) => e.id === this.combatTarget);
     if (this.mode === 'battle') this.exitBattle(false);
-    if (foe) { foe.engaged = false; makeOff(foe, clockOf(w)); }
-    w.ai.encounterCooldown = 60; w.flags.inBattle = false;
+    if (foe) { foe.engaged = false; triumph(w, foe); }
+    w.ai.encounterCooldown = REST.sunk; w.flags.shipLost = w.time.totalDays; // one lost ship must not become three: time to reach a harbour
+    w.flags.inBattle = false;
     const next = shiftFlag(w);
     if (next) {
       const at = next.ship; this.ui.banner(`You shift your flag to ${at.name}`, 4200);
@@ -1446,7 +1448,7 @@ export class Game {
   exitBattle(victory) {
     this.reviveFallen(); this.guns?.reset();
     const foe = this.world.entities.find((e) => e.id === this.combatTarget); if (foe) { foe.inFight = false; foe.fleeing = false; if (foe.kind !== 'nemesis') foe.engaged = false; }
-    this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, 15); // time to make sail before the next one closes
+    this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, victory ? REST.won : REST.clear); // a voyage is not one long fight
     if (this.replay?.ok) { this.lastReplay = this.replay; this.replay = null; }
     this.world.flags.inBattle = false;
     this.mode = 'sail';
@@ -1524,13 +1526,13 @@ export class Game {
       this.world.player.gold = Math.floor(this.world.player.gold * 0.9);
       this.ui.toast('You are carried back to your own deck, bleeding and beaten. The prize escapes.', 'bad', 7000);
       enemy.engaged = false; enemy.inFight = false;
-      enemy.repelled = clockOf(this.world) + 90; enemy.shookOff = clockOf(this.world) + HEELS.peace; makeOff(enemy, clockOf(this.world)); // she cuts the lines and runs, and nobody follows her over the rail again at once
+      enemy.repelled = clockOf(this.world) + 90; enemy.shookOff = clockOf(this.world) + HEELS.peace; triumph(this.world, enemy); // she cuts the lines and runs, and nobody follows her over the rail again at once
       this.mode = 'sail';
       this.ui.clearModeHud();
       this.audio.setMode('tense', 0.3); face(this, 'duel', () => {});
     }
     this.boardContext = null; this.world.flags.inBattle = false;
-    this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, result.outcome !== 'win' ? 60 : this._mercyFor ? 40 : 20); // time to count the prize, and to look a beaten man in the face
+    this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, result.outcome !== 'win' ? REST.beaten : REST.won); // time to count the prize, and to look a beaten man in the face
   }
 
   /** The butcher's bill, by name where there is a name. */

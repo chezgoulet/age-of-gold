@@ -749,6 +749,7 @@ function sideRot(dir) { return dir > 0 ? 0 : Math.PI; }
 // ---- Sailing physics ----
 export { POINTS_OF_SAIL, pointOfSail };
 
+export const STEERAGE = 2.4; // m/s
 export class ShipBody {
   constructor({ x = 0, z = 0, heading = 0, classId = 'sloop', ocean = null } = {}) {
     this.cls = SHIP_BY_ID.get(classId) || SHIP_BY_ID.get('sloop');
@@ -787,7 +788,8 @@ export class ShipBody {
     const sailPower = this.canvas * rig, efficiency = pos.efficiency + (pos.deg < 80 ? (modifiers.windward || 0) * pos.deg / 80 : pos.deg > 140 ? (modifiers.running || 0) * pos.efficiency : 0);
     const windForce = clamp((wind?.speed ?? 12) / 16, 0.35, 1.7);
     const hullFactor = clamp((this.hullPct ?? 1) * 0.5 + 0.5, 0.35, 1);
-    const targetSpeed = cls.speed * 0.95 * efficiency * sailPower * windForce * (1 + (modifiers.speed || 0)) * hullFactor;
+    // However light the airs and torn the canvas, with sail set and clear of the wind's eye the boats and the swell keep her creeping on.
+    const targetSpeed = Math.max(pos.deg > 35 ? STEERAGE * this.canvas : 0, cls.speed * 0.95 * efficiency * sailPower * windForce * (1 + (modifiers.speed || 0)) * hullFactor);
     this.speed = damp(this.speed, targetSpeed, targetSpeed > this.speed ? 0.55 : 0.9, dt);
 
     const turnRate = cls.turn * (0.35 + 0.65 * clamp(this.speed / (cls.speed * 0.8), 0, 1)) * (1 + (modifiers.turn || 0));

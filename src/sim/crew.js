@@ -81,6 +81,15 @@ export function storesDays(ship, modifiers = {}) {
   return Math.floor(((ship?.food || 0) + (ship?.cargo?.food || 0)) / eat);
 }
 
+/** Out of the fight, all hands turn to with spare canvas and tarred sailcloth: enough to limp to a yard within a minute or two, and no more. True when it is done. */
+export const LIMP = { sails: 0.6, hull: 0.2 };
+export function jury(ship, days) {
+  const max = ship.hullMax || 1, sails = ship.sails ?? 1; if (sails >= LIMP.sails && ship.hull >= max * LIMP.hull || ship.hull <= 0) return false;
+  if (sails < LIMP.sails) ship.sails = Math.min(LIMP.sails, sails + 1.2 * days);
+  if (ship.hull < max * LIMP.hull) ship.hull = Math.min(max * LIMP.hull, ship.hull + max * 0.6 * days);
+  return (ship.sails ?? 1) >= LIMP.sails && ship.hull >= max * LIMP.hull;
+}
+
 export function crewTick(world, days = 1, span = 1) {
   const ship = world.ship;
   if (!ship) return [];
@@ -140,7 +149,7 @@ export function crewTick(world, days = 1, span = 1) {
   if (ship.fallen?.length) { const f = ship.fallen.splice(0); world.log(`Sewn into their hammocks and given to the sea: ${f.map((h) => `${h.name} of ${h.from}, ${h.trade.toLowerCase()}`).join('; ')}.`, 'crew'); }
   if (world.flags?.atPort && ship.morale < 40) { const gone = (ship.hands || []).find((h) => h.loyalty < 15); if (gone && ship.crew > 4) { ship.hands = ship.hands.filter((h) => h !== gone); ship.crew--; world.log(`${gone.name} went ashore and did not come back.`, 'crew'); } }
   if (ship.gunsLost > 0) ship.gunsLost = Math.max(0, ship.gunsLost - days * 1.5 * (1 + (modifiers.repair || 0))); // the carpenter gets them back on their carriages
-  if (ship.mastDown) { ship.jury = (ship.jury || 0) + days * (1 + (modifiers.repair || 0)); if (ship.jury >= 3) { ship.mastDown = false; ship.jury = 0; world.log('A jury mast is stepped. She will do until a yard can see to her.', 'crew'); } }
+  if (ship.mastDown) { ship.jury = (ship.jury || 0) + days * (1 + (modifiers.repair || 0)); if (ship.jury >= 1) { ship.mastDown = false; ship.jury = 0; world.log('A jury mast is stepped. She will do until a yard can see to her.', 'crew'); } }
   if ((ship.sails ?? 1) < 0.8) ship.sails = Math.min(0.8, ship.sails + 0.06 * days);
 
   // The sick berth: wounded and fevered hands mend a few at a time, more of them under a good surgeon.

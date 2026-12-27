@@ -19,6 +19,8 @@ export function pointOfSail(heading, windFrom) {
   return { ...(POINTS_OF_SAIL.find((p) => deg >= p.min && deg < p.max) || POINTS_OF_SAIL[5]), deg, rel };
 }
 
+/** Seconds at sea before anybody new picks a fight with the player: after one is won, got clear of, lost, or lost with the ship. The captain may always start one sooner. */
+export const REST = { won: 300, clear: 120, beaten: 300, sunk: 480 };
 export const ESCAPE_RANGE = 620;
 /** Seconds of clear water, with the gap still opening, before a chase is given up; and how long she leaves you alone. */
 export const HEELS = { hold: 8, far: 1150, peace: 75 };

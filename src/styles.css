@@ -367,6 +367,9 @@ em{font-style:normal;opacity:.7}
 .toast{padding:9px 14px;border-radius:5px;background:rgba(10,22,31,.94);border:1px solid var(--line);color:#e0d6c0;
   font-size:12px;max-width:340px;opacity:0;transform:translateX(14px);transition:.35s;box-shadow:0 8px 22px rgba(0,0,0,.4)}
 .toast.show{opacity:1;transform:none}
+/* with a page open the messages keep to the margin beside it, or on a small screen to the foot, clear of its buttons */
+#overlay:not(.hidden):not(.aside):not(.inroom)~#toasts{right:10px} #overlay:not(.hidden):not(.aside):not(.inroom)~#toasts .toast{max-width:calc((100vw - 1180px)/2 - 20px)}
+@media(max-width:1560px){#overlay:not(.hidden):not(.aside):not(.inroom)~#toasts{top:auto;bottom:10px} #overlay:not(.hidden):not(.aside):not(.inroom)~#toasts .toast{max-width:340px}}
 .toast.good{border-color:rgba(127,199,140,.5)}
 .toast.bad{border-color:rgba(207,91,91,.6)}
 .toast.gold{border-color:rgba(232,194,106,.7);color:var(--gold)}

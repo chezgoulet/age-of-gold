@@ -26,7 +26,7 @@ import { initPolitics, politicsTick, factionsAtWar, nemesisTick, spawnSpecial, d
 import { AIDirector, seaMark } from './ai.js';
 import { createQuestLog, questTick, refreshBoard } from './quests.js';
 import { salvageShip } from './combat.js';
-import { crewTick } from './crew.js';
+import { crewTick, jury } from './crew.js';
 import { portPosition, avoidIslands, islandReach } from './geography.js';
 import { tradeRouteTick } from './economy.js';
 
@@ -123,6 +123,7 @@ export class World {
     questTick(this, dt * speed);
     refreshBoard(this);
     this.updateShips(dt * speed);
+    if (this.ship && !this.flags.inBattle && jury(this.ship, dt * speed / TIME.secondsPerDay)) { this.log('Spare canvas bent and the worst holes plugged. She will get us to a yard.', 'crew'); this.events.emit('juryRigged', {}); }
     if (dayFraction > 0 || this._crewAccum == null) {
       this._crewAccum = (this._crewAccum || 0) + dayFraction + Math.min(0.25, dt * speed / TIME.secondsPerDay);
       if (this._crewAccum >= 1) {

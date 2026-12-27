@@ -18,7 +18,7 @@ export const isLoose = (st) => !!st && (!st.defeated || !!st.atLarge);
 /** Mark a nemesis beaten and in your hands. Returns false if he already was. */
 export function captureNemesis(world, id) {
   const st = world.nemesisState[id]; if (!isLoose(st)) return false;
-  st.first = !st.defeated; st.defeated = true; st.atLarge = false; st.hunting = false; st.captured = true; st.fate = 'captive'; st.fateDay = world.time.totalDays; st.returnDay = null;
+  st.first = !st.defeated; st.defeated = true; st.atLarge = false; st.hunting = false; st.captured = true; st.fate = 'captive'; st.fateDay = world.time.totalDays; st.returnDay = null; (world.flags ||= {}).villainBeaten = world.time.totalDays;
   return true;
 }
 

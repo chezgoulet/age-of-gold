@@ -9,7 +9,7 @@ import { course } from './hunters.js';
 import { legendAfloat, tableOf, living } from './legends.js';
 import { SHIP_BY_ID, NEMESES, NEMESIS_BY_ID, LEGENDS, PORTS } from './content.js';
 import { giveWay } from './giveway.js';
-import { sated, clockOf } from './seafight.js';
+import { sated, clockOf, makeOff } from './seafight.js';
 import { portPosition, islandReach, avoidIslands, toOpenWater, landDistance, projectLonLat, roadstead } from './geography.js';
 import { factionsAtWar, EUROPE } from './politics.js';
 import { rigFactor } from './combat.js';
@@ -21,7 +21,12 @@ import { commissioned } from './convoy.js';
 import { minding, canvasPower } from './topmen.js';
 import { prospects, errand, engage, chaseTick, underWind, way } from './chases.js';
 
-const GLOATS = 40; // days a villain who has beaten you leaves you alone: twenty minutes of play
+/** A captain fresh from beating one villain, or barely afloat, is not found by the next: he gets a chance to reach a yard. */
+export const RESPITE = 3; // days, some twelve minutes
+export const spent = (w) => w.time.totalDays < Math.max(w.flags.villainBeaten ?? -99, w.flags.shipLost ?? -99) + RESPITE || !!w.ship && w.ship.hull < (w.ship.hullMax || 1) * 0.35;
+export const GLOATS = 6; // days a villain who has beaten you leaves you alone: some twenty minutes of play
+/** He has won: he draws off, and does not come back while the beaten captain limps home. */
+export function triumph(w, e) { makeOff(e, clockOf(w)); const st = w.nemesisState?.[e.nemesisId]; if (st) st.lostUntil = Math.max(st.lostUntil || 0, w.time.totalDays + GLOATS); }
 const DEN = 1100; // how near his harbour a villain is found at home
 /** Off the beach. Only a ship that is nearly ashore is moved: a pilot's shallow is still water, and pushing her out of it held her there for ever. */
 const afloat = (e) => { if (landDistance(e.x, e.z) > -25) toOpenWater(e, 25); };
@@ -217,7 +222,7 @@ export class AIDirector {
     if (hostile && dist < 900 * (1 - Math.min(0.8, w.modifiers?.evasion || 0))) {
       const odds = playerStrength > 0 ? strength / playerStrength : 2;
       if (e.kind === 'merchant' || e.kind === 'smuggler') { if (dist < 340 && odds < 1.6) scores.push({ mode: 'flee', score: 1.75 }); } // a trader has a cargo to think of
-      else if ((!sheltered(w) && !spares(w, e)) || e.green) scores.push({ mode: 'hunt', score: (0.6 + Math.min(1.5, odds) * 0.8) * eager + (player.fame / 126) * 0.5 - storm * 0.3 - (dist / 900) * 0.5 });
+      else if ((!sheltered(w) && !spares(w, e) && !(this.encounterCooldown > 0)) || e.green) scores.push({ mode: 'hunt', score: (0.6 + Math.min(1.5, odds) * 0.8) * eager + (player.fame / 126) * 0.5 - storm * 0.3 - (dist / 900) * 0.5 });
       if (odds < 0.5) scores.push({ mode: 'flee', score: 1.6 - odds });
     }
     if (e.hull < e.hullMax * 0.35) scores.push({ mode: 'flee', score: 2.0 });
@@ -349,7 +354,7 @@ export class AIDirector {
       // The talk is that he was seen in some port: a captain who goes and looks finds him riding off it, and may leave him be.
       const den = !st.hunting && !active && w.playerPos && !sheltered(w) && !w.flags.inBattle && !w.entities.some((e) => e.alive && e.lair) && w.ports[st.lastSeen], off = den && roadstead(den);
       if (off && Math.hypot(off.x - w.playerPos.x, off.z - w.playerPos.z) < DEN) { this.spawnNemesis(n, st, toOpenWater({ x: off.x + 160, z: off.z + 420 }), den.id); continue; }
-      if (st.hunting && !active && w.playerPos && !sheltered(w) && !(st.lostUntil > w.time.totalDays)) {
+      if (st.hunting && !active && w.playerPos && !sheltered(w) && !spent(w) && !(st.lostUntil > w.time.totalDays)) {
         const angle = w.rng.float(0, Math.PI * 2);
         const dist = 700 + w.rng.float(0, 200);
         this.spawnNemesis(n, st, { x: w.playerPos.x + Math.cos(angle) * dist, z: w.playerPos.z + Math.sin(angle) * dist });
@@ -370,6 +375,7 @@ export class AIDirector {
   moveHunter(e, dt) {
     const w = this.world;
     const pos = w.playerPos || { x: 0, z: 0 };
+    if (!e.lair && w.nemesisState[e.nemesisId]?.lostUntil > w.time.totalDays) e.sated = Math.max(e.sated || 0, clockOf(w) + 1);
     const had = sated(e, clockOf(w)), away = Math.atan2(e.x - pos.x, e.z - pos.z); // he has had his victory, and stands off with it
     if (had && Math.hypot(e.x - pos.x, e.z - pos.z) > 1500) { e.alive = false; const st = w.nemesisState[e.nemesisId]; if (st) st.lostUntil = w.time.totalDays + GLOATS; return; }
     const to = had ? { x: e.x + Math.sin(away) * 900, z: e.z + Math.cos(away) * 900 } : course(w, e, pos); e.waiting = to.waiting; if (to.gone) { e.alive = false; const st = w.nemesisState[e.nemesisId]; if (st && !e.lair) st.lostUntil = w.time.totalDays + 3; return; }

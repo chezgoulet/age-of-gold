@@ -9,7 +9,7 @@ window.fingers = (() => {
     const d = g.duel; if (!d?.active || g.uiPaused) { if (fought) for (const c of Object.values(GUARD)) lift(c); fought = false; return; } fought = true; const e = d.enemy, me = d.player, key = d.raider ? `r${d.raider.stance}` : e.attackQueued ? `e${e.telegraphStance}` : null;
     if (key !== seen) { seen = key; at = now; } const line = d.raider?.stance || (e.attackQueued ? e.telegraphStance : null);
     if (line) { if (now - at > 260) { for (const [k, c] of Object.entries(GUARD)) (k === line ? hold : lift)(c); if (!d.raider && e.windup < 0.24 && !me.parryTimer && !me.parryLock && me.stamina > 10) tap('KeyH'); } return; }
-    for (const c of Object.values(GUARD)) lift(c); if (now - struck < 720 || me.stagger > 0 || me.recover > 0 || me.stamina < 34) return; struck = now;
+    for (const c of Object.values(GUARD)) lift(c); if (now - struck < 720 || me.stagger > 0 || me.recover > 0 || me.stamina < (e.stagger > 0.1 || e.guardBroken > 0 ? 14 : 60)) return; struck = now;
     if (me.pistolShots > 0 && me.pistolLoaded) { tap('KeyP'); return; } const open = Object.keys(CUT).filter((k) => k !== e.guard); tap(CUT[open[Math.floor(Math.random() * open.length)]]);
   }
   /** Feet that land within a twentieth of a second or so. */
