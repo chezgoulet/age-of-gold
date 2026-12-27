@@ -359,7 +359,7 @@ const FLESH = (w) => {
   const V3 = w ? 'vec3f' : 'vec3', f = (n) => (w ? `let ${n}: f32` : `float ${n}`), v3 = (n) => (w ? `let ${n}: vec3f` : `vec3 ${n}`), v2 = (n) => (w ? `let ${n}: vec2f` : `vec2 ${n}`), uv = w ? 'fragmentInputs.vReflectivityUV' : 'vReflectivityUV';
   return `
 #if defined(REFLECTIVITY) && !defined(UNLIT)
-{${f('id')}=surfaceMetallicOrReflectivityColorMap.r;${v2('q')}=${uv}*3770.0;${f('fine')}=1.0-smoothstep(0.7,2.2,length(fwidth(q)));
+{${f('id')}=surfaceMetallicOrReflectivityColorMap.r;${v2('q')}=${uv}*3770.0;${f('foot')}=length(fwidth(q));${f('fine')}=1.0-smoothstep(0.7,2.2,foot);${f('knit')}=1.0-smoothstep(0.9,2.6,foot);
 ${f('cloth')}=1.0-smoothstep(0.08,0.16,id);${w ? 'var kv: f32=uniforms.gaKin.x' : 'float kv=gaKin.x'};
 #if defined(INSTANCESCOLOR) && defined(INSTANCES)
 kv=${w ? 'fragmentInputs.' : ''}vColor.a;
@@ -369,9 +369,11 @@ ${f('own')}=step(kv,0.9999);${f('ka')}=fract((kv-0.9)*37.7)-0.5;${f('kb')}=fract
 #ifdef GASKIN
 hairy=max(hairy,gaGrown);sk*=1.0-gaGrown;
 #endif
-${f('weave')}=sin(q.x+q.y)*0.55+sin(q.x)*sin(q.y)*0.45;${f('pore')}=sin(q.x*0.83+sin(q.y*0.37)*2.0)*sin(q.y*0.71+sin(q.x*0.29)*2.0);
+// Threads about 2 mm apart, over and under, each a little thicker or paler than its neighbour; they melt together before they could shimmer.
+${v2('th')}=q*0.27;${v2('tc')}=floor(th);${v2('tr')}=fract(sin(tc*${w ? 'vec2f' : 'vec2'}(12.9898,39.346)+${w ? 'vec2f' : 'vec2'}(1.7,4.1))*4375.85);${v2('tw')}=${w ? 'vec2f' : 'vec2'}(1.0)-abs(fract(th)*2.0-1.0);${f('over')}=${w ? 'select(0.0,1.0,fract((tc.x+tc.y)*0.5)>0.25)' : 'step(0.25,fract((tc.x+tc.y)*0.5))'};
+${f('weave')}=(mix(tw.x*(0.7+0.6*tr.x),tw.y*(0.7+0.6*tr.y),over)-0.5)*1.5;${f('pore')}=sin(q.x*0.83+sin(q.y*0.37)*2.0)*sin(q.y*0.71+sin(q.x*0.29)*2.0);
 ${f('blot')}=sin(q.x*0.027+sin(q.y*0.019)*2.0)*sin(q.y*0.031+sin(q.x*0.023)*2.0);${f('rub')}=sin(q.x*0.11+blot*2.0)*sin(q.y*0.13-blot*1.7);
-${f('grain')}=(1.0+fine*(cloth*weave*0.10+sk*pore*0.075))*(1.0+cloth*(blot*0.11+rub*0.045));${f('sunned')}=cloth*smoothstep(0.35,0.95,normalW.y)*0.16;
+${f('grain')}=(1.0+knit*cloth*weave*0.17+fine*sk*pore*0.075)*(1.0+cloth*(blot*0.035+rub*0.015));${f('sunned')}=cloth*smoothstep(0.35,0.95,normalW.y)*0.16;
 finalDiffuse=mix(finalDiffuse*grain,${V3}(dot(finalDiffuse,${V3}(0.3,0.5,0.2)))*${V3}(1.12,1.08,0.98),sunned);finalAmbient*=grain;
 {${v3('felt')}=(1.0-hairy)*(1.0-sk)*(1.0-wet)*exp(-dot(surfaceAlbedo,${V3}(14.0)))*${V3}(0.036,0.033,0.030)/max(surfaceAlbedo,${V3}(0.002));finalDiffuse+=finalDiffuse*felt;finalAmbient+=finalAmbient*felt;}
 // Blood near the surface here and there, a scatter of freckles, and the odd coarser patch: nobody is one colour.
