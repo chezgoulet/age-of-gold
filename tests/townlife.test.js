@@ -9,10 +9,27 @@ import { declareWar } from '../src/sim/politics.js';
 import { NavGrid, appetite, createTownLife, townSpots } from '../src/render/townlife.js';
 import { BRINK, COURSE, HarbourBoats, STORE, planHarbour, porter, trackOf } from '../src/render/harbourlife.js';
 import { toolFor, pieceFor } from '../src/render/tools.js';
+import { pitches } from '../src/render/furnish.js';
 import { generateTownLayout, walkHeightAt } from '../src/render/port.js';
 import { townProfile, ROLE_BEHAVIOUR } from '../src/sim/towns.js';
 
 const world = new World({ seed: 5 });
+
+describe('selling off the ground', () => {
+  it('fills the open side of a rich square, and keeps off the road, the market, the well and the performers', () => {
+    let rich = 0;
+    for (const p of PORTS.filter((q) => q.type === 'port')) {
+      const l = generateTownLayout(p), prof = townProfile(p), m = l.buildings.find((b) => b.open), sq = l.plan.square, got = pitches(l, prof); if (prof.wealth >= 4) rich = Math.max(rich, got.length);
+      expect(pitches(l, prof), p.id).toEqual(got);
+      for (const [i, o] of got.entries()) {
+        expect(Math.abs(o.x), p.id).toBeGreaterThan(5); expect(Math.hypot(o.x - l.plan.well.x, o.z - l.plan.well.z), p.id).toBeGreaterThan(5); expect(Math.hypot(o.x - 3, o.z - (sq.z + sq.d * 0.24)), p.id).toBeGreaterThan(6);
+        if (m) expect(Math.abs(o.x - m.x) > m.w / 2 + 2 || Math.abs(o.z - m.z) > m.d / 2 + 2, p.id).toBe(true);
+        for (const e of got.slice(i + 1)) expect(Math.hypot(o.x - e.x, o.z - e.z), p.id).toBeGreaterThan(4);
+      }
+    }
+    expect(rich).toBeGreaterThan(3); expect(pitches({ ...generateTownLayout(PORTS[0]), isVillage: true }, { wealth: 4 })).toEqual([]);
+  });
+});
 
 describe('hands at work', () => {
   it('hold the tool for the job, and put it down to walk', () => {

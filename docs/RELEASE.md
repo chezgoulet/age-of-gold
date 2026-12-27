@@ -27,7 +27,7 @@ keys, not by a test alone. What is not ticked is not known.
 
 ## Does it run?
 
-- [x] Tests (972) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `0447491`, 26 December 2026
+- [x] Tests (973) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `0447491`, 26 December 2026
 - [ ] 60 fps at 1080p high on an RX 590, everywhere. All 54 ports timed alone, by day, turning and at dusk, on `a2b5d0d`: 53 hold 59 or better; Puerto Cabello falls to 54 to 57 at dusk and 58 turning, where forest fills the view. Open sea 60. Single frames can still take 20 ms or so
 - [x] WebGL2 in rain and storm, by day and night, beside WebGPU
 - [x] From a sub-path with no outside network; old saves of versions 4 to 6 open

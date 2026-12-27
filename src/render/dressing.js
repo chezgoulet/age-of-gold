@@ -51,10 +51,11 @@ export function stallSpots(b, count) {
   return Array.from({ length: Math.max(1, Math.min(7, count)) }, (_, i) => ({ x: b.x + ((i % 4) - 1.5) * 5.1, z: b.z + (i < 4 ? (i % 2 ? 1.6 : -2.4) : 6.2), i }));
 }
 
-const Y = 2.2, PRODUCE = ['apple', 'lime', 'pomegranate', 'potato', 'onion'];
+const Y = 2.2;
+export const PRODUCE = ['apple', 'lime', 'pomegranate', 'potato', 'onion'];
 
 // How wide and tall each is, and the size it is sold at.
-const FRUIT = { apple: { d: 0.1, h: 0.084, k: 1 }, lime: { d: 0.049, h: 0.06, k: 1.35 }, pomegranate: { d: 0.09, h: 0.09, k: 1 }, potato: { d: 0.09, h: 0.07, k: 1 }, onion: { d: 0.085, h: 0.08, k: 1 } };
+export const FRUIT = { apple: { d: 0.1, h: 0.084, k: 1 }, lime: { d: 0.049, h: 0.06, k: 1.35 }, pomegranate: { d: 0.09, h: 0.09, k: 1 }, potato: { d: 0.09, h: 0.07, k: 1 }, onion: { d: 0.085, h: 0.08, k: 1 } };
 
 /** Fruit heaped in a basket of half-width `a`, half-depth `b` and height `rim`: each layer lies in the hollows of the one below. */
 export function heap({ d, h, k }, [a, b, rim]) {

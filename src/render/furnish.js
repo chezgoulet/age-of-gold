@@ -3,6 +3,7 @@
 // Same photoscanned surfaces as the architecture, merged into one mesh per surface.
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
+import { PropField, heap, FRUIT, PRODUCE } from './dressing.js';
 import { localSize } from './townplan.js';
 import { byQuay } from './quays.js';
 import { furnishCommons, dugout } from './commons.js';
@@ -134,6 +135,41 @@ function bed(k, r) { // stone kerb, with a seat's height all round
 
 const PAINT = [[0.16, 0.3, 0.36], [0.42, 0.12, 0.09], [0.5, 0.46, 0.36], [0.12, 0.2, 0.13]];
 
+/** Where people sell off the ground on the open side of a square: clear of the harbour road, the market, the well,
+ *  the trees, the places people talk, and the ring kept for performers. Each faces the middle of the open ground. */
+export function pitches(layout, prof, free = () => true) {
+  const plan = layout.plan, sq = plan?.square, want = [0, 1, 3, 5, 8][Math.min(4, Math.round(prof.wealth || 0))]; if (!sq || layout.isVillage || layout.isMission || !want) return [];
+  const r = new RNG(layout.portId, 'pitches'), market = layout.buildings.find((b) => b.open), stage = { x: 3, z: sq.z + sq.d * 0.24 }, out = [], cands = [];
+  for (let x = sq.x - sq.w / 2 + 2.6; x <= sq.x + sq.w / 2 - 2.6; x += 1.3) for (let z = sq.z - sq.d * 0.1; z <= sq.z + sq.d / 2 - 2.4; z += 1.3) cands.push({ x: x + r.float(-0.4, 0.4), z: z + r.float(-0.4, 0.4), k: r.next() });
+  const off = (c, p, d) => !p || Math.hypot(c.x - p.x, c.z - p.z) > d;
+  for (const c of cands.sort((a, b) => a.k - b.k)) {
+    if (out.length >= want) break;
+    if (Math.abs(c.x) < 5.2 || !off(c, stage, 7) || !off(c, plan.well, 5.6) || !off(c, plan.stocks, 3.6) || (market && Math.abs(c.x - market.x) < market.w / 2 + 3 && Math.abs(c.z - market.z) < market.d / 2 + 3)) continue;
+    if (plan.trees.some((t) => !off(c, t, 4)) || plan.chats.some(([x, z]) => !off(c, { x, z }, 2.8)) || plan.lanterns.some((l) => !off(c, l, 2)) || out.some((o) => !off(c, o, 4.6)) || !free(c.x, c.z, 2.4)) continue;
+    out.push({ x: c.x, z: c.z, yaw: Math.atan2(sq.x - c.x, sq.z + sq.d * 0.15 - c.z) + r.float(-0.3, 0.3), kind: ['fruit', 'pots', 'fruit', 'baskets'][out.length % 4], shade: out.length % 3 === 0 });
+  }
+  return out;
+}
+const CLOTHS = [[0.3, 0.08, 0.05], [0.34, 0.29, 0.2], [0.07, 0.11, 0.18], [0.32, 0.2, 0.07], [0.14, 0.17, 0.09]];
+function pitch(k, f, o, r, i) {
+  const c = Math.cos(o.yaw), s = Math.sin(o.yaw), add = (id, x, y, z, yaw = 0, size = 1, tilt = 0) => f.add(id, o.x + x * c + z * s, o.y + y, o.z - x * s + z * c, o.yaw + yaw, size, tilt);
+  // The cloth, rucked where it has been walked on and pulled about.
+  const W = 1.15, D = 0.8, G = 10, tint = CLOTHS[i % CLOTHS.length], P = (a, b) => { const x = (a / G * 2 - 1) * W, z = (b / G * 2 - 1) * D; return [x + Math.sin(b * 1.3 + i) * 0.03, 0.03 + Math.max(0, Math.sin(a * 1.7 + b * 0.8 + i * 2)) * 0.022, z + Math.sin(a * 1.1 + i) * 0.03]; };
+  for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) k.poly('cloth', [P(a, b), P(a + 1, b), P(a + 1, b + 1), P(a, b + 1)], [0, 1, 0], b === 1 || b === G - 2 ? tint.map((v) => v * 0.4 + 0.12) : tint);
+  if (o.kind === 'fruit') for (let j = 0; j < 6; j++) {
+    const x = (j % 3 - 1) * 0.72 + r.float(-0.06, 0.06), z = j < 3 ? -0.36 : 0.34, tall = (j + i) % 2, good = PRODUCE[(i * 2 + j) % 5]; add(tall ? 'hamper' : 'basket', x, 0.04, z, 0, tall ? 1.5 : 1.55);
+    for (const p of heap(FRUIT[good], tall ? [0.165, 0.12, 0.25] : [0.23, 0.17, 0.17])) add(good, x + p.x, 0.04 + p.y, z + p.z, r.float(0, TAU), FRUIT[good].k * r.float(0.94, 1.08), r.float(-0.5, 0.5));
+  }
+  else if (o.kind === 'pots') for (let j = 0; j < 9; j++) add(['pot', 'jug', 'bowl'][(j + i) % 3], (j % 3 - 1) * 0.7 + r.float(-0.08, 0.08), 0.04, (Math.floor(j / 3) - 1) * 0.5 + r.float(-0.06, 0.06), r.float(0, TAU), r.float(1.1, 1.5));
+  else for (let j = 0; j < 8; j++) add(j % 3 === 1 ? 'hamper' : 'basket', (j % 4 - 1.5) * 0.56, 0.04, j < 4 ? -0.34 : 0.34, r.float(-0.5, 0.5), r.float(1.3, 1.8));
+  add('hamper', -1.75, 0, -0.75, 0.3, 2); if (i % 2) add('chestcrate', 1.8, 0, -0.8, 0.2, 1);
+  if (!o.shade) return;
+  // A sail on four poles, higher in front, bellying a little.
+  const X = 1.55, Z0 = -1.5, Z1 = 1.05, top = (a, b) => [(a / 8 * 2 - 1) * X, 2.15 + b / 8 * 0.35 - 0.2 * Math.sin(a / 8 * Math.PI) * Math.sin(b / 8 * Math.PI), Z0 + (Z1 - Z0) * b / 8];
+  for (const [x, z, h] of [[-X, Z0, 2.2], [X, Z0, 2.2], [-X, Z1, 2.55], [X, Z1, 2.55]]) k.beam('timber', [x, 0, z], [x, h, z], 0.075, WEATHERED);
+  for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { const q = [top(a, b), top(a + 1, b), top(a + 1, b + 1), top(a, b + 1)]; k.poly('cloth', q, [0, 1, 0], [0.4, 0.35, 0.26]); k.poly('cloth', q.map(([x, y, z]) => [x, y - 0.012, z]), [0, -1, 0], [0.3, 0.26, 0.19]); }
+}
+
 /** Build everything. Returns obstacle circles and the seats round the tree beds. */
 export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
   const k = new Kit(), r = new RNG(layout.portId, 'furnish'), clutter = [], seats = [], q = (y) => y / (Math.PI / 2);
@@ -148,6 +184,12 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
   const rural = town ? { hearths: [], spots: [] } : furnishCommons(k, layout, r, { heightAt, free, clutter, seats });
   if (!layout.isVillage) for (const [x, z, yaw] of plan.carts.slice(0, 2 + Math.min(3, prof.wealth || 2))) put(x, z, yaw, () => cart(k, 0.2), 1.3);
   if (town && plan.stocks) put(plan.stocks.x, plan.stocks.z, 0.5, () => stocks(k), 1.1);
+  const wares = new PropField(), open = (x, z, rad) => free(x, z, rad) && !clutter.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + rad), sell = new RNG(layout.portId, 'wares');
+  if (town) pitches(layout, prof, open).forEach((o, i) => {
+    o.y = heightAt(o.x, o.z); k.place(o.x, o.y, o.z, q(o.yaw)); pitch(k, wares, o, sell, i); clutter.push({ x: o.x, z: o.z, r: 1.15 });
+    const at = (lx, lz) => ({ x: o.x + lx * Math.cos(o.yaw) + lz * Math.sin(o.yaw), z: o.z - lx * Math.sin(o.yaw) + lz * Math.cos(o.yaw) });
+    rural.spots.push({ type: 'stall', ...at(0, -1.75), yaw: o.yaw, state: 'talk', long: true }, { type: 'shop', ...at(-0.5, 1.8), yaw: o.yaw + Math.PI - 0.2, state: 'talk' }, { type: 'shop', ...at(0.6, 1.8), yaw: o.yaw + Math.PI + 0.2, state: 'interact' });
+  });
   const yard = by('shipwright');
   if (yard) { // a small vessel on the stocks beside the yard, if the ground allows
     for (const [dx, dz, yaw] of [[1, 17, 1.35], [-16, 4, 0.1], [15, 6, 0.2]]) { const x = yard.x + dx, z = yard.z + dz, y = Math.min(...[-5, 0, 5].map((d) => heightAt(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d))); if (y > 0.9 && y < 3.2 && free(x, z, 3.4)) { put(x, z, yaw, () => hullInFrame(k, 13, 4.4), 0, y); for (const d of [-4.5, 0, 4.5]) clutter.push({ x: x + Math.sin(yaw) * d, z: z + Math.cos(yaw) * d, r: 2.9 }); break; } }
@@ -180,7 +222,7 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
     const y = heightAt(f.x, f.z); if (y < 0.1 || !free(f.x, f.z, 0.5)) continue; k.place(f.x, y, f.z, q(f.yaw)); let p = [0, 0.12, -1.3 * f.s], d = 0; const c = [2.7, 2.55, 2.3];
     for (let i = 0; i < 6; i++) { d += r.float(-0.35, 0.35); const w = 0.12 * (1 - i * 0.13) * f.s, n = [p[0] + Math.sin(d) * 0.45, Math.max(0.05, p[1] + r.float(-0.05, 0.08)), p[2] + Math.cos(d) * 0.45 * f.s]; k.beam('timber', p, n, w * 2, c); if (r.next() < 0.45) { const s = r.next() < 0.5 ? -1 : 1; k.beam('timber', n, [n[0] + s * r.float(0.25, 0.6), n[1] + r.float(0.05, 0.4), n[2] + r.float(0, 0.4)], w * 0.8, c); } p = n; }
   }
-  const meshes = k.build(scene, parent, `furnish_${layout.portId}`);
+  const meshes = [...k.build(scene, parent, `furnish_${layout.portId}`), ...wares.build(scene, parent, `wares_${layout.portId}`)];
   // Afloat at the pier; returned separately so the swell can rock them.
   const afloat = (layout.isVillage ? [] : [[8.6, 66, 0.1], [9.4, 74, -0.15], [-8.8, 70, 3.0]]).map(([x, z, yaw], i) => { const b = new Kit(); boat(b, 5, 1.7, PAINT[(i + r.int(0, 3)) % 4]); const meshes = b.build(scene, parent, `skiff_${layout.portId}_${i}`); for (const m of meshes) m.metadata = { ...(m.metadata || {}), noMerge: true, afloat: true }; meshes.push(dryLid(scene, parent, RIMS.boat(5, 1.7), `skiffLid_${i}`)); return { x, z, yaw, meshes }; });
   return { meshes, clutter, seats, afloat, hearths: rural.hearths, spots: rural.spots };
