@@ -83,7 +83,8 @@ const RELIEF = '0.00016'; // metres from the bottom of the deepest pore to the t
 const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
 /** Where the face in conversation is, and how much light is held up to it: x, y, z, strength. */
 export const portraitLight = [0, 0, 0, 0];
-// Albedo alpha is a dye mask: 1 undyed .. 0.55 fully dyed (0 is cut away).
+// Albedo alpha is a dye mask: 1 undyed .. 0.55 fully dyed (0 is cut away). Hair and skin are never dyed: along the cut
+// edge of the hair the mask passes through every value, and drew a line in the colour of the clothes.
 class DyePlugin extends MaterialPluginBase {
   constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false, GASKIN: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; this.sway = breeze; this.kin = 1; this.gaze = [0, 0]; this.tone = 0.9; }
   getClassName() { return 'DyePlugin'; }
@@ -230,13 +231,21 @@ worldPos.xyz+=vec3(gaSway.x*cw+sin(ph)*fl,length(gaSway.xy)*cw*0.3,gaSway.y*cw+c
 ` };
     if (type !== 'fragment') return null;
     return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_DEFINITIONS: `\n#ifdef GAFACE\nvarying vGaEye: vec3f;\n#endif\n#ifdef GASKIN\nvar gaSkinTexSampler: sampler;\nvar gaSkinTex: texture_2d<f32>;var<private> gaGrown: f32=0.0;${STRANDS(true)}#endif\n`, CUSTOM_FRAGMENT_BEFORE_LIGHTS: PORES(true), CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(true), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(true), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
-      let dm: f32=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);var dc: vec3f=uniforms.gaDye.rgb;
+      var dm: f32=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);
+#ifdef REFLECTIVITY
+dm*=1.0-smoothstep(0.32,0.42,textureSampleLevel(reflectivitySampler,reflectivitySamplerSampler,fragmentInputs.vReflectivityUV,0.0).r);
+#endif
+var dc: vec3f=uniforms.gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=fragmentInputs.vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3f(0.01));
       #endif
       surfaceAlbedo=surfaceAlbedo*mix(vec3f(1.0),dc,dm);surfaceAlbedo+=vec3f(0.003)*exp(-dot(surfaceAlbedo,vec3f(14.0)));}${RIM(true)}${IRIS(true)}` }
       : { CUSTOM_FRAGMENT_DEFINITIONS: `\n#ifdef GAFACE\nvarying vec3 vGaEye;\n#endif\n#ifdef GASKIN\nuniform sampler2D gaSkinTex;float gaGrown=0.0;${STRANDS(false)}#endif\n`, CUSTOM_FRAGMENT_BEFORE_LIGHTS: PORES(false), CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(false), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(false), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
-      float dm=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);vec3 dc=gaDye.rgb;
+      float dm=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);
+#ifdef REFLECTIVITY
+dm*=1.0-smoothstep(0.32,0.42,textureLod(reflectivitySampler,vReflectivityUV,0.0).r);
+#endif
+vec3 dc=gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3(0.01));
       #endif
@@ -335,7 +344,7 @@ ${v('hpx')}=hax*(lx/max(length(hax),0.01));${v('hpy')}=hay*(ly/max(length(hay),0
 normalW=normalize(abs(hdet)*normalW-sign(hdet)*(gx*h1+gy*h2)*0.0009*mane+normalW*1e-9);}
 // Where the hair begins, each strand runs on into the brow as far as its own chance takes it (blue of the roughness map, tools/build-world-hairline.py).
 ${f('grow')}=${w ? 'textureSampleLevel(reflectivitySampler,reflectivitySamplerSampler,fragmentInputs.vReflectivityUV,0.0)' : 'textureLod(reflectivitySampler,vReflectivityUV,0.0)'}.b*step(0.9,kind)*step(${I}vGaEye.z,-10.0)*step(-30.0,${I}vGaEye.z)*${w ? 'uniforms.gaHair' : 'gaHair'}.w;
-${f('gs')}=hs*5.0+sin(rp.y*190.0+rp.z*140.0)*0.35;${f('gc')}=floor(gs);${f('gr')}=fract(sin(gc*12.99)*4375.85);${f('gw')}=clamp((abs(hsx)+abs(hsy))*5.0-0.5,0.0,1.0);
+${f('gs')}=hs*9.0+sin(rp.y*190.0+rp.z*140.0)*0.35;${f('gc')}=floor(gs);${f('gr')}=fract(sin(gc*12.99)*4375.85);${f('gw')}=clamp((abs(hsx)+abs(hsy))*9.0-0.5,0.0,1.0);
 if (kind>0.9) {surfaceAlbedo.r=min(surfaceAlbedo.r,surfaceAlbedo.g*3.6+0.01);}
 ${f('on')}=smoothstep(0.87,0.96,kind)*(1.0-smoothstep(1.5,1.72,abs(turn)))*smoothstep(0.0,0.05,uv.y)*(1.0-smoothstep(0.93,1.0,uv.y))*step(0.0,rp.z-${chart}.x+0.08)*step(${I}vGaEye.z,-10.0);
 if (on>0.01) {${v('here')}=${look('uv')}.xyz;${f('hx')}=${look('uv+ux')}.y-here.y;${f('hy')}=${look('uv+uy')}.y-here.y;
@@ -349,7 +358,9 @@ normalW=normalize(abs(det)*normalW-lean+normalW*1e-9);}
 else if (${I}vGaEye.z<-10.0 && kind>0.2 && kind<0.3 && surfaceAlbedo.g>0.3 && abs(turn)<0.45 && abs(rp.y-${chart}.w)<0.014) { // teeth: each its own width, rounded at the edges, dimmer towards the cheeks and the gums
 ${f('tx')}=abs(rp.x);${f('gap')}=min(min(tx,abs(tx-0.0085)),min(min(abs(tx-0.0150),abs(tx-0.0222)),abs(tx-0.0290)));${f('pix')}=length(${V2}(lx,ly));${f('up')}=rp.y-${chart}.w+0.0027;
 surfaceAlbedo*=${V3}(1.12,1.14,1.30)*(1.0-0.36*(1.0-smoothstep(0.0001,0.0007+pix,gap))*clamp(0.0012/max(pix,0.00001),0.0,1.0))*(1.0-0.55*smoothstep(0.004,0.023,tx))*(1.0-0.45*smoothstep(0.001,0.009,abs(up)));}
-if (grow>0.03) {gaGrown=mix(smoothstep(gr*0.9+0.04,gr*0.9+0.16,grow)*(1.0-0.8*smoothstep(0.55,1.0,abs(fract(gs)-0.5)*2.0)*(1.0-grow)),grow*0.6,gw)*0.9;
+// Each strand ends where its own chance says, and narrows to a point and pales on the way there.
+if (grow>0.03) {${f('left')}=clamp((grow-gr*0.85-0.03)*2.6,0.0,1.0);${f('aside')}=abs(fract(gs)-0.5)*2.0;
+gaGrown=mix((1.0-smoothstep(left*1.35-0.35,left*1.35,aside))*smoothstep(0.0,0.35,left)*(0.62+0.38*grow),grow*grow*0.8,gw)*0.92;
 surfaceAlbedo=mix(surfaceAlbedo,${w ? 'uniforms.gaHair' : 'gaHair'}.rgb*mix(0.62+0.6*fract(gr*7.31),0.9,gw),gaGrown);}
 }
 #endif
