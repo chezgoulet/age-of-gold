@@ -12,6 +12,7 @@ keys, not by a test alone. What is not ticked is not known.
 - [x] First landing taught step by step, by keyboard and mouse, to a win
 - [x] First night raid: its cards come up in turn, by keyboard (that raid ended in a sword fight, not at the gaol)
 - [x] Half an hour of paid work after the voyage without getting stuck, by a script pressing real keys: Spain 1680, seven jobs, 1,000 gold to 3,668; the Dutch 1630, six jobs and one lost boarding, 700 to 1,469
+- [x] One voyage without a break, by a script pressing real keys and nothing moved: a villain heard of in a tavern, sailed after, boarded and ransomed to a governor (England 1680, Baron Raymondo, 22 minutes, on the sixth try; the five failures led to fixes)
 - [ ] A person who has never seen it plays the first hour
 - [ ] A real gamepad in a real hand
 
@@ -27,7 +28,7 @@ keys, not by a test alone. What is not ticked is not known.
 
 ## Does it run?
 
-- [x] Tests (994) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `d186847`, 27 December 2026
+- [x] Tests (1,002) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `acf8dc6`, 27 December 2026
 - [ ] 60 fps at 1080p high on an RX 590, everywhere. All 54 ports timed alone, by day, turning and at dusk, on `a2b5d0d`: 53 hold 59 or better; Puerto Cabello falls to 54 to 57 at dusk and 58 turning, where forest fills the view. Open sea 60. Single frames can still take 20 ms or so
 - [x] WebGL2 in rain and storm, by day and night, beside WebGPU
 - [x] From a sub-path with no outside network; old saves of versions 4 to 6 open
