@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter
+from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
 
 def borrow(name):
@@ -33,7 +34,7 @@ def surface(P, T, x, y):
     return out
 
 
-def sew(img, P, N, U, J, W, T, own, faces, pts, nrm, tri, label):
+def sew(img, P, N, U, J, W, T, own, faces, pts, nrm, tri, label, new=None, face=1):
     """Put the new cloth into the old one's points and triangles, with its weights and its painting."""
     tri = np.array(tri); f = np.cross(pts[tri[:, 1]] - pts[tri[:, 0]], pts[tri[:, 2]] - pts[tri[:, 0]])
     old = P[T[faces]]; turn = np.sign(((np.cross(old[:, 1] - old[:, 0], old[:, 2] - old[:, 0]) * N[T[faces]].mean(1)).sum(1)).sum()) # wind them as the rest of the body is wound
@@ -52,14 +53,16 @@ def sew(img, P, N, U, J, W, T, own, faces, pts, nrm, tri, label):
     for _ in range(60):
         e = index[T[faces]]; low = isle[e].min(1); was = isle.copy(); np.minimum.at(isle, e.ravel(), np.repeat(low, 3))
         if (was == isle).all(): break
-    lab = isle[seam]; flat, new = P[own][:, :2], pts[:, :2]; facing = N[own][:, 2] > .3; best = np.bincount(lab[facing]).argmax(); at_ = (lab == best) & facing; q = own[at_]; F = flat[at_]
+    lab = isle[seam]; flat, new = P[own][:, :2], pts[:, :2] if new is None else new; facing = N[own][:, 2] * face > .3; best = np.bincount(lab[facing]).argmax(); at_ = (lab == best) & facing; q = own[at_]; F = flat[at_]
     M, *_ = np.linalg.lstsq(np.c_[F, np.ones(len(q))], U[q], rcond=None); miss = np.abs(np.c_[F, np.ones(len(q))] @ M - U[q]).max() * img.shape[0]
     lo, hi = np.percentile(F, 6, axis=0), np.percentile(F, 94, axis=0); mid = (lo + hi) / 2; reach = np.minimum(.80 * (hi - lo) / np.ptp(new, axis=0), 1); uv = np.c_[mid + (new - (new.min(0) + new.max(0)) / 2) * reach, np.ones(len(pts))] @ M
     solid = lambda t: img[np.clip((t[:, 1] % 1 * img.shape[0]).astype(int), 0, img.shape[0] - 1), np.clip((t[:, 0] % 1 * img.shape[1]).astype(int), 0, img.shape[1] - 1), 3] > .97 * img[..., 3].max()
     home = np.array([*mid, 1]) @ M
-    for _ in range(40): # nothing may look up a bare patch of the atlas, or the cloth has a hole there
+    for turn in range(120): # nothing may look up a bare patch of the atlas, or the cloth has a hole there
         bare = np.zeros(len(pts), bool); e = tri[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2); half = (uv[e[:, 0]] + uv[e[:, 1]]) / 2; bad = ~solid(half); bare[e[bad].ravel()] = True; bare |= ~solid(uv)
         if not bare.any(): break
+        if turn == 40: # the middle is itself worn through: draw in towards the soundest place instead
+            deep = distance_transform_edt(img[..., 3] > .97 * img[..., 3].max()); to = U[q][np.argmax(deep[np.clip((U[q][:, 1] % 1 * img.shape[0]).astype(int), 0, img.shape[0] - 1), np.clip((U[q][:, 0] % 1 * img.shape[1]).astype(int), 0, img.shape[1] - 1)])]; uv = uv + (to - home); home = to
         uv = home + (uv - home) * .96
     used = own[:len(pts)]; P[used], N[used], U[used], J[used], W[used] = pts, nrm, uv, joints, weights.astype(W.dtype); P[own[len(pts):]] = pts[0]
     T[faces] = own[0]; T[faces[:len(tri)]] = used[tri]
