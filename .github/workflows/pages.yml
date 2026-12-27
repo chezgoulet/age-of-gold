@@ -36,6 +36,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Mark the custom domain
+        run: |
+          set -euo pipefail
+          printf '%s\n' "play.ageofgold.org" > dist/CNAME
+          test -f dist/index.html
+
       - name: Install Chromium for browser tests
         run: npx playwright-core install --with-deps chromium
 
