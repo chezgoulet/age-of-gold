@@ -16,6 +16,9 @@ export const SQUAD_TYPES = {
   militia: { name: 'Garrison', soldiers: 22, damage: 1.0, morale: 55, speed: 4.2, color: '#8a8a8a' },
 };
 
+export const STEADY = 45; // nerve enough to wait for the whites of their eyes
+const HELD = 0.22;
+
 export class LandBattle {
   constructor({ world, port = null, difficulty = 1, rng = Math.random, nav = null, spawns = null, obstacles = null, clutter = null, keep = null, buildings = null } = {}) {
     this.buildings = buildings; this.houses = 0;
@@ -189,6 +192,7 @@ export class LandBattle {
       }
     }
     if (s.order.type === 'charge' && target) { s.order.x = target.x; s.order.z = target.z; }
+    if (s.order.type === 'charge' && target && targetDist < 13) this.receive(target, s);
     if (target && targetDist < s.range) this.exchangeFire(s, target, dt);
     if (s.gun) this.workGun(s, dt);
     if (s.order.type === 'charge' && target && targetDist < 4) {
@@ -219,6 +223,14 @@ export class LandBattle {
 
   /** Taken from the side or behind: the target is facing somebody else. */
   flanked(s, target) { let d = Math.abs(Math.atan2(s.x - target.x, s.z - target.z) - target.heading) % (Math.PI * 2); if (d > Math.PI) d = Math.PI * 2 - d; return d > 1.25; }
+
+  /** Steady men keep one volley back for whoever runs at them. Shaken, flanked or on the march, they have none to give. */
+  receive(s, foe) {
+    if (this.mustering || s.gun || s.status !== 'active' || foe.status !== 'active' || this.time < (s.heldAt || 0) || s.morale < STEADY || (s.still || 0) < 0.4 || s.order.type === 'charge' || this.flanked(foe, s) || !this.sees(s, foe)) return;
+    s.heldAt = this.time + 7; s.fireTimer = 3.4; const n = this.toll(foe, s.soldiers * HELD * s.damage * (0.4 + s.morale / 125) * (0.8 + this.rng.next() * 0.4));
+    foe.morale = Math.max(1, foe.morale - s.soldiers * 0.55); this.applyCasualties(foe, n, 1.5);
+    this.events.push({ type: 'volley', squad: s, target: foe, held: true }); this.log.push({ t: this.time, text: `${s.name} holds fire, then gives ${foe.name} the lot (${n})` });
+  }
 
   exchangeFire(s, target, dt) {
     if (this.mustering) return; // nobody opens fire until the first order is given

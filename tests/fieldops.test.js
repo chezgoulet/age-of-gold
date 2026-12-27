@@ -57,6 +57,13 @@ describe('landings', () => {
   it('are won by using the ground, not by shouting charge, nor from the beach', () => {
     expect(wins('havana', 70, 'ground')).toBeGreaterThanOrEqual(3); expect(wins('havana', 70, 'charge')).toBeLessThanOrEqual(1); expect(wins('havana', 70, 'beach')).toBe(0); expect(wins('tortuga', 40, 'beach')).toBe(0);
   }, 60000);
+  it('make a blind charge dear at any guarded town, however many you bring', () => {
+    for (const id of ['antigua', 'havana', 'port_royale']) { expect(wins(id, 80, 'charge'), id).toBeLessThanOrEqual(1); expect(wins(id, 80, 'ground'), id).toBeGreaterThanOrEqual(3); }
+  }, 60000);
+  it('hold a volley for a charge while steady, and have none once shaken', () => {
+    const volley = (morale) => { const b = new LandBattle({ world: { ship: { crew: 80, classId: 'brigantine' } }, port: { defense: 3, garrison: 160 }, rng: () => 0.5 }), a = b.playerSquads[0], t = b.enemySquads[0]; Object.assign(t, { x: 0, z: 0, heading: 0, still: 5, morale }); Object.assign(a, { x: 0, z: 10 }); const n = a.soldiers; b.receive(t, a); return n - a.soldiers; };
+    expect(volley(65)).toBeGreaterThanOrEqual(3); expect(volley(30)).toBe(0);
+  });
   it('still need men enough', () => { expect(wins('havana', 40, 'ground')).toBeLessThanOrEqual(1); expect(wins('havana', 110, 'ground')).toBeGreaterThanOrEqual(3); }, 60000);
   it('last long enough to give orders in', () => { expect(field('havana', 70, 91, 'ground').b.time).toBeGreaterThan(60); });
   it('reward a flank and punish the open', () => {

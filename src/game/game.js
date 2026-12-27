@@ -119,7 +119,7 @@ import { resolveBroadside, deedWorth, hullTick, rigFactor, salvageShip, addPrize
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
 import { DanceState, GIFTS, LEAD_IN, applyDanceResult, marry, marryThreshold, answerOf, comeHome } from '../sim/dance.js';
 import { StealthState } from '../sim/stealth.js';
-import { LandBattle } from '../sim/landbattle.js';
+import { STEADY, LandBattle } from '../sim/landbattle.js';
 import { DigState, unfoundTreasures, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { useLandmark, landmarkOffer, SPOTS } from '../sim/landmarks.js';
 import { deckAt } from '../render/quays.js';
@@ -152,7 +152,8 @@ export function hillRise(heightAt, target, yaw, reach, clear = 0.7) {
 
 /** One word for what a squad is doing, read off the field. */
 function squadState(q, battle) {
-  if (q.morale < 34) return 'wavering';
+  if (q.morale < (q.side === 'enemy' ? STEADY : 34)) return 'wavering';
+  if (q.side === 'enemy' && (q.still || 0) >= 0.4 && q.order.type !== 'charge') return q.cover > 0.25 ? 'steady, in cover' : 'steady'; // charge these and they will be waiting
   if (q.gun) return (q.still || 0) < 2 ? 'hauling the gun' : q.ready || q.gunTimer <= 0 ? 'gun laid' : 'loading';
   if (q.order.type === 'charge') return 'charging';
   return q.cover > 0.25 ? 'in cover' : q.led ? 'with you' : (q.still || 0) < 0.4 ? 'marching' : 'in the open';
@@ -3181,7 +3182,7 @@ export class Game {
     this.playerChar.equipWeapon?.('firearm', lo.firearm.id);
     this.playerChar.drawWeapon?.('sword');
     this.ui.banner(`The landing at ${port.name}`, 2600);
-    this._flankT = this._flankT2 = 0;
+    this._flankT = this._flankT2 = this._heldT = 0;
     this.ui.toast('Your men follow you. Send them to walls and corners: the mark turns green where there is cover. Shake a squad with fire from two sides, then charge it. The gun crew breaks the fort.', 'info', 12000);
   }
 
@@ -3210,6 +3211,7 @@ export class Game {
     const at = (p, y = 1) => new Vector3(org.x + p.x, walkHeightAt(ground, p.x, p.z) + y, org.z + p.z);
     for (const ev of battle.update(dt)) {
       if (ev.type === 'volley') co?.volley(ev.squad, ev.target);
+      if (ev.held && !((this._heldT || 0) > battle.time)) { this._heldT = battle.time + 9; this.ui.toast(ev.squad.side === 'enemy' ? `${ev.squad.name} held their fire until your men were close. Shake them before you charge.` : `${ev.squad.name} held their fire, and gave them the lot.`, ev.squad.side === 'enemy' ? 'bad' : 'good', 4500); }
       if (ev.type === 'fort') { const f = this.landFort, p = { x: ev.target.x + (Math.random() - 0.5) * 5, z: ev.target.z + (Math.random() - 0.5) * 5 }, from = at(f, 8); this.naval.muzzle(from, at(p).subtract(from).normalize()); this.audio.sfx('cannon', { pos: from }); this.naval.later.push({ at: this.naval.t + 0.5, run: () => { this.naval.blast(at(p, 0.3)); this.naval.shake = Math.min(1, this.naval.shake + 0.35); } }); }
       if (ev.type === 'bombard') for (let i = 0; i < 9; i++) this.naval.later.push({ at: this.naval.t + 1.4 + i * 0.12, run: () => { const p = { x: ev.at.x + (Math.random() - 0.5) * (ev.onFort ? 16 : 13), z: ev.at.z - (ev.onFort ? 4 : 0) + (Math.random() - 0.5) * 13 }; this.naval.blast(at(p, ev.onFort ? 1 + Math.random() * 5 : 0.3)); this.audio.sfx('cannon', { pos: at(p) }); this.naval.shake = Math.min(1, this.naval.shake + 0.22); } });
       if (ev.type === 'gun') co?.gunFired(ev.squad, at(ev.at, ev.wall ? 3 : 0.6), ev);
@@ -3241,7 +3243,7 @@ export class Game {
     this.ui.fieldLabels(battle.squads().filter((q) => q.status === 'active' && (q.side === 'player' || battle.spotted(q))).map((q) => ({ key: q.id, foe: q.side === 'enemy', chosen: q === battle.playerSquads[battle.selected], text: squadState(q, battle), name: q.name, men: q.soldiers, morale: q.morale, pos: at(q, 4) })), this.scene, this.camera);
     if (battle.status !== 'active' && !this._landEnded) {
       this._landEnded = true; co?.cheer(battle.status === 'victory' ? 'player' : 'enemy');
-      setTimeout(() => { if (this.landBattle === battle) this.cross(this.world.ship.name, battle.status === 'victory' ? 'The town is yours.' : 'You fall back to the boats.', () => this.finishLandBattle()); }, 2600);
+      setTimeout(() => { if (this.landBattle === battle) this.cross(battle.port?.name || this.world.ship.name, battle.status === 'victory' ? 'The town is yours.' : 'You fall back to the boats.', () => this.finishLandBattle()); }, 2600);
     }
   }
 

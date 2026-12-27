@@ -8,7 +8,7 @@ export const DRILLS = {
     { id: 'pick', title: 'Your companies', say: () => 'They will not stir until we do, so take your time. Choose who goes first.', how: () => '<kbd>2</kbd> chooses the second company. The plates over their heads show who is chosen.', done: (g, m) => { m.sel ??= g.landBattle.selected; return g.landBattle.selected !== m.sel || moved(g); } },
     { id: 'send', title: 'Send them', say: () => 'Now a wall, a cart, a pile of sacks. Men behind something live longer.', how: (g) => (pad(g) ? 'Look where they should go and press <kbd>click</kbd>.' : 'Point at the ground ahead, and <kbd>click</kbd>. The mark jumps to cover when there is any near.'), done: moved },
     { id: 'guns', title: 'The ship\u2019s guns', say: () => 'We have three salvos from the ship, and no more. Use one where they stand thickest, and not near ours.', how: () => 'Point, and press <kbd>E</kbd>. The shot takes two breaths to arrive.', done: (g) => g.landBattle.salvos < 3, after: 50 },
-    { id: 'charge', title: 'Go in', say: () => 'Pin them with one company and come at their side with another. When their nerve goes, go in.', how: () => '<kbd>Q</kbd> sends the chosen company in with the sword. <kbd>C</kbd> tells them to hold, and <kbd>F</kbd> to follow you.', done: (g) => g.landBattle.playerSquads.some((s) => s.order.type === 'charge'), after: 60 },
+    { id: 'charge', title: 'Go in', say: () => 'Pin them with one company and come at their side with another. When their nerve goes, go in.', how: () => 'Men marked steady save a volley for whoever runs at them. Shoot until they are wavering, then <kbd>Q</kbd> sends the chosen company in with the sword. <kbd>C</kbd> tells them to hold, and <kbd>F</kbd> to follow you.', done: (g) => g.landBattle.playerSquads.some((s) => s.order.type === 'charge'), after: 60 },
     { id: 'gate', title: 'The gate', say: () => 'The town is ours when the fort is. Break the garrison, break the wall, or put a company on the doorstep.', how: () => 'Send a company up to the fort when nobody is left in front of it, and keep it there.', done: () => false, after: 25 },
   ],
   stealth: [
@@ -19,7 +19,11 @@ export const DRILLS = {
     { id: 'seen', title: 'If they see you', say: () => 'If they shout, do not stand and argue. Turn two corners and get low, or run for the boat.', how: () => 'Suspicion falls again when nobody can see you.', done: () => false, after: 14 },
   ],
 };
-function moved(g) { return g.landBattle.playerSquads.some((s) => s.order.type === 'move' || s.order.type === 'charge'); }
+// Sent somewhere, or led there: walking the companies up the beach, or opening with the ship's guns, ends the truce as well as an order does.
+function moved(g) {
+  const b = g.landBattle, q = b.playerSquads, x = q.reduce((n, s) => n + s.x, 0) / q.length, z = q.reduce((n, s) => n + s.z, 0) / q.length; b.landed ??= { x, z };
+  return b.salvos < 3 || Math.hypot(x - b.landed.x, z - b.landed.z) > 12 || q.some((s) => s.order.type === 'move' || s.order.type === 'charge');
+}
 
 /** The card for this moment, or null. Remembers in the save what has been taught, and says it once. */
 export class Drill {
