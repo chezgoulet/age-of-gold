@@ -173,7 +173,7 @@ function stealthGoal(st) {
 // Mothers at bay, by kind: what the captain is told when she faces him, and when she has had enough.
 const WARNED = {
   pig: 'The sow has put herself between you and her litter. Back away.', cow: 'The cow lowers her head. There is a calf behind her. Go round.', tapir: 'The tapir has young with her, and is showing you her teeth. Back away.',
-  donkey: 'The jenny lays her ears flat. That is her foal you are walking towards.', dog: 'The bitch stands over her puppies with her lip curled. Leave them be.', crocodile: 'Small eyes at the waterline, and then the large ones. She has hatchlings. Back away.',
+  donkey: 'The jenny lays her ears flat. That is her foal you are walking towards.', dog: 'The mother stands over her puppies with her lip curled. Leave them be.', crocodile: 'Small eyes at the waterline, and then the large ones. She has hatchlings. Back away.',
 };
 const GORED = {
   pig: 'The sow opens your thigh and goes back to her litter. You will not be running for a while.', cow: 'The cow puts you in the dust and stands over the place. You will not be running for a while.', tapir: 'The tapir goes over you like a cask down a ramp. You will not be running for a while.',
@@ -2420,7 +2420,7 @@ export class Game {
       lines.push(`They say ${theNation(a)} and ${theNation(b)} are at each other's throats, over ${overWhat(w, a, b)}. Every prize is legal if you fly the right flag.`);
     } else lines.push('Peace, for now. The merchants are fat and the navies are bored.');
     const nemesis = NEMESES.filter((n) => !w.nemesisState[n.id]?.defeated).sort((a, b) => a.fame - b.fame)[0]; // the one a captain is likeliest to be ready for
-    if (nemesis) lines.push(`${nemesis.name} was seen near ${w.ports[w.nemesisState[nemesis.id]?.lastSeen || nemesis.port]?.name || 'the Main'}. ${nemesis.taunt}`);
+    if (nemesis) lines.push(`${nemesis.name} was seen near ${w.ports[w.nemesisState[nemesis.id]?.lastSeen || nemesis.port]?.name || 'the Main'}. He left word for you: \u2018${nemesis.taunt}\u2019`);
     const city = CITIES.find((c) => w.cityState[c.id]?.discovered && !w.cityState[c.id]?.cleared);
     if (city) lines.push(`A diver swears the ${city.culture} ruins at ${city.name.split(',')[0]} are full of gold and snakes.`);
     else { // the talk that starts a trail goes into the log

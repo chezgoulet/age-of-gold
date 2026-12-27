@@ -8,6 +8,12 @@ import { retirementSummary } from '../src/sim/player.js';
 const make = (seed = 4) => { const w = new World({ seed, eraId: '1680', player: { name: 'T', specialty: 'Navigation', nation: 'England' } }); w.giveStartingShip('brig'); w.ship.crew = 60; w.playerPos = { x: 3400, z: 400 }; w.player.gold = 20000; return w; };
 
 describe('the fate of a beaten nemesis', () => {
+  it('can still be ransomed when his own nation would hang you, for less, through somebody else', () => {
+    const w = make(); captureNemesis(w, 'raymondo'); const nation = 'Spain', open = w.unwelcome.bind(w), other = Object.values(w.ports).find((p) => p.isPort && p.owner === 'France');
+    const full = captiveOffers(w, Object.values(w.ports).find((p) => p.isPort && p.owner === nation))[0].gold; w.unwelcome = (p) => p.owner === nation || open(p);
+    const o = captiveOffers(w, other); expect(o.map((x) => x.fate)).toEqual(['tried', 'brokered']); expect(o[1].gold).toBeLessThan(full);
+    const gold = w.player.gold; expect(decideFate(w, 'raymondo', 'brokered').ok).toBe(true); expect(w.player.gold).toBe(gold + o[1].gold); expect(w.nemesisState.raymondo.fate).toBe('ransomed');
+  });
   it('takes him prisoner, pays his ransom once, and sends him back with a grudge', () => {
     const w = make(); expect(captureNemesis(w, 'raymondo')).toBe(true); expect(captureNemesis(w, 'raymondo')).toBe(false); expect(captives(w).map((n) => n.id)).toEqual(['raymondo']);
     const home = Object.values(w.ports).find((p) => p.owner === 'Spain' && p.isPort), foe = Object.values(w.ports).find((p) => p.owner === 'England' && p.isPort);

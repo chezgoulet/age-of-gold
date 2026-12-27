@@ -10,7 +10,7 @@ import { taleOf, hasHeard, heardTales, TALE_COUNT } from '../sim/tales.js';
 import { storied, factorAt, unsettled, unwelcome } from '../sim/settlements.js';
 import { warningFor } from '../sim/history.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
-import { captives, captiveOffers, ransomFor, rivalOf, raidTarget, petitionTerms } from '../sim/fates.js';
+import { captives, captiveOffers, ransomFor, brokered, brokerPrice, rivalOf, raidTarget, petitionTerms } from '../sim/fates.js';
 import { keysHTML, padHTML } from './keys.js';
 import { drawChart, coastline } from './chart.js';
 import { landMask, tinted, MASK } from './landmask.js';
@@ -729,7 +729,7 @@ export class UI {
         ${POLICIES[port.policy] && !folk ? `<p class="flavor">This week ${who} ${POLICIES[port.policy].say}. Harbour dues stand at ${Math.round((port.taxRate ?? 0.05) * 100)}%.</p>` : ''}
         <div class="gov-grid">
           <div>
-            ${captiveOffers(world, port).map((o) => `<div class="list-row"><div><strong>${esc(o.name)}, in your hold</strong><span>${o.fate === 'ransomed' ? `His friends will pay ${fmt(o.gold)} gold for him.` : 'This court would dearly like to try him.'}</span></div><button class="btn small" data-action="fate" data-value="${o.id}:${o.fate}">${o.fate === 'ransomed' ? 'Ransom' : 'Hand over'}</button></div>`).join('')}
+            ${captiveOffers(world, port).map((o) => `<div class="list-row"><div><strong>${esc(o.name)}, in your hold</strong><span>${o.fate === 'ransomed' ? `His friends will pay ${fmt(o.gold)} gold for him.` : o.fate === 'brokered' ? `His friends would hang you at the quay, but they will pay ${fmt(o.gold)} gold through this house.` : 'This court would dearly like to try him.'}</span></div><button class="btn small" data-action="fate" data-value="${o.id}:${o.fate}">${o.fate === 'tried' ? 'Hand over' : 'Ransom'}</button></div>`).join('')}
             ${warning ? `<div class="list-row"><div><strong>Tell what you have heard</strong><span>Somebody is coming for ${esc(port.name)}, and nobody here knows it.</span></div><button class="btn small primary" data-action="warn-port">Speak</button></div>` : ''}
             ${['Native', 'Pirate'].includes(port.owner) || folk ? '' : honourHTML(world, port, game._honour)}
             ${this.askHTML(world, port, 'governor')}
@@ -784,7 +784,7 @@ export class UI {
     return this.showScreen(`
       ${this.panelHeader(n.name, `${n.title} \u00b7 your prisoner`)}
       <p class="flavor">${st.first === false ? 'You have stood like this before. Neither of you enjoys the repetition.' : 'Two of your hands bring him aft in irons. The cabin is very quiet. Everyone aboard is listening through the deck.'}</p>
-      ${b('captive', 'Hold him in the hold', `He may be ransomed (${fmt(ransomFor(n, st))} gold) at a ${{ Spain: 'Spanish', France: 'French', England: 'English', Netherlands: 'Dutch' }[n.nation] || 'pirate'} port, or tried by a rival crown. Prisoners have been known to escape.`)}
+      ${b('captive', 'Hold him in the hold', brokered(world, n) ? `No port of his would let you in, but any other governor will pass on a ransom (${fmt(brokerPrice(n, st))} gold), or try him. Prisoners have been known to escape.` : `He may be ransomed (${fmt(ransomFor(n, st))} gold) at a ${{ Spain: 'Spanish', France: 'French', England: 'English', Netherlands: 'Dutch' }[n.nation] || 'pirate'} port, or tried by a rival crown. Prisoners have been known to escape.`)}
       ${b('killed', 'End it here', `The debt is paid, and the hands will cheer.${nation ? ` ${n.nation} will not.` : ''}`)}
       ${b('paroled', 'Free him on his word', `${nation ? `${n.nation} will think better of you.` : 'The Brethren admire a gesture.'} He may keep his word. He may not.`)}`, { id: 'mercy', className: 'mercy-screen', closeable: true });
   }

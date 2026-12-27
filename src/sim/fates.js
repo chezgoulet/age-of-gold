@@ -25,9 +25,15 @@ export function captureNemesis(world, id) {
 export const captives = (world) => NEMESES.filter((n) => world.nemesisState[n.id]?.fate === 'captive');
 export const ransomFor = (n, st) => Math.round(n.gold * 0.7 * (st?.first === false ? 0.6 : 1) / 100) * 100;
 
-/** Decide his fate: 'killed' | 'captive' | 'ransomed' | 'tried' | 'paroled'. */
+/** With every port of his nation shut against you, a third party will pass the money across the table, and keep some. */
+const BROKER = 0.75;
+export const brokered = (world, n) => !Object.values(world.ports).some((p) => p.owner === n.nation && p.type !== 'village' && !world.unwelcome(p));
+export const brokerPrice = (n, st) => Math.round(ransomFor(n, st) * BROKER / 100) * 100;
+
+/** Decide his fate: 'killed' | 'captive' | 'ransomed' | 'brokered' | 'tried' | 'paroled'. */
 export function decideFate(world, id, fate) {
   const n = NEMESIS_BY_ID.get(id), st = world.nemesisState[id]; if (!n || st?.fate !== 'captive') return { ok: false, reason: 'He is not in your hands.' };
+  const cut = fate === 'brokered'; if (cut) fate = 'ransomed';
   if (fate === 'captive') return { ok: true, text: `${n.name} goes below in irons. Somebody will pay for him.` };
   const nation = EMPIRES.includes(n.nation) ? n.nation : null; let text = '', gold = 0;
   st.captured = false; st.fate = fate; st.fateDay = world.time.totalDays; st.atLarge = false;
@@ -35,7 +41,7 @@ export function decideFate(world, id, fate) {
     if (nation) world.addReputation(nation, -8); world.awardFame(2, `Killed ${n.name}`); adjustMorale(world, 6, `${n.name} is dead.`);
     text = `${n.name} is dead by your hand.${nation ? ` ${TheNation(nation)} will remember it.` : ''}`;
   } else if (fate === 'ransomed') {
-    gold = ransomFor(n, st); world.player.gold += gold; if (nation) world.addReputation(nation, 6);
+    gold = cut ? brokerPrice(n, st) : ransomFor(n, st); world.player.gold += gold; if (nation) world.addReputation(nation, 6);
     st.returnDay = world.time.totalDays + world.rng.float(150, 320); text = `${gold} gold for ${n.name}, counted twice. He bows, and does not say goodbye.`;
   } else if (fate === 'tried') {
     world.awardFame(4, `Brought ${n.name} to justice`); if (nation) world.addReputation(nation, -5); text = `${n.name} is hanged on a Tuesday, before a large crowd.`;
@@ -65,7 +71,7 @@ export function fateTick(world, days = 1) {
 export function captiveOffers(world, port) {
   return captives(world).flatMap((n) => {
     const st = world.nemesisState[n.id], home = port.owner === n.nation, foe = !home && EMPIRES.includes(port.owner);
-    return home ? [{ id: n.id, name: n.name, fate: 'ransomed', gold: ransomFor(n, st) }] : foe ? [{ id: n.id, name: n.name, fate: 'tried' }] : [];
+    return home ? [{ id: n.id, name: n.name, fate: 'ransomed', gold: ransomFor(n, st) }] : foe ? [{ id: n.id, name: n.name, fate: 'tried' }, ...(brokered(world, n) ? [{ id: n.id, name: n.name, fate: 'brokered', gold: brokerPrice(n, st) }] : [])] : [];
   });
 }
 

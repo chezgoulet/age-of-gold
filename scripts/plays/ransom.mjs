@@ -1,0 +1,12 @@
+// From the tavern rumour to the ransom: hear where the Baron lies, go there and find him marked, and sell him once he is taken. The fight itself is villain work (family-and-villain.mjs); here it is set by script. ERA=1660 has every Spanish port shut.
+import { hands } from './lib/hands.mjs';
+export default async (kit) => {
+  const { shot, wait } = kit; await wait(1200); const h = await hands(kit), { run, press, log } = h;
+  const ashore = async (id) => { await run((id) => window.__GAME__.sailTo(id), id); await wait(1500); await press('KeyE'); await h.settle(); await h.news(); if ((await h.look()).panel === 'customs') await h.click('[data-value="declare"]'); if ((await h.look()).dlg) await h.talk(); };
+  const aboard = async () => { await press('Escape', 600); await h.place('dock'); await press('KeyE'); await h.settle(); await h.news(); };
+  await h.begin({ era: process.env.ERA || '1680' }); await ashore('port_royale'); await h.enter('tavern', 'tavern'); const talk = await run(() => g.ui.overlay.innerText.replace(/\s+/g, ' ')); await shot('tavern'); log('RUMOUR', (talk.match(/[^.“”]*was seen near[^.]*\./) || ['none on the page'])[0]);
+  await aboard(); const den = await run(() => g.world.nemesisState.raymondo.lastSeen); await run((id) => window.__GAME__.sailTo(id), den); await wait(7000); await h.news(); log('at', den, 'mark', await run(() => document.getElementById('waymark')?.innerText.replace(/\n/g, ' '))); await shot('found');
+  await run(() => { const e = g.world.entities.find((x) => x.nemesisId === 'raymondo') || { nemesisId: 'raymondo' }; g.onNemesisDefeated(e); e.alive = false; }); await h.until(() => g.ui.currentPanel === 'mercy', 15000); await wait(1500); log('MERCY', await h.words()); await shot('mercy'); await h.click('[data-value="raymondo:captive"]'); await wait(800);
+  const open = await run(() => { const w = g.world, his = Object.values(w.ports).find((p) => p.owner === 'Spain' && p.type === 'port' && !w.unwelcome(p)); return his?.id || 'port_royale'; }); log('taking him to', open); await ashore(open); await h.enter('governor', 'governor'); await shot('desk'); const gold = await run(() => g.world.player.gold);
+  log('OFFERS', (await h.buttons()).filter((b) => /^fate/.test(b)).join(' | ')); await h.click('[data-action="fate"][data-value$="ransomed"], [data-action="fate"][data-value$="brokered"]'); await wait(800); await shot('paid'); log('END', await run((n) => JSON.stringify({ paid: g.world.player.gold - n, fate: g.world.nemesisState.raymondo.fate }), gold));
+};
