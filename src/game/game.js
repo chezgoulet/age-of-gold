@@ -36,7 +36,7 @@ import { loadProps } from '../render/dressing.js';
 import { loadPeople, limberUp, peopleReady, personFor, hashSeed, kinOf, wardrobeDye, dyeColor } from '../render/people.js';
 import { ShipHands } from '../render/shipcrew.js';
 import { loadAnimals } from '../render/herd.js';
-import { tradeLabel } from '../sim/gossip.js';
+import { tradeLabel, townName } from '../sim/gossip.js';
 import { theNation } from '../sim/nations.js';
 import { moorShips } from './harbour.js';
 import { Converse, hostShot } from './converse.js';
@@ -93,6 +93,8 @@ import { lightWindows } from '../render/architecture.js';
 import { CONTEXTS, label } from '../core/keymap.js';
 import { KeyCaps, listenForKey, nameOf } from '../ui/keys.js';
 import { PadNav } from '../ui/padnav.js';
+import { TouchHud, fillScreen } from '../ui/touch.js';
+import { standBy, watchAway } from './away.js';
 import { Lessons } from './lessons.js';
 import { gather, hindrance } from '../sim/allsail.js';
 import { skirt, standsClear } from '../sim/skirt.js';
@@ -264,8 +266,8 @@ export class Game {
     try { this.wildlife = createOceanWildlife(this.scene, this.ocean, { quality: this.renderer.quality }); } catch (err) { console.warn('[fauna] sea escort unavailable', err?.message || err); this.wildlife = null; }
     this.input = new Input(this.canvas);
     this.input.sensitivity = this.settings.data.sensitivity;
-    this.input.load({ bindings: this.settings.data.bindings, sensitivity: this.settings.data.sensitivity });
-    this.ui = new UI(this); this.keyCaps = new KeyCaps(this.input); this.watchmen = new Watchmen(this); this.padNav = new PadNav(this.ui);
+    this.input.load({ bindings: this.settings.data.bindings, sensitivity: this.settings.data.sensitivity, pads: this.settings.data.pads });
+    this.ui = new UI(this); this.keyCaps = new KeyCaps(this.input); this.watchmen = new Watchmen(this); this.padNav = new PadNav(this.ui); this.touch = new TouchHud(this); watchAway(this);
     this.settings.applyAccessibility();
     this.audio.setVolumes({
       music: this.settings.data.musicVolume,
@@ -659,7 +661,8 @@ export class Game {
     const uiOpen = !this.ui.overlay.classList.contains('hidden');
     const dialogueOpen = this.dialogueOpen;
     this.uiPaused = uiOpen || dialogueOpen; const place = CONTEXTS[this.mode] ? this.mode : 'sail'; if (this.input.context !== place) { this.input.context = place; this.keyCaps?.refresh(); }
-    if (this.keyCaps?.follow() && this.ui.currentPanel === 'controls') this.ui.controlsScreen(); this.padNav?.update(dt); if (this.world) this.lessons.update(dt);
+    if (this.keyCaps?.follow() && this.ui.currentPanel === 'controls') this.ui.controlsScreen(); this.padNav?.update(dt); this.touch?.update(dt); if (this.world) this.lessons.update(dt);
+    if (this.input.padLost) { this.input.padLost = false; this.ui.toast('The gamepad has gone. Plug it in again, or carry on by hand.', 'bad', 6000); standBy(this); } else if (this._standBy && !this.crossing) standBy(this);
     // The mouse steers the eye on foot and nowhere else, and is handed back the moment there is something to click.
     this.input.wantLock = !this.uiPaused && !this.crossing && !this.room && ['port', 'stealth', 'city', 'treasure', 'duel'].includes(this.mode); // not in a land battle: there the pointer gives the orders
     if (this.input.pointerLocked && !this.input.wantLock) this.input.releaseLock();
@@ -670,7 +673,7 @@ export class Game {
       return;
     }
     if (!this.world) { this.input.endFrame(); return; }
-    const paused = this.paused || uiOpen || dialogueOpen || this.crossing === 'leaving';
+    const paused = this.paused || uiOpen || dialogueOpen || this.held || this.crossing === 'leaving';
     if (this.body) {
       this.world.playerPos = { x: this.body.x, z: this.body.z };
       this.world.playerHeading = this.body.heading;
@@ -825,7 +828,7 @@ export class Game {
   /** The point of sail, with a word from the mate when the yards want bracing or the wind is stolen. */
   sailPoint() {
     const b = this.body, p = pointOfSail(b.heading, this.world.weather.windDir), e = b.trimError || 0;
-    const note = b.lee > 0.35 ? 'in her lee' : Math.abs(e) > 0.3 && b.sailState ? `brace ${this.keyCaps.say(e > 0 ? 'Z' : 'Q', 'sail')}` : this.world.weather.calm > 0 ? 'becalmed' : this.pace > 1.6 ? 'every stitch set' : this.sea?.edge > 0.05 ? 'against the current' : this.sea?.name || '';
+    const note = b.lee > 0.35 ? 'in her lee' : Math.abs(e) > 0.3 && b.sailState ? `brace ${this.keyCaps.say(e > 0 ? 'Z' : 'Q', 'sail').replace(/^Brace /, '')}` : this.world.weather.calm > 0 ? 'becalmed' : this.pace > 1.6 ? 'every stitch set' : this.sea?.edge > 0.05 ? 'against the current' : this.sea?.name || '';
     return note ? { ...p, name: `${p.name} \u00b7 ${note}` } : p;
   }
   inTheWay() { const b = this.body, w = this.world; return hindrance({ body: b, land: landDistance(b.x, b.z), storm: Math.max(w.weather.storm || 0, w.weather.force || 0), fog: w.weather.fog, foe: !!this.nearbyEnemy && !(w.ai.encounterCooldown > 0), ships: [...w.entities.filter((e) => e.alive), ...this.consorts.ships.filter((p) => Number.isFinite(p.x) && !p.master)] }); }
@@ -1833,7 +1836,7 @@ export class Game {
     this.portView = force || (this.portView === 'first' ? 'third' : 'first');
     this.portCombat?.log.push({ type: 'view', view: this.portView, t: +(performance.now() / 1000).toFixed(3) });
     this.applyPortView();
-    this.ui?.toast(this.portView === 'first' ? 'First-person view — click the scene to look around.' : 'Third-person view.', 'info', 1600);
+    this.ui?.toast(this.portView === 'first' ? this.input.usingPad || this.input.usingTouch ? 'First-person view.' : 'First-person view — click the scene to look around.' : 'Third-person view.', 'info', 1600);
     return this.portView;
   }
 
@@ -3005,7 +3008,7 @@ export class Game {
     this.cameraYaw = Math.PI;
     this.ui.banner(run ? 'A dark night, and the tide with you' : 'A hostile town at night');
     this.watch = new NightWatch(this.scene, this.portVisual, stealth, { heightAt: (x, z) => walkHeightAt(layout, x, z), color: layout.isVillage ? null : townProf.ownerColors?.coat });
-    if (run) this.ui.toast(`Make for the blue lantern: ${buyerAt(w, portId).who} is waiting under it. The hands go where you go. Press F and they stand fast while you look round the corner.`, 'info', 11000);
+    if (run) this.ui.toast(`Make for the blue lantern: ${buyerAt(w, portId).who} is waiting under it. The hands go where you go. Press ${this.keyCaps.say('F', 'stealth')} and they stand fast while you look round the corner.`, 'info', 11000);
     else this.ui.toast(stealth.prisoner ? stealth.camp ? `Tied up by the big house: ${describePrisoner(stealth.prisoner)}. One guard never goes far from the door.` : `In the cells: ${describePrisoner(stealth.prisoner)}. The turnkey walks up and down outside with the keys at his belt.` : `Nobody is held here this month.${stealth.desk ? ' The governor\u2019s papers may still be worth the walk.' : ''}`, 'info', 9000);
     if ((port.suspicion || 0) > 0.3) this.ui.toast('They remember the last time here. The watch is sharper.', 'bad', 6000);
   }
@@ -3202,7 +3205,7 @@ export class Game {
     if (this.input.consume('drawWeapon')) { battle.order('charge'); this.audio.sfx('clash'); }
     if (this.input.consume('fireWeapon')) battle.order('follow');
     battle.captain = { x: this.charPos.x, z: this.charPos.z };
-    if (this.input.mouse.seen && !this.input.usingPad) { const u = this.input.mouse.at, e = u < 0.04 ? -1 : u > 0.96 ? 1 : 0; this.cameraYaw += e * dt * 1.7; } // the edge of the glass turns the view
+    if (this.input.mouse.seen && !this.input.usingPad && !this.input.usingTouch) { const u = this.input.mouse.at, e = u < 0.04 ? -1 : u > 0.96 ? 1 : 0; this.cameraYaw += e * dt * 1.7; } // the edge of the glass turns the view
     // Where the captain is pointing, and what kind of ground it is.
     const raw = this.pointerGround(), aim = raw && Math.hypot(raw.x - this.charPos.x, raw.z - this.charPos.z) < 95 ? raw : null, snug = aim && (battle.coverAt(aim.x, aim.z) > 0.25 ? aim : battle.coverSpot(aim.x, aim.z, 3)), spot = snug && battle.coverAt(snug.x, snug.z) > 0.25 ? snug : aim;
     co?.aimAt(spot, spot ? battle.coverAt(spot.x, spot.z) : 0);
@@ -3274,8 +3277,8 @@ export class Game {
   }
 
   pointerGround() {
-    const e = this.scene.getEngine(), mid = this.input.pointerLocked || this.input.usingPad;
-    const ray = this.scene.createPickingRay(mid ? e.getRenderWidth() / 2 : this.scene.pointerX, mid ? e.getRenderHeight() / 2 : this.scene.pointerY, Matrix.Identity(), this.camera);
+    const e = this.scene.getEngine(), tap = this.input.tap, mid = this.input.pointerLocked || this.input.usingPad || this.input.usingTouch;
+    const ray = this.scene.createPickingRay(tap ? tap.x * e.getRenderWidth() : mid ? e.getRenderWidth() / 2 : this.scene.pointerX, tap ? tap.y * e.getRenderHeight() : mid ? e.getRenderHeight() / 2 : this.scene.pointerY, Matrix.Identity(), this.camera);
     const plane = Plane.FromPositionAndNormal(new Vector3(0, 2.2, 0), new Vector3(0, 1, 0));
     const d = ray.intersectsPlane(plane);
     if (d == null) return null;
@@ -3864,6 +3867,7 @@ export class Game {
     }).catch(() => {});
   }
   closePanel() {
+    this._unhear?.(); this._unhear = null; if (this.input) this.input.padAsk = null; // whatever key or button was being waited for
     const back = this._panelReturn;
     this._panelReturn = null;
     this.ui.hideScreen();
@@ -4361,6 +4365,15 @@ export class Game {
         this.ui.toast('Bindings reset.', 'good');
         break;
       }
+      case 'reset-pads': this.settings.set('pads', {}); this.input.load({ pads: {} }); this.keyCaps.refresh(); this.ui.controlsScreen(); this.ui.toast('Gamepad buttons reset.', 'good'); break;
+      case 'bind-pad': {
+        if (!this.input.usingPad) { this.ui.toast('Pick up the gamepad to choose a button on it.', 'info', 3000); break; }
+        const [place, order] = value.split(':'); this.ui.controlsScreen(value);
+        this.input.padAsk = (button) => { this.input.setPad(place, order, button); this.settings.set('pads', structuredClone(this.input.pads)); this.keyCaps.refresh(); if (this.ui.currentPanel === 'controls') this.ui.controlsScreen(); };
+        break;
+      }
+      case 'another-name': this.createDraft.name = townName(this.createDraft.nation || 'England', false, Math.floor(Math.random() * 997)).slice(0, 24); { const box = this.ui.overlay.querySelector('[data-input="name"]'); if (box) box.value = this.createDraft.name; } break;
+      case 'fullscreen': fillScreen(); break;
       case 'bind-key':
         this._unhear?.(); this.ui.controlsScreen(value);
         this._unhear = listenForKey((code) => {
@@ -4485,7 +4498,7 @@ export class Game {
   togglePhotoMode() {
     this.photoMode = !this.photoMode;
     document.body.classList.toggle('photo', this.photoMode); if (!this.photoMode && this.mode === 'sail') this.camera.upperBetaLimit = 1.52;
-    this.ui.toast(this.photoMode ? `Photo mode. Drag to look round, and under water. ${label(this.input.bindings.photo?.[0]) || 'Esc'} or Esc brings everything back.` : 'Photo mode off.', 'info', 2500);
+    this.ui.toast(this.photoMode ? `${this.input.usingPad ? `Photo mode. The right stick looks round, and under water. ${this.keyCaps.say('F2')} brings everything back.` : this.input.usingTouch ? 'Photo mode. Drag to look round, and under water. The cross brings everything back.' : `Photo mode. Drag to look round, and under water. ${label(this.input.bindings.photo?.[0]) || 'Esc'} or Esc brings everything back.`}` : 'Photo mode off.', 'info', 2500);
   }
 
   skipHours(n) {

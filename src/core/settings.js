@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS = {
   showFps: false,
   quality: 'auto',          // auto | low | medium | high
   bindings: structuredClone(DEFAULT_BINDINGS),
+  pads: {},                 // buttons of a gamepad that have been moved, by place
 };
 
 export class Settings {

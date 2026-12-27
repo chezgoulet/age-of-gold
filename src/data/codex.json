@@ -5,7 +5,7 @@
       "id": "sailing",
       "category": "Sailing",
       "title": "Wind & Sail",
-      "text": "Your ship makes speed from the wind over her quarter, not from her guns. A following wind (a run) is fastest; close-hauled into the wind is slowest. Press R to set more canvas, F to furl. Watch the point-of-sail gauge: green is fast, red is a dead beat to windward. Brace the yards with Q and Z to squeeze another knot from a quartering breeze."
+      "text": "Your ship makes speed from the wind over her quarter, not from her guns. A following wind (a run) is fastest; close-hauled into the wind is slowest. Press [R] to set more canvas, [F] to furl. Watch the point-of-sail gauge: green is fast, red is a dead beat to windward. Brace the yards with [Q] and [Z] to squeeze another knot from a quartering breeze."
     },
     {
       "id": "combat",
@@ -23,13 +23,13 @@
       "id": "boarding",
       "category": "Combat",
       "title": "To the Death",
-      "text": "Boarding is decided by your crew and by your blade. Crew fight automatically while you duel the enemy captain. Strike high, mid, low, left or right (I, J, K, U, O), parry with H, feint with N, and use a pistol with P. Watch stamina: a tired swordsman is a dead one."
+      "text": "Boarding is decided by your crew and by your blade. Crew fight automatically while you duel the enemy captain. Strike high, mid, low, left or right ([I], [J], [K], [U], [O]), parry with [H], feint with [N], and use a pistol with [P]. Watch stamina: a tired swordsman is a dead one."
     },
     {
       "id": "smuggling",
       "category": "Economy",
       "title": "Goods That Come In By Night",
-      "text": "Each crown forbids certain goods in its colonies: guns nearly everywhere, rum and cloth in Spanish ports, cocoa and coffee in English ones. Havens sell them cheaply. A chandler will take them by day for less than they are worth, and somebody with a cellar will pay double after dark. Lie off a town with forbidden goods aboard and press N. Choose how many hands to lead: a long string is quick and easily seen. They follow in your steps, crouch when you crouch, and stand fast when you press F. If the bell rings they drop the kegs. A customs officer who comes aboard can sometimes be bought, but look at him first; or show him the false papers, and remember what they say."
+      "text": "Each crown forbids certain goods in its colonies: guns nearly everywhere, rum and cloth in Spanish ports, cocoa and coffee in English ones. Havens sell them cheaply. A chandler will take them by day for less than they are worth, and somebody with a cellar will pay double after dark. Lie off a town with forbidden goods aboard and press [N]. Choose how many hands to lead: a long string is quick and easily seen. They follow in your steps, crouch when you crouch, and stand fast when you press [stealth:F]. If the bell rings they drop the kegs. A customs officer who comes aboard can sometimes be bought, but look at him first; or show him the false papers, and remember what they say."
     },
     {
       "id": "economy",
@@ -71,19 +71,19 @@
       "id": "dance",
       "category": "Courtship",
       "title": "The Governor's Daughter",
-      "text": "An evening is three dances with talk between them. Each note names the way you are about to go: step (WASD or arrows) as it meets the ring, hold a long note to turn her, and press Space when she looks at you. Between dances she speaks, and you answer; what pleases one will offend another, and fine feet will not mend a careless tongue. Please her and she lets slip what she would like as a gift. One gift an evening. Another captain may ask for the last dance: give way, turn him aside with a joke, or fight him to first blood when the music stops. The court remembers all of it. Win her regard and she will tell you what her father knows."
+      "text": "An evening is three dances with talk between them. Each note names the way you are about to go: step ([WASD] or arrows) as it meets the ring, hold a long note to turn her, and press [Space] when she looks at you. Between dances she speaks, and you answer; what pleases one will offend another, and fine feet will not mend a careless tongue. Please her and she lets slip what she would like as a gift. One gift an evening. Another captain may ask for the last dance: give way, turn him aside with a joke, or fight him to first blood when the music stops. The court remembers all of it. Win her regard and she will tell you what her father knows."
     },
     {
       "id": "stealth",
       "category": "Stealth",
       "title": "In Hostile Streets",
-      "text": "A hostile town will not open its gates to you. Enter at night, keep to shadows, and watch the guards' lantern cones. Your suspicion rises when you are seen, and falls in darkness. A false moustache or a monk's habit buys time. Take a guard down quietly with E; a blade is louder than a cosh."
+      "text": "A hostile town will not open its gates to you. Enter at night, keep to shadows, and watch the guards' lantern cones. Your suspicion rises when you are seen, and falls in darkness. A false moustache or a monk's habit buys time. Take a guard down quietly with [E]; a blade is louder than a cosh."
     },
     {
       "id": "land",
       "category": "Land Battle",
       "title": "Boots on the Sand",
-      "text": "Land actions are fought in real time. Select a squad with the number keys or by clicking, then order it to move, charge or hold. Guns from the ship can bombard the fort if you are still in range. Break the garrison's morale and the town is yours."
+      "text": "Land actions are fought in real time. Choose a squad by its number, then order it to move, charge or hold. Guns from the ship can bombard the fort if you are still in range. Break the garrison's morale and the town is yours."
     },
     {
       "id": "treasure",
@@ -149,7 +149,7 @@
       "id": "wilds",
       "category": "Lore",
       "title": "Wild Country",
-      "text": "An empty beach is not empty. Deer, hogs and stray cattle feed at the edge of the trees, turtles come up the sand, and what looks like a log by the water may not be one. Hold C to creep: a beast that has not heard you lets you come nearly twice as near. Face it and press F to fire; close and standing is a sure shot, far and running is a waste of powder, and everything in earshot will be gone. Stand over it and press E, and the men will carry it to the boat. A turtle needs no powder, only turning over. In the ruins of the Main something hunts back. You will hear it cough before it comes. Look at it, and it will not."
+      "text": "An empty beach is not empty. Deer, hogs and stray cattle feed at the edge of the trees, turtles come up the sand, and what looks like a log by the water may not be one. Hold [C] to creep: a beast that has not heard you lets you come nearly twice as near. Face it and press [F] to fire; close and standing is a sure shot, far and running is a waste of powder, and everything in earshot will be gone. Stand over it and press [E], and the men will carry it to the boat. A turtle needs no powder, only turning over. In the ruins of the Main something hunts back. You will hear it cough before it comes. Look at it, and it will not."
     },
     {
       "id": "history",

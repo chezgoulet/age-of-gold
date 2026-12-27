@@ -12,6 +12,7 @@ export const CONTEXTS = {
   treasure: [...WALK, 'sprint', 'crouch', 'interact', 'fire', 'fireWeapon', 'pause'],
 };
 CONTEXTS.city = CONTEXTS.treasure;
+CONTEXTS.theatre = ['fire', ...SHOT, 'pause'];
 
 /** Standard pad: 0 A, 1 B, 2 X, 3 Y, 4/5 bumpers, 6/7 triggers, 8 back, 9 start, 10/11 stick presses, 12-15 cross up, down, left, right. */
 export const PAD = {
@@ -25,7 +26,39 @@ export const PAD = {
   land: ['interact', 'crouch', 'fire', 'fireWeapon', null, 'sendSquad', null, 'drawWeapon', null, 'pause', null, null, 'shotRound', 'shotChain', 'shotGrape', 'squad4'],
   treasure: ['interact', 'crouch', 'fire', 'fireWeapon', null, null, 'crouch', 'fireWeapon', null, 'pause', 'sprint', null, null, null, null, null],
 };
+PAD.theatre = ['fire', 'pause', 'fire', null, 'shotRound', 'shotGrape', null, null, null, 'pause', null, null, null, null, 'shotRound', 'shotGrape'];
 PAD.city = PAD.treasure;
+/** Lost cities are walked with the hands that hunt for treasure. */
+export const padPlace = (context) => (context === 'city' ? 'treasure' : PAD[context] ? context : 'sail');
+const START = 9; // always the way out, so never given away
+/** The captain's own buttons over the ones the game came with. Anything that makes no sense there is dropped. */
+export function padsFrom(own = {}) {
+  const out = {};
+  for (const [place, map] of Object.entries(PAD)) { const mine = own?.[place]; out[place] = Array.isArray(mine) && mine.length === map.length && mine[START] === 'pause' && mine.every((a) => a == null || CONTEXTS[place].includes(a)) && map.every((a) => !a || mine.includes(a)) ? [...mine] : [...map]; }
+  out.city = out.treasure; return out;
+}
+/** Give an order another button in one place. What was on that button goes to the one the order came from, so nothing is ever lost. */
+export function givePad(pads, context, action, button) {
+  const place = padPlace(context), map = [...pads[place]], from = map.indexOf(action), other = map[button];
+  if (button === START || button < 0 || button >= map.length || from < 0 || other === action || action === 'pause') return pads;
+  map[button] = action; map[from] = other ?? null; return padsFrom({ ...pads, [place]: map });
+}
+
+/** The buttons under the right thumb, place by place, the large one first: [order, what is written on it, how it is worked].
+ *  `latch` stays down until it is pressed again; `hud` is already on the screen and is tapped there; `top` sits along the upper edge. */
+const EDGE = [['map', 'Chart', 'top'], ['log', 'Log', 'top'], ['pause', 'Pause', 'top']], REST = [['pause', 'Pause', 'top']];
+export const TOUCH = {
+  sail: [['interact', 'Act'], ['raiseSails', 'More sail'], ['lowerSails', 'Less sail'], ['attackTown', 'Attack'], ['braceLeft', 'Brace \u25c0'], ['braceRight', 'Brace \u25b6'], ['radial', 'Wheel'], ['timeSkip', 'Wait'], ['feint', 'Run goods'], ...EDGE],
+  battle: [['fire', 'Fire'], ['crouch', 'Cover'], ['interact', 'Board'], ['raiseSails', 'More sail'], ['lowerSails', 'Less sail'], ['radial', 'Fleet'], ['braceLeft', 'Brace \u25c0'], ['braceRight', 'Brace \u25b6'], ['shotRound', 'Round', 'hud'], ['shotChain', 'Chain', 'hud'], ['shotGrape', 'Grape', 'hud'], ['map', 'Chart', 'top'], ...REST],
+  port: [['interact', 'Act'], ['sprint', 'Run', 'latch'], ['drawWeapon', 'Draw'], ['fire', 'Strike'], ['lookOver', 'Look over'], ['fireWeapon', 'Shoot'], ['reloadWeapon', 'Reload'], ['toggleView', 'Camera'], ...EDGE],
+  duel: [['fire', 'Strike'], ['parry', 'Parry'], ['dodge', 'Dodge'], ['pistol', 'Pistol'], ['kick', 'Kick'], ['feint', 'Feint'], ['taunt', 'Taunt'], ['throwCrate', 'Crate'], ['swingRope', 'Swing'], ['shotRound', 'Press on', 'hud'], ['shotChain', 'Close up', 'hud'], ['shotGrape', 'Grenado', 'hud'], ...REST],
+  dance: [['fire', 'Meet her eye'], ['danceUp', '\u25b2', 'step'], ['danceDown', '\u25bc', 'step'], ['danceLeft', '\u25c0', 'step'], ['danceRight', '\u25b6', 'step'], ...REST],
+  stealth: [['interact', 'Act'], ['crouch', 'Crouch', 'latch'], ['throwCrate', 'Stone'], ['sprint', 'Run', 'latch'], ['fireWeapon', 'Hands'], ...REST],
+  land: [['sendSquad', 'Send'], ['drawWeapon', 'Charge'], ['crouch', 'Stand fast'], ['fireWeapon', 'Follow'], ['interact', 'Salvo'], ['fire', 'Strike'], ['shotRound', '1', 'hud'], ['shotChain', '2', 'hud'], ['shotGrape', '3', 'hud'], ['squad4', '4', 'hud'], ...REST],
+  treasure: [['interact', 'Act'], ['fire', 'Dig'], ['fireWeapon', 'Shoot'], ['crouch', 'Crouch', 'latch'], ['sprint', 'Run', 'latch'], ...REST],
+  theatre: [['fire', 'Stop'], ['shotRound', 'Slow'], ['shotChain', 'Even'], ['shotGrape', 'Fast'], ['pause', 'Leave', 'top']],
+};
+TOUCH.city = TOUCH.treasure;
 
 const NAMED = { ArrowUp: '\u2191', ArrowDown: '\u2193', ArrowLeft: '\u2190', ArrowRight: '\u2192', Escape: 'Esc', Space: 'Space', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Enter: 'Enter', Tab: 'Tab', Backspace: 'Backspace', CapsLock: 'Caps' };
 /** What is printed on the key. */
@@ -56,10 +89,19 @@ export const STICK = {
 const TILT = { forward: '\u25b2', back: '\u25bc', left: '\u25c0', right: '\u25b6', danceUp: '\u25b2', danceDown: '\u25bc', danceLeft: '\u25c0', danceRight: '\u25b6' };
 const CUTS = { I: '\u25b2 ', J: ' ', K: '\u25bc ', U: '\u25c0 ', O: '\u25b6 ' };
 /** The pad's button for a key as the text was written, or null when a pad has none for it there. */
-export function padFor(text, context, defaults, make = 'xbox') {
-  const list = CONTEXTS[context], map = PAD[context]; if (!list || !map) return null;
+export function padFor(text, context, defaults, make = 'xbox', pads = PAD) {
+  const list = CONTEXTS[context], map = pads[context]; if (!list || !map) return null;
   if (text === 'WASD') return 'L'; if (text === 'click') return map.includes('sendSquad') ? buttonName(map.indexOf('sendSquad'), make) : null; if (text === '1-4') return '\u271a';
   if (context === 'duel' && CUTS[text]) return `L${CUTS[text]}${buttonName(map.indexOf('fire'), make)}`;
   const a = list.find((x) => defaults[x]?.some((c) => label(c) === text)); if (!a) return null;
   const i = map.indexOf(a); return i >= 0 ? buttonName(i, make) : TILT[a] ? `L${TILT[a]}` : null;
+}
+
+/** What a thumb should look for where a key was written: the words on a button, or a push of the stick. Null when there is nothing for it there. */
+export function touchFor(text, context, defaults) {
+  const list = CONTEXTS[context], map = TOUCH[context]; if (!list || !map) return null;
+  if (text === 'WASD') return context === 'dance' ? '\u25c0 \u25b2 \u25bc \u25b6' : 'Stick'; if (text === 'click') return map.some((b) => b[0] === 'sendSquad') ? 'Send' : null; if (text === '1-4') return null;
+  if (context === 'duel' && CUTS[text]) return 'Strike';
+  const a = list.find((x) => defaults[x]?.some((c) => label(c) === text)); if (!a) return null;
+  return map.find((b) => b[0] === a)?.[1] || (TILT[a] ? `Stick ${TILT[a]}` : null);
 }

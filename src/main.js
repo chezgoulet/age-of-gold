@@ -23,5 +23,7 @@ window.__GAME_READY__ = Promise.resolve()
   });
 
 // Audio contexts require a gesture; resume on the first interaction.
-document.addEventListener('pointerdown', () => { game?.audio?.start?.(); }, { once: true });
+document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') game?.audio?.start?.(); }, { once: true });
+// A finger only counts as a gesture when it is lifted, and a phone may put the sound to sleep again behind a call.
+document.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') return; const a = game?.audio; a?.start?.(); if (a?.ctx && a.ctx.state !== 'running') a.ctx.resume?.(); });
 document.addEventListener('keydown', () => { game?.audio?.start?.(); }, { once: true });

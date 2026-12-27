@@ -653,3 +653,69 @@ html[data-reduce-motion=true] #overlay.inroom{animation:none}
 .loading-inner.aground p{font-size:15px;line-height:1.6;letter-spacing:0;text-transform:none;color:#c0ccd0}
 .aground pre{max-height:30vh;overflow:auto;white-space:pre-wrap;color:#e08a8a;font-size:11px;text-align:left}
 .credits a{color:var(--gold)}
+
+/* ---------- Hands on the glass ---------- */
+.another-name{justify-self:start;align-self:start;margin-top:-8px}
+.only-touch,.turn-note{display:none} body.touch.can-fill .only-touch{display:inline-block} body:not(.can-fill) .can-fill{display:none}
+#touch,#turn{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#touch{--l:max(10px,env(safe-area-inset-left));--r:max(10px,env(safe-area-inset-right));--b:max(10px,env(safe-area-inset-bottom));--t:max(6px,env(safe-area-inset-top));position:absolute;inset:0;z-index:34;pointer-events:none}
+#touch.hidden,#turn.hidden{display:none}
+#touch button{pointer-events:auto;touch-action:none;font-family:var(--ui);color:var(--parchment);background:rgba(10,20,29,.62);border:1px solid rgba(232,194,106,.5);line-height:1.12;padding:0 4px;text-shadow:0 1px 2px #000}
+#touch-stick{position:absolute;left:0;bottom:0;width:33%;height:66%;pointer-events:auto;touch-action:none}
+#touch-stick .base{position:absolute;left:calc(var(--l) + 66px);top:calc(100% - var(--b) - 66px);width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:1px solid rgba(232,194,106,.42);background:radial-gradient(circle,rgba(10,20,29,.18),rgba(10,20,29,.5));opacity:.7}
+#touch-stick .base.on{opacity:1} #touch-stick b{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#f0d794,#a9842f);opacity:.82;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+#touch-acts{position:absolute;right:calc(var(--r) + 40px);bottom:calc(var(--b) + 40px);width:0;height:0}
+#touch-acts button{--d:54px;position:absolute;width:var(--d);height:var(--d);margin:calc(var(--d)/-2) 0 0 calc(var(--d)/-2);border-radius:50%;font-size:10.5px;font-weight:600;overflow-wrap:anywhere;transform:translate(calc(var(--x)*1px),calc(var(--y)*1px))}
+#touch-acts [data-at="0"]{--d:76px;--x:0;--y:0;font-size:13px;background:rgba(122,88,28,.72)}
+#touch-acts [data-at="1"]{--x:-78;--y:8} #touch-acts [data-at="2"]{--x:-58;--y:-56} #touch-acts [data-at="3"]{--x:4;--y:-80}
+#touch-acts [data-at="4"]{--x:-140;--y:8} #touch-acts [data-at="5"]{--x:-122;--y:-54} #touch-acts [data-at="6"]{--x:-82;--y:-112} #touch-acts [data-at="7"]{--x:-20;--y:-140} #touch-acts [data-at="8"]{--x:-146;--y:-112}
+#touch button.hot{border-color:#ffe29a;box-shadow:0 0 0 2px rgba(255,226,154,.55),0 0 16px rgba(232,194,106,.6)} #touch button.down,#touch button.held{background:linear-gradient(180deg,#d8b25a,#a9842f);color:#17110a;text-shadow:none}
+#touch-top{position:absolute;right:var(--r);top:var(--t);display:flex;gap:6px} #touch-top button{height:38px;min-width:54px;border-radius:7px;font-size:11.5px}
+#touch-steps{position:absolute;left:calc(var(--l) + 78px);bottom:calc(var(--b) + 78px);width:0;height:0} #touch-steps button{--d:60px;position:absolute;width:var(--d);height:var(--d);margin:-30px 0 0 -30px;border-radius:14px;font-size:22px}
+#touch-steps [data-do=danceUp]{transform:translateY(-50px)} #touch-steps [data-do=danceDown]{transform:translateY(50px)} #touch-steps [data-do=danceLeft]{transform:translateX(-50px)} #touch-steps [data-do=danceRight]{transform:translateX(50px)}
+#touch-out{display:none;position:absolute;right:var(--r);top:var(--t);width:46px;height:46px;border-radius:50%;font-size:18px} #touch.photo>*{display:none} #touch.photo #touch-out{display:block}
+#turn{position:absolute;inset:0;z-index:70;display:grid;place-items:center;text-align:center;padding:24px;background:rgba(5,11,17,.92)} #turn h2{font-family:var(--serif);color:var(--gold);font-weight:600;margin:16px 0 6px} #turn p{color:#c9bda5;margin:0 0 20px}
+#turn i{display:block;width:46px;height:80px;margin:0 auto;border:3px solid var(--gold);border-radius:9px;animation:lie 2.6s ease-in-out infinite} @keyframes lie{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+html[data-reduce-motion=true] #turn i{animation:none;transform:rotate(-90deg)}
+
+body.touch{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none} body.touch #scene{touch-action:none} body.touch input{user-select:text;-webkit-user-select:text}
+body.touch .bar-row label{margin:0} body.touch .mini{min-width:40px;min-height:38px;font-size:12.5px;margin-left:5px} body.touch .map-wrap{overflow:auto;max-height:78vh;touch-action:pan-x pan-y} body.touch #worldmap{width:max(100%,1240px);max-width:none}
+body.touch :is(#hud-controls,.duel-keys,.land-keys,.title-controls){display:none}
+body.touch #hud :is(#hud-prompt.show,.squad,.df-orders span,#shot-selector button){pointer-events:auto;touch-action:none} body.touch #shot-selector button kbd{display:none}
+body.touch :is(#overlay,#dialogue){touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain} body.touch :is(.btn,.tab,.choice,.choice-btn,.era,.dlg-choices button){touch-action:manipulation}
+body.touch :is(.btn,.tab,.choice-btn,.choice,.dlg-choices button){min-height:42px} body.touch .btn.small{min-height:38px;min-width:42px} body.touch .close-x{position:sticky;float:right;top:4px;right:0;width:44px;height:44px;margin:-6px -6px 0 8px;font-size:16px;background:rgba(10,20,29,.95);z-index:5}
+body.touch input[type=range]{height:34px} body.touch input[type=checkbox]{width:22px;height:22px} body.touch :is(input,select){font-size:16px}
+
+/* A phone lying down: little height, and a thumb at either end. */
+@media (max-height:520px),(max-width:620px){
+  body.touch{--sl:max(10px,env(safe-area-inset-left));--sr:max(10px,env(safe-area-inset-right));--st:max(6px,env(safe-area-inset-top));--sb:max(8px,env(safe-area-inset-bottom))}
+  body.touch #hud .panel{padding:6px 8px;backdrop-filter:none}
+  body.touch #hud-top-left{left:var(--sl);top:var(--st);width:154px} body.touch #hud-top-left .ship-name{font-size:12.5px;margin-bottom:3px} body.touch .bar-row{grid-template-columns:46px 1fr 34px;margin:1px 0;gap:4px;font-size:9.5px;letter-spacing:.02em} body.touch .bar-row span{white-space:nowrap}
+  body.touch #hud-compass,body.touch #minimap{width:84px;height:84px} body.touch #hud-compass{left:calc(var(--sl) + 162px);top:var(--st);bottom:auto}
+  body.touch #hud-top-right{right:var(--sr);top:calc(var(--st) + 44px);min-width:0;font-size:10.5px;line-height:1.45} body.touch #hud-date{font-size:11.5px} body.touch .hud-account{font-size:11px;gap:8px;margin-top:1px} body.touch #hud-weather{display:none}
+  body.touch #hud-objective{left:calc(var(--sl) + 254px);top:var(--st);width:auto;max-width:min(230px,30vw);font-size:10.5px;line-height:1.35;max-height:84px;overflow:hidden}
+  body.touch #sail-gauge{width:118px;bottom:var(--sb);left:46%;padding:4px 6px} body.touch .gauge-title{display:none} body.touch .gauge-arc{height:32px} body.touch .needle{height:28px}
+  body.touch #hud-prompt{bottom:calc(var(--sb) + 74px);left:46%;max-width:46vw;width:max-content;text-align:center;font-size:12.5px;padding:9px 14px} body.touch #hud-prompt kbd,body.touch #tutorial-box kbd{font-size:11.5px;padding:1px 6px}
+  body.touch #hud-banner{font-size:20px;top:32%} body.touch #tutorial-box:not(.over){left:var(--sl);transform:none;bottom:auto;top:calc(var(--st) + 112px);width:min(262px,34vw);padding:7px 10px 8px;font-size:11.5px;line-height:1.35} body.touch #tutorial-box .qm-say{font-size:12.5px;line-height:1.3} body.touch #tutorial-box p{margin-bottom:3px} body.touch .qm-way{margin-top:5px}
+  body.touch #tutorial-box.over{max-height:32vh;overflow:hidden;padding:6px 10px;bottom:2px;font-size:11.5px} body.touch #tutorial-box.over.chart{left:auto;right:64px;top:4px;bottom:auto;width:min(400px,52vw)} body.touch.inroom #tutorial-box.over{left:var(--sl);top:var(--st);width:calc(21vw - 14px);max-height:none;font-size:11px;line-height:1.3} body.touch.inroom #tutorial-box .qm-say{font-size:12px} body.touch.inroom #tutorial-box .qm-head span{display:none}
+  body.touch[data-place=duel] #tutorial-box:not(.over){top:calc(var(--st) + 84px)}
+  body.touch #toasts{top:calc(var(--st) + 92px);right:auto;left:50%;transform:translateX(-50%);align-items:center} body.touch[data-place=battle] #toasts{top:calc(var(--st) + 112px)} body.touch .toast{text-align:center} body.touch .toast{max-width:min(250px,31vw)!important;font-size:11.5px;padding:6px 10px} body.touch #toasts .toast:nth-last-child(n+4){display:none} body.touch #overlay:not(.hidden)~#toasts{top:auto;bottom:6px;left:var(--sl);transform:none;align-items:flex-start}
+  body.touch #shot-selector{bottom:var(--sb);left:46%} body.touch #shot-selector button{min-height:38px;min-width:52px;font-size:12px}
+  body.touch .battle-hud,body.touch .duel-hud{top:var(--st);left:calc(var(--sl) + 254px);right:calc(var(--sr) + 130px);width:auto;transform:none;gap:8px} body.touch .enemy-card{min-width:0;padding:5px 9px;flex:1} body.touch .enemy-card strong{font-size:12px} body.touch .battle-info{padding:5px 9px;font-size:10.5px;flex:1.1}
+  body.touch[data-place=battle] :is(#hud-top-right,#hud-objective){display:none!important} body.touch[data-place=battle] #sail-gauge{left:calc(var(--sl) + 162px);top:calc(var(--st) + 90px);bottom:auto;transform:none;width:84px;padding:3px} body.touch[data-place=battle] #sail-point{font-size:9px;margin-top:0} body.touch[data-place=duel] :is(#hud-top-left,#hud-compass,#hud-top-right,#hud-objective){display:none} body.touch .duel-hud{left:var(--sl);right:calc(var(--sr) + 72px)}
+  body.touch .deck-fight{font-size:11px}
+  body.touch .stealth-hud{top:var(--st);left:46%;width:min(300px,38vw)} body.touch[data-place=stealth] :is(#hud-objective,#hud-top-right,#hud-top-left){display:none} body.touch[data-place=stealth] #hud-compass{left:var(--sl)}
+  body.touch .land-hud{left:var(--sl);right:calc(var(--sr) + 70px);top:var(--st);bottom:auto;align-items:flex-start;gap:8px} body.touch .squad{min-width:86px;padding:5px 7px;min-height:44px;font-size:10px} body.touch .squad strong{font-size:10.5px} body.touch .squad kbd{display:none} body.touch .land-right{padding:5px 8px;font-size:10px} body.touch .land-right .bar{width:110px;height:5px;margin:2px 0} body.touch[data-place=land] :is(#hud-top-left,#hud-compass,#hud-top-right,#hud-objective){display:none}
+  body.touch .dance-wrap{bottom:auto;top:calc(var(--st) + 46px);width:min(620px,92vw);padding:6px 14px} body.touch[data-place=dance] :is(#hud-top-left,#hud-compass,#hud-top-right,#hud-objective){display:none} body.touch .staff{height:62px}
+  body.touch .hunt-chart{transform-origin:left top;scale:.62;top:var(--st)!important;left:var(--sl)!important} body.touch[data-place=treasure] :is(#hud-top-left,#hud-compass,#hud-objective,#hud-top-right),body.touch[data-place=city] :is(#hud-top-left,#hud-compass,#hud-objective,#hud-top-right){display:none}
+  body.touch #overlay{padding:6px max(6px,env(safe-area-inset-right)) 6px max(6px,env(safe-area-inset-left))} body.touch .screen{width:100%;min-height:0;padding:12px 16px 16px} body.touch .panel-head h2{font-size:20px} body.touch .panel-head p{margin-bottom:10px}
+  body.touch #overlay.inroom .screen{width:min(760px,78vw);padding:12px 16px;max-height:96vh} body.touch .room-line{display:none}
+  body.touch .title-screen h1,body.touch .game-title{font-size:34px;margin:0} body.touch :is(.title-crest,.title-foot,.title-tag){display:none} body.touch .title-menu{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:560px;margin:10px auto} body.touch .title-menu .primary{grid-column:1/-1} body.touch .title-screen{min-height:0;padding:14px 18px;margin:auto}
+  body.touch #dialogue{padding:0 max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left))} body.touch .dlg-box{padding:10px 14px;max-height:92vh;overflow:auto} body.touch .dlg-text{margin-bottom:8px;line-height:1.45} body.touch .dialogue-screen .dialogue-card{margin:2vh auto}
+}
+@media (max-width:620px) and (orientation:portrait){
+  body.touch .turn-note{display:block;color:var(--gold);font-size:13px} body.touch .title-menu{grid-template-columns:1fr 1fr}
+  body.touch #overlay.inroom .screen{width:100%} body.touch.inroom #tutorial-box.over{top:auto;bottom:4px;width:calc(100vw - 20px)} body.touch[data-place] #toasts{top:calc(var(--st) + 330px)} body.touch #hud-objective{display:none} body.touch #hud-top-right{top:calc(var(--st) + 92px)} body.touch #hud-compass{left:var(--sl);top:calc(var(--st) + 98px)}
+  body.touch #hud-prompt{bottom:calc(var(--sb) + 236px);left:50%;max-width:88vw} body.touch #sail-gauge{bottom:calc(var(--sb) + 296px);left:50%} body.touch #shot-selector{bottom:calc(var(--sb) + 200px);left:50%} body.touch #tutorial-box:not(.over){left:var(--sl);top:calc(var(--st) + 190px);width:min(340px,92vw)}
+  body.touch .battle-hud{left:var(--sl);right:var(--sr);top:calc(var(--st) + 190px)} body.touch .toast{max-width:62vw!important} body.touch .land-hud{right:var(--sr);top:calc(var(--st) + 44px);flex-wrap:wrap} body.touch .land-left{flex-wrap:wrap} body.touch .stealth-hud{left:50%;top:calc(var(--st) + 44px);width:80vw} body.touch #touch-stick{height:40%;width:44%}
+}

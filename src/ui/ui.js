@@ -11,12 +11,12 @@ import { storied, factorAt, unsettled, unwelcome } from '../sim/settlements.js';
 import { warningFor } from '../sim/history.js';
 import { LAYUPS, layUpCost } from '../sim/layup.js';
 import { captives, captiveOffers, ransomFor, brokered, brokerPrice, rivalOf, raidTarget, petitionTerms } from '../sim/fates.js';
-import { keysHTML, padHTML } from './keys.js';
-import { drawChart, coastline } from './chart.js';
+import { keysHTML, padHTML, glassHTML } from './keys.js';
+import { drawChart, chartAt, coastline } from './chart.js';
 import { landMask, tinted, MASK } from './landmask.js';
 import { POLICIES } from '../sim/governors.js';
 import { Vector3, Matrix } from '@babylonjs/core';
-import { LOCALES } from '../core/i18n.js';
+import { LOCALES, say } from '../core/i18n.js';
 import { fmt } from '../core/rng.js';
 import { WORLD, FAME, dateParts, fameTitle } from '../sim/config.js';
 import { PORTS, GOODS, ITEMS, ITEM_BY_ID, SHIP_BY_ID, SKILL_TREES, DAUGHTER_BY_ID, NEMESES, CODEX, CITIES, TREASURES } from '../sim/content.js';
@@ -50,6 +50,10 @@ const el = (tag, cls, html) => {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** Keys are written [R] in the books, or [stealth:F] where they belong to another place, and drawn as whatever the player has in hand. */
+export const keyed = (text) => esc(text).replace(/\[(?:(\w+):)?([A-Z]|Space|WASD)\]/g, (_, place, key) => `<kbd${place ? ` data-place="${place}"` : ''}>${key}</kbd>`);
+const CODEX_HANDS = { Combat: 'duel', Courtship: 'dance', Stealth: 'stealth', 'Land Battle': 'land', Lore: 'treasure' };
 
 export class UI {
   constructor(game) {
@@ -252,8 +256,8 @@ export class UI {
     let objective;
     if (mode === 'port' && extras.onFoot) {
       const f = extras.onFoot;
-      const weapon = f.drawn === 'sword' ? `${f.swordName} drawn` : f.drawn === 'firearm' ? `${f.firearmName} (${f.ammo} shot${f.ammo === 1 ? '' : 's'}${f.reload > 0 ? ', reloading' : ''})` : 'Blade sheathed · Q sword · F firearm';
-      objective = `<div class="obj-title">${f.view === 'first' ? 'First person' : 'Third person'} · ${esc(f.portLabel)}</div><div>${esc(weapon)}</div><div class="obj-sub">${esc(f.townLine || '')}</div>`;
+      const weapon = f.drawn === 'sword' ? `${f.swordName} drawn` : f.drawn === 'firearm' ? `${f.firearmName} (${f.ammo} shot${f.ammo === 1 ? '' : 's'}${f.reload > 0 ? ', reloading' : ''})` : 'Blade sheathed · <kbd>Q</kbd> sword · <kbd>F</kbd> firearm';
+      objective = `<div class="obj-title">${f.view === 'first' ? 'First person' : 'Third person'} · ${esc(f.portLabel)}</div><div>${f.drawn === 'none' || !f.drawn ? weapon : esc(weapon)}</div><div class="obj-sub">${esc(f.townLine || '')}</div>`;
     } else {
       objective = q ? `<div class="obj-title">Current Commission</div><div>${esc(q.title)}</div><div class="obj-sub">${esc(q.objective)}</div>${way ? `<div class="obj-sub">Lies to the ${way.to}, ${fmt(way.yards)} yards off</div>` : ''}` : '';
     }
@@ -432,7 +436,9 @@ export class UI {
           <button class="btn" data-action="open-settings">Settings</button>
           <button class="btn" data-action="open-codex">Codex</button>
           <button class="btn ghost" data-action="credits">Credits</button>
+          <button class="btn ghost only-touch can-fill" data-action="fullscreen">Full screen</button>
         </div>
+        <p class="turn-note">Turn your phone sideways to play.</p>
         <p class="title-controls"><kbd>R</kbd>/<kbd>F</kbd> raise/lower sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>E</kbd> dock / interact · in battle: <kbd>Space</kbd> — fire broadside · <kbd>Esc</kbd> pause</p>
         <p class="title-foot">Babylon.js · WebGPU/WebGL2 · A Pirate’s Tale · <span translate="no">${version}</span></p>
       </div>`, { id: 'title', className: 'title-screen' });
@@ -452,7 +458,7 @@ export class UI {
       <div class="create-wrap">
         ${heir ? this.panelHeader('The Next in Line', heir) : this.panelHeader('A Career Begins', 'Your family is gone. Your name is not. Take it back.')}
         <div class="create-grid">
-          <label class="field"><span>Captain's name</span><input data-input="name" maxlength="24" value="${esc(draft.name ?? 'Rafael Valdez')}" aria-label="Captain name" /></label>
+          <label class="field"><span>Captain's name</span><input data-input="name" maxlength="24" value="${esc(draft.name ?? 'Rafael Valdez')}" aria-label="Captain name" /></label><button class="btn small another-name" data-action="another-name">Another name</button>
           <div class="field"><span>Specialty</span><div class="choice-row" data-choice="specialty">
             ${specialties.map(([id, d], i) => `<button class="choice ${id === (specialties.find(([s]) => s === draft.specialty) || specialties[0])[0] ? 'active' : ''}" data-action="choose-create" data-value="specialty:${id}" title="${esc(d)}">${id}</button>`).join('')}
           </div><p class="hint" id="specialty-hint">${(specialties.find(([s]) => s === draft.specialty) || specialties[0])[1]}</p></div>
@@ -486,6 +492,7 @@ export class UI {
         <button class="btn" data-action="open-map">Chart Table</button>
         <button class="btn" data-action="open-theatre">Battle Theatre</button>
         <button class="btn" data-action="photo">Photo mode</button>
+        <button class="btn only-touch can-fill" data-action="fullscreen">Full screen</button>
         ${world.flags.voyage && !world.flags.voyage.done ? '<button class="btn" data-action="dismiss-quartermaster">Dismiss the quartermaster</button>' : ''}
         <button class="btn" data-action="retire-confirm">Retire</button>
         <button class="btn ghost" data-action="to-title">Abandon to Title</button>
@@ -493,6 +500,9 @@ export class UI {
   }
 
   controlsScreen(waiting = null) {
+    const input = this.game.input, touch = !!input?.usingTouch, pad = !!input?.usingPad;
+    if (touch || pad) return this.showScreen(`${this.panelHeader('Controls', touch ? 'Everything can be done with two thumbs.' : 'Every order has a button, and every button can be changed.')}${touch ? glassHTML() : padHTML(input.padMake, input.pads, waiting)}
+      <div class="actions"><button class="btn primary" data-action="close-panel">Back</button></div>`, { id: 'controls', className: 'controls-screen', closeable: true });
     return this.showScreen(`
       ${this.panelHeader('Controls', 'Keyboard and mouse — everything needed for a first voyage.')}
       <div class="controls-grid" data-board>
@@ -545,7 +555,7 @@ export class UI {
           </ul>
         </section>
       </div>
-      ${padHTML(this.game.input?.padMake)}
+      ${padHTML(input?.padMake, input?.pads, waiting)}
       ${keysHTML(this.game.input, waiting)}
       <div class="actions"><button class="btn primary" data-action="close-panel">Back</button></div>`, { id: 'controls', className: 'controls-screen', closeable: true });
   }
@@ -1120,7 +1130,10 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       <div class="actions"><button class="btn" data-action="open-crowns">Affairs of the crowns</button><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'map', className: 'map-screen', closeable: true });
   }
 
-  drawWorldMap(canvas, world) { drawChart(canvas, world); }
+  drawWorldMap(canvas, world) {
+    drawChart(canvas, world); const box = canvas.parentElement, me = world.playerPos; // where the chart is larger than the screen, it opens at the ship
+    if (me && box.scrollWidth > box.clientWidth) { const at = chartAt(me, canvas.offsetWidth, canvas.offsetHeight); box.scrollTo(at.x - box.clientWidth / 2, at.y - box.clientHeight / 2); }
+  }
 
   settingsScreen(settings) {
     const s = settings.data;
@@ -1149,7 +1162,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
           <label class="field"><span>Graphics</span><select data-input="quality">${['Auto', 'Low', 'Medium', 'High'].map((n) => { const q = n.toLowerCase(); return `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${n}</option>`; }).join('')}</select></label>
           <label class="check"><input type="checkbox" data-input="invertY" ${s.invertY ? 'checked' : ''}/> Invert look Y</label>
           <h3>Controls</h3>
-          <p class="muted">Every key can be changed under View all controls. A gamepad works at sea, in a fight, ashore and in menus.</p>
+          <p class="muted">Every key and every button of a gamepad can be changed under View all controls. On a phone or a tablet, the orders are on the glass.</p>
           <button class="btn small" data-action="open-controls">View all controls</button>
           <button class="btn small" data-action="reset-bindings">Reset bindings</button>
           ${modsHTML(s.mods)}
@@ -1174,7 +1187,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
     return this.showScreen(`
       ${this.panelHeader('The Codex', 'Everything a captain needs, and a few things he does not.')}
       <div class="tabs">${cats.map((c) => `<button class="tab ${c === tab ? 'active' : ''}" data-action="codex-tab" data-value="${c}">${esc(c)}</button>`).join('')}</div>
-      <div class="codex-body">${entries.map((e) => `<article><h3>${esc(e.title)}</h3><p>${esc(e.text)}</p></article>`).join('')}</div>
+      <div class="codex-body">${entries.map((e) => `<article data-keys="${CODEX_HANDS[e.category] || 'sail'}"><h3>${esc(e.title)}</h3><p translate="no">${keyed(say(e.text))}</p></article>`).join('')}</div>
       <div class="actions"><button class="btn" data-action="close-panel">Close</button></div>`, { id: 'codex', className: 'codex-screen', closeable: true });
   }
 
@@ -1222,7 +1235,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
   }
   hideDialogue() { this.dialogueEl.classList.add('hidden'); this.dialogueEl.innerHTML = ''; }
 
-  clearModeHud() { this.modeHud.classList.add('hidden'); this.modeHud.innerHTML = ''; this._danceLanes = null; this._danceNoteNodes = null; }
+  clearModeHud() { if (this._fieldNodes?.size) { for (const n of this._fieldNodes.values()) n.remove(); this._fieldNodes.clear(); } this.modeHud.classList.add('hidden'); this.modeHud.innerHTML = ''; this._danceLanes = null; this._danceNoteNodes = null; }
   setScreenVisible(v) { this.hud.style.opacity = v ? '1' : '0'; }
 }
 

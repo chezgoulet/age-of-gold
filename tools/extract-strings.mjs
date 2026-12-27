@@ -18,7 +18,7 @@ export function pieces(raw) {
 /** Is this something a person reads, and not a key, a colour, a path or a selector? */
 export function readable(s) {
   const bare = s.replace(/\{\d+\}/g, '').trim(); if (!/[A-Za-z]{2}/.test(bare)) return false;
-  if (/^(#|\.|--|https?:|\/|data:|rgba?\(|url\(|assets\/)/.test(bare) || /[{}=]|=>|:[^;]*;|;$|\w;\w|\bvar\b|\bvec\d|px\b|\bdeg\b|vh\b|ease-/.test(bare) || /^[\w-]+\.(js|json|glb|png|webp|bin|ogg|mp3|hdr)$/.test(bare)) return false;
+  if (/^(#|\.|--|\(pointer|https?:|\/|data:|rgba?\(|url\(|assets\/)/.test(bare) || /[{}=]|=>|:[^;]*;|;$|\w;\w|\bvar\b|\bvec\d|px\b|\bdeg\b|vh\b|ease-/.test(bare) || /^[\w-]+\.(js|json|glb|png|webp|bin|ogg|mp3|hdr)$/.test(bare)) return false;
   if (/^[MLCQZHV][\d.\s,-]/.test(bare) || /^[a-z0-9]+([A-Z_:./-][A-Za-z0-9_:./-]*)*$/.test(bare)) return false; // a path, or an identifier
   if (/\bease$|\w-screen\b|^M\{\d|^(Test|QA) |^YXZ$|^\{\d\}>/.test(s)) return false; // style, classes, drawing and test names
   if (/^(Key|Digit|Arrow|Mouse|Gamepad|Shift|Control)[A-Z0-9]\w*$/.test(bare)) return false;

@@ -32,6 +32,8 @@ export function coastline(port) {
   coasts.set(port.id, out); return out;
 }
 
+/** Where a place in the world lies on a chart so wide and so high. */
+export function chartAt(p, w, h) { const W = 1650, H = 1188, M = 34; return { x: (M + p.x / WORLD.xMax * (W - M * 2)) * w / W, y: (H - M - p.z / WORLD.zMax * (H - M * 2)) * h / H }; }
 export function drawChart(canvas, world) {
   const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height, M = 34, r = new RNG('chart', 'paper');
   const X = (x) => M + x / WORLD.xMax * (W - M * 2), Y = (z) => H - M - z / WORLD.zMax * (H - M * 2), k = (W - M * 2) / WORLD.xMax;

@@ -29,8 +29,12 @@ export class AudioEngine {
     this._ambient = null;
     this._listener = { x: 0, y: 0, z: 0 };
   }
-  async start() {
-    if (this.started) return;
+  /** Asked for at the title, and again at the first touch: a browser that refused the first time lets the same one go on. */
+  start() {
+    if (this.started) return Promise.resolve(); if (this._starting) { this.ctx?.resume?.().catch?.(() => {}); return this._starting; }
+    return (this._starting = this._start());
+  }
+  async _start() {
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC({ latencyHint: 'interactive' });
