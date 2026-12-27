@@ -273,10 +273,13 @@ const DROOP = '0.12';
 const IRIS = (w) => { const f = (n) => (w ? `let ${n}: f32` : `float ${n}`), v = w ? 'vec3f' : 'vec3', v3 = (n) => (w ? `let ${n}: vec3f` : `vec3 ${n}`), pick = (a, b, c) => (w ? `select(${b},${a},${c})` : `((${c})?${a}:${b})`); return `
 #ifdef GAFACE
 {${v3('ge')}=${w ? 'fragmentInputs.' : ''}vGaEye;${v3('ed')}=ge/max(length(ge),0.001);${w ? 'let eo: vec2f' : 'vec2 eo'}=ed.xy+${w ? 'vec2f' : 'vec2'}(0.0,${DROOP});${f('er')}=length(eo)+step(ed.z,0.0);${f('soft')}=fwidth(er)+0.012;${f('fine')}=clamp(fwidth(ge.x)*2.4-0.35,0.0,1.0);
-if (ge.z>3.5) { // a lock of hair: four strands, each with its own length and shade (from six up a hair of the brow, thin enough for the skin to show through)
-${f('hb')}=step(5.5,ge.z);${f('tw')}=ge.z-4.0-hb*2.0;${f('hx')}=(ge.x*0.5+0.5)*4.0+sin(ge.y*5.0+tw*40.0)*0.3*ge.y;${f('hc')}=floor(hx);${f('hh')}=fract(sin(hc*12.99+tw*278.2)*4375.85);${f('hl')}=0.6+0.45*hh;
-if (abs(hx-hc-0.5)>mix(0.5-0.21*smoothstep(0.05,0.35,ge.y)-0.5*smoothstep(hl-0.45,hl,ge.y),0.5,fine)) {discard;}
-surfaceAlbedo*=0.74+0.52*fract(hh*7.31);surfaceAlbedo=mix(surfaceAlbedo,${w ? 'uniforms.gaLip' : 'gaLip'}.rgb*${v}(0.95,1.25,1.15),hb*0.42);}
+if (ge.z>3.5) { // a lock of hair: nine strands near to, three or one as a strand would be finer than a pixel, each with its own length and shade (from six up a hair of the brow, thin enough for the skin to show through)
+${f('hb')}=step(5.5,ge.z);${f('tw')}=ge.z-4.0-hb*2.0;${f('px')}=0.9/max(fwidth(ge.x),0.0001);${f('hn')}=mix(1.0+2.0*step(3.0,px)+6.0*step(9.0,px),4.0,hb);
+${f('hx')}=(ge.x*0.5+0.5)*hn+sin(ge.y*5.0+tw*40.0)*0.3*ge.y*step(2.0,hn);${f('hc')}=floor(hx);${f('hh')}=fract(sin(hc*12.99+tw*278.2)*4375.85);${f('hl')}=0.62+0.43*hh;
+// Each springs from its own spot on the skin and is thin there, or a beard begins at a line, as if cut out with scissors.
+${f('thin')}=0.46-0.16*step(2.0,hn)-0.14*step(5.0,hn);${f('root')}=smoothstep(0.0,0.16,ge.y-0.07*fract(hh*13.7));
+if (abs(hx-hc-0.5)>mix(mix(mix(thin,0.5-0.07*step(2.0,hn),root),0.5-0.14*smoothstep(0.05,0.35,ge.y),hb)-0.5*smoothstep(hl-0.5,hl,ge.y),0.5,fine*hb)) {discard;}
+surfaceAlbedo*=mix(0.84+0.32*fract(hh*7.31),0.74+0.52*fract(hh*7.31),hb);surfaceAlbedo=mix(surfaceAlbedo,${w ? 'uniforms.gaLip' : 'gaLip'}.rgb*${v}(0.95,1.25,1.15),hb*0.42);}
 else if (ge.z>-10.0 && dot(ge,ge)>0.3) {
 ${w ? 'var ek: f32=uniforms.gaKin.x' : 'float ek=gaKin.x'};
 #if defined(INSTANCESCOLOR) && defined(INSTANCES)
@@ -307,12 +310,12 @@ ${f('by')}=bp.y*150.0+bj*7.0;${f('br')}=floor(by);${f('bh')}=fract(sin(bc*78.23+
 if (${at}.z<-30.0 && bm.r>0.8) {
 if (albedoTexture.a<0.97) {discard;}
 if (bm.b>0.03) {
-${f('body')}=smoothstep(0.55,1.0,bm.b);${f('lean')}=abs(fract(bx)-0.5)*2.0;${f('tip')}=1.0-fract(by);
-${f('keep')}=mix(clamp((bm.b-bh*0.85)*2.4,0.0,1.0)*1.5*(1.0-tip*tip*0.85),2.0,body); // each stroke hangs to a point
-if (mix(step(keep,lean),step(bm.b,0.42),blur)>0.5) {discard;}
+${f('body')}=smoothstep(0.72,1.0,bm.b);${f('lean')}=abs(fract(bx)-0.5)*2.0;${f('tip')}=1.0-fract(by);
+${f('keep')}=mix(clamp((bm.b-bh*0.9)*2.0,0.0,1.0)*1.25*(1.0-tip*tip*0.85),2.0,body); // each stroke hangs to a point
+if (mix(step(keep,lean),step(bm.b,0.05),blur)>0.5) {discard;}
 #ifdef GASKIN
 // It is hair, in the colour of the head above it, and is lit and tinted as hair; the sparse edge is half skin.
-gaGrown=smoothstep(0.05,0.62,bm.b);surfaceAlbedo=mix(surfaceAlbedo*0.85,${w ? 'uniforms.gaHair' : 'gaHair'}.rgb*0.98,gaGrown);
+gaGrown=smoothstep(0.05,mix(0.62,0.95,blur),bm.b);surfaceAlbedo=mix(surfaceAlbedo*0.85,${w ? 'uniforms.gaHair' : 'gaHair'}.rgb*0.98,gaGrown);
 #endif
 surfaceAlbedo*=mix(mix(0.70+0.5*bh,0.56+0.42*bh+0.16*(1.0-lean),body),0.82,blur);}}
 }
