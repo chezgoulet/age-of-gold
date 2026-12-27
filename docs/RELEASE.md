@@ -12,7 +12,7 @@ These were added after rc.3; they sit alongside the checklist below.
 - [ ] **Mobile/touch controls and full gamepad support.** The browser build plays with touch on phones and tablets, and every flow is reachable on a physical gamepad, not only the current movement, sailing and combat mappings.
 - [ ] **Playtests by other people.** A few sessions run by a couple of different people beyond the owner, with observations recorded.
 
-**Where it stands:** 1.0 is not released. The latest tag is `v1.0.0-rc.3`; the public
+**Where it stands:** 1.0 is not released. The latest tag is `v1.0.0-rc.4`; the public
 preview at <https://play.ageofgold.org/> is built from `main` on every push, after the
 unit tests and the production build only. Browser suites, frame rates and soaks are run by
 hand, and the figures below are as recorded on the commits named.
@@ -27,6 +27,7 @@ hand, and the figures below are as recorded on the commits named.
 - [x] First night raid: its cards come up in turn, by keyboard (that raid ended in a sword fight, not at the gaol)
 - [x] Half an hour of paid work after the voyage without getting stuck, by a script pressing real keys: Spain 1680, seven jobs, 1,000 gold to 3,668; the Dutch 1630, six jobs and one lost boarding, 700 to 1,469
 - [x] One voyage without a break, by a script pressing real keys and nothing moved: a villain heard of in a tavern, sailed after, boarded and ransomed to a governor (England 1680, Baron Raymondo, 22 minutes, on the sixth try; the five failures led to fixes)
+- [x] The same with the long way home: Black Bart taken off Tortuga and carried to St. Kitts to be hanged (England 1630, 41 minutes, two ships lost on the way; the earlier tries failed on faults in the script and the wind)
 - [ ] A person who has never seen it plays the first hour
 - [ ] A real gamepad in a real hand
 
@@ -42,7 +43,7 @@ hand, and the figures below are as recorded on the commits named.
 
 ## Does it run?
 
-- [x] Tests (1,002) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `acf8dc6`, 27 December 2026. Tests have been added since: `npm test` gives the current count
+- [x] Tests (1,005) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `397bc55`, 27 December 2026. Tests have been added since: `npm test` gives the current count
 - [ ] 60 fps at 1080p high on an RX 590, everywhere. All 54 settlements timed alone, by day, turning and at dusk, on `a2b5d0d` (`scripts/plays/frame-rates.mjs`, which prints to the console; no report is committed): 53 hold 59 or better; Puerto Cabello falls to 54 to 57 at dusk and 58 turning, where forest fills the view. Open sea 60. Single frames can still take 20 ms or so
 - [x] WebGL2 in rain and storm, by day and night, beside WebGPU
 - [x] From a sub-path with no outside network; old saves of versions 4 to 6 open

@@ -1139,6 +1139,7 @@ export class Game {
 
   damagePlayer(amount, reason) {
     if (!this.world?.ship) return;
+    if (reason === 'fort') this.world._shotAt = this.world._simClock; // nobody goes over the side to patch her under a fort's guns
     this.world.ship.hull = Math.max(0, this.world.ship.hull - amount);
     if (this.world.ship.hull <= 0) this.onPlayerShipLost(reason);
   }
@@ -1356,6 +1357,7 @@ export class Game {
   /** Other people's fights, as the masthead reports them. */
   seaAffair({ what, x, z, text }) {
     if (this.mode !== 'sail' || !this.body) return; const dx = x - this.body.x, dz = z - this.body.z, d = Math.hypot(dx, dz); if (d > 1300) return;
+    if (this._affair?.text === text && performance.now() - this._affair.at < 60000) return; this._affair = { text, at: performance.now() }; // two cruisers on one pirate are one piece of news
     const way = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][((Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) % 8) + 8) % 8];
     this.ui.toast(what === 'opens' ? `Guns to the ${way}! ${text}` : text, what === 'sinks' ? 'bad' : 'info', 6500); if (what !== 'opens') this.world.log(text, 'navy');
   }
