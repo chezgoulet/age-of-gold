@@ -83,12 +83,11 @@ core simulation uses explicit arrays for predictable save/load.
   StandardMaterial-compatible property aliases, and a procedurally generated
   six-face sky cube for image-based lighting. All ships, buildings, terrain,
   characters and set pieces use the PBR pipeline with ACES tone mapping.
-* **`render/port.js`** — deterministic island and town generation: 54 layouts,
-  national architectural styles, docks, forts, churches, prisons, governor's
-  houses, markets, signs, palms, props, NPCs and night lights. The same layout
-  powers stealth obstacles and interaction points.
-* **`render/people.js` + `render/faces.js`** — townsfolk as baked-animation thin
-  instances up close and far, live skeletons for the captain and set pieces.
+* **`render/people.js` + `render/faces.js`** — the default for everybody on
+  screen: 25 MakeHuman people (`public/assets/world/people`) on the UAL
+  skeleton. `Crowd` draws townsfolk, guards and ships' companies as
+  baked-animation thin instances up close and far; `instantiatePerson()` gives
+  the captain, duellists and set pieces live skeletons.
   One shader plugin adds dyes, expressions and swinging skirts, reading
   per-vertex data from `faces.bin`; a crowd member's face is one packed float.
 * **`render/townlife.js`** — daily round, errands and talk; owns the A* grid that
@@ -98,41 +97,53 @@ core simulation uses explicit arrays for predictable save/load.
 * **`render/fieldops.js`** — night watch (raids) and companies (landings).
 * **`render/naval.js`, `render/stunts.js`** — gunfire, splashes, fire and wrecks;
   crate and rope in duels.
-* **`render/fpArms.js`, `render/weapons.js`** — first-person arms by two-bone IK,
-  period weapons built from profiles.
+* **`render/fpArms.js`** — `createFirstPersonArms` builds the captain with
+  `createCharacter`, cuts the body down to its arms, poses the weapon in view and
+  brings both hands to the grip by two-bone IK.
 * **`render/assets.js`** — loads the selected Quaternius CC0 library
-  (`public/assets/quaternius`: 14 native-part role recipe glTFs + 3 skinned
-  foundry garment GLBs authored from the Universal Base Characters mannequin by
-  `tools/build-foundry-garments.py` with Blender 5.2.6 LTS, UAL1/UAL2 = 85
-  clips, 15 nature + 3 CommonTree glTF + 14 animal + 11 prop models) once into
-  Babylon asset containers. Foundry garments (`MI_Foundry_*`) use generated
-  `T_Foundry_*` BaseColor/Normal/ORM maps through the same texture pool. `loadModel` handles both `.glb` and `.gltf`; identical PBR
-  model materials are deduplicated by signature (e.g. the three CommonTree
-  glTFs share one bark/leaf material). Static instances are converted to
-  shared-geometry clones so the town merger can collapse them. UAL master clips
-  drop their 65 constant scale + 63 non-root translation tracks on load, and
-  `retargetClip` keeps only the 65 bone rotations + root/pelvis positions (67
-  tracks/rig) by bone name (all 65 bones match).
-* **`render/character.js`** — rigged Quaternius characters with layered
-  procedural period gear (tricornes, coats, gowns, sashes, scabbards, belts),
-  an animation state machine (idle/walk/run/sprint/talk, sword draw & combos,
-  parry/block/hit/death, pistol aim/fire/reload, roll/kick, dance, work loops),
-  plus a procedural primitive fallback for low quality / missing assets.
-  `createFirstPersonRig` builds the camera-parented sleeves, gloved hands and
-  weapon view. `consolidateGear` merges bone-attached gear per material.
-  `setAnimationActive(false/true)` stops dormant groups (removing their
-  animatables from the scene) and resumes with `play()`, used for prewarm/duel
-  placeholders, hidden ship crew and town animation LOD (nearest 5 rigged NPCs
-  on high / 3 on medium plus the player; inactive crowd freezes in place).
+  (`public/assets/quaternius`) once into Babylon asset containers. Boot takes
+  UAL1/UAL2 (85 clips, which move the people of `people.js` too), the hair
+  accessories and the nature, animal and prop models. The older figures, 14
+  native-part role recipe glTFs and 3 skinned foundry garment GLBs (authored by
+  `tools/build-foundry-garments.py` with Blender 5.2.6 LTS), are spares:
+  `game.js` calls `loadSpareOutfits()` only if `peopleReady()` is false after
+  loading. Foundry garments (`MI_Foundry_*`) use generated `T_Foundry_*`
+  BaseColor/Normal/ORM maps through the shared texture pool. `loadModel`
+  handles both `.glb` and `.gltf`; identical PBR model materials are
+  deduplicated by signature (e.g. the three CommonTree glTFs share one
+  bark/leaf material). Static instances are converted to shared-geometry clones
+  so the town merger can collapse them. UAL master clips drop their 65 constant
+  scale + 63 non-root translation tracks on load, and `retargetClip` keeps only
+  the 65 bone rotations + root/pelvis positions (67 tracks/rig) by bone name
+  (all 65 bones match).
+* **`render/character.js`** — `createCharacter`, the factory for characters with
+  a live skeleton. It takes a person from `people.js` whenever they are ready
+  and no outfit is forced (`opts.outfit`); otherwise a native recipe or foundry
+  outfit, which is how `scripts/foundry-shots.mjs` makes its proofs. No period
+  hats, coats, gowns or aprons are generated: every `ROLE_CFG` entry has
+  `hat: null` and `regalia: []`, and dress comes with the body. An animation
+  state machine (idle/walk/run/sprint/talk, sword draw & combos,
+  parry/block/hit/death, pistol aim/fire/reload, roll/kick, dance, work loops)
+  drives either kind, and a minimal primitive body is the last resort for
+  characters requested at low quality or with no assets. `consolidateGear`
+  merges bone-attached gear per material. `setAnimationActive(false/true)` stops
+  dormant groups (removing their animatables from the scene) and resumes with
+  `play()`, used for prewarm/duel placeholders and hidden ship crew; the town
+  animation LOD (nearest 5 rigged NPCs on high / 3 on medium) applies only when
+  there is no `Crowd`.
 * **`render/weapons.js`** — distinct procedural meshes for every sword family
   (cutlass, rapier, smallsword, broadsword, boarding axe, swept-hilt) and
   firearm family (flintlock/matchlock/duelling/brace pistols, blunderbuss,
   musket, carbine). Held weapons orient to the live hand pose and follow the
   hand's UAL animation.
-* **`render/fauna.js`** — Quaternius rigged animals plus procedural goats,
-  iguanas and gulls for town pasture/streets/shore/harbour, and an open-sea
-  escort pod (dolphins, shark, manta, whale, gulls) that follows the flagship.
-* **`render/port.js`** — enhanced topography (town plateau, carved harbour
+* **`render/fauna.js` + `render/herd.js`** — animal bodies built by
+  `tools/build-world-fauna.py` as skinned meshes, with `herd.js` driving every
+  species through shared gait clips and matrix textures (goats, iguanas, gulls,
+  town livestock and the open-sea escort pod: dolphins, shark, manta, whale).
+* **`render/port.js`** — deterministic island and town generation: 54 layouts,
+  national architectural styles, docks, forts, churches, prisons, governor's
+  houses, markets and signs. The same layout powers stealth obstacles and
+  interaction points. It adds topography (town plateau, carved harbour
   inlet, rolling hill ring, dunes, beaches, seabed), harbour quays/ramps,
   lush Quaternius palms, CommonTree broadleaf trees, bamboo, ferns, bushes and
   rocks; merged static geometry grouped by shared material object or into
@@ -142,9 +153,16 @@ core simulation uses explicit arrays for predictable save/load.
   on low; cached colour-only decorative materials; and a living town built from
   `sim/towns.js`: ambient roles, nation uniforms, dress tiers, stalls,
   lanterns, bunting/banners, barricades, boarded windows, puddles, rubble and
-  key NPCs. Town profile signature changes (conquest, wealth, war, blockade,
+  key NPCs. With the people loaded, the street crowd is capped at 14 low / 40
+  medium / 120 high and guards at 8, before scaling by the town's wealth, age
+  and defence. Town profile signature changes (conquest, wealth, war, blockade,
   unrest) rebuild the town on the next landing.
-* **`render/ship.js`** — hero ship builder: lofted textured hull with national
+* **`render/shipsPhoto.js` + `render/shipcrew.js`** — what you normally see
+  afloat: four Poly Haven hulls re-rigged by `tools/build-world-ships.py`, with
+  braced yards and live sails, manned from the ship's real crew by a
+  `people.js` `Crowd`. `buildShipMesh` uses them whenever `shipsReady()`.
+* **`render/ship.js`** — the procedural builder, now the fallback for those
+  hulls (and still home to `ShipBody`): lofted textured hull with national
   wale stripes, bowsprit/jib, class-specific sail plans (square tiers, gaff,
   lateen, war canoe), billowing sail animation, gun ports with lids/frames and
   cannon barrels, stern gallery with glowing windows, figurehead, deck furniture,
@@ -188,16 +206,17 @@ Spectral components are precomputed from wind speed/direction. Every update:
 4. ships sample the height array at bow/stern/port/starboard and spring heave,
    pitch and roll; heel also responds to wind and rudder.
 
-The CPU FFT is the reference implementation. The shader path is GPU-accelerated
-for displacement/shading; a WebGPU compute spectrum backend is noted in
-`docs/COMPLETION.md` as a remaining optimisation, not a correctness gap.
+The CPU FFT is the reference implementation. Under WebGPU the spectrum
+evolution, row/column FFT and foam encoding run in WGSL compute shaders, with
+the CPU FFT as the fallback (`scripts/compute-check.mjs` checks GPU/CPU parity).
 
 ## Replay theatre
 
 `sim/replay.js` records 4 Hz ship transforms, hull/sail/crew values and a
 timestamped event log during every naval battle. The pause menu opens a 3D
 theatre that interpolates those frames on the actual ocean, with speed controls,
-pause, and an event caption. Replays are in-memory per session.
+pause, and an event caption. The latest replay is written into the save
+(`state.replay`) and restored with it.
 
 ## Save format
 
@@ -226,17 +245,26 @@ Quality is chosen from the measured frame time (48/58 FPS thresholds) and scales
 render resolution, fog, glow and shadow use, and the gauntlet content load.
 The gauntlet was tuned against a real **AMD Radeon RX 590** at 1920×1080
 (`scripts/gpu-gauntlet-benchmark.mjs`, WebGPU + WebGL2, `docs/qa/`):
-- Each outfit is a Blender-joined single skinned mesh (4–10 skinned parts → 1).
+
+The figures in this section were measured on 20 December 2026, before the
+townsfolk of `people.js` and the scanned hulls. The rig counts, LOD distances and
+crowd caps describe the older figures, which now appear only when the people
+cannot be loaded; the current caps are under `render/port.js` above. For later
+frame rates see `docs/RELEASE.md`.
+
+- Each spare outfit is a single skinned mesh: 14 native-part recipe glTFs and 3
+  foundry GLBs. (The Blender-joined `outfits/*.glb` are kept as references.)
 - Animation cost: UAL clips keep 67 channels/rig (65 rotations + root/pelvis
   translation); prewarmed, hidden-duel and docked-ship crew rigs stop their
   animatables; only the nearest 5 (high) / 3 (medium) townsfolk animate (far
-  crowd/guards freeze in place). Low uses static merged procedural townsfolk.
+  crowd/guards freeze in place). Low used static merged procedural townsfolk.
 - Rendering: static town merging by material object or vertex-coloured batches
   yields 29 merged meshes at high/medium (18 at low); colour-only materials are
   cached; GlowLayer is excluded by default and includes only emissive meshes
   (lanterns/windows/banners/muzzle flashes/gallery glass); town gear sub-meshes
-  LOD at 7 m (high) / 5 m (medium); visible rigged caps are high 10 crowd + 4
-  guards, medium 8 + 3, low 6 + 2 (proportional to wealth/defence).
+  LOD at 7 m (high) / 5 m (medium); without the people, visible rigged caps are
+  high 10 crowd + 4 guards, medium 8 + 3, low 6 + 2 (proportional to
+  wealth/defence).
 - Runtime: the GI probe detaches town materials while rendering its six cube
   faces and reattaches after capture (no feedback loop/races on WebGL2 or
   WebGPU); sun/hemisphere light updates run on a 0.2 s cadence while shadow
@@ -256,7 +284,7 @@ Measured RX 590 results (both backends PASS, `failedSamples: []`, 0 errors):
 - WebGL2: sea high 60.0 fps; high town 60.0 fps (avg 16.67 ms, p95 16.8 ms,
   max 22.0 ms); first-person cutlass high 60.0 fps (p95 16.8, max 26.6);
   medium town 60.0 fps; low town 60.0 fps; sea medium 60.0 fps.
-The town high sample has 7 fixed NPCs, 10 crowd, 4 guards, 29 merged static
+The town high sample had 7 fixed NPCs, 10 crowd, 4 guards, 29 merged static
 meshes, 7 m gear LOD, 11 fauna kinds, and a GI probe bound to 96 (WebGPU) / 92
 (WebGL2) materials. Headless SwiftShader is ~0.5–1.4 fps and is used only for
 correctness, scaling and fixed-camera screenshots. Exact tables, warmup method

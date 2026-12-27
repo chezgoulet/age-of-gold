@@ -1,7 +1,15 @@
 # Age of Gold — Graphical / Immersion Gauntlet report
 
-Branch: `feat/gauntlet-1` (base `origin/testing` @ `13b485a`) · worktree
-`/home/c/big/git/golden-age-wt/gauntlet-1` · no push, PR or merge performed.
+> **Historical pass report (December 2026).** Branch later pushed and merged. Figures,
+> test counts, file sizes and the words "current" and "final" are as recorded on 19 and
+> 20 December. Two days later the townsfolk were rebuilt (`src/render/people.js`), and
+> ship hulls, first-person arms and crowd limits changed after that: what this report
+> says of characters and ships describes the older figures, now kept as spares, and none
+> of its pictures shows the present cast. See
+> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works now and
+> [docs/RELEASE.md](docs/RELEASE.md) for current status.
+
+Branch: `feat/gauntlet-1` (base `origin/testing` @ `13b485a`).
 
 This pass raises Age of Gold's presentation from procedural tech-demo toward a
 third-person open-world adventure look while keeping the Sid Meier's Pirates!
@@ -61,8 +69,8 @@ Successive passes built on the first playable version:
    Mint tricorn) were checked and deliberately left unused/uncommitted so they
    do not derail the lightweight native-cloth rig, and because the owner's
    chosen hero base is the simple native Peasant outfit.
-7. **Garment foundry (current, `f94d9bd`)** — authoring pipeline for Golden
-   Age's own period garments fitted to the **Quaternius Universal Base
+7. **Garment foundry (current, `f94d9bd`)** — authoring pipeline for Age of
+   Gold's own period garments fitted to the **Quaternius Universal Base
    Characters** body/armature: `src/data/garment_recipes.json` +
    `tools/build-foundry-garments.py` (headless Blender 5.2.6 LTS) duplicate
    and slice body regions (torso/arms/legs/calves+feet/waist), smooth and
@@ -625,17 +633,19 @@ software smoke data, not a hardware FPS target):
 
 ## Screenshots (1920×1080, `docs/screenshots/`)
 
+Captured 19 and 20 December 2026, before the townsfolk and hulls were rebuilt.
+
 | File | Scene |
 | --- | --- |
 | `gauntlet-01-town-third-person.png` | Third-person captain in Tortuga plaza: crowd, guards, bunting, banners, barricades, fountain, stalls, leafy trees |
 | `gauntlet-02-first-person.png` | First-person view: native Ranger glove/bracer hand on cutlass, HUD view/weapon line, town ahead |
-| `gauntlet-03-character-closeup.png` | Close cast shot on the quay: pirate with pistol, daughter in native Peasant outfit, red/gold guard and blue/gold captain with drawn swords |
+| `gauntlet-03-character-closeup.png` | Close cast shot on the town paving, in the older Quaternius outfits: dark-clad pirate with raised pistol, daughter in magenta, red/gold guard and white-shirted captain |
 | `gauntlet-04-armoury.png` | Shipwright & Armoury overlay with all 13 weapon cards, rarity, stats, prices |
 | `gauntlet-05-island-fauna.png` | Lush Tortuga island: broadleaf trees, palms, bamboo, ferns, plaza, town, hills and sea |
 | `gauntlet-06-fauna-closeup.png` | Procedural iguana on the hillside with palms/foliage and town chicken |
 | `gauntlet-07-port-wealthy.png` | Havana forced wealth 4/defence 4, peace: fountain, stalls, bunting, guards/crowd, fine-silk dress |
 | `gauntlet-08-port-poor.png` | Same Havana/camera forced wealth 1/defence 1, unrest: boarded windows, puddles, fewer stalls, raggedly dressed people, no bunting |
-| `gauntlet-09-ship.png` | Hero brigantine at golden hour: sails/rigging, gun ports, stern gallery/lanterns, deck crew, gulls, dolphins/shark fins, wake |
+| `gauntlet-09-ship.png` | Older procedural brigantine at golden hour, seen from a distance with the mastheads out of frame: sails/rigging, stern gallery, gulls, dolphins, wake; the deck crew cannot be made out at this range |
 | `gauntlet-10-duel.png` | Deck duel: animated captain and pirate mid-swing, crew cleared, HUD bars |
 | `gauntlet-11-gpu-port-webgl2.png` | Real-GPU WebGL2 capture of the full high-preset Tortuga port (RX 590, 1920×1080) |
 | `gauntlet-12-gpu-port-webgpu.png` | Real-GPU WebGPU capture of the full high-preset Tortuga port (RX 590, 1920×1080) |
@@ -643,10 +653,10 @@ software smoke data, not a hardware FPS target):
 | `gauntlet-foundry-waistcoat-{front,back}.png` | Second foundry proof garment: sleeveless V-neck waistcoat layered over the hero shirt/breeches/boots, built from the same parameterised builder |
 | `gauntlet-foundry-town.png`, `gauntlet-foundry-town-walk.png` | Live Tortuga: foundry-clad captain front three-quarter portrait in the plaza and third-person walking gameplay with HUD |
 | `gauntlet-foundry-duel.png` | Live ship-deck duel: foundry-clad captain mid-swing with cutlass against the native-clothed enemy, HUD duelling bars/hints |
-| `gauntlet-char-{captain,guard,sailor,daughter,governor,priest}-{front,back,side}.png` | 18 character close-ups (1920×1080): captain in the foundry white shirt + brown breeches + boots, other roles unchanged native Peasant/Ranger parts with role-styled native atlases, native hair/beards/hoods and small belt gear (front/back/side each; refreshed after `f94d9bd`) |
+| `gauntlet-char-{captain,guard,sailor,daughter,governor,priest}-{front,back,side}.png` | 18 character close-ups (1920×1080) of the older cast: captain in the foundry white shirt + brown breeches + boots, other roles unchanged native Peasant/Ranger parts with role-styled native atlases, native hair/beards/hoods and small belt gear (front/back/side each; refreshed after `f94d9bd`) |
 | `gauntlet-char-cast.png` | 12-role status/wealth lineup: captain, governor, guard, soldier, sailor, merchant, priest, native, scoundrel, beggar, daughter, courtier |
 | `gauntlet-char-cast-trades.png` | 8-role trades/civilian lineup: blacksmith, carpenter, shipwright, tavern, vendor, musician, child, refugee |
-| `gauntlet-char-town.png` | Live Tortuga town shot with the native-cloth third-person captain, crowd, guard and HUD |
+| `gauntlet-char-town.png` | Live Tortuga town shot with the older third-person captain in the foundry white shirt, crowd, guard and HUD |
 | `gauntlet-compare-town.png`, `gauntlet-compare-duel.png`, `gauntlet-compare-ship.png` | Before (`origin/testing` look-pass baseline) vs after side-by-side sheets |
 
 The first twelve are fixed-camera, high-preset SwiftShader captures (adaptive
@@ -740,7 +750,7 @@ only.
 - **Towns** use deterministic zone-based crowd roaming (no navmesh); some
   decorative props/quay rails/fountain are not all colliders. Every town uses
   one of seven national/type layout archetypes plus seeded variation rather
-  than 53 unique floorplans.
+  than 53 unique floorplans (there are 54 settlements since Bermuda was added).
 - **Fauna** is a bounded local system (town + escort pod), not a full island
   ecology; procedural iguana/goat/gull models are simple stylised shapes.
 - **Ships:** AI traffic uses the lighter `buildSimpleShip` builder rather than

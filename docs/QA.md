@@ -3,7 +3,7 @@
 ## Commands
 
 ```bash
-npm test                 # Vitest: 1,002 tests, simulation/content/saves/replay/playstyles
+npm test                 # Vitest: 118 test files; the run prints the current count
 npm run build            # production bundle (Vite/Rolldown)
 npm run dev              # dev server
 GAME_URL=http://localhost:5173/ node scripts/smoke.mjs
@@ -25,21 +25,27 @@ state transitions rather than just "mode entered".
 
 ## Last recorded results
 
-```
-$ npx vitest run
-Test Files  5 passed (5)
-     Tests  56 passed (56)
+Recorded on commit `acf8dc6`, 27 December 2026 (`RELEASE.md`):
 
-$ node scripts/smoke.mjs
-PASS — 0 failure(s); 1 console error(s)
-  (the one console error is the expected WebGPU → WebGL2 fallback message)
+| Check | Result |
+| --- | --- |
+| `npm test` | passed, 1,002 tests as recorded then; tests have been added since, so run it for the current count |
+| `npm run build` | passed |
+| `scripts/e2e.mjs` | passed, 68 checks |
+| `scripts/smoke.mjs` | passed, 25 checks |
+| `scripts/gauntlet-check.mjs` | passed, 31 checks |
+| `scripts/release-check.mjs` | passed |
 
-$ node scripts/e2e.mjs
-PASS — 0 failure(s)
-```
+These are run by hand. The hosted workflow (`.github/workflows/pages.yml`) runs
+`npm test` and `npm run build` only, then publishes the preview at
+<https://play.ageofgold.org/>.
 
-Screenshots from the last run are in `docs/screenshots/` (sail, port, market,
-governor, duel, dance, battle, stealth, land, treasure, retirement, final).
+`smoke.mjs` and `e2e.mjs` write their screenshots to `/tmp/opencode/ga-shots`
+unless `SHOT_DIR` is set. `gauntlet-shots.mjs` and `character-shots.mjs` write to
+`docs/screenshots/`. The pictures there are of different ages: `rc3-*.jpg` show
+release candidate 3; the unprefixed ones (`sail.png`, `port.png`, `market.png` and
+so on) are from November 2026, and the `look-pass-*` and `gauntlet-*` sets from 19
+and 20 December. All but the `rc3` set predate the rebuild of the townsfolk.
 
 ## What is covered
 
@@ -59,12 +65,14 @@ governor, duel, dance, battle, stealth, land, treasure, retirement, final).
 * Quests: 40 live contracts, accept/complete rewards, dynamic governor missions.
 * Progression: skills, derived stats, fame/points, aging, retirement, hall of
   fame, heir/dynasty, four-family-rescue epilogue.
-* Saves: v1→v4 migrations, IndexedDB/localStorage fallback, export/import.
+* Saves: v1→v6 migrations, IndexedDB/localStorage fallback, export/import.
 * Browser: boot, all modes, UI panels, no page errors, screenshots.
 * WebGPU compute: WGSL compilation, dispatch, readback, GPU FFT vs CPU parity.
 * Cross-browser: Chromium WebGL2, Chromium WebGPU, Firefox, WebKit.
-* Performance/soak: real AMD RX 590 1080p high preset runs locked 60 fps with
-  p99 16.9 ms; a 432-game-hour compressed soak showed stable heap.
+* Performance: on a real AMD RX 590 at 1080p the fixed benchmark scenes pass
+  fps ≥ 58 and p95 ≤ 19 ms on WebGPU and WebGL2
+  (`docs/qa/gauntlet-gpu-*-1080p.json`, 20 December 2026). That is not every
+  town: Puerto Cabello falls to 54–57 fps at dusk (`RELEASE.md`).
 * Port/boarding transitions: sync 33.4 ms and 0.9 ms respectively (no >50 ms
   hitches).
 * WebGPU volumetric god-rays: active with 60 fps (`docs/qa/volumetric.json`).
@@ -78,14 +86,13 @@ governor, duel, dance, battle, stealth, land, treasure, retirement, final).
 
 ## Not yet verified here
 
-* 60 FPS on mid-range hardware: the CI environment has no GPU and uses
-  SwiftShader (software), reporting 16–25 FPS. Quality scaling exists but the
-  hardware target is unmeasured.
+* 60 fps at 1080p high in every town on the RX 590: one of the 54 settlements
+  still falls short (`RELEASE.md`).
 * 20-hour scripted campaign: attempted in November, did not finish.
-* Real WebGPU adapter (the test machine has none; the engine falls back to
-  WebGL2 as designed).
-* Real Safari, and WebGPU in Firefox or WebKit. Playwright's Firefox 153 and WebKit
-  26.5 boot, sail and dock without errors on WebGL2; WebKit here draws at about 1 fps.
+* Real Safari, and WebGPU in Firefox or WebKit. Playwright's Firefox and
+  WebKit boot, sail and dock without errors on WebGL2; WebKit on Linux draws only a
+  frame or two a second, which says nothing certain about Safari on a Mac.
+  `scripts/browsers.mjs` prints the versions it ran; no report is committed.
 * Integrated graphics.
 * Audio output is exercised (no exceptions) but not listened to in CI.
 

@@ -3,6 +3,11 @@
 One list. A line is ticked only when it has been done in the real game with real
 keys, not by a test alone. What is not ticked is not known.
 
+**Where it stands:** 1.0 is not released. The latest tag is `v1.0.0-rc.3`; the public
+preview at <https://play.ageofgold.org/> is built from `main` on every push, after the
+unit tests and the production build only. Browser suites, frame rates and soaks are run by
+hand, and the figures below are as recorded on the commits named.
+
 ## Can a stranger play it?
 
 - [x] First voyage, start to finish, by keyboard (England 1680, 5 min; Spain 1630)
@@ -28,8 +33,8 @@ keys, not by a test alone. What is not ticked is not known.
 
 ## Does it run?
 
-- [x] Tests (1,002) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `acf8dc6`, 27 December 2026
-- [ ] 60 fps at 1080p high on an RX 590, everywhere. All 54 ports timed alone, by day, turning and at dusk, on `a2b5d0d`: 53 hold 59 or better; Puerto Cabello falls to 54 to 57 at dusk and 58 turning, where forest fills the view. Open sea 60. Single frames can still take 20 ms or so
+- [x] Tests (1,002) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `acf8dc6`, 27 December 2026. Tests have been added since: `npm test` gives the current count
+- [ ] 60 fps at 1080p high on an RX 590, everywhere. All 54 settlements timed alone, by day, turning and at dusk, on `a2b5d0d` (`scripts/plays/frame-rates.mjs`, which prints to the console; no report is committed): 53 hold 59 or better; Puerto Cabello falls to 54 to 57 at dusk and 58 turning, where forest fills the view. Open sea 60. Single frames can still take 20 ms or so
 - [x] WebGL2 in rain and storm, by day and night, beside WebGPU
 - [x] From a sub-path with no outside network; old saves of versions 4 to 6 open
 - [x] A 29-minute session through every kind of scene on the release code: no errors, heap 568 to 587 MB from the third round to the seventh; ten minutes more on `a2b5d0d`: no errors, heap within the same swing (445 to 605 MB)

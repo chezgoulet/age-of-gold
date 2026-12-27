@@ -1,10 +1,15 @@
 # Credits and third-party assets
 
-Age of Gold's code, design, procedural geometry, textures, UI and audio are MIT
-licensed (see `LICENSE`). The gauntlet visual upgrade adds a small, curated
-selection of **Quaternius CC0 1.0** assets, copied into
-`public/assets/quaternius/` with their licence texts in
-`public/assets/quaternius/licenses/`.
+Age of Gold's code, design, UI, score and original geometry and textures are MIT
+licensed (see `LICENSE`). Third-party material is CC0 1.0:
+
+- **World assets** from Poly Haven and MakeHuman / MPFB2, in
+  `public/assets/world/` (below).
+- **Quaternius** animations, models and the older outfits, in
+  `public/assets/quaternius/`, with their licence texts in
+  `public/assets/quaternius/licenses/` (below).
+- **Sound recordings**, in `public/audio/`, credited one by one in
+  [`public/audio/CREDITS.md`](public/audio/CREDITS.md).
 
 ## World assets (`public/assets/world/`)
 
@@ -78,7 +83,7 @@ Characters pack in the staged CC0 library.
 
 - Head/neck, eyes, eyebrows and male forearms/hands are merged into the 14
   native role recipes; female native arm meshes already include gloved hands.
-  The player hero uses the simple native Peasant outfit only (off-white shirt,
+  In these spare recipes the player hero uses the simple native Peasant outfit only (off-white shirt,
   brown breeches/boots, small belt gear, simple parted hair) per the owner's
   direction; the optional staged CC0-AI donors
   (Grab3D pirate captain, Mint tricorn) are not copied into or loaded by the
@@ -87,11 +92,14 @@ Characters pack in the staged CC0 library.
   `public/assets/quaternius/characters/accessories/hair_{male,female}_*.glb`
   (no second skeleton). `accessories/fp_arm.glb` is a rigid first-person
   forearm/bracer/glove view-model cut from the native Male Ranger Arms +
-  Arms_Bracer meshes and styled with the captain palette. Skin, eye, hair and
+  Arms_Bracer meshes and styled with the captain palette; it is still loaded,
+  but the first-person view now uses the captain's own arms
+  (`src/render/fpArms.js`). Skin, eye, hair and
   eyebrow textures are the native Universal Base Characters maps.
 - No native tricorn, bicorne, bandana, cap or other period hat mesh exists in
   these packs, so those procedural hats were removed and period headwear is
-  omitted; roles use the native Ranger hood (priest, scoundrel, refugee) and
+  omitted from these outfits (the townsfolk of `people.js` have their own);
+  roles use the native Ranger hood (priest, scoundrel, refugee) and
   native hairstyles/beards instead.
 
 ### Garments — Age of Gold garment foundry (original, derived from the CC0 Universal Base Characters mannequin)
@@ -168,29 +176,41 @@ Each file is an individual `CC0-1.0` model from the staged Poly Pizza mirror
 
 ### How the assets are used
 
-- `src/render/assets.js` loads the 14 native-part recipe glTFs and the 3
-  foundry skinned GLBs, the six rigid hair accessories and the native
-  first-person arm view-model, the two UAL libraries and the placed
-  flora/fauna/props once into Babylon asset containers. A shared texture pool
-  (`characters/tex/`) assigns per-role cloth BaseColor variants, the generated
-  `T_Foundry_*` maps for `MI_Foundry_*` materials, plus shared
+- `src/render/people.js` draws everybody you normally meet: the 25 MakeHuman
+  people of `public/assets/world/people/`, moved by the two UAL libraries. Towns
+  and ships' companies are a baked-animation `Crowd`; the captain, duellists and
+  set-piece figures have live skeletons.
+- `src/render/assets.js` loads the two UAL libraries, the six rigid hair
+  accessories, the older first-person arm view-model and the placed
+  flora/fauna/props once into Babylon asset containers. The 14 native-part
+  recipe glTFs and the 3 foundry GLBs are spares: `loadSpareOutfits()` fetches
+  them at boot only if the people could not be loaded. A shared texture pool
+  (`characters/tex/`) then assigns per-role cloth BaseColor variants, the
+  generated `T_Foundry_*` maps for `MI_Foundry_*` materials, plus shared
   Normal/ORM/skin/hair/eye maps at instantiation, so no image data is
   duplicated per recipe.
-- `src/render/character.js` instantiates native recipe outfits or foundry GLB
-  outfits (one 65-bone skinned mesh per character) with native hair/beard
-  accessories, small belt gear and held weapons; `ROLE_CFG`/`PALETTES` are
-  driven by `src/data/character_styles.json`. The captain role maps to the
-  foundry `m_foundry_hero`/`f_foundry_hero` outfits; every other role keeps
-  its native recipe and styling. No procedural coats, robes, gowns, corsets,
-  aprons, wigs, hats or box-sleeve view-model arms are built. A minimal
-  unclothed fallback body remains only for quality-low / no-WebGL2 machines.
+- `src/render/character.js` prefers a person from `people.js` for every role.
+  A native recipe or foundry outfit is worn only when the people are missing or
+  an outfit is forced (`opts.outfit`), as `scripts/foundry-shots.mjs` does for
+  its proof shots. On that spare path the captain maps to
+  `m_foundry_hero`/`f_foundry_hero` and other roles to their native recipes,
+  with `ROLE_CFG`/`PALETTES` from `src/data/character_styles.json`. No
+  procedural coats, robes, gowns, corsets, aprons, wigs or hats are built. A
+  minimal unclothed fallback body remains for characters requested at low
+  quality or when no rigged asset can be had.
+- `src/render/fpArms.js` (`createFirstPersonArms`) cuts the first-person arms
+  from the captain's own body.
 - `src/render/port.js` merges static town/vegetation/prop geometry by material
   for performance; dynamic characters, fauna and banners opt out.
-- `src/render/fauna.js` adds procedural goats, iguanas and gulls alongside the
-  Quaternius animals for land, shore, harbour and open-sea life.
-- `src/render/ship.js` and `src/render/weapons.js` remain original procedural
-  geometry (no third-party ship/weapon models); ships carry rigged Quaternius
-  crew and Quaternius deck props.
+- `src/render/herd.js` drives the animal bodies built by
+  `tools/build-world-fauna.py` through shared gait clips and matrix textures;
+  `src/render/fauna.js` places them on land, shore, in harbours and at sea.
+- `src/render/shipsPhoto.js` builds ships on the re-rigged Poly Haven hulls, with
+  our own spars, sails and rigging; `src/render/shipcrew.js` mans them from the
+  `people.js` crowd. The procedural hulls of `src/render/ship.js` are used when
+  those hulls cannot be loaded.
+- `src/render/weapons.js` is original procedural geometry (no third-party weapon
+  models).
 
 ## Dependencies
 

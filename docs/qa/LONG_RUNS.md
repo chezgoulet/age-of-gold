@@ -9,8 +9,11 @@ production build at `http://127.0.0.1:5190/`.
 
 | Run | Command | PID | Log | Report | Status |
 | --- | --- | --- | --- | --- | --- |
-| 10-hour soak | `HOURS=10 npm run soak` | `263011` | `soak-10h.log` | `soak-10h.json` | **PASS** (10 h, 0 errors, heap +29.5 MB) |
-| 20-hour campaign | `HOURS=20 npm run campaign` | `263013` | `campaign-20h.log` | `campaign-20h.json` on completion | **FAIL**: browser closed after 245 careers, WebGPU validation errors in the log |
+| 10-hour soak | `HOURS=10 node scripts/soak-10h.mjs` | `263011` | `soak-10h.log` (not committed) | `soak-10h.json` | **PASS** (10 h, 0 errors, heap +29.5 MB) |
+| 20-hour campaign | `HOURS=20 node scripts/campaign-20h.mjs` | `263013` | `campaign-20h.log` (not committed) | none: it was to write `campaign-20h.json` on completion | **FAIL**: browser closed after 245 careers, WebGPU validation errors in the log |
+
+The PIDs are those of the time. The logs were never committed; the JSON reports beside this
+file are what remains.
 
 Heartbeats recorded at the time:
 

@@ -1,5 +1,10 @@
 # Look pass — bounded visual upgrade
 
+> **Historical pass report (December 2026).** Branch later merged; figures, checks and
+> captures are as recorded then, and so are the descriptions of characters and ships.
+> The townsfolk were rebuilt afterwards (`src/render/people.js`), so no picture here shows
+> the present cast. See [RELEASE.md](RELEASE.md) for current status.
+
 Branch: `feat/look-pass`. Rendering-only pass: no gameplay, simulation, save or
 UI-flow changes, and zero new dependencies or binary assets. Every new texture
 is generated at runtime on a canvas and cached per scene.
@@ -57,6 +62,8 @@ is generated at runtime on a canvas and cached per scene.
     all acceptance runs. Ocean compute path untouched.
 
 ## Screenshots (fixed viewpoints, 1920×1080)
+
+Kept as before/after history of this pass, not as pictures of the present game.
 
 Script: `scripts/look-pass-shots.mjs` (uses Playwright Chromium + SwiftShader
 WebGL2, fixed 1920×1080 viewport, localStorage quality `high` to match the

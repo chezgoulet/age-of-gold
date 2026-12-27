@@ -1,5 +1,9 @@
 # Age of Gold 1.0
 
+> Draft notes for a release that has not been made. The current build is a preview,
+> `v1.0.0-rc.3`, playable at <https://play.ageofgold.org/>, which is rebuilt from
+> `main` on every push. What is still open is listed in [RELEASE.md](RELEASE.md).
+
 A captain's life in the Caribbean, begun in any of six years from 1600 to 1680, in a browser. The islands lie
 where they lie, the towns are founded when they were founded, and the crowns fall
 out over real quarrels. What you do can bend all of it.
@@ -18,9 +22,12 @@ by you as far as the next harbour if you ask him to.
 
 ## What it needs
 
-A desktop browser with WebGPU (Chrome or Edge) or WebGL2. About 150 MB is fetched
-before the title. It then plays without a connection. Measured on a Radeon RX 590 at
-1920x1080, high: see `docs/RELEASE.md`.
+A desktop browser with WebGPU (Chrome or Edge) or WebGL2. It is a large
+download: the build carries about 215 MiB of models, textures and sound, and much of it,
+the 25 townsfolk (78 MiB) included, is fetched before the title. For the measured figure
+run `npm run build`, then `node scripts/release-check.mjs`. A connection is needed: nothing
+is installed for offline play. Frame rates, measured on a Radeon RX 590 at 1920x1080, high:
+see `docs/RELEASE.md`.
 
 ## Known limits
 
