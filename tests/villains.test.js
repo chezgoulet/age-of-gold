@@ -15,12 +15,18 @@ describe('a captain fresh from a fight', () => {
   it('gets no such help while the guns are firing', () => { const w = beaten(); w.flags.inBattle = true; for (let i = 0; i < 200; i++) w.advance(0.25); expect(w.ship.sails).toBeLessThan(0.35); });
   it('nor under a fort, until it has left off', () => { const w = beaten(); w._shotAt = w._simClock; for (let i = 0; i < 100; i++) w.advance(0.25); expect(w.ship.sails).toBeLessThan(0.35); for (let i = 0; i < 400; i++) w.advance(0.25); expect(w.ship.sails).toBeGreaterThan(0.5); });
   it('is left alone by the man who sank him until the days are out', () => {
-    const w = make(), st = w.nemesisState.mendoza; st.hunting = true; w.ai.updateNemeses(); const e = w.entities.find((x) => x.nemesisId === 'mendoza'); triumph(w, e); e.sated = 0; e.x = w.playerPos.x + 300; e.z = w.playerPos.z; w.ai.moveHunter(e, 0.1); expect(sated(e, clockOf(w))).toBe(true);
+    const w = make(), st = w.nemesisState.mendoza; st.hunting = true; w.ai.updateNemeses(); const e = w.entities.find((x) => x.nemesisId === 'mendoza'); triumph(w, e); expect(st.hunting).toBe(false); e.sated = 0; e.x = w.playerPos.x + 300; e.z = w.playerPos.z; w.ai.moveHunter(e, 0.1); expect(sated(e, clockOf(w))).toBe(true);
     w.time.totalDays += GLOATS + 1; e.sated = 0; w.ai.moveHunter(e, 0.1); expect(sated(e, clockOf(w))).toBe(false);
   });
   it('is not found by the next villain at once', () => {
     const w = make(), ids = Object.keys(w.nemesisState); captureNemesis(w, ids[0]); w.nemesisState[ids[1]].hunting = true; const out = () => w.entities.some((e) => e.alive && e.nemesisId === ids[1]);
     w.ai.updateNemeses(); expect(out()).toBe(false); w.time.totalDays += RESPITE + 1; w.ship.hull = w.ship.hullMax * 0.1; w.ai.updateNemeses(); expect(out()).toBe(false); w.ship.hull = w.ship.hullMax; w.ai.updateNemeses(); expect(out()).toBe(true);
+  });
+});
+describe('who takes up the trail', () => {
+  it('is one villain at a time, and not every few minutes', () => {
+    let nights = 0; for (let k = 0; k < 40; k++) { const w = new World({ seed: 100 + k, eraId: '1680', player: { name: 'A', nation: 'England' } }); w.player.fame = 60; w.player.stats.questsDone = 9; let i = 0; while (i < 6000 && !Object.values(w.nemesisState).some((s) => s.hunting)) { nemesisTick(w); i++; } nights += i * 4 / 240; for (let j = 0; j < 3000; j++) nemesisTick(w); expect(Object.values(w.nemesisState).filter((s) => s.hunting).length).toBe(1); }
+    expect(nights / 40).toBeGreaterThan(1); expect(nights / 40).toBeLessThan(10);
   });
 });
 describe('the peace after a fight', () => {
