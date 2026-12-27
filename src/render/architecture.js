@@ -506,18 +506,27 @@ function fort(k, W, D, S, guns, breach = 0, side = -1) {
   }
   const deck = logs ? 'planks' : 'setts'; if (!breach) k.poly(deck, [[-a, H, -b], [a, H, -b], [a, H, b], [-a, H, b]], [0, 1, 0]);
   else { // the curtain, battered down to `foot` and spilling its rubble core
-    k.poly(deck, [[-a, H, -b], [a, H, -b], [a, H, b - 4], [-a, H, b - 4]], [0, 1, 0]); const N = 9, xs = [-a, x0], dark = [0.5, 0.46, 0.42], r = new RNG('breach', slot);
+    k.poly(deck, [[-a, H, -b], [a, H, -b], [a, H, b - 4], [-a, H, b - 4]], [0, 1, 0]); const N = 9, xs = [-a, x0], core = logs ? 'plaster_patch' : 'rubble', dark = logs ? [0.15, 0.1, 0.065] : [0.5, 0.46, 0.42], r = new RNG('breach', slot); // a palisade is backed with rammed earth
     for (let i = 1; i < N; i++) xs.push(x0 + (x1 - x0) * i / N); xs.push(x1, a);
     const hs = xs.map((x, i) => (i < 2 || i > xs.length - 3 ? H : foot + (H - foot) * Math.abs((i - 1) / N * 2 - 1) ** 1.6 * r.float(0.7, 1) + r.float(0, 0.5)));
     for (let i = 0; i < xs.length - 1; i++) {
       const u = xs[i], v = xs[i + 1], h = hs[i], g = hs[i + 1], out = (y) => b + bat * (1 - y / H), hole = i > 0 && i < xs.length - 2;
       k.poly(slot, [[u - (i ? 0 : bat), 0, out(0)], [v + (hole || !i ? 0 : bat), 0, out(0)], [v, g, out(g)], [u, h, out(h)]], nn[0], hole ? mul3(t, 0.72) : t, { ao: [0.7, 0.7, 1, 1] });
-      k.poly(hole ? 'rubble' : deck, [[u, h, out(h)], [v, g, out(g)], [v, H, b - 4], [u, H, b - 4]], [0, 1, hole ? 0.6 : 0], hole ? dark : t);
+      k.poly(hole ? core : deck, [[u, h, out(h)], [v, g, out(g)], [v, H, b - 4], [u, H, b - 4]], [0, 1, hole ? 0.6 : 0], hole ? dark : t);
     }
-    for (const [e, i] of [[x0, 1], [x1, xs.length - 2]]) k.poly('rubble', [[e, 0, b], [e, H, b], [e, H, b - 4], [e, 0, b - 4]], [e === x0 ? 1 : -1, 0, 0], dark);
+    for (const [e, i] of [[x0, 1], [x1, xs.length - 2]]) k.poly(core, [[e, 0, b], [e, H, b], [e, H, b - 4], [e, 0, b - 4]], [e === x0 ? 1 : -1, 0, 0], dark);
     const n = breach > 1 ? 60 : 22, c = (x0 + x1) / 2, w = (x1 - x0) / 2; // the slope of fallen stone
-    for (let i = 0; i < n; i++) { const d = r.next() ** 1.5, x = c + r.float(-1, 1) * w * (0.7 + d * 0.6), z = b + 0.5 + d * (breach > 1 ? 5.5 : 3.2), s = r.float(0.3, 0.95) * (1.15 - d * 0.5), y = (1 - d) * (breach > 1 ? 1.9 : 0.7); k.cyl(r.next() < 0.6 ? 'rubble' : slot, x, y - s * 0.55, z, s, s * r.float(0.5, 0.8), s * 1.2, 5 + (i % 3), mul3(t, r.float(0.5, 0.85))); }
-    if (breach > 1) { k.poly('rubble', [[x0 - 0.5, 0.02, b + 5.2], [x1 + 0.5, 0.02, b + 5.2], [x1 - 0.8, 1.9, b + 0.3], [x0 + 0.8, 1.9, b + 0.3]], [0, 1, 0.5], dark); }
+    if (logs) {
+      for (let x = x0 + 0.2; x < x1; x += 0.46) { // stakes snapped off where the shot came through, and splintered
+        const u = (x - x0) / (x1 - x0) * N, m = Math.min(N - 1, Math.floor(u)), h = Math.max(0.5, hs[m + 1] + (hs[m + 2] - hs[m + 1]) * (u - m) + r.float(-0.5, 0.45)), g = r.float(0.8, 1.2), tone = [1.5 * g, 1.3 * g, 1.05 * g];
+        k.cyl('timber', x, 0, b + 0.2, 0.24, 0.22, h, 6, tone); for (let q = 0; q < 3; q++) k.cyl('timber', x + r.float(-0.12, 0.12), h - 0.1, b + 0.2 + r.float(-0.1, 0.1), 0.07, 0.01, r.float(0.25, 0.7), 4, [2.6, 2.2, 1.6]);
+      }
+      for (let i = 0; i < (breach > 1 ? 16 : 7); i++) { // and the pieces, lying as they fell
+        const x = c + r.float(-1, 1) * w * 1.1, z = b + 1 + r.next() * (breach > 1 ? 5 : 2.6), a0 = r.float(0, 3.14), l = r.float(0.7, 2), dy = r.float(0, breach > 1 ? 0.5 : 0.2), g = r.float(0.8, 1.2), y = 0.2 + (breach > 1 ? Math.max(0, 1.7 * (1 - (z - b) / 5.2)) : 0);
+        k.beam('timber', [x - Math.cos(a0) * l, y, z - Math.sin(a0) * l * 0.6], [x + Math.cos(a0) * l, y + dy, z + Math.sin(a0) * l * 0.6], 0.36, [1.5 * g, 1.3 * g, 1.05 * g]);
+      }
+    } else for (let i = 0; i < n; i++) { const d = r.next() ** 1.5, x = c + r.float(-1, 1) * w * (0.7 + d * 0.6), z = b + 0.5 + d * (breach > 1 ? 5.5 : 3.2), s = r.float(0.3, 0.95) * (1.15 - d * 0.5), y = (1 - d) * (breach > 1 ? 1.9 : 0.7); k.cyl(r.next() < 0.6 ? 'rubble' : slot, x, y - s * 0.55, z, s, s * r.float(0.5, 0.8), s * 1.2, 5 + (i % 3), mul3(t, r.float(0.5, 0.85))); }
+    if (breach > 1) { k.poly(core, [[x0 - 0.5, 0.02, b + 5.2], [x1 + 0.5, 0.02, b + 5.2], [x1 - 0.8, 1.9, b + 0.3], [x0 + 0.8, 1.9, b + 0.3]], [0, 1, 0.5], dark); }
   }
   k.box(slot, 0, 2.3, b + 0.55, 5.2, 4.6, 1.2, t); k.box('planks', 0, 1.7, b + 1.17, 3.0, 3.4, 0.08); k.box(trim, 0, 3.6, b + 1.2, 3.9, 0.4, 0.3);
   for (const x of [-0.9, 0, 0.9]) k.box('iron', x, 1.7, b + 1.23, 0.08, 3.3, 0.05); k.box('iron', 0, 2.6, b + 1.23, 2.9, 0.1, 0.05); k.box('iron', 0, 0.9, b + 1.23, 2.9, 0.1, 0.05);
