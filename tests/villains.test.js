@@ -13,6 +13,7 @@ describe('a captain fresh from a fight', () => {
     expect(w.ship.sails).toBeCloseTo(LIMP.sails, 1); expect(w.ship.hull / w.ship.hullMax).toBeCloseTo(LIMP.hull, 1); expect(told).toBe(1); for (let i = 0; i < 400; i++) w.advance(0.25); expect(w.ship.hull / w.ship.hullMax).toBeLessThan(0.22); expect(told).toBe(1);
   });
   it('gets no such help while the guns are firing', () => { const w = beaten(); w.flags.inBattle = true; for (let i = 0; i < 200; i++) w.advance(0.25); expect(w.ship.sails).toBeLessThan(0.35); });
+  it('nor under a fort, until it has left off', () => { const w = beaten(); w._shotAt = w._simClock; for (let i = 0; i < 100; i++) w.advance(0.25); expect(w.ship.sails).toBeLessThan(0.35); for (let i = 0; i < 400; i++) w.advance(0.25); expect(w.ship.sails).toBeGreaterThan(0.5); });
   it('is left alone by the man who sank him until the days are out', () => {
     const w = make(), st = w.nemesisState.mendoza; st.hunting = true; w.ai.updateNemeses(); const e = w.entities.find((x) => x.nemesisId === 'mendoza'); triumph(w, e); e.sated = 0; e.x = w.playerPos.x + 300; e.z = w.playerPos.z; w.ai.moveHunter(e, 0.1); expect(sated(e, clockOf(w))).toBe(true);
     w.time.totalDays += GLOATS + 1; e.sated = 0; w.ai.moveHunter(e, 0.1); expect(sated(e, clockOf(w))).toBe(false);

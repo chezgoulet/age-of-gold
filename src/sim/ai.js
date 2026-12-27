@@ -31,14 +31,19 @@ const DEN = 1100; // how near his harbour a villain is found at home
 /** Off the beach. Only a ship that is nearly ashore is moved: a pilot's shallow is still water, and pushing her out of it held her there for ever. */
 const afloat = (e) => { if (landDistance(e.x, e.z) > -25) toOpenWater(e, 25); };
 
+/** A ship is named in the tongue of the people who launched her. Enough of each that a long voyage does not keep meeting the same ones. */
 const NAMES = {
-  England: ['Sea Sprite', 'Morning Star', 'Wandering Gull', 'Lucky Martha', 'Fair Wind', 'Cormorant', 'Kestrel', 'Crown and Anchor', 'Good Intent'],
-  France: ['Le Soleil', 'La Bonne Aventure', 'Le Cormoran', 'La Belle Marie', 'Le Saint-Louis', 'L\u2019Espérance', 'La Mouette', 'Le Dauphin'],
-  Spain: ['Santa Ana', 'San Cristóbal', 'Nuestra Señora', 'San José', 'La Candelaria', 'Santa Rosalía', 'El Gavilán', 'San Telmo'],
-  Netherlands: ['De Vergulde Draeck', 'De Zeemeeuw', 'Vrouw Anna', 'De Hoop', 'Het Witte Paard', 'De Eendracht', 'De Goede Vrouw', 'Sint Joris'],
-  Pirate: ['Revenge', 'Black Tern', 'Sea Wolf', 'Gilded Drake', 'Pearl Diver', 'Merry Christmas', 'Second Helping', 'Bachelor\u2019s Delight'],
+  England: ['Sea Sprite', 'Morning Star', 'Wandering Gull', 'Lucky Martha', 'Fair Wind', 'Cormorant', 'Kestrel', 'Crown and Anchor', 'Good Intent',
+    'Speedwell', 'Providence', 'Prosperous', 'Hopewell', 'Mary Rose', 'Swallow', 'Content', 'Endeavour', 'Bonaventure', 'Blessing', 'Unity', 'Dolphin', 'Golden Fleece', 'Society', 'Katherine', 'True Love', 'Recovery'],
+  France: ['Le Soleil', 'La Bonne Aventure', 'Le Cormoran', 'La Belle Marie', 'Le Saint-Louis', 'L\u2019Espérance', 'La Mouette', 'Le Dauphin',
+    'La Fortune', 'Le Saint-Esprit', 'La Sainte-Anne', 'Le Lion', 'La Perle', 'L\u2019Aimable', 'Le Griffon', 'La Colombe', 'Le Triton', 'La Notre-Dame', 'Le Saint-Pierre', 'La Fidèle', 'L\u2019Aurore', 'Le Faucon', 'La Subtile'],
+  Spain: ['Santa Ana', 'San Cristóbal', 'Nuestra Señora', 'San José', 'La Candelaria', 'Santa Rosalía', 'El Gavilán', 'San Telmo',
+    'Nuestra Señora del Rosario', 'San Juan Bautista', 'Santa Bárbara', 'San Antonio', 'La Concepción', 'Santa Catalina', 'San Felipe', 'El Santo Cristo', 'La Trinidad', 'San Francisco', 'Santa Clara', 'La Soledad', 'San Ignacio', 'Santa Teresa', 'El Rosario', 'San Martín'],
+  Netherlands: ['De Vergulde Draeck', 'De Zeemeeuw', 'Vrouw Anna', 'De Hoop', 'Het Witte Paard', 'De Eendracht', 'De Goede Vrouw', 'Sint Joris',
+    'De Vrijheid', 'De Zwarte Leeuw', 'Het Wapen van Hoorn', 'De Liefde', 'De Fortuin', 'De Gouden Zon', 'Sint Pieter', 'De Prins Willem', 'De Vliegende Hert', 'Maria', 'De Haas', 'De Eenhoorn', 'De Neptunus', 'De Zwaan', 'De Roode Haan'],
+  Pirate: ['Revenge', 'Black Tern', 'Sea Wolf', 'Gilded Drake', 'Pearl Diver', 'Merry Christmas', 'Second Helping', 'Bachelor\u2019s Delight',
+    'Night Rambler', 'Fancy', 'Flying Horse', 'Ranger', 'Good Fortune', 'Batchelor\u2019s Adventure', 'Scowerer', 'Most Holy Trinity', 'Blessing of Tortuga', 'Mayflower', 'Rover', 'Snap Dragon', 'Little Ranger', 'Cutlass', 'Black Joke'],
 };
-/** A ship is named in the tongue of the people who launched her. */
 /** A name from her own country, and not one already borne by a ship of yours or one in sight while there is another to give. */
 export const christen = (nation, roll, borne = new Set()) => { const all = NAMES[nation] || NAMES.Pirate, l = all.filter((n) => !borne.has(n)), from = l.length ? l : all; return from[Math.floor(roll * from.length)]; };
 const borneNow = (w) => new Set([w.ship, ...(w.fleet || []), ...w.entities.filter((e) => e.alive)].map((s) => s?.name).filter(Boolean));

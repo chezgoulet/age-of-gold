@@ -123,7 +123,7 @@ export class World {
     questTick(this, dt * speed);
     refreshBoard(this);
     this.updateShips(dt * speed);
-    if (this.ship && !this.flags.inBattle && jury(this.ship, dt * speed / TIME.secondsPerDay)) { this.log('Spare canvas bent and the worst holes plugged. She will get us to a yard.', 'crew'); this.events.emit('juryRigged', {}); }
+    if (this.ship && !this.flags.inBattle && !(this._simClock - this._shotAt < 45) && jury(this.ship, dt * speed / TIME.secondsPerDay)) { this.log('Spare canvas bent and the worst holes plugged. She will get us to a yard.', 'crew'); this.events.emit('juryRigged', {}); }
     if (dayFraction > 0 || this._crewAccum == null) {
       this._crewAccum = (this._crewAccum || 0) + dayFraction + Math.min(0.25, dt * speed / TIME.secondsPerDay);
       if (this._crewAccum >= 1) {
