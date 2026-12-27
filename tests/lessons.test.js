@@ -9,6 +9,7 @@ import { hireCrew } from '../src/sim/crew.js';
 import { portPosition, landDistance } from '../src/sim/geography.js';
 import { pointOfSail } from '../src/sim/seafight.js';
 import ERAS from '../src/data/eras.json';
+import { TREASURES } from '../src/sim/content.js';
 
 const eras = Object.values(ERAS.eras || ERAS).filter((e) => e && e.id);
 const start = (nation = 'England', eraId = '1680', seed = 7) => { const w = new World({ seed, eraId, player: { name: 'A', specialty: 'Navigation', nation }, difficulty: 'normal' }); w.giveStartingShip(w.era.ship || 'sloop'); firstStanding(w, nation); w.homePort = firstHarbour(w, nation).id; return w; };
@@ -47,6 +48,12 @@ describe('the first voyage', () => {
     const w = start(), g = gameOf(w), L = new Lessons(g); L.begin(true); const v = w.flags.voyage; v.done = true;
     L.counsel(0, v); expect(g.asked.text).toContain(w.ports[v.dest].name); expect(w.quests.active.length).toBe(0); L.now = null; expect(L.goal().label).toBe(w.ports[v.dest].name); askAfter(w, v.dest); expect(L.goal()).toBeNull();
     L.counsel(1, v); expect(w.quests.active.length).toBe(1); const q = w.quests.active[0]; expect(g.asked.text).toContain(w.ports[q.dest].name); expect(q.reward.gold).toBeGreaterThan(0); expect(questMarkers(w).some((m) => m.quest === q)).toBe(true); expect(L.goal().label).toBe(w.ports[q.dest].name); w.player.stats.questsDone = 3; expect(L.goal()).toBeNull();
+  });
+  it('answers a captain who asks for buried gold with a paper, and a mark as far as the beach', () => {
+    const w = start(), g = gameOf(w), L = new Lessons(g); L.begin(true); const v = w.flags.voyage, t = TREASURES[0]; v.done = true; g.keepsake = () => t;
+    L.counsel(2, v); expect(g.asked.text).toContain(t.name); L.now = null; const at = L.goal(); expect(at.label).toBe(t.name); expect(at.d).toBeGreaterThan(0); g.mode = 'port'; expect(L.goal()).toBeNull(); g.mode = 'sail';
+    w.treasureState[t.id] = { found: true }; expect(L.goal()).toBeNull(); expect(v.hoard).toBeNull();
+    g.keepsake = () => null; L.counsel(2, v); expect(g.asked.text).toContain(w.ports[v.dest].name); expect(v.hoard).toBeNull();
   });
   it('shelters the captain, but not for ever, and can be declined or left', () => {
     const w = start(), L = new Lessons(gameOf(w)); L.begin(true); expect(sheltered(w)).toBe(true); w.flags.voyage.day -= SHELTER_DAYS; expect(sheltered(w)).toBe(false); w.flags.voyage.day += SHELTER_DAYS; L.dismiss(); expect(sheltered(w)).toBe(false); L.update(); expect(L.now).toBeNull();

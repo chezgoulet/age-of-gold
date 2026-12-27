@@ -1,9 +1,9 @@
 // Interiors and wild places away from the ports: the governor's ballroom, the
 // lost cities and the treasure beaches. Lost cities and beaches are real
 // islands made by the same terrain, forest and rock systems as the towns.
-import { Vector3, TransformNode, PBRMaterial, PointLight, Color3, DynamicTexture, MeshBuilder, StandardMaterial, Texture } from '@babylonjs/core';
+import { Vector3, Mesh, VertexData, TransformNode, PBRMaterial, PointLight, Color3, DynamicTexture, MeshBuilder, StandardMaterial, Texture } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
-import { Kit } from './architecture.js';
+import { Kit, surfaceMaterial } from './architecture.js';
 import { Mat } from './materials.js';
 import { createCharacter } from './character.js';
 import { Crowd, peopleReady } from './people.js';
@@ -326,10 +326,19 @@ export function buildDigSite(scene, treasure, { quality = 'high' } = {}) {
     extra: (have, h) => (palm ? [0, 1, 2].map((i) => { const a = 0.6 + (SX % 1), x = palm.x + Math.cos(a) * i * 4.2, z = palm.z + Math.sin(a) * i * 4.2; blocks.push({ x, z, r: 0.4 }); return { ...(have.find((p) => p.sp === 'palm0') || { c: [1, 1, 1] }), sp: 'palm0', x, y: h(x, z) - 0.2, z, s: i ? 0.95 : 1.35, yaw: i * 2 + 1 }; }) : []) });
   const { root, heightAt } = isle, Y = heightAt(SX, SZ), origin = base.add(new Vector3(SX, Y, SZ)), spot = new TransformNode('digSpot', scene); spot.parent = root; spot.position.set(SX, Y, SZ);
   for (const m of hunt.marks) if (LANDMARK[m.kind]) { const n = new TransformNode(`mark_${m.kind}`, scene), k = new Kit(), y = heightAt(m.x, m.z); n.parent = root; n.position.set(m.x, y, m.z); LANDMARK[m.kind](k, (x, z) => heightAt(m.x + x, m.z + z) - y, r); k.build(scene, n, `mark_${m.kind}`); }
-  // A pit whose rim of spoil grows as the captain digs.
-  const mound = new TransformNode('mound', scene); mound.parent = spot; const pit = new Kit(), N = 22, ring = [[0, 0.05], [0.75, 0.07], [1.15, 0.42], [1.55, 0.5], [2.3, 0.02], [2.7, -0.15]], sand = [[0.13, 0.08, 0.045], [0.2, 0.125, 0.07], [0.4, 0.26, 0.15], [0.52, 0.35, 0.205], [0.55, 0.385, 0.235]], bump = Array.from({ length: N }, () => r.float(0.75, 1.3));
-  for (let i = 0; i < N; i++) for (let j = 0; j < 5; j++) { const P = (n, q) => { const a = n / N * TAU, w = q > 1 && q < 4 ? bump[n % N] : 1; return [Math.cos(a) * ring[q][0] * (q > 2 ? 0.94 + w * 0.06 : 1), ring[q][1] * w, Math.sin(a) * ring[q][0]]; }; const m = (i + 0.5) / N * TAU, inn = j < 2 ? -1 : 1, w = 0.86 + (i * 0.618 % 1) * 0.24; pit.poly('plaster', [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], [Math.cos(m) * 0.5 * inn, 1, Math.sin(m) * 0.5 * inn], mul(sand[j], w)); }
-  pit.build(scene, mound, 'pit'); mound.scaling.setAll(0.01);
+  // A pit whose rim of spoil grows as the captain digs: thrown sand, highest where the spade has thrown most, crumbling at its foot.
+  const mound = new TransformNode('mound', scene); mound.parent = spot; { const N = 48, M = 26, R = 2.75, high = [r.float(0, TAU), r.float(0, TAU), r.float(0, TAU)], P = [], C = [], I = [], NN = [], UV = [];
+    const step = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); }, dry = [0.3, 0.225, 0.15], wet = [0.085, 0.055, 0.034];
+    for (let q = 0; q <= M; q++) for (let n = 0; n <= N; n++) {
+      const a = n / N * TAU, edge = 1 + 0.07 * Math.sin(a * 3 + high[0]) + 0.05 * Math.sin(a * 7 + high[1]), d = q / M * R, u = d / edge, thrown = 0.8 + 0.28 * Math.sin(a + high[2]) + 0.12 * Math.sin(a * 4 + high[0]), clod = 0.028 * Math.sin(d * 13 + Math.sin(a * 5) * 2) * Math.sin(a * 11 + d * 5) + 0.018 * Math.sin(a * 23 + d * 17);
+      const y = 0.05 + 0.44 * thrown * step(0.62, 1.3, u) * (1 - step(1.4, 2.5, u)) + clod * step(0.6, 1.1, u) * (1 - step(2, 2.6, u)) - 0.2 * step(2.15, 2.75, u), k = step(0.6, 1.7, u), shade = 1 + clod * 5;
+      P.push(Math.cos(a) * d, y, Math.sin(a) * d); UV.push(Math.cos(a) * d * 0.6, Math.sin(a) * d * 0.6); C.push(...wet.map((w, c) => (w + (dry[c] - w) * k) * shade), 1);
+      if (q < M && n < N) { const o = q * (N + 1) + n, e = o + N + 1; I.push(o, o + 1, e, o + 1, e + 1, e); }
+    }
+    VertexData.ComputeNormals(P, I, NN); if (NN[(M >> 1) * (N + 1) * 3 + 1] < 0) { for (let t = 0; t < I.length; t += 3) [I[t], I[t + 1]] = [I[t + 1], I[t]]; VertexData.ComputeNormals(P, I, NN); }
+    for (let q = 0; q <= M; q++) for (let c = 0; c < 3; c++) { const o = q * (N + 1) * 3 + c, e = o + N * 3, v = (NN[o] + NN[e]) / 2; NN[o] = NN[e] = v; } // no seam where the ring closes
+    const m = new Mesh('pit', scene), vd = new VertexData(); vd.positions = P; vd.indices = I; vd.normals = NN; vd.uvs = UV; vd.colors = C; vd.applyToMesh(m); m.material = surfaceMaterial(scene, 'plaster', ''); m.useVertexColors = true; m.hasVertexAlpha = false; m.parent = mound; m.isPickable = false; m.receiveShadows = true; m.metadata = { noMerge: true }; m.gaArch = true; }
+  mound.scaling.setAll(0.01);
   const hoard = new TransformNode('hoard', scene); hoard.parent = spot; hoard.setEnabled(false);
   if (propsReady()) { new PropField().add('chest', 0, 0, 0, 0.5, 1).build(scene, hoard, 'hoard'); const f = new PropField(), camp = { x: landing.x + (SX - landing.x) * 0.1 - 3.4, z: landing.z + (SZ - landing.z) * 0.1 + 2.4 }, at = (n, x, z, yaw, k = 1) => f.add(n, camp.x + x, heightAt(camp.x + x, camp.z + z) - 0.03, camp.z + z, yaw, k);
     at('barrel', 3.4, -2.6, 1); at('lantern', 2.5, -2.2, 0.4); at('crate', 4.4, -2.1, 0.3); at('basket', 3.6, -1.5, 1); at('bucket', -2.6, -1.4, 0.7); at('bottles', 4.1, -3.2, 2); f.build(scene, root, 'camp'); }

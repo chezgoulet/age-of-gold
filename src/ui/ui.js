@@ -371,7 +371,7 @@ export class UI {
       box.id = 'tutorial-box';
       document.body.appendChild(box);
     }
-    box.classList.toggle('over', !this.overlay.classList.contains('hidden')); box.classList.toggle('chart', this.currentPanel === 'map'); box.classList.toggle('fence', html.includes('qm-pips')); const tut = html;
+    box.classList.toggle('over', !this.overlay.classList.contains('hidden')); box.classList.toggle('chart', this.currentPanel === 'map'); box.classList.toggle('fence', html.includes('qm-pips')); box.classList.toggle('beside', !!this.modeHud?.querySelector('.hunt-chart')); const tut = html;
     if (box._lastHtml === tut) return;
     box._lastHtml = tut;
     box.innerHTML = tut;

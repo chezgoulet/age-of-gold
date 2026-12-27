@@ -457,7 +457,7 @@ em{font-style:normal;opacity:.7}
 .qm-say{font-family:Georgia,'Palatino Linotype',serif;font-size:14px;line-height:1.42;color:#f3ead6} #tutorial-box .qm-how{margin:0;color:#cfc4ab} #tutorial-box kbd{font-size:11.5px;padding:1px 5px}
 .qm-way{display:flex;gap:3px;margin-top:9px} .qm-way i{flex:1;height:2px;background:rgba(232,194,106,.18)} .qm-way i.did{background:rgba(232,194,106,.55)} .qm-way i.now{background:var(--gold)}
 #tutorial-box.over{left:50%;bottom:10px;width:min(720px,92vw);transform:translateX(-50%)} #tutorial-box.over .qm-way{display:none} #tutorial-box.over.chart{left:auto;right:calc(50vw - 520px);transform:none;bottom:auto;top:26px;width:440px}
-body.inroom #tutorial-box.over{left:18px;bottom:auto;top:18px;transform:none;width:min(430px,38vw)}
+#tutorial-box.beside:not(.over){left:270px} body.inroom #tutorial-box.over{left:18px;bottom:auto;top:18px;transform:none;width:min(430px,38vw)}
 body.conversing #tutorial-box,body.photo #tutorial-box{opacity:0}
 #waymark{position:absolute;left:0;top:0;text-align:center;font-size:12px;padding:12px 34px 14px;background:radial-gradient(closest-side,rgba(8,13,20,.72),rgba(8,13,20,.5) 55%,transparent);color:var(--parchment);text-shadow:0 1px 4px #000,0 0 10px rgba(0,0,0,.7);transition:opacity .3s;will-change:transform} #waymark.off{opacity:0}
 #waymark b{display:block;font-family:var(--serif);font-size:16px;color:var(--gold);font-weight:600} #waymark span{font-variant-numeric:tabular-nums;font-size:12px}

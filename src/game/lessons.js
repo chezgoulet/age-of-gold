@@ -8,8 +8,9 @@ import { FENCING } from '../sim/fencing.js';
 import { Drill, DRILLS } from './drill.js';
 import { ROUND, KIN_IDS } from '../sim/kin.js';
 import { acceptQuest, localErrand } from '../sim/quests.js';
-import { portPosition, roadstead, avoidIslands, byWater, clearCourse } from '../sim/geography.js';
-import { GOODS } from '../sim/content.js';
+import { treasurePosition, portPosition, roadstead, avoidIslands, byWater, clearCourse } from '../sim/geography.js';
+import { GOODS, TREASURES } from '../sim/content.js';
+import { hoardDirections } from '../sim/clues.js';
 import { cargoFree } from '../sim/economy.js';
 import { QUARTERMASTERS, fledgling, planVoyage, spawnRogue, sheltered } from '../sim/firstvoyage.js';
 
@@ -33,6 +34,9 @@ const seaway = (g, id) => beat(g, course(g, id));
 const course = (g, id) => {
   const h = harbour(g, id), b = g.body, q = roadstead(g.world.ports[id]), d = Math.hypot(h.x - b.x, h.z - b.z); if (d < 420 || clearCourse(b.x, b.z, q.x, q.z)) return h;
   const v = avoidIslands(b.x, b.z, q.x, q.z, id); return { x: v.x, y: 12, z: v.z, label: h.label, d: byWater(b.x, b.z, id) };
+};
+const offshore = (g, q, label) => {
+  const b = g.body, d = Math.hypot(q.x - b.x, q.z - b.z), v = d < 200 || clearCourse(b.x, b.z, q.x, q.z, 20) ? q : avoidIslands(b.x, b.z, q.x, q.z); return { x: v.x, y: 12, z: v.z, label, d };
 };
 const door = (g, id, label) => { const p = g.portVisual?.layout?.points?.[id], o = g.portOrigin; return p && o ? { x: o.x + p.x, y: 4.2, z: o.z + p.z, label } : null; };
 const rogue = (g, v) => g.world.entities.find((e) => e.id === v.rogue && e.alive && !e.sunk);
@@ -77,7 +81,7 @@ export const TIPS = [
   { id: 'dance', title: 'Dancing', when: (g) => g.mode === 'dance' && !g.dance?.novice, how: () => 'Step as the marks reach the line, in time with the music. A partner forgives one mistake and remembers three.' },
   { id: 'stealth', title: 'Going in quietly', when: (g) => g.mode === 'stealth', how: () => 'Keep out of the lantern light and behind their backs. <kbd>C</kbd> keeps you low, <kbd>E</kbd> takes a guard from behind.' },
   { id: 'land', title: 'A landing', when: (g) => g.mode === 'land', how: (g) => (g.input?.usingPad ? 'Choose a company with <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>, look where it should go and press <kbd>click</kbd>.' : 'Choose a company with <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> and click where it should go.') + ' High ground and flanks win. <kbd>E</kbd> calls the ship\u2019s guns.' },
-  { id: 'dig', title: 'Buried gold', when: (g) => g.mode === 'treasure', how: () => 'Read the clue against what you can see. <kbd>E</kbd> tries the ground, and <kbd>Space</kbd> sinks the spade.' },
+  { id: 'dig', title: 'Buried gold', when: (g) => g.mode === 'treasure', how: () => 'Look at a landmark, and its bearing shows at the top. Walk until both bear what the paper says: that is the spot. <kbd>E</kbd> tries the ground, and <kbd>Space</kbd> sinks the spade.' },
   { id: 'city', title: 'Lost cities', when: (g) => g.mode === 'city', how: () => 'The builders left the answer in the walls. Look before you press a glyph, and tread lightly.' },
 ];
 const SHOW = 16;
@@ -142,15 +146,19 @@ export class Lessons {
     if (v.ending) return; v.ending = true; const g = this.g;
     g.whenQuiet(() => {
       if (v.done || g.world?.flags.voyage !== v) return; v.done = true; v.over = g.world.time.totalDays;
-      g._choose = (i) => { if (i === 2) g.keepsake?.(this.name); else setTimeout(() => this.counsel(i, v), 60); };
+      g._choose = (i) => { setTimeout(() => this.counsel(i, v), 60); };
       g.ui.dialogue({ speaker: `${this.name}, quartermaster`, text: v.won ? 'That is the whole trade, Captain: buy, carry, sell, and take what is owed. You have the way of it. The rest is only bigger ships. What are we after?' : 'She got the better of us, and we are still afloat, which is most of the trade. There will be others. What are we after?', choices: [{ text: 'My family. Where do we start?' }, { text: 'Paid work. Who is hiring?' }, { text: 'Buried gold. You must know of some.' }] });
     }, 6000);
   }
-  /** What he says to a captain who wants kin, or wages. Either way there is somewhere to go next. */
+  /** What he says to a captain who wants kin, wages or buried gold. Whichever it is, there is somewhere to go next. */
   counsel(i, v) {
     const g = this.g, w = g.world, near = w.ports[v.dest]; if (!near) return; const say = (text, ok) => { g._choose = null; g.ui.dialogue({ speaker: `${this.name}, quartermaster`, text, choices: [{ text: ok }] }); };
     if (i === 0) v.seek = near.id;
     if (i === 0) return say(`Taverns hear everything. Begin at ${near.name}: go in, and pay ${ROUND} gold to ask after your family. Then ask in the next town. What you hear is kept in your log, under Family.`, 'Then we begin there.');
+    if (i === 2) {
+      const t = g.keepsake?.(); if (!t) return say(`Every paper I ever had is spent. Men sell charts in taverns: begin at ${near.name}.`, 'Then we begin there.'); v.hoard = t.id;
+      return say(`I have kept this paper dry for nine years. ${t.name}: ${hoardDirections(t).text}. I can bring us to the beach. After that we read what is written, look for the landmark, and dig. It is in your log, under Trails.`, 'Good. Lay a course.');
+    }
     const q = localErrand(w, near.id, { nearest: true }), took = q && (w.quests.active.includes(q) || acceptQuest(w, q.id).ok);
     say(took ? `I signed for something while you were counting, and it is already aboard: ${q.objective}. It pays ${q.reward.gold} gold, and I have ringed ${w.ports[q.dest].name} on your chart. When that is done, any tavern will have more.` : `Any tavern will have work on the wall. Begin at ${near.name}, and take what pays.`, took ? 'Good. Lay a course.' : 'Then we begin there.');
   }
@@ -170,6 +178,9 @@ export class Lessons {
     }
     if (v.seek && KIN_IDS.some((id) => w.player.family[id]?.notes?.length || w.player.family[id]?.letters?.length)) v.seek = null; // asked, and answered
     if (v.seek) return g.mode === 'sail' ? seaway(g, v.seek) : w.flags.atPort === v.seek ? door(g, 'tavern', 'The tavern') : null;
+    if (v.hoard) { // his own paper: as far as the beach, and no further
+      const t = TREASURES.find((x) => x.id === v.hoard); if (!t || w.treasureState?.[t.id]?.found) v.hoard = null; else if (g.mode === 'sail') return beat(g, offshore(g, treasurePosition(t), t.name));
+    }
     const q = g.mode === 'sail' && w.player.stats.questsDone < 3 && w.quests.active.find((e) => ['delivery', 'escort', 'smuggle'].includes(e.type) && w.ports[e.dest]); return q ? this.wayTo(q.dest) : null;
   }
   /** The way to a port by deep water. */

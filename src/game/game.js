@@ -4477,10 +4477,10 @@ export class Game {
     else if (i === 2) { w.player.gold += 250; this.ui.toast('You sell your father\u2019s ring. 250 gold.', 'gold', 6000); }
     else { w.ship.morale = Math.min(100, w.ship.morale + 12); this.ui.toast('The crew heard you. They have families too. Morale +12.', 'gold', 6000); }
   }
-  /** The quartermaster has kept something back. */
-  keepsake(name) {
-    const w = this.world, t = unfoundTreasures(w).map((x) => ({ x, p: treasureWorldPos(x) })).sort((a, b) => Math.hypot(a.p.x - this.body.x, a.p.z - this.body.z) - Math.hypot(b.p.x - this.body.x, b.p.z - this.body.z)).find((o) => giveChart(w, o.x.id));
-    if (t) this.ui.toast(`${name} unfolds a paper gone soft with handling. ${t.x.name}: ${hoardDirections(t.x).text}. It is in your log, under Trails.`, 'gold', 10000);
+  /** The quartermaster has kept something back: a chart to the hoard nearest the ship. */
+  keepsake() {
+    const w = this.world, far = (t) => { const p = treasureWorldPos(t); return Math.hypot(p.x - this.body.x, p.z - this.body.z); };
+    return unfoundTreasures(w).sort((a, b) => far(a) - far(b)).find((t) => giveChart(w, t.id)) || null;
   }
 
   // ---------- Debug / QA API ----------
