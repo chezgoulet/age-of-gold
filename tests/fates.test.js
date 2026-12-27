@@ -14,6 +14,10 @@ describe('the fate of a beaten nemesis', () => {
     const o = captiveOffers(w, other); expect(o.map((x) => x.fate)).toEqual(['tried', 'brokered']); expect(o[1].gold).toBeLessThan(full);
     const gold = w.player.gold; expect(decideFate(w, 'raymondo', 'brokered').ok).toBe(true); expect(w.player.gold).toBe(gold + o[1].gold); expect(w.nemesisState.raymondo.fate).toBe('ransomed');
   });
+  it('hangs him for head money and the thanks of the court, and for good', () => {
+    const w = make(); captureNemesis(w, 'black_bart'); const at = Object.values(w.ports).find((p) => p.isPort && p.owner === 'France'); w.flags.atPort = at.id; const o = captiveOffers(w, at).find((x) => x.fate === 'tried'), gold = w.player.gold, love = (w.politics.reputations.France ?? 0);
+    expect(o.gold).toBeGreaterThan(500); decideFate(w, 'black_bart', 'tried'); expect(w.player.gold).toBe(gold + o.gold); expect((w.politics.reputations.France ?? 0)).toBeGreaterThan(love); w.time.totalDays += 900; fateTick(w); expect(isLoose(w.nemesisState.black_bart)).toBe(false);
+  });
   it('takes him prisoner, pays his ransom once, and sends him back with a grudge', () => {
     const w = make(); expect(captureNemesis(w, 'raymondo')).toBe(true); expect(captureNemesis(w, 'raymondo')).toBe(false); expect(captives(w).map((n) => n.id)).toEqual(['raymondo']);
     const home = Object.values(w.ports).find((p) => p.owner === 'Spain' && p.isPort), foe = Object.values(w.ports).find((p) => p.owner === 'England' && p.isPort);
