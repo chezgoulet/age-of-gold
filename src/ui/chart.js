@@ -70,11 +70,13 @@ export function drawChart(canvas, world) {
   }
   c.textAlign = 'left';
   // Names, pushed clear of one another.
-  const boxes = []; c.textBaseline = 'middle';
-  for (const p of [...ports].sort((a, b) => (b.size || 1) - (a.size || 1))) {
+  // The captain's own cross and the rings round where they are bound are kept clear, and those towns are named first.
+  const boxes = [], bound = questMarkers(world).map((m) => m.pos), here = world.playerPos, ringed = (p) => { const at = portPosition(p); return bound.some((q) => Math.hypot(q.x - at.x, q.z - at.z) * k < 12) ? 1 : 0; }; c.textBaseline = 'middle';
+  if (here) boxes.push([X(here.x) - 12, Y(here.z) - 12, 24, 24]); for (const q of bound) boxes.push([X(q.x) - 25, Y(q.z) - 22, 50, 44]);
+  for (const p of [...ports].sort((a, b) => ringed(b) - ringed(a) || (b.size || 1) - (a.size || 1))) {
     const at = portPosition(p), x = X(at.x), y = Y(at.z), big = p.type === 'port'; c.font = big ? '600 19px Georgia' : 'italic 16px Georgia'; const w = c.measureText(p.name).width;
     c.fillStyle = FLAG[p.owner] || INK; c.beginPath(); c.arc(x, y, big ? 5.5 : 4, 0, TAU); c.fill(); c.strokeStyle = '#f4e8c8'; c.lineWidth = 1.5; c.stroke();
-    let best = null; for (const [dx, dy] of [[12, 0], [-w - 12, 0], [-w / 2, 21], [-w / 2, -21], [12, 19], [-w - 12, 19], [12, -19], [-w - 12, -19], [-w / 2, 40], [-w / 2, -40]]) {
+    let best = null; for (const [dx, dy] of [[12, 0], [-w - 12, 0], [-w / 2, 21], [-w / 2, -21], [12, 19], [-w - 12, 19], [12, -19], [-w - 12, -19], [-w / 2, 40], [-w / 2, -40], [30, 0], [-w - 30, 0], [28, 24], [-w - 28, 24], [28, -24], [-w - 28, -24]]) {
       const b = [x + dx, y + dy - 10, w, 20], out = b[0] < M || b[0] + w > W - M || b[1] < M || b[1] > H - M - 20, hits = boxes.filter((q) => b[0] < q[0] + q[2] && q[0] < b[0] + b[2] && b[1] < q[1] + q[3] && q[1] < b[1] + b[3]).length + (out ? 5 : 0);
       if (!best || hits < best.hits) best = { b, hits }; if (!hits) break;
     }

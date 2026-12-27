@@ -187,10 +187,14 @@ export class UI {
     if (!this.subtitles) list = [];
     if (!this._speech) { this._speech = document.createElement('div'); this._speech.id = 'speech'; this._speech.setAttribute('aria-live', 'polite'); (document.getElementById('hud') || document.body).appendChild(this._speech); this._speechNodes = new Map(); }
     const live = new Set(), eng = scene.getEngine(), W = eng.getRenderWidth(), H = eng.getRenderHeight(), vp = camera.viewport.toGlobal(W, H);
-    for (const s of list) {
+    // Nearest first: whoever would talk across somebody already heard waits their turn.
+    const far = (s) => { const p = s.agent.character.root.position; return Math.hypot(p.x + origin.x - camera.globalPosition.x, p.z + origin.z - camera.globalPosition.z); }, taken = [], px = window.innerWidth, py = window.innerHeight;
+    for (const s of [...list].sort((a, b) => far(a) - far(b))) {
       const p = s.agent.character.root.position, d = Math.hypot(p.x + origin.x - camera.globalPosition.x, p.z + origin.z - camera.globalPosition.z);
       const q = Vector3.Project(new Vector3(p.x + origin.x, p.y + origin.y + 2.12, p.z + origin.z), Matrix.IdentityReadOnly, scene.getTransformMatrix(), vp);
       if (d > 16 || q.z < 0 || q.z > 1 || q.x < 0 || q.x > W || q.y < 0 || q.y > H) continue;
+      const size = Math.max(0.72, Math.min(1, 5 / d)), long = s.text.length * 8 + 26, w = Math.min(300, long) * size, h = (34 + 23 * Math.ceil(long / 300)) * size, x0 = q.x / W * px - w / 2, y0 = Math.max(120, q.y / H * py) - h;
+      if (taken.some((t) => x0 < t[0] + t[2] && t[0] < x0 + w && y0 < t[1] + t[3] && t[1] < y0 + h)) continue; taken.push([x0, y0, w, h]);
       let n = this._speechNodes.get(s); live.add(s);
       if (!n) { n = document.createElement('p'); n.innerHTML = `<b>${esc(s.agent.name || '')}</b>${esc(s.text)}`; this._speech.appendChild(n); this._speechNodes.set(s, n); }
       n.style.transform = `translate(-50%,-100%) translate(clamp(160px, ${(q.x / W * 100).toFixed(2)}vw, calc(100vw - 160px)),max(120px, ${(q.y / H * 100).toFixed(2)}vh)) scale(${Math.max(0.72, Math.min(1, 5 / d)).toFixed(3)})`;

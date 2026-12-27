@@ -16,7 +16,7 @@ export function startPractice(g, then = null) {
   const duel = new DuelState({ player: { skill: 5 }, enemy: { skill: 3, hp: 100, name }, crateAvailable: false, rng: Math.random, difficulty: 0.8 }), lesson = new FencingLesson(duel, { from: done.over ? 0 : done.step });
   g.playerChar.root.setEnabled(false);
   g.startDuelMode({ duel, context: 'practice', title: 'Fencing', stage: { player: at, enemy: new Vector3(at.x + Math.sin(yaw) * 2.3, at.y, at.z + Math.cos(yaw) * 2.3) }, onEnd: () => {
-    g.mode = 'port'; g.playerChar.root.setEnabled(true); g.audio.setMode('port', 0.4); if (w.flags.voyage) w.flags.voyage.fenced = true;
+    g.mode = 'port'; g.playerChar.root.setEnabled(true); g.holsterPortWeapon?.(); g.atEase = 1.2; g.audio.setMode('port', 0.4); if (w.flags.voyage) w.flags.voyage.fenced = true;
     if (lesson.finished) { done.over = true; g.ui.toast(`${name}: You will do. Come back to me in any tavern when you are rusty.`, 'gold', 6000); } else { done.step = lesson.i; g.ui.toast(`${name}: Enough for today. We can go on from here in any tavern.`, 'info', 5000); }
     then?.();
   } });

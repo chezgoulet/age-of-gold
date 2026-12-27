@@ -252,7 +252,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     const c = a.character, p = ctx.player, pd = p ? Math.hypot(p.x - a.x, p.z - a.z) : 99; a.quiet -= dt; a.playerDistance = pd; const X = a.x, Z = a.z; weather(a, dt);
     if (a.mode === 'inside') { a.left -= dt; if (a.left <= 0) { if ((a.posts ? abed(a) : appetite(a.role, 'home', hourOf(a), gale(a)) > 20) || (a.sky !== 'dry' && plan(a) !== 'work')) a.left = 12 + rng.next() * 20; else { a.inside = false; c.setEnabled(true); a.mode = 'think'; } } return; }
     // Steel in the street clears it.
-    if (ctx.armed && pd < 7 && a.mode !== 'flee' && !a.fixed) { if (a.quiet < 10) say(a, warning(rng, a.role)); const dx = (a.x - p.x) / (pd || 1), dz = (a.z - p.z) / (pd || 1); leave(a); a.path = nav.path(a, { x: a.x + dx * 13, z: a.z + dz * 13 }) || []; a.mode = 'flee'; a.run = true; }
+    if (ctx.armed && pd < 7 && a.mode !== 'flee' && !a.fixed) { if (a.quiet < 10 && speech.length < 3) say(a, warning(rng, a.role)); const dx = (a.x - p.x) / (pd || 1), dz = (a.z - p.z) / (pd || 1); leave(a); a.path = nav.path(a, { x: a.x + dx * 13, z: a.z + dz * 13 }) || []; a.mode = 'flee'; a.run = true; }
     // The harbour officer goes to meet a captain who has just stepped ashore.
     if (a.hails && ctx.world && !a.hailed && pd < 15 && !ctx.armed && a.mode !== 'flee') { a.hailed = true; a.lines = harbourHail(ctx.world, port, layout.isVillage); leave(a); a.mode = 'hail'; a.left = 0; a.quiet = 1e3; }
     if (a.mode === 'hail') {

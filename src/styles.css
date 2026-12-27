@@ -46,7 +46,7 @@ kbd{font-family:var(--ui);font-size:10px;white-space:nowrap;border:1px solid var
 #hud-banner{position:absolute;left:50%;top:16%;transform:translateX(-50%);font-family:var(--serif);font-size:clamp(22px,3.4vw,40px);
   color:var(--gold);text-shadow:0 2px 20px rgba(0,0,0,.8);opacity:0;transition:opacity .5s;text-align:center;letter-spacing:.08em;white-space:nowrap}
 #hud-banner.show{opacity:1}
-#hud-controls{position:absolute;right:16px;bottom:16px;font-size:10px;color:rgba(234,217,183,.5);text-align:right;line-height:1.6}
+#hud-controls{padding:5px 10px;border-radius:7px;background:rgba(8,13,20,.46);position:absolute;right:16px;bottom:16px;font-size:11px;color:rgba(240,226,196,.86);text-align:right;line-height:1.6}
 #sail-gauge{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:170px;text-align:center;padding:8px 10px}
 .gauge-title{font-size:8px;letter-spacing:.2em;color:var(--gold-dim)}
 .gauge-arc{position:relative;height:44px;margin-top:2px;border-radius:80px 80px 0 0;
@@ -459,8 +459,8 @@ em{font-style:normal;opacity:.7}
 #tutorial-box.over{left:50%;bottom:10px;width:min(720px,92vw);transform:translateX(-50%)} #tutorial-box.over .qm-way{display:none} #tutorial-box.over.chart{left:auto;right:calc(50vw - 520px);transform:none;bottom:auto;top:26px;width:440px}
 body.inroom #tutorial-box.over{left:18px;bottom:auto;top:18px;transform:none;width:min(430px,38vw)}
 body.conversing #tutorial-box,body.photo #tutorial-box{opacity:0}
-#waymark{position:absolute;left:0;top:0;text-align:center;font-size:12px;color:var(--parchment);text-shadow:0 1px 4px #000,0 0 10px rgba(0,0,0,.7);transition:opacity .3s;will-change:transform} #waymark.off{opacity:0}
-#waymark b{display:block;font-family:var(--serif);font-size:14px;color:var(--gold);font-weight:600} #waymark span{font-variant-numeric:tabular-nums;font-size:11px}
+#waymark{position:absolute;left:0;top:0;text-align:center;font-size:12px;padding:12px 34px 14px;background:radial-gradient(closest-side,rgba(8,13,20,.72),rgba(8,13,20,.5) 55%,transparent);color:var(--parchment);text-shadow:0 1px 4px #000,0 0 10px rgba(0,0,0,.7);transition:opacity .3s;will-change:transform} #waymark.off{opacity:0}
+#waymark b{display:block;font-family:var(--serif);font-size:16px;color:var(--gold);font-weight:600} #waymark span{font-variant-numeric:tabular-nums;font-size:12px}
 #waymark i{display:block;width:11px;height:11px;margin:0 auto 5px;border:solid var(--gold);border-width:0 2.5px 2.5px 0;rotate:45deg;filter:drop-shadow(0 1px 3px #000)}
 .teach{outline:2px solid var(--gold);outline-offset:3px;animation:teach 1.3s ease-in-out infinite} @keyframes teach{50%{outline-color:rgba(232,194,106,.25);outline-offset:6px}}
 .lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px 22px;max-height:52vh;overflow:auto} .lesson p{margin:3px 0 0;font-size:12.5px;line-height:1.5;color:#cfc4ab} .lesson strong{color:var(--gold);font-weight:600} .lesson:not(.did){opacity:.72}

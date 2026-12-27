@@ -1857,6 +1857,8 @@ export class Game {
   }
 
   primaryPortAction() {
+    // The last blow of a fencing lesson, struck a moment late, is not steel drawn in the street.
+    if (this.atEase > 0) return null;
     if (this.portCombat.drawn === 'firearm') return this.firePortFirearm();
     if (this.portCombat.drawn !== 'sword') this.drawPortWeapon('sword');
     return this.swordPortAttack();
@@ -1934,6 +1936,7 @@ export class Game {
   }
 
   updatePortCombat(dt) {
+    if (this.atEase > 0) this.atEase -= dt;
     const c = this.portCombat;
     this.watchmen.update(dt); if (!c) return;
     c.cooldown = Math.max(0, c.cooldown - dt);
