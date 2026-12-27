@@ -104,6 +104,6 @@ export function buildHarbour(scene, layout, parent, { detail = 2 } = {}) {
   }
   for (const d of q.decks) { const e = { ...d }; if (d.y > PIER.y) { const s = Math.sign(d.x0 + d.x1), w = 4.9 - STEP.x; if (Math.min(Math.abs(d.x0), Math.abs(d.x1)) < 5) k.box(q.pier === 'stone' ? 'ashlar' : 'planks', s * (STEP.x + w / 2), (STEP.y + 1.5) / 2, STEP.z, w, STEP.y - 1.5, STEP.d, q.pier === 'stone' ? [1, 1, 1] : [1.9, 1.7, 1.45]); } (d.mat === 'stone' ? masonry : (K, D) => planking(K, rng, D, detail))(k, e); }
   if (q.gate) seaGate(k, q.gate, [[0.93, 0.86, 0.72], [0.9, 0.72, 0.5], [0.88, 0.8, 0.7]][rng.int(0, 2)]);
-  k.poly('setts', [[-4.6, top, 45.2], [4.6, top, 45.2], [4.6, TOWN_Y + 0.02, 41.8], [-4.6, TOWN_Y + 0.02, 41.8]], [0, 1, 0]);
+  k.poly('setts', [[-4.6, top, 45.2], [4.6, top, 45.2], [4.6, TOWN_Y - 0.08, 41.8], [-4.6, TOWN_Y - 0.08, 41.8]], [0, 1, 0]);
   return k.build(scene, parent, `harbour_${layout.portId}`);
 }

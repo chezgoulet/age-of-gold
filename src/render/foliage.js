@@ -571,7 +571,13 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
       out.push({ sp: 'mangrove', x, y: Math.max(-1.1, height(x, z)) - 0.05, z, s: r.float(0.75, 1.3), sy: r.float(0.85, 1.15), yaw, c: tint(r, 0.95) });
     }
   }
-  if (land === 'cane') { // fields in blocks, with a cart's width between them
+  if (land === 'cane' && layout.sugar === false) { // nobody has cleared it yet: forest where the fields will be
+    const F = distant ? 9 : 6.2; for (let z = -R; z < R; z += F) for (let x = -R; x < R; x += F) {
+      if (x === -R) yield; const px = x + r.float(0, F), pz = z + r.float(0, F), k = r.next(), yaw = r.float(0, 6.28), s = coastDistance(t, px, pz);
+      if (s < 20 || k > 0.75 || Math.hypot(px, pz) < t.plateau * 1.18 || forestDensity(t, px, pz) > 0.14 || slopeAt(px, pz) > 1.2 || blocked(px, pz, 2.5) || (layout.trodden?.(px, pz) || 0) > 0.03) continue;
+      out.push({ sp: treeFor('high', k / 0.75, yaw, false, s), x: px, y: height(px, pz) - 0.3, z: pz, s: r.float(0.75, 1.25) * (distant ? 1.25 : 1), sy: r.float(0.86, 1.16), yaw, c: tint(r) });
+    }
+  } else if (land === 'cane') { // fields in blocks, with a cart's width between them
     const F = 40, step = distant ? 3.4 : 1.7, road = layout.trodden || (() => 0);
     for (let cz = -R; cz < R; cz += F) for (let cx = -R; cx < R; cx += F) {
     if (cx === -R) yield;

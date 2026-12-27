@@ -39,3 +39,15 @@ describe('harbour landmarks', () => {
     for (let u = -9; u <= 9; u += 0.5) expect(c.some((o) => Math.hypot(o.x - f.x, o.z - f.z - u) < o.r + 0.35)).toBe(true);
   });
 });
+
+describe('a colony that has hardly begun', () => {
+  const at = async (eraId, id) => { const { World } = await import('../src/sim/world.js'), { generateTownLayout } = await import('../src/render/port.js'); return generateTownLayout(new World({ seed: 5, eraId }).ports[id]); };
+  it('has no sugar and no windmill until it has grown', async () => {
+    for (const [era, id, mill] of [['1600', 'barbados', false], ['1630', 'barbados', false], ['1630', 'nevis', false], ['1630', 'st_kitts', false], ['1660', 'barbados', true], ['1680', 'nevis', true], ['1680', 'antigua', true], ['1600', 'santo_domingo', true]]) { const l = await at(era, id); expect(l.sugar, `${era} ${id}`).toBe(mill); expect((l.shore || []).some((f) => f.kind === 'mill'), `${era} ${id}`).toBe(mill); }
+  });
+  it('makes do with a chapel and a modest house for its governor', async () => {
+    const a = await at('1630', 'nevis'), b = await at('1680', 'nevis'), area = (l, t) => { const q = l.buildings.find((x) => x.type === t); return q.w * q.d; };
+    expect(a.young).toBe(true); expect(b.young).toBe(false); for (const t of ['church', 'governor']) expect(area(a, t)).toBeLessThan(area(b, t) * 0.6);
+    const near = (l) => { const c = l.buildings.find((x) => x.type === 'church'); return l.obstacles.filter((o) => Math.hypot(o.x - c.x, o.z - c.z) < 12 && o.w < 6).length; }; expect(near(a)).toBe(0); expect(near(b)).toBe(1); // no wall where there is no tower
+  });
+});

@@ -39,9 +39,14 @@ const MANNER = { spanish: ['grid'], english: ['waterfront', 'avenue'], dutch: ['
 const SIZE = { governor: [18, 14, 10], church: [12, 18, 12], tavern: [14, 11, 7], prison: [11, 10, 8], shipwright: [15, 11, 7], fort: [22, 18, 9], market: [22, 14, 0] };
 const EXTRA = { governor: { roof: 'hip', grand: true }, church: { roof: 'gable', tower: true }, tavern: { roof: 'gable', sign: true }, prison: { roof: 'flat', bars: true }, shipwright: { roof: 'gable' }, fort: { roof: 'flat', fort: true }, market: { open: true } };
 
+/** A place that has hardly begun: a few dozen timber houses, and nothing grand yet. */
+export const isYoung = (port, size = port.size || 2) => (port.built ?? size) < 2;
+/** Settlers put up something smaller first. */
+const FIRST = { governor: [12, 9, 6.4], church: [8, 12, 6] };
+
 export function planTown(port, terra, { size = 2, isHaven = false } = {}) {
   const r = new RNG(port.id, 'plan'), m = r.next() < 0.5 ? -1 : 1, manner = isHaven ? 'haven' : port.style, name = r.pick(MANNER[manner] || (size >= 3 ? ['grid', 'waterfront'] : ['waterfront', 'avenue', 'grid']));
-  const spec = PLANS[name](m, r.float(-2, 2)), P = terra.plateau, buildings = [], squares = [spec.square, spec.square2].filter(Boolean), roam = () => r.float(-5, 5);
+  const spec = PLANS[name](m, r.float(-2, 2)), P = terra.plateau, young = isYoung(port, size), buildings = [], squares = [spec.square, spec.square2].filter(Boolean), roam = () => r.float(-5, 5);
   spec.square.w *= r.float(0.86, 1.1); spec.square.d *= r.float(0.88, 1.1);
   const level = (x, z, w, d, tol = 0.14) => [-1, 0, 1].every((a) => [-1, 0, 1].every((b) => Math.abs(rawHeight(terra, x + a * (w / 2 + 0.8), z + b * (d / 2 + 0.8)) - TOWN_Y) < tol));
   // Trim streets to level ground.
@@ -59,12 +64,12 @@ export function planTown(port, terra, { size = 2, isHaven = false } = {}) {
 
   const label = { governor: 'Governor\u2019s House', church: 'Church', tavern: port.tavern || 'The Tavern', prison: 'Prison', shipwright: 'Shipwright', fort: 'Fort', market: 'Market Square' };
   for (const type of ['market', 'governor', 'church', 'tavern', 'shipwright', 'prison', 'fort']) {
-    const [x0, z0, face = 0] = spec.civic[type], x = x0 + (type === 'market' ? 0 : roam()), z = z0 + (type === 'market' ? 0 : roam()), [W, D, h] = SIZE[type]; let best = null;
+    const [x0, z0, face = 0] = spec.civic[type], x = x0 + (type === 'market' ? 0 : roam()), z = z0 + (type === 'market' ? 0 : roam()), [W, D, h] = (young && FIRST[type]) || SIZE[type]; let best = null;
     if (type === 'market') { put(type, label[type], x, z, 0, W, D, h, EXTRA[type]); continue; }
     // Nearest free, level lot to where the plan wants it (the yard may stand on the foreshore).
     const w = face % 2 ? D : W, d = face % 2 ? W : D, t0 = type === 'church' ? 3 : type === 'fort' ? 2 : 1.4;
     for (let k = 0; k < 900 && !best; k++) { const a = k * 2.399, q = 1.05 * Math.sqrt(k), X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q; if (type === 'shipwright' ? Math.abs(X) > 30 && [-1, 1].every((e) => [-1, 1].every((f) => Math.abs(rawHeight(terra, X + e * w / 2, Z + f * d / 2) - TOWN_Y) < 0.3)) && clear(X, Z, w, d, t0, face) : clear(X, Z, w + (type === 'church' ? 3 : 0), d, t0, face)) best = [X, Z]; }
-    const [X, Z] = best || [x, z]; put(type, label[type], X, Z, face, W, D, h, EXTRA[type]);
+    const [X, Z] = best || [x, z]; put(type, label[type], X, Z, face, W, D, h, young && type === 'church' ? { roof: 'gable' } : EXTRA[type]);
   }
 
   // Terraces along every street and round the square, civic frontages first.
@@ -98,7 +103,7 @@ export function planTown(port, terra, { size = 2, isHaven = false } = {}) {
   const y = 6.5, lines = [[corner(1.2, 0), corner(1.2, 3)], [corner(1.2, 1), corner(1.2, 2)], [corner(1.2, 2), corner(1.2, 3)]].map(([a, b]) => [[a[0], y, a[1]], [b[0], y, b[1]]]);
   const banners = [[-5.4, 38], [5.4, 38], ...[-1, 1].map((e) => { const f = frontOf(buildings.find((b) => b.type === 'governor'), e * 4.5, 2.2); return [f.x, f.z]; })].filter(([x, z]) => !hit(x + 0.8, z, 1.5));
   // Stone underfoot is for towns that have grown into it; before that a square is trodden earth.
-  return { name, mirror: m, dirt: !!spec.dirt || (port.built ?? size) < 3, square: sq, squares, streets, buildings, lanterns, trees, well, stocks, carts, chats, beats, lines, banners };
+  return { name, mirror: m, young, dirt: !!spec.dirt || (port.built ?? size) < 3, square: sq, squares, streets, buildings, lanterns, trees, well, stocks, carts, chats, beats, lines, banners };
 }
 
 /** Villages and missions keep an open commons; this fills in the same fields. */

@@ -33,7 +33,7 @@ import { rocksReady, scatterRocks } from './rocks.js';
 import { HarbourBoats, planHarbour } from './harbourlife.js';
 import { overhead, shelters } from './cover.js';
 import { giveWay, steer } from '../sim/steer.js';
-import { planShore, buildShore, shoreDeck, shoreHands, shoreBlocks } from './shoreline.js';
+import { planShore, sugarAt, buildShore, shoreDeck, shoreHands, shoreBlocks } from './shoreline.js';
 import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
 const MAT_CACHE = new Map();
@@ -381,12 +381,13 @@ export function generateTownLayout(port) {
     paths.push([best, { x: (best.x + d.x) / 2 + deco.float(-2, 2), z: (best.z + d.z) / 2 + deco.float(-2, 2) }, { x: d.x, z: d.z }]);
   }
   const layout = {
+    sugar: sugarAt(port), young: !!plan.young,
     portId: port.id, name: port.name, style, isVillage, isMission, isHaven, folk, few: huts != null && huts < 9, local: LOCAL[folk] || 'native',
     plan, styleId: Object.keys(STYLES).find((k) => STYLES[k] === style) || 'spanish', terra, islandRadius, plateau, buildings, points, props, guards, lanterns,
     rocks, seaStacks, flotsam, paths,
     houses: buildings.filter((b) => b.house),
     obstacles: buildings.filter((b) => !b.open && b.h > 2).map((b) => ({ x: b.x, z: b.z, w: b.w + 1, d: b.d + 1 }))
-      .concat(buildings.filter((b) => b.type === 'church' && b.kind !== 'mission').map((b) => { // the tower stands off one corner
+      .concat(buildings.filter((b) => b.type === 'church' && b.kind !== 'mission' && !plan.young).map((b) => { // the tower stands off one corner
         const [W, D] = localSize(b), f = frontOf(b, W * 0.71 - 0.4, -W * 0.21 + 0.3), s = W * 0.42 + 0.4; return { x: f.x, z: f.z, w: s, d: s };
       })),
   };
@@ -746,7 +747,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   // wealth/war signal (rich > poor) on every preset.
   const crowdCap = throng ? { low: 14, medium: 40 }[quality] ?? 120 : quality === 'high' ? 10 : quality === 'medium' ? 8 : 6;
   const guardCap = throng ? 8 : quality === 'high' ? 4 : quality === 'medium' ? 3 : 2;
-  const richScale = clamp(prof.ambientCount / 26, 0.3, 1);
+  const richScale = clamp(prof.ambientCount / 26, 0.3, 1) * (layout.young ? 0.25 + 0.25 * (port.built ?? 1) : 1); // two hundred settlers do not fill a street
   const visibleCrowdCap = Math.max(3, Math.round(crowdCap * richScale));
   const visibleGuardCap = Math.max(1, Math.round(guardCap * clamp(prof.guards / 9, 0.25, 1)));
   // The town's notables stand at their doors as they always have, but they are not made of stone: rain sends them under the eaves and a storm indoors.

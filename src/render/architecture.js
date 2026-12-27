@@ -342,6 +342,7 @@ function styleOf(layout, b, rng, wealth, detail) {
   else if (st === 'dutch') wall = rng.pick(['brick', 'plaster', 'plaster', 'brick_white']);
   else if (st === 'haven') wall = rng.pick(['planks', 'siding', 'plaster_patch', 'planks', 'rubble']);
   else wall = rng.pick(poor ? ['plaster_worn', 'plaster_patch', 'plaster_worn'] : rich ? ['plaster', 'plaster', 'plaster_worn'] : ['plaster', 'plaster_worn', 'plaster_patch']);
+  if (layout.young && st !== 'haven') wall = st === 'english' || st === 'dutch' ? rng.pick(['planks', 'siding', 'planks']) : rng.pick(['plaster_patch', 'plaster_worn', 'planks']); // what could be cut or daubed on the spot
   const raw = wall === 'brick' || wall === 'planks' || wall === 'rubble';
   const isle = layout.portId === 'bermuda' && st === 'english'; if (isle) wall = 'plaster'; // cut limestone, limewashed pastel under a white roof that catches the rain
   let tint = isle ? lin(rng.pick(['#e9c9b4', '#ecdcae', '#c9d8d2', '#efe6d4', '#e3b9a6'])) : raw ? mixc(WHITE, lin('#d8b79a'), rng.float(0, 0.4)) : lin(rng.pick(PAL[st] || PAL.spanish));
@@ -349,12 +350,12 @@ function styleOf(layout, b, rng, wealth, detail) {
   // Patchy walls are mostly bare render: keep their limewash pale or they read as camouflage.
   if (wall === 'plaster_patch' || wall === 'plaster_worn') tint = mixc(tint, [0.86, 0.82, 0.74], wall === 'plaster_patch' ? 0.72 : 0.4);
   if (poor && !raw && !isle) tint = tint.map((v) => v * 0.82);
-  const roof = isle ? 'plaster' : { spanish: 'tile', mission: 'tile', french: rng.pick(['shingle', 'slate', 'tile']), english: rng.pick(['shingle', 'shingle', 'slate']), dutch: rng.pick(['tile', 'slate']), haven: rng.pick(['thatch', 'shingle', 'thatch']), native: 'thatch' }[st] || 'tile';
+  const roof = isle ? 'plaster' : layout.young ? (st === 'english' || st === 'dutch' ? rng.pick(['shingle', 'thatch', 'shingle']) : rng.pick(['thatch', 'thatch', 'shingle'])) : { spanish: 'tile', mission: 'tile', french: rng.pick(['shingle', 'slate', 'tile']), english: rng.pick(['shingle', 'shingle', 'slate']), dutch: rng.pick(['tile', 'slate']), haven: rng.pick(['thatch', 'shingle', 'thatch']), native: 'thatch' }[st] || 'tile';
   return {
     wall, tint, roof, roofTint: WHITE.map((v) => v * rng.float(0.82, 1.12) * (isle ? 1.12 : 1)), detail,
     trim: lin(st === 'haven' ? '#7d6a50' : st === 'spanish' ? '#8a6a48' : '#f3eee0'), trimStone: st === 'haven' ? [0.7, 0.62, 0.52] : [1.05, 1.0, 0.92],
     wood: lin(rng.pick(SHUTTER[st] || SHUTTER.spanish)), shutter: lin(rng.pick(SHUTTER[st] || SHUTTER.spanish)),
-    stone: 'ashlar', surround: st === 'haven' || wall === 'siding' ? 'timber' : 'ashlar', shutters: !(poor && rng.next() < 0.3), st, poor, rich,
+    stone: 'ashlar', surround: st === 'haven' || wall === 'siding' ? 'timber' : 'ashlar', shutters: !(poor && rng.next() < 0.3), st, poor, rich, young: !!layout.young,
   };
 }
 
@@ -441,7 +442,22 @@ function house(k, b, W, D, S, rng, civic) {
   return { H, rise, doorX, front: gallery ? D / 2 + 2.3 : D / 2 };
 }
 
+/** The first church of a settlement: one timbered room, and a bell hung over the door. */
+function chapel(k, W, D, S) {
+  const H = 4.4, f = faces(W, D);
+  facade(k, f.front.F, f.front.n, W, H, S.wall, S.tint, [{ x: 0, y: 0.12, w: 1.6, h: 2.7, kind: 'door' }], S); facade(k, f.back.F, f.back.n, W, H, S.wall, S.tint, [], S);
+  for (const s of ['left', 'right']) facade(k, f[s].F, f[s].n, D, H, S.wall, S.tint, rows(D, 1, 3, { spacing: 3.4, win: [0.8, 1.7], sill: 1.4 }), S);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box('timber', sx * W / 2, H / 2, sz * D / 2, 0.24, H, 0.24, S.trim);
+  k.box('ashlar', 0, 0.1, 0, W + 0.3, 0.4, D + 0.3, [0.85, 0.8, 0.74], 'u');
+  const top = H + gableRoof(k, W, D, H, 0.95, S.roof, S.roofTint, 0.3, S.wall, S.tint, false), z = D / 2 - 0.9;
+  for (const s of [-1, 1]) k.beam('timber', [s * 0.55, top - 0.7, z], [s * 0.55, top + 1.5, z], 0.14, [1.1, 0.95, 0.8]);
+  k.beam('timber', [-0.75, top + 1.4, z], [0.75, top + 1.4, z], 0.14, [1.1, 0.95, 0.8]); k.cyl('iron', 0, top + 0.75, z, 0.3, 0.12, 0.5, 10);
+  for (const s of [-1, 1]) k.poly('shingle', [[s * 0.95, top + 1.45, z - 0.6], [s * 0.95, top + 1.45, z + 0.6], [0, top + 2.05, z + 0.6], [0, top + 2.05, z - 0.6]], [s * 0.5, 0.8, 0], S.roofTint);
+  k.box('timber', 0, top + 2.6, z, 0.09, 1.2, 0.09); k.box('timber', 0, top + 2.75, z, 0.6, 0.09, 0.09);
+}
+
 function church(k, W, D, S, mission) {
+  if (S.young && !mission) return chapel(k, W, D, S);
   const H = 7.6, f = faces(W, D), win = (len) => rows(len, 1, 3, { spacing: 3.6, win: [0.9, 2.9], sill: 2.6, kind: 'tall' });
   const door = [{ x: 0, y: 0.12, w: 2.3, h: 3.8, kind: 'door' }];
   facade(k, f.front.F, f.front.n, W, H, S.wall, S.tint, door, S); facade(k, f.back.F, f.back.n, W, H, S.wall, S.tint, [], S);

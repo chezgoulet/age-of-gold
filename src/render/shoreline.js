@@ -15,6 +15,8 @@ const MARKS = {
   tower: 'santa_marta coro puerto_cabello santiago rio_de_la_hacha st_augustine port_de_paix petit_goave caracas nombre_de_dios montserrat st_eustatius havana martinique',
 };
 export const marksOf = (id) => Object.keys(MARKS).filter((k) => MARKS[k].split(' ').includes(id));
+/** Sugar comes to a settled place that has grown most of the way, and its windmill and cane fields with it. */
+export const sugarAt = (port) => { const size = port.size || 2, built = port.built ?? size; return ['port', undefined].includes(port.type) && built >= Math.min(size, 2) && built >= size * 0.7; };
 
 /** Choose the ground for each landmark. Adds what must be walked round, planted round and sailed round to the layout. */
 export function planShore(layout) {
@@ -26,6 +28,7 @@ export function planShore(layout) {
   const bank = (S, z) => { let x = 20; while (x < R * 1.1 && coastDistance(t, S * x, z) < 3) x += 1; return x; };
   const S = r.next() < 0.5 ? -1 : 1;
   for (const kind of marksOf(layout.portId)) {
+    if (kind === 'mill' && layout.sugar === false) continue;
     if (kind === 'mole') {
       const z0 = 100, x0 = bank(S, z0), pts = [];
       for (let i = 0; i <= 9; i++) { const u = i / 9; pts.push({ x: S * (x0 + 3 - (x0 - 45) * u * u), z: z0 + 62 * Math.sin(u * 1.35) }); }
