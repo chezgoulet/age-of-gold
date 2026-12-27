@@ -38,6 +38,7 @@ import { crownsHTML, envoyRows, honourHTML } from './crowns.js';
 import { cueFor } from '../sim/fencing.js';
 import { handPrice } from '../sim/crew.js';
 import { weaponStockFor, weaponSummaryText, weaponLoadout, RARITY_LABEL, slotForItem, allWeapons } from '../sim/weapons.js';
+import { isWife, homeDue } from '../sim/dance.js';
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
@@ -739,8 +740,8 @@ export class UI {
           </div>
           <div>
             ${folk ? `<p class="muted">${{ hunters: 'They have no flag, no priest and no debts that they remember.', castaways: 'Nobody is in charge here. It is discussed every evening.', cimarrons: 'They answer to no king, and have buried several of his captains.', smugglers: 'By next month there will be nobody here, and there never was.', soldiers: 'The flag is Spanish. So is the fever.' }[folk]}</p>` : `<h3>The Household</h3>
-            ${daughter ? `<div class="daughter-card"><strong>${esc(daughter.name)}</strong><p>${esc(daughter.personality)} · likes ${esc(daughter.likes)}</p><p class="muted">${rel?.affection ? `Affection ${Math.round(rel.affection)}/100` : 'You have not been introduced.'}</p>
-              ${this.actions([{ action: 'call-daughter', value: daughter.id, label: rel?.met ? 'Call on her again' : 'Ask to be introduced' }])}
+            ${daughter ? `<div class="daughter-card"><strong>${esc(daughter.name)}</strong><p>${esc(daughter.personality)} · likes ${esc(daughter.likes)}</p><p class="muted">${isWife(world, daughter.id) ? (homeDue(world, daughter.id) ? 'Your wife. She has kept something to tell you.' : 'Your wife. She has told you all the news there is.') : rel?.married ? 'She married the last captain of your name, and has done with dancing.' : rel?.affection ? `Affection ${Math.round(rel.affection)}/100` : 'You have not been introduced.'}</p>
+              ${isWife(world, daughter.id) ? this.actions([...(homeDue(world, daughter.id) ? [{ action: 'come-home', value: daughter.id, label: 'Spend the evening at home', kind: 'primary' }] : []), { action: 'call-daughter', value: daughter.id, label: 'Dance with her' }]) : rel?.married ? '' : this.actions([{ action: 'call-daughter', value: daughter.id, label: rel?.met ? 'Call on her again' : 'Ask to be introduced' }])}
             </div>` : '<p class="muted">There is no daughter in this house.</p>'}
             <h3>Disposition</h3>
             <p class="muted">${port.owner === 'Native' ? 'The islanders' : port.owner === 'Pirate' ? 'The Brethren' : port.owner}: ${Math.round(world.reputation(port.owner))} reputation · town unrest ${Math.round((port.unrest || 0) * 100)}%</p>`}

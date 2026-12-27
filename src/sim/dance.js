@@ -346,12 +346,37 @@ export function applyDanceResult(world, daughterId, outcome) {
   const d = DAUGHTERS.find((q) => q.id === daughterId), nation = d && (homeOfDaughter(world, d.id) || world.ports?.[d.port])?.owner;
   const tongues = Object.entries(world.relations).filter(([id, r]) => id !== daughterId && !r.married && r.affection >= 45);
   outcome.reputation = (outcome.success ? 5 : outcome.grace < 35 ? -3 : 0) + (outcome.courtesy || 0) - (outcome.duel ? 4 : 0); outcome.scandal = [];
-  if (world.player.marriedTo && outcome.success) { outcome.reputation -= 9; outcome.scandal.push('a married captain'); }
-  if (outcome.success) for (const [id, r] of tongues) { r.affection = Math.max(0, r.affection - 9); outcome.scandal.push(DAUGHTERS.find((q) => q.id === id)?.name || id); }
+  if (world.player.marriedTo && !isWife(world, daughterId) && outcome.success) { outcome.reputation -= 9; outcome.scandal.push('a married captain'); }
+  if (outcome.success && !isWife(world, daughterId)) for (const [id, r] of tongues) { r.affection = Math.max(0, r.affection - 9); outcome.scandal.push(DAUGHTERS.find((q) => q.id === id)?.name || id); }
   if (nation && NATION_COURTS.has(nation) && outcome.reputation) world.addReputation?.(nation, outcome.reputation);
   if (outcome.scandal.length && !world.player.marriedTo) world.log?.(`Word reaches ${outcome.scandal.join(' and ')} that you danced with ${d?.name || 'another'}.`, 'romance');
   world.events?.emit?.('romance', { daughterId, affection: rel.affection, success: outcome.success });
   return rel;
+}
+
+/** Married to this captain, and not to the one before. */
+export const isWife = (world, daughterId) => !!(world.player.marriedTo && world.relations[daughterId]?.married && !world.relations[daughterId].before);
+/** What she says to the question, by her nature. */
+const ANSWERS = [
+  [['Fiery', 'Bold', 'Adventurous', 'Roguish'], '\u201CYes. I was going to give you until midnight and then ask you myself.\u201D'],
+  [['Shy', 'Melancholy', 'Loyal', 'Romantic'], 'She does not trust her voice, so she nods. Then she does it again, in case you missed it.'],
+  [['Devout', 'Pious', 'Stern', 'Proud', 'Haughty'], '\u201CYou will be on time for church, captain, and sober. For the rest: yes.\u201D'],
+  [['Witty', 'Playful', 'Musical', 'Artistic'], '\u201CI had a clever answer ready for this. It has quite gone. Yes.\u201D'],
+  [['Practical', 'Clever', 'Bookish'], '\u201CI have thought about it, and written down the reasons against. There were eleven. Yes.\u201D'],
+];
+export const answerOf = (daughter) => (ANSWERS.find(([k]) => k.includes(daughter?.personality)) || ANSWERS[1])[1];
+/** What her father settles on them. */
+export const dowryOf = (world, port) => 600 + Math.round(clamp(port?.wealth || 1, 1, 5)) * 400;
+const HOME_AGAIN = 4; // days before there is anything new to tell
+export const homeDue = (world, daughterId) => { const r = world.relations[daughterId]; return isWife(world, daughterId) && (r.home == null || world.time.totalDays - r.home >= HOME_AGAIN); };
+/** An evening at home. She has been listening at her father's door, and has a different kind of news each time. */
+export function comeHome(world, daughterId) {
+  if (!homeDue(world, daughterId)) return null; const r = world.relations[daughterId]; r.home = world.time.totalDays; r.evenings = (r.evenings || 0) + 1; r.affection = clamp(r.affection + 10, 0, 100);
+  return ['villain', 'city', 'treasure'][(r.evenings - 1) % 3];
+}
+/** The heir begins again. Whoever the old captain married has done with dancing. */
+export function forgetCourting(world) {
+  for (const [id, r] of Object.entries(world.relations || {})) world.relations[id] = { affection: 0, met: false, danced: 0, gifted: [], married: !!r.married, info: [], ...(r.married ? { before: true } : {}) };
 }
 
 export function marryThreshold(world) { return world.modifiers?.marry ? 40 : 70; }
@@ -360,6 +385,7 @@ export function canMarry(world, daughterId) {
   const rel = world.relations[daughterId];
   if (!rel) return { ok: false, reason: 'You have not met her' };
   if (world.player.marriedTo) return { ok: false, reason: 'You are already married' };
+  if (rel.married) return { ok: false, reason: 'She has done with dancing' };
   const threshold = marryThreshold(world);
   if (rel.affection < threshold) return { ok: false, reason: `She is not yet fond enough (${Math.round(rel.affection)}/${threshold})` };
   return { ok: true };
@@ -370,9 +396,10 @@ export function marry(world, daughterId) {
   if (!check.ok) return check;
   const daughter = DAUGHTERS.find((d) => d.id === daughterId);
   world.player.marriedTo = daughter?.name || 'the governor\u2019s daughter';
-  world.relations[daughterId].married = true;
+  world.relations[daughterId].married = true; world.relations[daughterId].affection = 100;
+  const home = homeOfDaughter(world, daughterId) || world.ports?.[daughter?.port], dowry = dowryOf(world, home); world.player.gold += dowry; if (home && NATION_COURTS.has(home.owner)) world.addReputation?.(home.owner, 12);
   world.awardFame(6, 'Married into the colonial gentry');
   world.log(`You married ${world.player.marriedTo}.`, 'romance');
   world.events?.emit?.('married', { daughterId });
-  return { ok: true, name: world.player.marriedTo };
+  return { ok: true, name: world.player.marriedTo, dowry, home: home?.id, nation: home?.owner, father: home?.governor };
 }

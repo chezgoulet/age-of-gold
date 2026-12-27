@@ -117,7 +117,7 @@ import { homePort, homeOfDaughter, placeKey, settlementAt, storied, factorAt, un
 import { tavernWord, plateWord, planters, warn } from '../sim/history.js';
 import { resolveBroadside, deedWorth, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
-import { DanceState, GIFTS, LEAD_IN, applyDanceResult, marry, marryThreshold } from '../sim/dance.js';
+import { DanceState, GIFTS, LEAD_IN, applyDanceResult, marry, marryThreshold, answerOf, comeHome } from '../sim/dance.js';
 import { StealthState } from '../sim/stealth.js';
 import { LandBattle } from '../sim/landbattle.js';
 import { DigState, unfoundTreasures, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, cityChainStatus } from '../sim/treasure.js';
@@ -776,7 +776,7 @@ export class Game {
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
       if (kind) {
-        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: day, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
+        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: kind === 'home' ? 0 : day, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
         this.renderer.setCasters('room', this.room.casters());
         this._roomT = 0; this._roomHead = null; this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'trouble' ? 'They are all listening at the skylight, you know.' : panel === 'rising' ? 'Put the light down where we can see it.' : panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin' && !this._airing) this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
       }
@@ -2813,7 +2813,7 @@ export class Game {
       this._danceShown = `talk${dance.movement}`; this.ui.modeHud.classList.add('hidden');
       setTimeout(() => { if (this.dance === dance && dance.phase === 'dialogue') this.ui.danceDialogue(dance); }, 900);
     } else if (this._danceOver && !this.crossing && !this.ui.currentPanel) { // the last word has been said
-      const wed = this._wed; this._wed = null; if (wed) { this.audio.sfx('bell'); this.cross('A wedding in the Indies', `${wed} is given away by her father, at length. The crew behave, until the punch.`, () => this.leaveBall()); }
+      const wed = this._wed; this._wed = null; if (wed) this.cross('The bells are rung', 'The crew behave, until the punch.', () => this.leaveBall());
       else this.cross('The last dance', this.world.ports[this.world.flags.atPort]?.name, () => this.leaveBall());
     } else if (dance.phase === 'done' && !this._danceDone) {
       this._danceDone = true; this.ui.hideScreen(); this.audio.score?.hush();
@@ -2834,8 +2834,8 @@ export class Game {
 
   /** With the couple while they dance; over his shoulder while they talk. */
   danceCamera(dt, dance) {
-    const sc = this.danceScene; if (!sc) return; const o = sc.origin, talk = dance.phase === 'dialogue' || dance.phase === 'interlude', c = sc.couple, sway = Math.sin(performance.now() / 1000 * 0.16) * 0.7;
-    const eye = talk ? [-1.42, 1.78, -1.02] : [c.x * 0.5 + sway, 2.0, c.z * 0.4 - 4.5], at = talk ? [0.42, 1.3, 0.06] : [c.x * 0.6, 0.86, c.z * 0.55];
+    const sc = this.danceScene; if (!sc) return; const o = sc.origin, wed = dance.wedding, talk = !wed && (dance.phase === 'dialogue' || dance.phase === 'interlude' || this._danceOver), c = sc.couple, sway = Math.sin(performance.now() / 1000 * 0.16) * 0.7;
+    const eye = wed ? [sway * 0.5, 1.62, -3.5] : talk ? [-1.42, 1.78, -1.02] : [c.x * 0.5 + sway, 2.0, c.z * 0.4 - 4.5], at = wed ? [0, 1.02, 0.6] : talk ? [0.42, 1.3, 0.06] : [c.x * 0.6, 0.86, c.z * 0.55];
     const k = this._danceCam ? 1 - Math.exp(-dt * (talk ? 3.2 : 2.4)) : 1, C = (this._danceCam ||= { eye: [0, 0, 0], at: [0, 0, 0] }); for (let i = 0; i < 3; i++) { C.eye[i] += (eye[i] - C.eye[i]) * k; C.at[i] += (at[i] - C.at[i]) * k; }
     const dx = C.eye[0] - C.at[0], dy = C.eye[1] - C.at[1], dz = C.eye[2] - C.at[2], r = Math.hypot(dx, dy, dz), cam = this.camera; cam.lowerRadiusLimit = 1;
     cam.target = new Vector3(o.x + C.at[0], o.y + C.at[1], o.z + C.at[2]); cam.radius = r; cam.beta = Math.acos(dy / r); cam.alpha = Math.atan2(dz, dx);
@@ -2885,10 +2885,7 @@ export class Game {
       if (dance.log.length) w.player.log.push({ day: w.time.day, year: w.time.year, text: `You danced with ${daughter.name}. Grace ${outcome.grace}, affection ${outcome.affection}.`, kind: 'romance' });
       if (outcome.info.length) {
         for (const info of outcome.info) {
-          let text = null;
-          if (info.kind === 'treasure') { const lost = TREASURES.filter((t) => !w.treasureState[t.id]?.found && !(w.quests.maps || []).some((m) => m.treasureId === t.id)), t = lost[Math.floor(w.rng.next() * lost.length)]; if (t && giveChart(w, t.id) !== false) text = '\u201CThis was in my grandfather\u2019s prayer book.\u201D A chart, folded small, passes from her glove to yours.'; }
-          if (info.kind === 'city') { const f = promisedFragment(w); if (f && noteLead(w, f.id)) text = `She tells you where to ask. ${clueNow(w, f)}`; }
-          if (info.kind === 'villain' || !text) text = villainNews(w) || text;
+          const text = this.confide(info.kind);
           if (!text) continue;
           this.ui.toast(text, 'gold', 9000);
         }
@@ -2906,6 +2903,36 @@ export class Game {
         </div>
       </div>`, { id: 'dance-end', className: 'dialogue-screen dance-talk' });
     this._danceOver = true;
+  }
+
+  /** What a governor's daughter can tell: a paper, a place to ask, or where a villain was seen. */
+  confide(kind) {
+    const w = this.world; let text = null;
+    if (kind === 'treasure') { const lost = TREASURES.filter((t) => !w.treasureState[t.id]?.found && !(w.quests.maps || []).some((m) => m.treasureId === t.id)), t = lost[Math.floor(w.rng.next() * lost.length)]; if (t && giveChart(w, t.id) !== false) text = '\u201CThis was in my grandfather\u2019s prayer book.\u201D A chart, folded small, passes from her glove to yours.'; }
+    if (kind === 'city') { const f = promisedFragment(w); if (f && noteLead(w, f.id)) text = `She tells you where to ask. ${clueNow(w, f)}`; }
+    return text || villainNews(w);
+  }
+
+  /** The question has been asked, in front of everybody. */
+  propose() {
+    const id = this._danceEndChoice.daughterId, d = DAUGHTER_BY_ID.get(id); this._danceOver = true; this.dance.asked = true; this.audio.score?.hush();
+    this.ui.showScreen(`<div class="dialogue-card dance-card"><div class="speaker">${d.name}</div><p class="line">${answerOf(d)}</p>
+      <p class="muted">The room has stopped to listen. Even the fiddler has.</p>
+      <div class="actions"><button class="btn primary" data-action="marry" data-value="${id}">Set the day</button><button class="btn ghost" data-action="close-panel">Wait for another evening</button></div></div>`, { id: 'proposal', className: 'dialogue-screen dance-talk' });
+  }
+
+  /** The same room, some weeks later, with everybody in it looking the one way. */
+  wedding(res) {
+    this._danceOver = false; this.ui.hideScreen(); this.audio.sfx('bell');
+    this.cross('A wedding in the Indies', `${res.name} is given away by her father, at length.`, () => {
+      this.dance.wedding = true; this._danceCam = null; this.ui.toasts.replaceChildren(); // what was said that evening is weeks old
+      setTimeout(() => {
+        if (!this.dance?.wedding) return; this.audio.sfx('bell'); this._wed = res;
+        this.ui.showScreen(`<div class="dialogue-card dance-card"><div class="speaker">${res.father || 'The governor'}</div><p class="line">\u201CLook after her, captain. She will certainly look after you.\u201D</p>
+          <p class="muted">He settles ${fmt(res.dowry)} gold on the two of you. ${res.nation === 'Netherlands' ? 'The Dutch' : { England: 'The English', France: 'The French', Spain: 'The Spanish' }[res.nation] || 'His people'} count you as family now. ${res.name} will keep house here, and an ear to her father\u2019s door: come home when you can.</p>
+          <div class="actions"><button class="btn primary" data-action="close-panel">Take her arm</button></div></div>`, { id: 'wedding', className: 'dialogue-screen dance-talk wedding' }); this._danceOver = true;
+      }, 2600);
+    });
   }
 
   leaveBall() {
@@ -4264,18 +4291,20 @@ export class Game {
         this.ui.hideDialogue();
         this.ui.hideScreen();
         const rel = this._danceEndChoice?.rel;
-        if (rel && rel.affection >= marryThreshold(w) && !w.player.marriedTo && this._danceEndChoice) {
-          this.ui.showScreen(`${this.ui.panelHeader('A Proposal', 'She waits. The room waits. Even the fiddler stops.')}
-            <p class="flavor">${DAUGHTER_BY_ID.get(this._danceEndChoice.daughterId)?.name} looks at you with an expression somewhere between affection and calculation.</p>
-            <div class="actions"><button class="btn primary" data-action="marry" data-value="${this._danceEndChoice.daughterId}">Ask for her hand</button><button class="btn ghost" data-action="close-panel">Wait for another evening</button></div>`, { id: 'proposal', className: 'dialogue-screen', closeable: true });
-        }
+        if (rel && rel.affection >= marryThreshold(w) && !w.player.marriedTo && !rel.married) this.propose();
         break;
       }
       case 'marry': {
         const res = marry(w, value);
-        this.ui.toast(res.ok ? `You marry ${res.name}.` : res.reason, res.ok ? 'gold' : 'bad', 8000);
-        if (res.ok) this._wed = res.name;
-        this.closePanel();
+        if (!res.ok || !this.dance) { this.ui.toast(res.ok ? `You marry ${res.name}.` : res.reason, res.ok ? 'gold' : 'bad', 8000); this.closePanel(); } else this.wedding(res);
+        break;
+      }
+      case 'come-home': {
+        const kind = comeHome(w, value); if (!kind) break; const text = this.confide(kind), wife = DAUGHTER_BY_ID.get(value)?.name; w.time.hour = 8; w.ship.morale = Math.min(100, (w.ship.morale || 0) + 4); this.audio.sfx('discover');
+        this.ui.showScreen(`${this.ui.panelHeader('An evening at home', wife)}
+          <p class="flavor">Supper, a clean shirt, and nobody asking you for orders until morning.</p>
+          <p class="gossip">${text || '\u201CNothing at all, for once. Father has been playing cards.\u201D'}</p>
+          ${this.ui.actions([{ action: 'close-panel', label: 'Back to the ship' }])}`, { id: 'home', className: 'mercy-screen', closeable: true }); this.autosave();
         break;
       }
       case 'learn-skill': {

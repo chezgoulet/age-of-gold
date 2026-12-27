@@ -1,4 +1,4 @@
-import { marry } from '../src/sim/dance.js';
+import { marry, applyDanceResult, isWife, homeDue, comeHome, answerOf } from '../src/sim/dance.js';
 import { DAUGHTERS } from '../src/sim/content.js';
 import { describe, it, expect } from 'vitest';
 import { World } from '../src/sim/world.js';
@@ -10,7 +10,7 @@ import { declareWar, makePeace, factionsAtWar, politicsTick, POLITICS_NIGHT } fr
 import { petition, petitionTerms } from '../src/sim/fates.js';
 import { shipTaken, shunned } from '../src/sim/standing.js';
 import { completeQuest } from '../src/sim/quests.js';
-import { retirementSummary } from '../src/sim/player.js';
+import { retirementSummary, createHeir } from '../src/sim/player.js';
 
 const make = (seed = 5, eraId = '1680') => { const w = new World({ seed, eraId, player: { name: 'A', specialty: 'Navigation', nation: 'England' } }); w.giveStartingShip('sloop'); w.politics.wars = []; w.politics.dated = []; w.politics.quarrels = null; return w; };
 const town = (w, n) => Object.values(w.ports).find((p) => p.isPort && p.owner === n);
@@ -72,4 +72,13 @@ describe('the first dance', () => {
     let turned = false; for (let i = 0; i < 2000 && d.teaching; i++) { const n = d.lesson; if (n && !d.holding && n.time - d.time < 0.05) { if (n.hold && !turned) { d.hit(n.dir); d.release(n.dir); expect(d.lesson).toBe(n); turned = true; } d.hit(n.dir); } d.update(1 / 30); }
     expect(d.teaching).toBe(false); expect(d.movement).toBe(1); expect(d.grace).toBe(55); expect(d.notes.length).toBeGreaterThan(10); expect(d.hits.good).toBe(0); const e = new DanceState({ rng: () => 0.4 }); e.start(); expect(e.movement).toBe(1);
   });
+});
+
+describe('a married captain', () => {
+  const won = () => ({ success: true, affection: 60, grace: 80, info: [] }), wed = () => { const w = make(); const d = DAUGHTERS.find((q) => Object.values(w.ports).some((p) => p.daughterId === q.id && p.owner === 'England')); w.relations[d.id].affection = 100; return { w, d }; };
+  it('is given a dowry and counted as family by her crown', () => { const { w, d } = wed(), g = w.player.gold, r0 = w.reputation('England'), r = marry(w, d.id); expect(r.ok).toBe(true); expect(r.dowry).toBeGreaterThan(900); expect(w.player.gold).toBe(g + r.dowry); expect(w.reputation('England')).toBeGreaterThan(r0); });
+  it('may dance with his own wife, but not with anybody else', () => { const { w, d } = wed(); marry(w, d.id); const a = won(); applyDanceResult(w, d.id, a); expect(a.reputation).toBeGreaterThan(0); expect(a.scandal).toEqual([]); const b = won(); applyDanceResult(w, DAUGHTERS.find((q) => q.id !== d.id).id, b); expect(b.scandal).toContain('a married captain'); });
+  it('has news waiting at home, of a different kind each time, and not every night', () => { const { w, d } = wed(); expect(comeHome(w, d.id)).toBeNull(); marry(w, d.id); const told = []; for (let i = 0; i < 3; i++) { expect(homeDue(w, d.id)).toBe(true); told.push(comeHome(w, d.id)); expect(comeHome(w, d.id)).toBeNull(); w.time.totalDays += 5; } expect(new Set(told).size).toBe(3); });
+  it('leaves no wife to the heir, who cannot court her either', () => { const { w, d } = wed(); marry(w, d.id); createHeir(w, { name: 'Next', specialty: 'Navigation' }); expect(isWife(w, d.id)).toBe(false); expect(homeDue(w, d.id)).toBe(false); w.relations[d.id].affection = 100; expect(marry(w, d.id).ok).toBe(false); });
+  it('is answered by every one of them', () => { for (const d of DAUGHTERS) expect(answerOf(d).length).toBeGreaterThan(20); });
 });

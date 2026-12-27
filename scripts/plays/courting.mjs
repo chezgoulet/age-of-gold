@@ -12,10 +12,12 @@ export default async (kit) => {
       if (s.panel === 'dance-dialogue') { await shot(`talk${eve}${s.m}`); log(await h.words()); const i = await run(() => { const o = g.dance.pendingDialogue, b = Math.max(...o.map((x) => x.delta)); return o.findIndex((x) => x.delta === b); }); await h.click(`[data-action="dance-choice"][data-value="${i}"]`); }
       else if (s.panel === 'dance-interlude') { log(await h.words()); if (await run(() => !!document.querySelector('[data-action="dance-gift"]'))) { await h.click('[data-action="dance-gift"]'); await shot(`gift${eve}`); const want = await run(() => { const l = g.dance.daughter.likes; return [...document.querySelectorAll('[data-action="dance-give"]')].map((b) => b.dataset.value).sort((a, b) => b.includes(l) - a.includes(l))[0]; }); await h.click(`[data-action="dance-give"][data-value="${want}"]`); log(await h.words()); } else await h.click('[data-action="dance-continue"]'); }
       else if (s.panel === 'dance-rival') { await shot(`rival${eve}`); await h.click(`[data-action="dance-rival"][data-value="${process.env.RIVAL || 'wit'}"]`); }
-      else if (s.panel === 'dance-end') { log(await h.words()); await shot(`end${eve}`); await h.click('[data-action="dance-end"]'); } else if (s.panel === 'proposal') { log(await h.words()); await shot('proposal'); await h.click('[data-action="marry"]'); await wait(700); await shot('wedding'); } else await wait(300);
+      else if (s.panel === 'dance-end') { log(await h.words()); await shot(`end${eve}`); await h.click('[data-action="dance-end"]'); } else if (s.panel === 'proposal') { log(await h.words()); await shot('proposal'); await h.click('[data-action="marry"]'); } else if (s.panel === 'wedding') { log(await h.words()); await shot('wedding'); await wait(1500); await shot('wedding2'); await h.click('[data-action="close-panel"]'); } else await wait(300);
     }
     await h.settle(); await h.news(); const r = await run(() => ({ wed: g.world.player.marriedTo, rel: Object.fromEntries(Object.entries(g.world.relations).filter(([, r]) => r.danced)), fame: g.world.player.fame, mode: g.mode, panel: g.ui.currentPanel, danced: g.world.time.totalDays })); log('after', eve, JSON.stringify(r)); await shot(`after${eve}`); if (r.wed) break; if (r.panel) await press('Escape', 600);
     await run(() => { for (const x of Object.values(g.world.relations)) if (x.lastDance != null) x.lastDance -= 4; });
   }
+  // Home again: she has news.
+  await h.enter('governor', 'governor'); await shot('home1'); if (await h.click('[data-action="come-home"]')) { await wait(500); log(await h.words()); await shot('home2'); } await press('Escape', 700);
   await press('KeyL', 900); await shot('log'); log(await h.words());
 };

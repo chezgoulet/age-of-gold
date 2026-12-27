@@ -158,13 +158,25 @@ export function buildBallroom(scene, port, daughter) {
     camera: { alpha: -Math.PI / 2, beta: 1.18, radius: 9.5, target: origin.add(new Vector3(0, 1.6, 0)) },
     /** A step missed: the captain is a moment behind until he finds it again. */
     stumble() { slip = 1; },
+    /** Everybody down both sides of the floor, her father behind the two of them. */
+    gather() {
+      let row = 0; const father = guests.find((g) => g.pair == null); for (const g of guests) { const e = row % 2 ? 1 : -1, n = row >> 1; if (g === father) { place(g.c, 0, 0, 1.75, Math.PI, 'idle'); continue; } row++; const x = e * (1.75 + (n % 2) * 0.75), z = 0.1 + n * 0.62; place(g.c, x, 0, z, Math.atan2(-x, 0.2 - z), 'idle'); g.turns = row % 3 ? 0 : 1.5 + (row * 0.37) % 1.4; }
+      for (const m of marks) m.setEnabled(false); place(playerChar, -0.36, 0, 0.35, 2.55, 'idle'); place(daughterChar, 0.36, 0, 0.35, -2.55, 'idle'); this.gathered = 0;
+    },
     update(dt, dance, quarrel = false) {
+      if (dance?.wedding) {
+        if (this.gathered == null) this.gather(); t += dt; const was = this.gathered; this.gathered += dt;
+        for (const g of guests) { if (g.turns && was < g.turns && this.gathered >= g.turns) g.c.setBaseState?.('talk'); // here and there somebody has a remark to make
+          g.c.update(dt, 0, 0); } for (const m of musicians) m.update(dt, 0, 0);
+        hand.set(0, 1.02, 0.12).addInPlace(origin); playerChar.reach?.('l', hand); daughterChar.reach?.('r', hand); playerChar.update(dt, 0, 0); daughterChar.update(dt, 0, 0); throng?.render(scene.activeCamera, 60); return;
+      }
       t += dt; slip = Math.max(0, slip - dt * 1.4); const on = dance?.phase === 'dancing';
       const q = on ? dance.dance : DANCES[0], clock = on ? dance.time : LEAD_IN + (t % 24), F = danceAt(q, clock, { mirror: dance?.mirror || 1 });
       for (const g of guests) {
         if (g.pair != null) { // the other couples dance the same figure, each about its own spot
           const [cx, cz] = PAIRS[g.pair], P = g.e ? F.her : F.me, O = g.e ? F.me : F.her, k = 0.82;
-          if (quarrel) { const e = g.e ? 1 : -1; if (!g.stood) { g.stood = true; g.w.x = cx + e * 0.6; g.w.z = cz; } tread(g.w, g.w.x, g.w.z, 0, 0, dt); } else tread(g.w, cx + P.x * k, cz + P.z * k, cx + O.x * k, cz + O.z * k, dt);
+          if (dance?.asked) tread(g.w, g.w.x, g.w.z, 0, 0, dt); // they have stopped to listen
+          else if (quarrel) { const e = g.e ? 1 : -1; if (!g.stood) { g.stood = true; g.w.x = cx + e * 0.6; g.w.z = cz; } tread(g.w, g.w.x, g.w.z, 0, 0, dt); } else tread(g.w, cx + P.x * k, cz + P.z * k, cx + O.x * k, cz + O.z * k, dt);
         }
         g.c.update(dt, 0, 0);
       }

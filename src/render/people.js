@@ -155,6 +155,7 @@ if ((part==1&&!hat)||(part==2&&hat)||(part>2&&part!=chin)) {positionUpdated=vec3
 if (part>2&&vertexOutputs.vGaEye.z< -10.0) {vertexOutputs.vGaEye.z-=20.0;}}}
 #endif
 `, CUSTOM_VERTEX_MAIN_END: HATLESS(true), CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+worldPos=vec4f(worldPos.xyz/worldPos.w,1.0);vertexOutputs.vPositionW=worldPos.xyz; // weights kept in bytes add up to a hair over or under one: nothing on screen, but metres to a lamp, this far from the origin
 #ifdef GAFACE
 {var on: bool=uniforms.gaSway.w>0.0;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
@@ -219,6 +220,7 @@ if ((part==1&&!hat)||(part==2&&hat)||(part>2&&part!=chin)) positionUpdated=vec3(
 if (part>2&&vGaEye.z<-10.0) vGaEye.z-=20.0;}}
 #endif
 `, CUSTOM_VERTEX_MAIN_END: HATLESS(false), CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+worldPos=vec4(worldPos.xyz/worldPos.w,1.0);vPositionW=worldPos.xyz;
 #ifdef GAFACE
 {bool on=gaSway.w>0.0;
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)

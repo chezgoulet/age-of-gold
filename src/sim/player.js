@@ -10,6 +10,7 @@ import { handEffects } from './hands.js';
 import { postEffects } from './company.js';
 import { kinBoons, EPILOGUE } from './kin.js';
 import { failure, ENDING_TITLE } from './endings.js';
+import { forgetCourting } from './dance.js';
 
 export function createPlayer({ name = 'Diego Valdez', specialty = 'Swordfighting', nation = 'England', era, seed }) {
   return {
@@ -278,7 +279,7 @@ export function createHeir(world, { name, specialty, nation }) {
   heir.equipped = { weapon: 'cutlass', firearm: 'flintlock_pistol', disguise: null, instrument: null };
   heir.discoveredWeapons = ['cutlass', 'flintlock_pistol'];
   heir.log = [{ day: world.time.day, year: world.time.year, text: `You are ${name}, heir to ${old.name}. The family name still opens doors.`, kind: 'note' }];
-  heir.marriedTo = null;
+  heir.marriedTo = null; forgetCourting(world);
   world.dynasty = world.dynasty || { generation: 1, heirs: [] };
   world.dynasty.heirs.push({ name: old.name, fame: old.fame, retiredYear: world.time.year, age: old.age });
   world.dynasty.generation += 1;
