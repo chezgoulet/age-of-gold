@@ -55,6 +55,16 @@ export function autoQualityFor(backend) {
   return backend === 'webgpu' ? 'high' : 'medium';
 }
 
+/** Some drivers give a device and then refuse to take a drawn canvas into a texture, which half the game is painted with. Better to know before the first sail is cut. */
+export async function takesCanvases(device, doc = document) {
+  const c = doc.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#c93'; x.fillRect(0, 0, 512, 512);
+  const t = device.createTexture({ size: [512, 512], format: 'rgba8unorm', usage: 0x02 | 0x04 | 0x10 }); device.pushErrorScope('validation'); // to be copied into, read, and drawn to
+  try { device.queue.copyExternalImageToTexture({ source: c }, { texture: t }, [512, 512]); return !(await device.popErrorScope()); } catch { await device.popErrorScope().catch(() => {}); return false; } finally { t.destroy(); }
+}
+
+/** WebGPU worked out by the processor instead of the card: right, and a hundred times too slow. WebGL2 on the card is far better. */
+export const isPainted = (adapter) => !!(adapter?.isFallbackAdapter || adapter?.info?.isFallbackAdapter || /swiftshader|llvmpipe|lavapipe|basic render/i.test(`${adapter?.info?.vendor} ${adapter?.info?.architecture} ${adapter?.info?.device} ${adapter?.info?.description}`));
+
 export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   let engine = null;
   let backend = 'webgl2';
@@ -65,15 +75,17 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
       // Probe for an adapter first: `navigator.gpu` can exist on a machine
       // with no usable WebGPU adapter, and constructing WebGPUEngine in that
       // case logs a fatal error before we can fall back to WebGL2.
-      const adapter = (await navigator.gpu.requestAdapter?.())
-        || (await navigator.gpu.requestAdapter?.({ powerPreference: 'high-performance' }));
+      const ask = (how) => Promise.race([navigator.gpu.requestAdapter?.(how), new Promise((_, no) => setTimeout(() => no(new Error('no answer from WebGPU')), 6000))]);
+      const adapter = (await ask()) || (await ask({ powerPreference: 'high-performance' }));
       if (!adapter) throw new Error('No WebGPU adapter');
+      if (isPainted(adapter)) throw new Error('only a software WebGPU adapter');
       const { WebGPUEngine } = await import('@babylonjs/core/Engines/webgpuEngine');
       gpu = new WebGPUEngine(canvas, { antialias: true, stencil: true, adaptToDeviceRatio: true });
       await Promise.race([
         gpu.initAsync({ jsPath: glslangJs, wasmPath: glslangWasm }, { jsPath: twgslJs, wasmPath: twgslWasm }),
         new Promise((_, reject) => setTimeout(() => reject(new Error('WebGPU init timeout')), 4000)),
       ]);
+      if (!await takesCanvases(gpu._device)) throw new Error('the driver will not copy a canvas');
       // Cached per-draw bind groups: roughly halves CPU cost per draw call.
       gpu.compatibilityMode = false;
       const { WebGPUCacheBindGroups } = await import('@babylonjs/core/Engines/WebGPU/webgpuCacheBindGroups'); gpu.onEndFrameObservable.add(() => trimBindings(WebGPUCacheBindGroups));
