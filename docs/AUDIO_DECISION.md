@@ -1,6 +1,6 @@
 # Audio scope decision
 
-**Decision:** Golden Age ships with the synthesised adaptive score and spatial
+**Decision:** Age of Gold ships with the synthesised adaptive score and spatial
 SFX implemented in `src/core/audio.js`. Recorded orchestral performances and
 voice acting are **out of scope for this repository** because no recorded
 assets, performers, or licences exist here. This is a formal product-scope

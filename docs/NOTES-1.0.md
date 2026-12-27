@@ -1,4 +1,4 @@
-# Golden Age 1.0
+# Age of Gold 1.0
 
 A captain's life in the Caribbean, begun in any of six years from 1600 to 1680, in a browser. The islands lie
 where they lie, the towns are founded when they were founded, and the crowns fall

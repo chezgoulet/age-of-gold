@@ -1,6 +1,6 @@
 # Architecture
 
-Golden Age is a browser-native simulation with a Babylon.js presentation layer.
+Age of Gold is a browser-native simulation with a Babylon.js presentation layer.
 The simulation is pure JavaScript with no Babylon imports, so it runs headless
 in Vitest and can be saved, replayed and tested deterministically. The renderer
 reads simulation state and never owns it.

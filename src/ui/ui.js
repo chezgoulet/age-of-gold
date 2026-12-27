@@ -421,7 +421,7 @@ export class UI {
     return this.showScreen(`
       <div class="title-hero">
         <div class="title-crest">⚓</div>
-        <h1 class="game-title">GOLDEN AGE</h1>
+        <h1 class="game-title">AGE OF GOLD</h1>
         <p class="game-sub">A Pirate's Tale</p>
         <p class="title-tag">An open Caribbean. A stolen fortune. A family to save.<br/>The Spanish Main is yours to take — or to lose.</p>
         <div class="title-menu">
@@ -1202,12 +1202,12 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
   creditsScreen() {
     return this.showScreen(`
       ${this.panelHeader('Credits', 'A browser-native love letter to Sid Meier\u2019s Pirates! (2004)')}
-      <div class="credits"><p>Design, code and procedural content: the Golden Age team.</p>
-      <p>Engine: <a href="./licenses/babylonjs.md" target="_blank" rel="noopener">Babylon.js</a>, under the Apache License 2.0. The game’s own code and art are under the <a href="./licenses/golden-age.txt" target="_blank" rel="noopener">MIT License</a>.</p>
+      <div class="credits"><p>Design, code and procedural content: the Age of Gold team.</p>
+      <p>Engine: <a href="./licenses/babylonjs.md" target="_blank" rel="noopener">Babylon.js</a>, under the Apache License 2.0. The game’s own code and art are under the <a href="./licenses/age-of-gold.txt" target="_blank" rel="noopener">MIT License</a>.</p>
       <p>Models, animation and scans: Quaternius, Poly Haven and MakeHuman. Recorded sound: the contributors of OpenGameArt. All of it is given to the public domain under CC0 1.0. <a href="./licenses/credits.md" target="_blank" rel="noopener">Every source, by name</a> · <a href="./audio/CREDITS.md" target="_blank" rel="noopener">Every sound, by name</a></p>
       <p>Music: traditional airs, and new tunes written for this game.</p>
       <p>Historical inspiration: the buccaneers, privateers and merchants of the seventeenth-century Caribbean. Any resemblance between the Marquis de Montalban and a real person is a libel he richly deserves.</p>
-      <p class="muted" id="game-version">Golden Age <span translate="no">${version}</span></p></div>
+      <p class="muted" id="game-version">Age of Gold <span translate="no">${version}</span></p></div>
       <div class="actions"><button class="btn" data-action="close-panel">Back</button></div>`, { id: 'credits', className: 'credits-screen', closeable: true });
   }
 

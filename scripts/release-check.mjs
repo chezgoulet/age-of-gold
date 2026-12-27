@@ -3,7 +3,7 @@
 // Serves the build from a sub-path with the outside world shut off, boots it cold with WebGPU, with WebGL2 and with neither,
 // counts the bytes and the seconds, plays one round of every scene to see which files are ever asked for, and opens good, old and damaged saves.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { chromium } from 'playwright-core';
-const DIST = path.resolve(process.argv[2] || 'dist'), PORT = Number(process.argv[3] || 5249), SUB = '/some/where/golden-age/', OUT = process.env.OUT || '/tmp/ga-release'; fs.mkdirSync(OUT, { recursive: true });
+const DIST = path.resolve(process.argv[2] || 'dist'), PORT = Number(process.argv[3] || 5249), SUB = '/some/where/age-of-gold/', OUT = process.env.OUT || '/tmp/ga-release'; fs.mkdirSync(OUT, { recursive: true });
 const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png', ogg: 'audio/ogg', glb: 'model/gltf-binary', gltf: 'model/gltf+json', md: 'text/plain; charset=utf-8', txt: 'text/plain; charset=utf-8' };
 const asked = new Set(), missing = new Set(), packed = new Map(); let sent = 0;
 const server = http.createServer((q, r) => { const url = decodeURIComponent(q.url.split('?')[0]); let f = url.startsWith(SUB) ? url.slice(SUB.length) || 'index.html' : null; const full = f && path.join(DIST, f); if (!full || !full.startsWith(DIST) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { missing.add(url); r.writeHead(404); r.end(); return; }

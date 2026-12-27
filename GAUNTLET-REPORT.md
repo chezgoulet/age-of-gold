@@ -1,9 +1,9 @@
-# Golden Age — Graphical / Immersion Gauntlet report
+# Age of Gold — Graphical / Immersion Gauntlet report
 
 Branch: `feat/gauntlet-1` (base `origin/testing` @ `13b485a`) · worktree
 `/home/c/big/git/golden-age-wt/gauntlet-1` · no push, PR or merge performed.
 
-This pass raises Golden Age's presentation from procedural tech-demo toward a
+This pass raises Age of Gold's presentation from procedural tech-demo toward a
 third-person open-world adventure look while keeping the Sid Meier's Pirates!
 simulation, saves and modes intact. All visual additions are original or
 Quaternius CC0 (see `CREDITS.md`); no Ubisoft or CC-BY assets are included.
@@ -660,7 +660,7 @@ fps-pass captures above were kept for regression comparison).
 
 ## Assets and credits
 
-Curated Quaternius CC0 1.0 assets plus original Golden Age foundry garments —
+Curated Quaternius CC0 1.0 assets plus original Age of Gold foundry garments —
 **237 files, 59.46 MiB** under `public/assets/quaternius/` (under the 60 MiB
 test cap): 14 native-part recipe glTFs + 14 geometry bins (65-joint skins, no
 embedded images), 6 rigid Universal Base Characters hair/beard GLBs + native FP

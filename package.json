@@ -1,10 +1,10 @@
 {
-  "name": "golden-age",
+  "name": "age-of-gold",
   "version": "1.0.0",
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "Golden Age \u2014 a browser-native spiritual successor to Sid Meier's Pirates! (2004)",
+  "description": "Age of Gold \u2014 a browser-native spiritual successor to Sid Meier's Pirates! (2004)",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Golden Age garment foundry: author compliant period garments on the
+"""Age of Gold garment foundry: author compliant period garments on the
 Quaternius Universal Base Characters mannequin in headless Blender.
 
 Every garment is derived from a duplicated region of the base body mesh:

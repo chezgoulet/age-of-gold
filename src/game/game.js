@@ -311,7 +311,7 @@ export class Game {
       try { this.renderer.render(); } catch (err) { this._lostFrames = (this._lostFrames || 0) + 1; if (this._lostFrames <= 5) console.error('[game draw]', err?.stack || err); }
     });
     this.scene.onBeforeRenderObservable.add(() => {
-      if (this.settings.data.showFps) document.title = `Golden Age — ${Math.round(this._fps)} fps`;
+      if (this.settings.data.showFps) document.title = `Age of Gold — ${Math.round(this._fps)} fps`;
     });
   }
 

@@ -120,7 +120,7 @@ export class SaveManager {
   }
   import(json) {
     const data = typeof json === 'string' ? JSON.parse(json) : json;
-    if (!data || typeof data !== 'object' || !data.player) throw new Error('Not a Golden Age save');
+    if (!data || typeof data !== 'object' || !data.player) throw new Error('Not an Age of Gold save');
     return migrate(data);
   }
 }

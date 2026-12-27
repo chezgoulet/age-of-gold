@@ -1,4 +1,4 @@
-# Golden Age — A Pirate's Tale
+# Age of Gold — A Pirate's Tale
 
 A browser-native, open-world pirate simulation and spiritual successor to *Sid Meier's Pirates!* (2004), built with **Babylon.js** (WebGPU with WebGL2 fallback). The world, ships, towns, weapons, UI and music are generated at runtime from data files, with a curated set of Quaternius CC0 rigged characters, animations, flora, fauna and props (see [CREDITS.md](CREDITS.md)).
 
@@ -146,7 +146,7 @@ MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Chez Goulet LLC (chezgoulet.o
 
 ## Credits
 
-Design, code and procedural content by the Golden Age team. Inspired by
+Design, code and procedural content by the Age of Gold team. Inspired by
 *Sid Meier's Pirates!* (MicroProse, 1987; Firaxis, 2004). Built with
 [Babylon.js](https://www.babylonjs.com/). Selected rigged characters,
 animations, flora, fauna and props are Quaternius CC0 assets; see

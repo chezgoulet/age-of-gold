@@ -2,7 +2,7 @@
   "version": 1,
   "generator": "tools/build-foundry-garments.py",
   "textureGenerator": "tools/build-foundry-textures.py",
-  "description": "Parametric garment foundry for Golden Age. Every garment is derived from duplicated regions of the Quaternius Universal Base Characters body, offset along the body normals, finished with extruded hems/cuffs/collar/waistband/boot cuffs, solidified and skinned by transferring weights from the base body. No primitive clothing shells are used.",
+  "description": "Parametric garment foundry for Age of Gold. Every garment is derived from duplicated regions of the Quaternius Universal Base Characters body, offset along the body normals, finished with extruded hems/cuffs/collar/waistband/boot cuffs, solidified and skinned by transferring weights from the base body. No primitive clothing shells are used.",
   "bodies": {
     "male": {
       "source": "Superhero_Male_FullBody.gltf",

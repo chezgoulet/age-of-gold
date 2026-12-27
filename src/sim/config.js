@@ -47,9 +47,9 @@ export const FAME = {
     { at: 35, title: 'Scourge of the Main' },
     { at: 50, title: 'Dread Captain' },
     { at: 70, title: 'Lord of the Caribbean' },
-    { at: 90, title: 'Legend of the Golden Age' },
+    { at: 90, title: 'Legend of Age of Gold' },
     { at: 110, title: 'Immortal of the Spanish Main' },
-    { at: 126, title: 'The Golden Age Incarnate' },
+    { at: 126, title: 'The Age of Gold Incarnate' },
   ],
   deeds: {
     sink_ship: 1,

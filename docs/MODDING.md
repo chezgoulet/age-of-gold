@@ -1,4 +1,4 @@
-# Modding Golden Age
+# Modding Age of Gold
 
 All content is data. The game reads JSON files under `src/data/` through
 `src/sim/content.js`; nothing is hard-coded in the renderer. A mod can either

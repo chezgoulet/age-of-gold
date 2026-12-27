@@ -1,6 +1,6 @@
 # Credits and third-party assets
 
-Golden Age's code, design, procedural geometry, textures, UI and audio are MIT
+Age of Gold's code, design, procedural geometry, textures, UI and audio are MIT
 licensed (see `LICENSE`). The gauntlet visual upgrade adds a small, curated
 selection of **Quaternius CC0 1.0** assets, copied into
 `public/assets/quaternius/` with their licence texts in
@@ -94,7 +94,7 @@ Characters pack in the staged CC0 library.
   omitted; roles use the native Ranger hood (priest, scoundrel, refugee) and
   native hairstyles/beards instead.
 
-### Garments — Golden Age garment foundry (original, derived from the CC0 Universal Base Characters mannequin)
+### Garments — Age of Gold garment foundry (original, derived from the CC0 Universal Base Characters mannequin)
 
 - **Foundry outfits** (`public/assets/quaternius/characters/foundry/`):
   `m_foundry_hero.glb` (male hero: white linen shirt, brown twill breeches,
@@ -118,7 +118,7 @@ Characters pack in the staged CC0 library.
   `Waistcoat`) generated procedurally by `tools/build-foundry-textures.py`
   from palette/weave definitions in `src/data/garment_recipes.json`, named in
   the same `T_*_{BaseColor,Normal,ORM}` convention as the native Quaternius
-  atlases. They are original Golden Age assets (MIT), not third-party artwork.
+  atlases. They are original Age of Gold assets (MIT), not third-party artwork.
 - **Validation / capture:** `tools/validate-foundry.py` checks the skinned-GLB
   contract and samples 20 UAL clips across 119 frames per outfit for
   deformation integrity (`docs/qa/foundry-validation.json`);
