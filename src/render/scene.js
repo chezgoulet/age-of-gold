@@ -3,6 +3,7 @@
 // ships, towns) attaches to the scene created here.
 import { createEnvironment } from './materials.js';
 import { sortCasters } from './shade.js';
+import { steadyDepth } from './depth.js';
 import {
   Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight,
   ShadowGenerator, CascadedShadowGenerator, ArcRotateCamera, DefaultRenderingPipeline, GlowLayer, ImageProcessingConfiguration, ColorCurves, SubMesh, Effect,
@@ -21,6 +22,7 @@ const forget = SubMesh.prototype._removeDrawWrapper;
 SubMesh.prototype._removeDrawWrapper = function (id, ...rest) { if (id < this._drawWrappers.length || id < this._currentMaterials.length) forget.call(this, id, ...rest); };
 
 /** WebGPU remembers how it bound every mesh it ever drew, long after the mesh is gone. Past this many it starts afresh; what is being drawn keeps its own. */
+
 export function trimBindings(cache, most = 12000) { if (cache && cache.NumBindGroupsCreatedTotal > most) { cache.ResetCache(); return true; } return false; }
 
 /** Every compiled shader keeps half a dozen drafts of its own text, two thirds of a megabyte for one coat of paint. One copy is enough to begin again if the graphics card is lost; returns how many were lightened. */
@@ -118,6 +120,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   const camera = new ArcRotateCamera('playerCamera', -Math.PI / 2, 1.18, 38, new Vector3(0, 6, 0), scene);
   camera.minZ = 0.4;
   camera.maxZ = 12000;
+  steadyDepth(scene, camera, engine);
   camera.lowerBetaLimit = 0.15;
   camera.upperBetaLimit = 1.52;
   camera.lowerRadiusLimit = 6;
