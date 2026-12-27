@@ -4135,7 +4135,7 @@ export class Game {
       case 'hear-tale': this.ui.hideScreen(); this.tellTale(w.ports[w.flags.atPort], 'The landlord'); break;
       case 'open-tavern-back': this.openTavern(w.flags.atPort); break;
       case 'lay-up': {
-        const r = layUp(w, value); if (!r.ok) { this.ui.toast(r.reason, 'bad'); break; }
+        this.ui.hushed = true; let r; try { r = layUp(w, value); } finally { this.ui.hushed = false; } if (!r.ok) { this.ui.toast(r.reason, 'bad'); break; }
         w.time.hour = 8; this.ui.newsPanel(w, w.ports[w.flags.atPort], r); this.audio.sfx('coin'); this.autosave(); break;
       }
       case 'rest-tavern': {
@@ -4345,7 +4345,7 @@ export class Game {
     const w = this.world;
     const routes = (w.tradeRoutes || []).map((r) => `<div class="list-row"><div><strong>${r.captain}</strong><span>${w.ports[r.from]?.name} → ${w.ports[r.to]?.name} · ${GOOD_BY_ID.get(r.goodId)?.name || r.goodId} · ${r.runs} runs · ${fmt(r.profit)}g profit${r.note ? ` · ${r.note}` : ''}</span></div><span class="badge">${r.active ? 'active' : 'idle'}</span></div>`).join('') || '<p class="muted">No ships of yours are trading yet.</p>';
     const options = knownRoutes(w), price = Math.round(SHIP_BY_ID.get('fluyt').price * 0.8);
-    this.ui.showScreen(`${this.ui.panelHeader('Trade Routes', 'AI captains run cargo while you are at sea.')}
+    this.ui.showScreen(`${this.ui.panelHeader('Trade Routes', 'Your captains carry cargo while you are at sea.')}
       ${routes}
       <h3>Establish a route</h3>
       <p class="muted">Out of your own book of prices. A ship and her captain cost ${fmt(price)} gold; wages come off the profit, and one run in twenty meets somebody like you.</p>

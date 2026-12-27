@@ -271,6 +271,7 @@ em{font-style:normal;opacity:.7}
 .market-table{width:100%;border-collapse:collapse;font-size:12.5px}
 .market-table th{text-align:left;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:#8b9aa2;padding:6px 8px;border-bottom:1px solid var(--line)}
 .market-table td{padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.05)}
+.market-table .word i{font-style:normal;font-size:11px;margin-left:3px} .market-table .word i.up{color:#8fc48a} .market-table .word i.down{color:#c98a78}
 .market-table td .sub{display:block;font-size:10px;color:#6f8088}
 .row-actions{text-align:right;white-space:nowrap}
 .mini{padding:3px 7px;font-size:10.5px;border:1px solid rgba(232,194,106,.25);border-radius:3px;background:rgba(232,194,106,.08);color:var(--gold);cursor:pointer;margin-left:3px}

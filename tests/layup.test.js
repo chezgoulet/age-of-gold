@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { World } from '../src/sim/world.js';
 import { layUp, layUpCost } from '../src/sim/layup.js';
+import { createTradeRoute } from '../src/sim/economy.js';
 import { crewTick } from '../src/sim/crew.js';
 import { PLAYER, TIME, dateParts } from '../src/sim/config.js';
 import { captureNemesis } from '../src/sim/fates.js';
@@ -21,6 +22,10 @@ describe('laying up', () => {
   it('spends the money, mends the ship and moves the world on', () => {
     const w = make(); w.ship.hull = 10; w.ship.morale = 30; w.ship.plunder = 5000; const c = layUpCost(w, 'year'), g = w.player.gold, r = layUp(w, 'year');
     expect(r.ok).toBe(true); expect(r.aged).toBe(1); expect(r.due).toBe(2000); expect(w.player.gold).toBeLessThanOrEqual(g - c - 2000 + 1); expect(w.ship.hull).toBe(w.ship.hullMax); expect(w.ship.morale).toBeGreaterThanOrEqual(72); expect(r.news.length).toBeGreaterThan(0); expect(w.entities.filter((e) => !e.special).length).toBe(0);
+  });
+  it('tells him what his own ships earned, and once which commissions were lost', () => {
+    const w = make(); createTradeRoute(w, { from: 'santiago', to: 'port_royale', goodId: 'hides' }); const q = w.quests.available[0]; w.quests.active.push({ ...q, deadlineDay: 3, status: 'active' }); const r = layUp(w, 'year');
+    expect(r.routes.runs).toBeGreaterThan(0); expect(r.routes.runs).toBe(w.tradeRoutes[0].runs); expect(r.routes.gold).toBe(w.tradeRoutes[0].profit); expect(r.news.filter((n) => n.includes(q.title)).length).toBe(1); expect(r.news.length).toBeLessThanOrEqual(9);
   });
   it('is refused to a captain who cannot pay', () => { const w = make(); w.player.gold = 10; expect(layUp(w, 'season').ok).toBe(false); });
   it('lets commissions lapse and tells him so', () => { const w = make(); const q = w.quests.available[0]; w.quests.active.push({ ...q, deadlineDay: 3, status: 'active' }); let lost = 0; w.events.on('questFailed', () => lost++); layUp(w, 'season'); expect(lost).toBe(1); });

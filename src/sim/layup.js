@@ -37,19 +37,20 @@ export function layUp(world, kind) {
   const due = shareDue(s); if (world.player.gold < cost + due) return { ok: false, reason: `You would need ${cost + due} gold${due ? ', with the crew\u2019s shares' : ''}.` };
   if (due) sharePlunder(world); world.player.gold -= cost;
   const from = { gold: world.player.gold, age: world.player.age, owners: Object.fromEntries(Object.values(world.ports).map((p) => [p.id, p.owner])), at: world.player.log.length };
-  const news = [], old = world.player.log.at(-1);
+  const news = [], flags = [], old = world.player.log.at(-1), sum = (k) => (world.tradeRoutes || []).reduce((a, r) => a + r[k], 0), routes = { runs: -sum('runs'), gold: -sum('profit') }; // what his own ships brought in, told as one sum
   // Passing traffic is long gone by the time he sails again.
   world.entities = world.entities.filter((e) => e.kind === 'nemesis' ? false : e.special);
   for (let d = 0; d < L.nights; d++) {
     passNight(world);
   }
+  routes.runs += sum('runs'); routes.gold += sum('profit'); if (from.age < 36 && world.player.age >= 36) flags.push('You are 36. Your sword arm is not what it was.');
   world.entities = world.entities.filter((e) => e.special); for (const p of Object.values(world.ports)) p.suspicion = 0;
   for (const x of [s, ...(world.fleet || [])]) if (x.hullMax) x.hull = x.hullMax;
   Object.assign(s, { sails: 1, fatigue: 0, mastDown: false, gunsLost: 0, jury: 0, unshared: 0 }); s.crew = Math.min(s.crewMax || s.crew, s.crew + Math.floor(s.wounded || 0)); s.wounded = 0;
   s.morale = clamp(Math.max(s.morale, 72), 0, 100); s.food = Math.max(s.food || 0, Math.ceil(s.crew / 10));
   const log = world.player.log, start = old ? log.lastIndexOf(old) + 1 : 0;
-  for (const p of Object.values(world.ports)) if (from.owners[p.id] !== p.owner) news.push(`${p.name} flies the ${{ England: 'English', France: 'French', Spain: 'Spanish', Netherlands: 'Dutch', Pirate: 'black', Native: 'islanders\u2019' }[p.owner] || p.owner} flag now.`);
-  for (const l of log.slice(start)) if (['politics', 'danger', 'story', 'quest'].includes(l.kind) && !/changes hands/.test(l.text)) news.push(l.text);
+  for (const p of Object.values(world.ports)) if (from.owners[p.id] !== p.owner) flags.push(`${p.name} flies the ${{ England: 'English', France: 'French', Spain: 'Spanish', Netherlands: 'Dutch', Pirate: 'black', Native: 'islanders\u2019' }[p.owner] || p.owner} flag now.`);
+  for (const l of log.slice(start)) if (['politics', 'danger', 'story', 'quest'].includes(l.kind) && !/changes hands/.test(l.text)) (l.kind === 'quest' ? flags : news).push(l.text); // his own affairs come before the world's
   world._lastPoliticsDay = world._simClock;
-  return { ok: true, cost, due, nights: L.nights, label: L.label, aged: world.player.age - from.age, earned: world.player.gold - from.gold, news: [...new Set(news)].slice(-9) };
+  return { ok: true, cost, due, nights: L.nights, label: L.label, aged: world.player.age - from.age, earned: world.player.gold - from.gold, routes, news: [...new Set([...flags.slice(0, 5), ...news.slice(-(9 - Math.min(5, flags.length)))])] };
 }

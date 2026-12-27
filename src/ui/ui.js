@@ -134,6 +134,7 @@ export class UI {
   }
 
   toast(text, kind = 'info', ms = 4200) {
+    if (this.hushed) return; // months are passing: the report tells it
     if (this._held) { this._held.push(['toast', [text, kind, ms]]); return; }
     for (const old of this.toasts.children) if (old.textContent === text || old._said === text) { old.remove(); break; } // said again, it is said once
     const n = el('div', `toast ${kind}`, esc(text).replace(/&lt;(\/?kbd)&gt;/g, '<$1>')); n._said = text; // a key in a message is drawn as a key
@@ -147,6 +148,7 @@ export class UI {
   }
 
   banner(text, ms = 2600) {
+    if (this.hushed) return;
     if (this._held) { this._held.push(['banner', [text, ms]]); return; }
     this.bannerEl.textContent = text;
     this.bannerEl.classList.add('show');
@@ -566,7 +568,7 @@ export class UI {
   marketPanel(game, world, port) {
     const ship = world.ship;
     const tab = game.uiState.marketTab || 'buy', banned = contrabandAt(port), fence = banned.size ? runOffers(world, port.id).filter((o) => o.tons > 0) : [];
-    const paid = (id) => (ship.costBasis?.[id] || 0) / (ship.cargo[id] || 1), word = (b) => (b ? `${esc(b.port.name)} <b>${fmt(b.price)}</b><span class="sub">${b.age < 1 ? (b.heard ? 'heard today' : 'today') : `${b.age} day${b.age > 1 ? 's' : ''} ago`}</span>` : '<span class="sub">no word</span>');
+    const paid = (id) => (ship.costBasis?.[id] || 0) / (ship.cargo[id] || 1), word = (b, cost) => (b ? `${esc(b.port.name)} <b>${fmt(b.price)}</b>${cost ? ` <i class="${b.price > cost ? 'up' : 'down'}">${b.price > cost ? '+' : '\u2212'}${fmt(Math.abs(b.price - cost))}</i>` : ''}<span class="sub">${b.age < 1 ? (b.heard ? 'heard today' : 'today') : `${b.age} day${b.age > 1 ? 's' : ''} ago`}</span>` : '<span class="sub">no word</span>');
     const rows = GOODS.map((g) => {
       const m = port.market[g.id], shut = banned.has(g.id); if (!m) return ''; // nobody has heard of it yet
       const price = quoteFor(world, port, g.id, tab === 'sell' ? 'sell' : 'buy');
@@ -574,7 +576,7 @@ export class UI {
       const wh = port.warehouse?.[g.id] || 0;
       return `<tr>
         <td><strong>${esc(g.name)}</strong><span class="sub">${g.weight}t/unit</span></td>
-        <td>${price ? price : '<span class="forbid">forbidden</span>'}${shut && price ? '<span class="sub">under the counter</span>' : ''}</td><td class="word">${tab === 'buy' ? word(bestKnown(world, g.id, port.id)) : held && paid(g.id) ? `${fmt(paid(g.id))}<span class="sub ${price >= paid(g.id) ? 'up' : 'down'}">${price >= paid(g.id) ? '+' : '\u2212'}${fmt(Math.abs(price - paid(g.id)))} each</span>` : held ? '<span class="sub">cost you nothing</span>' : '\u2014'}</td><td>${Math.round(m.stock)}</td><td>${held}</td><td>${port.warehouseInvested ? wh : '—'}</td>
+        <td>${price ? price : '<span class="forbid">forbidden</span>'}${shut && price ? '<span class="sub">under the counter</span>' : ''}</td><td class="word">${tab === 'buy' ? word(bestKnown(world, g.id, port.id), price) : held && paid(g.id) ? `${fmt(paid(g.id))}<span class="sub ${price >= paid(g.id) ? 'up' : 'down'}">${price >= paid(g.id) ? '+' : '\u2212'}${fmt(Math.abs(price - paid(g.id)))} each</span>` : held ? '<span class="sub">cost you nothing</span>' : '\u2014'}</td><td>${Math.round(m.stock)}</td><td>${held}</td><td>${port.warehouseInvested ? wh : '—'}</td>
         <td class="row-actions">
           <button class="mini" data-action="trade" data-value="${tab}:${g.id}:1">1</button>
           <button class="mini" data-action="trade" data-value="${tab}:${g.id}:10">10</button>
@@ -764,6 +766,7 @@ export class UI {
       ${this.panelHeader(`${r.label[0].toUpperCase()}${r.label.slice(1)} later`, `${port.name} \u00b7 ${world.time.year} \u00b7 you are ${world.player.age}`)}
       <p class="flavor">${r.aged ? 'There is a little more grey in the glass than you remember.' : 'The ship is afloat again and smells of new tar.'} While you were ashore:</p>
       ${r.news.length ? r.news.map((n) => `<p class="gossip">${esc(n)}</p>`).join('') : '<p class="gossip">Nothing of note. Everyone agrees this cannot last.</p>'}
+      ${r.routes?.runs ? `<p class="muted">${r.routes.gold < 0 ? `Your trade routes lost you ${fmt(-r.routes.gold)} gold.` : `Your trade routes paid ${fmt(r.routes.gold)} gold.`}</p>` : ''}
       ${this.actions([{ action: 'close-panel', label: 'Back to work' }])}`, { id: 'tavern', className: 'mercy-screen', closeable: true });
   }
 
