@@ -3422,7 +3422,7 @@ export class Game {
     if (!this.world.cityState[cityId]?.discovered) { this.ui.toast('You have not charted this city.', 'bad'); return; }
     this.cityRun = new LostCityRun(city, { rng: this.world.rng.next.bind(this.world.rng), difficulty: (this.world.difficulty === 'hard' ? 1.3 : 1) * [1, 1, 0.65, 0.35][cityChainStatus(this.world, cityId).sets], player: this.world.player, door: doorOf(this.world, cityId) });
     this.mode = 'city';
-    const been = this.world.cityState[cityId]; this.cityScene = buildRuinScene(this.scene, city, { quality: this.renderer.quality, relicTaken: !!been.relic }); this.bindBathymetry(); this.wildGun = null; this._limp = 0;
+    const been = this.world.cityState[cityId]; this.cityScene = buildRuinScene(this.scene, city, { door: this.cityRun.puzzle.sequence, quality: this.renderer.quality, relicTaken: !!been.relic }); this.bindBathymetry(); this.wildGun = null; this._limp = 0;
     this.jaguar = city.culture === 'Inca' ? null : new Jaguar(Math.random, { side: Math.random() < 0.5 ? -1 : 1, hurt: 13 + city.danger, ground: (x, z) => this.cityScene?.heightAt(x, z) > 0.7 }); this.ruinTraps = new RuinTraps(city, { difficulty: this.cityRun.difficulty });
     this.ui.clearModeHud();
     this.ui.banner(city.name, 3000);

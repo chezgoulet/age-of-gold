@@ -15,7 +15,7 @@ import { buildTerrain, gridHeight, paintTownMask, terrainParams, terrainReady, c
 import { gallery, canvasUrl } from './gallery.js';
 import { planHunt } from '../sim/hunt.js';
 import { danceAt, DANCES, LEAD_IN } from '../sim/dance.js';
-import { planRuin, FLANK, GAP } from '../sim/ruins.js';
+import { planRuin, standGlyphs, FLANK, GAP } from '../sim/ruins.js';
 import { planAscent, Ascent, shapeOf } from '../sim/ascent.js';
 import { dressAscent, ledgeGreen } from './ascent.js';
 import { Mason } from './masonry.js';
@@ -230,13 +230,13 @@ function sunDisc(k, x, y, z, e, R) {
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, w = 0.13; k.poly('gilt', [[x + Math.cos(a - w) * R * 0.84, y + Math.sin(a - w) * R * 0.84, z + e * 0.03], [x + Math.cos(a + w) * R * 0.84, y + Math.sin(a + w) * R * 0.84, z + e * 0.03], [x + Math.cos(a) * R * 1.18, y + Math.sin(a) * R * 1.18, z + e * 0.03]], [0, 0, e]); }
 }
 
-export function buildRuinScene(scene, city, { quality = 'high', relicTaken = false } = {}) {
+export function buildRuinScene(scene, city, { door = null, quality = 'high', relicTaken = false } = {}) {
   const r = new RNG(city.id, 'ruin'), look = lookOf(city), S = [1, 1, 1], mason = () => new Mason(look, r), route = planAscent(city), shape = shapeOf(city);
   const PZ = -10.5 - shape.foot, B = shape.out * 2 + 1.1, walls = groundsOf(city), solid = (x, z, w, d, h) => walls.push({ x, z, w, d, h });
   solid(0, PZ, B, B); solid(0, -6, 3, 1.6, 1.3); for (const e of [-1, 1]) solid(e * 11, 4.6, 17, 2.2, 4.4);
   const traps = planRuin(city); for (const w of traps.walls) solid(w.x, w.z, w.w, w.d, 3);
   const columns = []; for (let i = 0; i < 5; i++) for (const e of [-1, 1]) { const c = { x: e * 7.4, z: [14, 18.4, 26.8, 31.7, 36.9][i], h: r.next() < 0.4 ? r.float(0.9, 2.6) : 5.2 }; columns.push(c); solid(c.x, c.z, 1.3, 1.3); }
-  const stelae = GLYPHS.map((g, i) => { const e = i % 2 ? 1 : -1, s = { g, x: e * 12.4, z: [11, 20.8, 29][i >> 1], yaw: -e * Math.PI / 2 }; solid(s.x, s.z, 1.2, 2.2); return s; });
+  const stelae = standGlyphs(GLYPHS, door || GLYPHS.slice(0, 3), city.id); for (const q of stelae) solid(q.x, q.z, 1.2, 2.2);
   const trees = []; for (let i = 0; i < 400 && trees.length < 46; i++) { const a = r.float(0, TAU), d = r.float(16, 60), x = Math.cos(a) * d, z = Math.sin(a) * d; if (z > 47 || (Math.abs(x) < 15 && z > -12) || (Math.abs(x) < 39 && z > -11 && z < 7.5) || walls.some((o) => Math.abs(x - o.x) < o.w / 2 + 3 && Math.abs(z - o.z) < o.d / 2 + 3) || trees.some((q) => Math.hypot(q.x - x, q.z - z) < 4.6)) continue; trees.push({ x, z, bed: false }); }
   const rocks = []; for (let i = 0; i < 26; i++) { const a = r.float(0, TAU), d = r.float(17, 52); const x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(x) > 14 && z < 46 && !(z > -11 && z < 7) && !walls.some((o) => Math.abs(x - o.x) < o.w / 2 + 1.5 && Math.abs(z - o.z) < o.d / 2 + 1.5)) rocks.push({ x, z, s: r.float(0.4, 1.5), yaw: r.float(0, 6), kind: r.int(0, 5) }); }
   const origin = new Vector3(FAR, 0, 3400), isle = wildIsland(scene, `city_${city.id}`, origin, { plateau: 62, rocks, buildings: walls, clear: clearOf(city), dig: (grid, mesh) => sink(city, grid, mesh), plan: { trees, squares: [{ x: 0, z: -5, w: 20, d: 14 }, ...[-1, 1].map((e) => ({ x: e * 26, z: -3, w: 21, d: 9 }))], streets: [{ x0: 0, z0: 48, x1: 0, z1: 6, w: 7 }], dirt: true }, extra: (_, h) => [...ledgeGreen(shape, route, new RNG(city.id, 'ledges'), h(0, 0) - 0.3, PZ, look.green), ...rooted(city, shape, h(0, 0), PZ)] });

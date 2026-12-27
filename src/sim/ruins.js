@@ -23,6 +23,13 @@ export function planRuin(city) {
   ] };
 }
 
+const COURTS = [29, 20.8, 11]; // where the glyph stones stand, court by court
+/** The order on the door leads inward: one of its glyphs in each court, so every gate has to be passed before the traps can be put to sleep. */
+export function standGlyphs(all, door, seed = '') {
+  const r = new RNG(`${seed}:${door.join()}`, 'glyphs'), rest = all.filter((g) => !door.includes(g));
+  return COURTS.flatMap((z, i) => { const e = r.next() < 0.5 ? -1 : 1; return [[door[i], e], [rest.splice(r.int(0, rest.length - 1), 1)[0], -e]].map(([g, side]) => ({ g, x: side * 12.4, z, yaw: -side * Math.PI / 2 })); });
+}
+
 export class RuinTraps {
   constructor(city, { difficulty = 1 } = {}) { this.plan = planRuin(city); this.k = difficulty; this.t = 0; this.volleys = []; this.down = new Set(); this.hurt = 0; this.asleep = false; }
   /** Where a swinging stone hangs, across the gate. */

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CITIES } from '../src/sim/content.js';
-import { RuinTraps, planRuin, GAP } from '../src/sim/ruins.js';
+import { RuinTraps, planRuin, standGlyphs, ROOMS, GAP } from '../src/sim/ruins.js';
 import { LostCityRun, GLYPHS } from '../src/sim/treasure.js';
 
 const DT = 1 / 60;
@@ -26,6 +26,10 @@ const good = (row, col) => !sl.some((s) => s.row === row && s.col === col && s.t
       const fire = (p) => { const f = t.plan.fires.find((q) => p.z > q.z - 0.6 && p.z - q.z < 0.95); if (!f || p.z - f.z < 0.6) return { x: 0, z: 1 }; const was = t.t; let ok = true; for (let d = 0; d < 0.45; d += 0.05) { t.t = was + d; if (t.fire(f) === 2) ok = false; } t.t = was; return ok ? { x: 0, z: 1 } : { x: 0, z: 0 }; };
       expect(walk(t, fire, 21, 14), `${c.id} fire`).toBe(0);
     }
+  });
+  it('are all passed before the last glyph can be pressed, whatever the order on the door', () => {
+    for (const a of GLYPHS) for (const b of GLYPHS) for (const c of GLYPHS) { if (new Set([a, b, c]).size < 3) continue; const st = standGlyphs(GLYPHS, [a, b, c], 'xibalba'), z = (g) => st.find((s) => s.g === g).z;
+      expect(new Set(st.map((s) => s.g)).size).toBe(6); expect(new Set(st.map((s) => `${s.x},${s.z}`)).size).toBe(6); expect(z(a)).toBeGreaterThan(z(b)); expect(z(b)).toBeGreaterThan(z(c)); expect(z(c)).toBeLessThan(ROOMS[2]); }
   });
   it('hurt whoever does not', () => { let sum = 0; for (const c of CITIES) for (let i = 0; i < 6; i++) { const t = new RuinTraps(c); t.t = i * 0.7; sum += walk(t, blind, 38, 12); } expect(sum / 24).toBeGreaterThan(20); expect(sum / 24).toBeLessThan(95); });
   it('can carry a captain out, and rest once the door is open', () => {
