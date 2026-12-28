@@ -28,6 +28,7 @@ export async function loadShips(scene) {
       parts[m.name.replace(/_primitive\d+$/, '')] = { data: VertexData.ExtractFromMesh(m, true, true), mat: m.material };
     }
     for (const mat of c.materials) { mat.environmentIntensity = 0.9; mat.transparencyMode = 0; mat.albedoColor = new Color3(1.7, 1.6, 1.5); mat.metallic = 0; mat.twoSidedLighting = false; scene.addMaterial(mat); }
+    const wood = new Map(c.materials.filter((mat) => !/rigging/.test(mat.name)).map((mat) => [mat, timbered(scene, mat)])); for (const p of Object.values(parts)) p.mat = wood.get(p.mat) || p.mat;
     lib.set(name, { name, parts, ...decks[name], templates: new Map(), mats: new Map() });
   }));
 }
@@ -89,9 +90,10 @@ function template(scene, H, key, names) {
   H.templates.set(key, t); return t;
 }
 function tinted(H, mat, nation) {
+  const scene = mat.getScene();
   const k = `${mat.name}_${nation}`; if (H.mats.has(k)) return H.mats.get(k);
   const c = TINT[nation]; let m = mat;
-  if (c) { m = mat.clone(k); m.albedoColor = new Color3(c[0] * 1.7, c[1] * 1.6, c[2] * 1.5); }
+  if (c) { m = mat.timber ? timbered(scene, mat, k) : mat.clone(k); m.albedoColor = new Color3(c[0] * 1.7, c[1] * 1.6, c[2] * 1.5); }
   H.mats.set(k, m); return m;
 }
 
@@ -101,6 +103,40 @@ function sharedMats(scene) {
   const spar = new PBRMaterial('shipSpars', scene); spar.metallic = 0; spar.roughness = 0.78; spar.environmentIntensity = 0.6;
   const glow = new PBRMaterial('shipLantern', scene); glow.albedoColor = new Color3(1, 0.7, 0.35); glow.emissiveColor = new Color3(1, 0.55, 0.2); glow.emissiveIntensity = 2.2; glow.roughness = 0.5; glow.metallic = 0;
   s = { spar, glow, sail: new Map() }; mats.set(scene, s); return s;
+}
+/** A hull is one scan stretched over a whole ship. Within a few paces it is given what the scan was too coarse to hold: grain along the planks, pores, tar and wear. */
+class HullGrain extends MaterialPluginBase {
+  constructor(material) { super(material, 'GaHullGrain', 166, { GAHULL: false }, true, true); }
+  getClassName() { return 'HullGrain'; }
+  prepareDefines(d) { d.GAHULL = true; }
+  getCustomCode(type) {
+    // All of it is worked out in the ship's own metres: far out on the chart, two neighbouring pixels share one world position.
+    if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 gaHullAt; varying vec3 gaHullN; varying vec3 gaHullUp; varying vec3 gaHullOut;', CUSTOM_VERTEX_MAIN_END: 'gaHullAt = position; gaHullN = normal; gaHullUp = normalize(mat3(finalWorld) * vec3(0.0, 1.0, 0.0)); gaHullOut = normalize(mat3(finalWorld) * vec3(1.0, 0.0, 0.0));' };
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `varying vec3 gaHullAt; varying vec3 gaHullN; varying vec3 gaHullUp; varying vec3 gaHullOut; vec3 gaTilt = vec3(0.0);
+        float ghHash(vec2 p) { p = fract(mod(p, 289.0) * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+        float ghNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ghHash(i), ghHash(i + vec2(1.0, 0.0)), f.x), mix(ghHash(i + vec2(0.0, 1.0)), ghHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+        // broad grain, fine grain, open cracks
+        vec3 ghGrain(vec2 q, float keep) { return vec3(ghNoise(vec2(q.x * 1.7, q.y * 46.0)), mix(0.5, ghNoise(vec2(q.x * 5.0, q.y * 190.0)), keep), smoothstep(0.80, 0.93, ghNoise(vec2(q.x * 0.9 + 5.0, q.y * 31.0)))); }`,
+      CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+        vec3 gaN = abs(gaHullN); bool level = gaN.y >= gaN.x && gaN.y >= gaN.z; float near = 1.0 - smoothstep(5.0, 15.0, distance(vPositionW, vEyePosition.xyz));
+        vec2 gu = level ? gaHullAt.zx : gaN.x >= gaN.z ? gaHullAt.zy : gaHullAt.xy; float wide = fwidth(gu.y);
+        if (near > 0.0) {
+          vec2 q = vec2(gu.x, gu.y + ghNoise(gu * vec2(1.1, 7.0)) * 0.05); float keep = 1.0 - smoothstep(0.0022, 0.0055, wide), worn = ghNoise(gu * vec2(0.8, 2.6) + 11.0);
+          vec3 g = ghGrain(q, keep), h = ghGrain(q + vec2(0.0, 0.0012), keep);
+          surfaceAlbedo *= mix(1.0, (0.70 + 0.34 * g.x + 0.26 * g.y) * mix(0.90, 1.10, worn) * (1.0 - 0.5 * g.z), near * 0.85);
+          gaTilt = (level ? gaHullOut : gaHullUp) * clamp(dot(h - g, vec3(0.55, 0.45, -0.9)) * 1.1, -0.35, 0.35) * near * keep;
+        }
+      }`,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: 'normalW = normalize(normalW - gaTilt); // the grain stands up from the wood',
+    };
+  }
+}
+/** The scan's own maps on a material written in the language the grain is written in; the loader's are not. */
+function timbered(scene, g, name = g.name) {
+  const m = new PBRMaterial(name, scene, true);
+  for (const k of ['albedoTexture', 'bumpTexture', 'metallicTexture', 'useRoughnessFromMetallicTextureAlpha', 'useRoughnessFromMetallicTextureGreen', 'useMetallnessFromMetallicTextureBlue', 'invertNormalMapX', 'invertNormalMapY', 'roughness', 'metallic', 'environmentIntensity', 'transparencyMode', 'twoSidedLighting', 'backFaceCulling', 'sideOrientation']) if (g[k] !== undefined) m[k] = g[k];
+  m.albedoColor = g.albedoColor.clone(); m.timber = true; new HullGrain(m); return m;
 }
 /** The sun behind a sail lights it like a lampshade. The engine's own version is lost here, because a sail lies in its own shadow. */
 class SailLight extends MaterialPluginBase {
