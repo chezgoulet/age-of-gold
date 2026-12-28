@@ -263,6 +263,8 @@ export class DanceState {
     if (this.lute && !this.log.length) opts.push({ text: 'Say nothing, borrow the player\u2019s lute, and answer with that.', delta: ['Musical', 'Romantic', 'Artistic', 'Melancholy'].includes(this.daughter.personality) ? 12 : 6, tone: 'pleased', special: 'lute' });
     return opts;
   }
+  /** One thing she knows, and a different sort of thing each evening. */
+  tell() { if (!this.info.length) this.info.push({ kind: ['villain', 'treasure', 'city'][this.visits % 3] }); }
   chooseOption(index) {
     if (this.phase !== 'dialogue' || !this.pendingDialogue) return null;
     const opt = this.pendingDialogue[index]; if (!opt) return null;
@@ -270,7 +272,7 @@ export class DanceState {
     this.affection = clamp(this.affection + delta, 0, 100);
     const reply = this.rng.pick(opt.tone === 'pleased' ? PLEASED : opt.tone === 'patient' ? PATIENT : CHILLED); this.log.push({ line: this.line, choice: opt.text, delta, tone: opt.tone, reply });
     // Please her and she talks. What she knows is worth having.
-    if (opt.tone === 'pleased') { if (!this.info.length) this.info.push({ kind: ['villain', 'treasure', 'city'][this.visits % 3] }); if (!this.giftOffered && GIFTS[this.daughter.likes]) this.hint = `She lets slip that nobody ever thinks to bring her ${GIFTS[this.daughter.likes]}.`; }
+    if (opt.tone === 'pleased') { this.tell(); if (!this.giftOffered && GIFTS[this.daughter.likes]) this.hint = `She lets slip that nobody ever thinks to bring her ${GIFTS[this.daughter.likes]}.`; }
     this.pendingDialogue = null; this.phase = 'interlude'; this.emit('dialogueResult', { delta, affection: this.affection, tone: opt.tone, reply });
     return { delta, affection: this.affection, tone: opt.tone, reply };
   }
@@ -312,6 +314,7 @@ export class DanceState {
     if (this.outcome) return this.outcome;
     const graceTarget = 45 + this.difficulty * 15;
     const success = this.grace >= graceTarget && this.affection >= 34;
+    if (success) this.tell(); // won over by the dancing alone, she is still won over
     const info = this.info.slice();
     this.outcome = {
       success,

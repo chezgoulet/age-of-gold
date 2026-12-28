@@ -2972,10 +2972,13 @@ export class Game {
 
   /** What a governor's daughter can tell: a paper, a place to ask, or where a villain was seen. */
   confide(kind) {
-    const w = this.world; let text = null;
-    if (kind === 'treasure') { const lost = TREASURES.filter((t) => !w.treasureState[t.id]?.found && !(w.quests.maps || []).some((m) => m.treasureId === t.id)), t = lost[Math.floor(w.rng.next() * lost.length)]; if (t && giveChart(w, t.id) !== false) text = '\u201CThis was in my grandfather\u2019s prayer book.\u201D A chart, folded small, passes from her glove to yours.'; }
-    if (kind === 'city') { const f = promisedFragment(w); if (f && noteLead(w, f.id)) text = `She tells you where to ask. ${clueNow(w, f)}`; }
-    return text || villainNews(w);
+    const w = this.world, news = villainNews(w), KNOWS = {
+      villain: () => (news && news !== w.flags.confided ? (w.flags.confided = news) : null),
+      treasure: () => { const lost = TREASURES.filter((t) => !w.treasureState[t.id]?.found && !(w.quests.maps || []).some((m) => m.treasureId === t.id)), t = lost[Math.floor(w.rng.next() * lost.length)]; return t && giveChart(w, t.id) !== false ? '\u201CThis was in my grandfather\u2019s prayer book.\u201D A chart, folded small, passes from her glove to yours.' : null; },
+      city: () => { const f = promisedFragment(w); return f && noteLead(w, f.id) ? `She tells you where to ask. ${clueNow(w, f)}` : null; },
+    };
+    for (const k of [kind, 'villain', 'city', 'treasure']) { const text = KNOWS[k]?.(); if (text) return text; } // nobody whispers the same thing twice while she has something new
+    return news;
   }
 
   /** The question has been asked, in front of everybody. */

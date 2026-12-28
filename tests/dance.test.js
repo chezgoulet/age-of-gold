@@ -51,4 +51,7 @@ describe('an evening at the governor\u2019s', () => {
     const d = new DanceState({ rng: () => 0.9 }); d.start(); const n = d.notes.find((q) => q.hold); d.time = n.time; d.hit(n.dir); expect(d.holding).toBe(n); const g = d.grace; d.release(n.dir); expect(d.grace).toBeLessThan(g);
     const m = d.notes.find((q) => q.hold && !q.judged); for (const x of d.notes) if (x.time < m.time) x.judged = true; d.time = m.time; d.hit(m.dir); const h = d.grace; for (let i = 0; i < m.hold * 60 + 3; i++) d.update(1 / 60); expect(d.holding).toBe(null); expect(d.grace).toBeGreaterThan(h - 6);
   });
+  it('sends no captain away from a success with nothing learned', () => {
+    let won = 0; for (let k = 0; k < 60; k++) { const e = evening(k, { talk: k % 2 ? 'patient' : 'pleased', opts: { charm: 9, visits: k } }); if (!e.ok) continue; won++; expect(e.d.outcome.info[0].kind).toBe(['villain', 'treasure', 'city'][k % 3]); } expect(won).toBeGreaterThan(10);
+  });
 });
