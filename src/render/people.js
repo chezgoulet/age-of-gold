@@ -531,6 +531,12 @@ export function personFor(kind, female = false, seed = 0) {
 }
 export function hashSeed(s) { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
 
+/** The same governor at the door and behind the desk: body, face and coat go with the name, so a new one looks like somebody new. */
+export function governorLook(governor) {
+  const female = /^(Madame|Doña|Lady) /.test(governor), name = `governor_${governor}`, bodies = ['governor', 'gentleman', 'merchant'];
+  return { name, female, person: female ? 'lady' : bodies[(hashSeed(name) >>> 4) % bodies.length], color: wardrobeDye('governor', name) };
+}
+
 /** Live, individually skinned copy. Root faces +Z. */
 export function instantiatePerson(scene, name, { id = name, dye = null, kin = id } = {}) {
   const p = lib.people.get(name);

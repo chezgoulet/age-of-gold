@@ -4,6 +4,7 @@ import { PORTS } from '../src/sim/content.js';
 import { officer } from '../src/sim/officers.js';
 import { capturePort } from '../src/sim/politics.js';
 import { hallOfFame } from '../src/sim/player.js';
+import { governorLook } from '../src/render/people.js';
 
 const make = (eraId) => new World({ seed: 5, eraId, player: { name: 'T', specialty: 'Navigation', nation: 'Spain' } });
 const ERAS = ['1600', '1615', '1630', '1645', '1660', '1680'];
@@ -29,5 +30,12 @@ describe('the roll of the Main', () => {
     const p = { name: 'T', fame: 10 }, at = (y) => hallOfFame(p, y).rows.map((r) => r.name);
     expect(at(1600)).toContain('Francis Drake'); expect(at(1600)).not.toContain('Henry Morgan'); expect(at(1680)).toContain('Henry Morgan'); expect(at(1680)).not.toContain('Blackbeard'); expect(at(1725)).toContain('Bartholomew Roberts');
     for (const y of [1600, 1630, 1680, 1725]) expect(at(y).length).toBeGreaterThan(3);
+  });
+});
+describe('what they look like', () => {
+  it('gives governors different bodies and coats, and a lady when she is one', () => {
+    const looks = Object.values(make('1660').ports).filter((p) => p.stage === 'colony').map((p) => governorLook(p.governor));
+    expect(new Set(looks.map((l) => l.person)).size).toBeGreaterThan(2); expect(new Set(looks.map((l) => l.color)).size).toBeGreaterThan(3);
+    expect(governorLook('Madame du Parquet')).toMatchObject({ female: true, person: 'lady' }); expect(governorLook('Sir Henry Morgan')).toEqual(governorLook('Sir Henry Morgan'));
   });
 });
