@@ -94,4 +94,8 @@ describe('a captain in the first few jobs', () => {
     const { fledgling, spares } = await import('../src/sim/firstvoyage.js'); const { World } = await import('../src/sim/world.js'); const w = new World({ seed: 3, eraId: '1680', player: { name: 'A', specialty: 'Navigation', nation: 'Spain' } }); w.giveStartingShip('sloop');
     const big = { kind: 'navy', nation: 'France', shipClass: 'frigate' }, small = { kind: 'pirate', nation: 'Pirate', shipClass: 'pinnace' }; expect(fledgling(w)).toBe(false); w.flags.voyage = { done: true, over: w.time.totalDays }; expect(spares(w, big)).toBe(true); expect(spares(w, small)).toBe(false); expect(spares(w, { ...big, wronged: true })).toBe(false); w.player.stats.questsDone = 7; expect(spares(w, big)).toBe(true); w.player.stats.questsDone = 8; expect(spares(w, big)).toBe(false);
   });
+  it('stops talking about the guns once the swords are out', () => {
+    const w = start(), g = gameOf(w), L = new Lessons(g); L.begin(false); g.mode = 'battle'; L.update(); expect(L.now.id).toBe('guns');
+    g.mode = 'duel'; L.update(); expect(L.now.id).toBe('duel');
+  });
 });

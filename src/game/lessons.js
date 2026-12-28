@@ -164,9 +164,9 @@ export class Lessons {
     say(took ? `I signed for something while you were counting, and it is already aboard: ${q.objective}. It pays ${q.reward.gold} gold, and I have ringed ${w.ports[q.dest].name} on your chart. When that is done, any tavern will have more.` : `Any tavern will have work on the wall. Begin at ${near.name}, and take what pays.`, took ? 'Good. Lay a course.' : 'Then we begin there.');
   }
   tips(dt) {
-    const g = this.g; if (this.tip) { this.left -= g.uiPaused ? 0 : dt; if (this.left > 0) { this.now = this.tip; return; } this.tip = null; }
+    const g = this.g; if (this.tip) { this.left -= g.uiPaused ? 0 : dt; if (this.left > 0 && g.mode === this.tipMode) { this.now = this.tip; return; } this.tip = null; }
     if (g.uiPaused && !['duel', 'battle'].includes(g.mode)) return;
-    const t = TIPS.find((q) => !this.told[q.id] && q.when(g, (this.seen[q.id] ||= {}), dt)); if (t) { this.told[t.id] = true; this.tip = this.now = t; this.left = SHOW; g.audio?.sfx('ding'); }
+    const t = TIPS.find((q) => !this.told[q.id] && q.when(g, (this.seen[q.id] ||= {}), dt)); if (t) { this.told[t.id] = true; this.tip = this.now = t; this.tipMode = g.mode; this.left = SHOW; g.audio?.sfx('ding'); }
   }
 
   goal() { return this.g.uiPaused ? null : this.now?.goal ? this.now.goal(this.g, this.v) : this.errand(); }

@@ -4,7 +4,7 @@
 // material in that town.
 import {
   ReflectionProbe, RenderTargetTexture, Vector3, Vector4, Color4, Color3, Texture,
-  PostProcess, Effect, Constants,
+  PostProcess, Effect, Constants, Matrix,
 } from '@babylonjs/core';
 import { noiseTexture } from './atmosphere.js';
 
@@ -17,6 +17,10 @@ export function createTownGI(scene, portVisual, { night = false } = {}) {
   probe.clearColor = new Color4(night ? 0.028 : 0.58, night ? 0.045 : 0.64, night ? 0.085 : 0.68, 1);
   probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
   probe.cubeTexture.gammaSpace = true;
+  // A captured cube is upside down, and the engine has a separate shader to turn it over: every material in town would be
+  // built twice, with and without. Turned over in its matrix instead, the town uses the shaders it has already.
+  probe.cubeTexture.coordinatesMode = Texture.CUBIC_MODE; const over = Matrix.Scaling(1, -1, 1);
+  probe.cubeTexture.getReflectionTextureMatrix = () => over;
   const materials = new Set();
   for (const mesh of probe.renderList) if (mesh.material) materials.add(mesh.material);
   const originals = new Map();

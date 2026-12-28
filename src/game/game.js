@@ -406,7 +406,7 @@ export class Game {
     this.ui.banner(`The ${world.time.year} season. Your family is gone. Take the sea.`);
     pushLog(world, `You took command of the ${world.ship.name} at ${home.name}. The Montalban debt is unpaid.`, 'story');
     this.audio.start().then(() => this.audio.setMode('sail', 0.4));
-    await this.raiseShores();
+    await this.raiseShores(); await this.rehearseFight();
     this._showIntroDialogue();
     this.ui.showLoading(false);
     return world;
@@ -630,6 +630,28 @@ export class Game {
     if (this._airing) { this._airing = null; await frames(2); await this.settled({ least: 100, limit: 6000 }); } // and the street again, now that it has its own reflections back
   }
 
+  /** One fight is set out before the eye while the loading screen still covers it, so that nothing is seen for the first time at the moment of boarding. */
+  async rehearseFight() {
+    if (this._rehearsed || !peopleReady()) return; this._rehearsed = true;
+    const cast = [];
+    try {
+      this.duelPlayerChar ||= createCharacter(this.scene, { kind: 'captain', name: 'duelPlayer' });
+      this.duelEnemyChar ||= createCharacter(this.scene, { kind: 'pirate', female: false, name: 'duelEnemy_pirate' });
+      const pair = ((this._boarders ||= [])[0] ||= []); for (const k of [0, 1]) pair[k] ||= this.makeBoarder(0, k, 'pirate');
+      cast.push(this.duelPlayerChar, this.duelEnemyChar, ...pair);
+      for (const ch of cast.slice(0, 2)) { ch.equipWeapon?.('sword', 'cutlass'); ch.equipWeapon?.('firearm', 'flintlock_pistol'); ch.drawWeapon?.('sword'); }
+      const cam = this.camera, eye = cam.globalPosition, fwd = cam.getForwardRay(1).direction, side = Vector3.Cross(Vector3.Up(), fwd).normalize(), at = (d, x) => eye.add(fwd.scale(d)).add(side.scale(x)).add(new Vector3(0, -1, 0));
+      cast.forEach((ch, i) => { ch.root.parent = null; ch.root.setEnabled(true); const p = at(4, i - 1.5); ch.setPosition(p.x, p.y, p.z); });
+      const props = new Stunts(this.scene, { marks: [at(4, -1), at(4, 1)], player: this.duelPlayerChar, foe: this.duelEnemyChar });
+      const seen = [...cast.flatMap((ch) => ch.root.getChildMeshes()), ...props.crate.getChildMeshes(), props.rope], were = seen.map((m) => m.alwaysSelectAsActiveMesh);
+      for (const m of seen) m.alwaysSelectAsActiveMesh = true;
+      this.renderer.setCasters('rehearsal', seen); this.renderer.wake?.();
+      await this.settled({ calm: 6, least: 250, limit: 3000 });
+      this.renderer.setCasters('rehearsal', []); seen.forEach((m, i) => { m.alwaysSelectAsActiveMesh = were[i]; }); props.dispose();
+    } catch (err) { console.warn('rehearsal failed', err); }
+    for (const ch of cast) ch.root.setEnabled(false);
+  }
+
   /** Run this once nothing else has the player's attention. */
   get dialogueOpen() { const d = this.ui?.dialogueEl; return !!d && !d.classList.contains('hidden'); }
   whenQuiet(fn, tries = 240) { if (!this.crossing && this.mode === 'sail' && !this.ui.currentPanel && !this.uiPaused && !this.dialogueOpen) fn(); else if (tries > 0) setTimeout(() => this.whenQuiet(fn, tries - 1), 500); }
@@ -747,6 +769,7 @@ export class Game {
       },
     });
     if (this.mode === 'battle' && this.combatTarget) {
+      this.musterBoarders(this.world.entities.find((x) => x.id === this.combatTarget));
       const e = this.world.entities.find((x) => x.id === this.combatTarget);
       if (e) this.ui.updateBattleUI(this.world, e, Math.hypot(e.x - this.body.x, e.z - this.body.z), this.guns, strikeAngle(Math.atan2(e.x - this.body.x, e.z - this.body.z), e.heading));
     }
@@ -2630,6 +2653,22 @@ export class Game {
     if (ev.type === 'dodged') this.ui.toast('Dodged.', 'good', 900);
   }
 
+  /** Make the boarding party a man at a time while the guns are still busy: all at once they stop the picture for a third of a second. */
+  musterBoarders(enemy) {
+    if (this.frame % 12 || !enemy || !peopleReady()) return;
+    const low = this.renderer.quality === 'low', pool = (this._boarders ||= []), foe = enemy.kind === 'navy' ? 'soldier' : 'pirate';
+    if (!this.duelPlayerChar) { this.duelPlayerChar = createCharacter(this.scene, { kind: 'captain', name: 'duelPlayer' }); this.duelPlayerChar.root.setEnabled(false); return; }
+    for (let i = 0; i < (low ? 2 : 7); i++) for (const k of [0, 1]) {
+      const pair = (pool[i] ||= []); if (pair[k]) continue;
+      (pair[k] = this.makeBoarder(i, k, foe)).root.setEnabled(false); return;
+    }
+  }
+
+  makeBoarder(i, k, foe) {
+    const ch = createCharacter(this.scene, { kind: k ? foe : 'crew', name: `boarder${i}${k}` });
+    ch.equipWeapon?.('sword', ['cutlass', 'boarding_axe', 'cutlass'][(i + k) % 3]); return ch;
+  }
+
   /** Lay the ships side by side and let both crews at each other. */
   boardingMelee(enemy, deckVis) {
     if (!deckVis || !enemy) return;
@@ -2646,7 +2685,7 @@ export class Game {
     });
     const spots = []; for (const s of [...room(deckVis), ...room(own, mine)].filter((s) => s.near > 2.3).sort((p, q) => p.score - q.score)) { if (spots.length >= (low ? 2 : 7)) break; if (spots.every((o) => o.vis !== s.vis || Math.hypot(o.c[0] - s.c[0], o.c[1] - s.c[1]) > 1.9)) spots.push(s); }
     this.melee = spots.map(({ vis, c }, i) => {
-      const pair = pool[i] ||= [0, 1].map((k) => { const ch = createCharacter(this.scene, { kind: k ? foe : 'crew', name: `boarder${i}${k}` }); ch.equipWeapon?.('sword', ['cutlass', 'boarding_axe', 'cutlass'][(i + k) % 3]); return ch; });
+      const pair = (pool[i] ||= []); for (const k of [0, 1]) pair[k] ||= this.makeBoarder(i, k, foe);
       pair.forEach((ch, k) => {
         const z = c[1] + (k ? -0.7 : 0.7); ch.root.parent = vis.root; ch.setPosition(c[0], vis.floorAt?.(c[0], z) ?? c[2], z); ch.setRotation(k ? 0 : Math.PI);
         ch.root.setEnabled(true); ch.setAnimationActive?.(true); ch.drawWeapon?.('sword');
@@ -3966,7 +4005,7 @@ export class Game {
       this.ui.showLoading(true, 'Raising the Caribbean…'); await new Promise((r) => setTimeout(r, 50));
       this.applyLoadedState(data);
       this.ui.hideScreen();
-      await this.raiseShores(); this.ui.showLoading(false);
+      await this.raiseShores(); await this.rehearseFight(); this.ui.showLoading(false);
       this.ui.toast('Game loaded', 'good'); resume(this, data.scene);
       this.audio.start().then(() => this.audio.setMode('sail', 0.4));
     } catch (err) {
