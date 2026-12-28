@@ -1,6 +1,7 @@
 // DOM UI: diegetic-leaning HUD, market/tavern/shipwright/governor panels,
 // dialogue, map table, logbook, dance/duel/battle/stealth/land overlays,
 // settings, save slots and the retirement hall of fame.
+import { COIN, turnCoin } from './coin.js';
 import { version } from '../../package.json';
 import { lessonsHTML } from '../game/lessons.js';
 import { companyHTML, hireHTML, fleetRows } from '../game/companyDesk.js';
@@ -423,9 +424,9 @@ export class UI {
   }
 
   titleScreen({ hasSave = false } = {}) {
-    return this.showScreen(`
+    const page = this.showScreen(`
       <div class="title-hero">
-        <div class="title-crest">⚓</div>
+        <div class="title-crest coin"><img src="${COIN}" alt="" /><canvas></canvas></div>
         <h1 class="game-title">AGE OF GOLD</h1>
         <p class="game-sub">A Pirate's Tale</p>
         <p class="title-tag">An open Caribbean. A stolen fortune. A family to save.<br/>The Spanish Main is yours to take — or to lose.</p>
@@ -443,6 +444,7 @@ export class UI {
         <p class="title-controls"><kbd>R</kbd>/<kbd>F</kbd> raise/lower sails · <kbd>A</kbd>/<kbd>D</kbd> helm · <kbd>E</kbd> dock / interact · in battle: <kbd>Space</kbd> — fire broadside · <kbd>Esc</kbd> pause</p>
         <p class="title-foot">Babylon.js · WebGPU/WebGL2 · A Pirate’s Tale · <span translate="no">${version}</span></p>
       </div>`, { id: 'title', className: 'title-screen' });
+    turnCoin(document.querySelector('.title-crest.coin')); return page;
   }
 
   createScreen(eras, nations, draft = {}, heir = null) {

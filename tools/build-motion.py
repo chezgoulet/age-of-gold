@@ -28,6 +28,7 @@ BONES = {
     **{f'{b}_{s}': S + j for s, S in (('l', 'Left'), ('r', 'Right')) for b, j in (('clavicle', 'Collar'), ('upperarm', 'Shoulder'), ('lowerarm', 'Elbow'), ('hand', 'Wrist'), ('thigh', 'Hip'), ('calf', 'Knee'), ('foot', 'Ankle'), ('ball', 'Toe'))},
 }
 BOWED = {'Monk': 0.45, 'Old': 0.7, 'Depressed': 0.6}  # how much of a hanging head to keep: they have to look people in the eye
+BENT = {'Old': 0.55}  # and of a bent back
 CHILD = {**{f'{a}_{s}': f'{b}_{s}' for s in 'lr' for a, b in (('upperarm', 'lowerarm'), ('lowerarm', 'hand'), ('thigh', 'calf'), ('calf', 'foot'))}}
 
 
@@ -140,6 +141,7 @@ def build(name, folder, sk):
         if b in CHILD: A = turn(off[BONES[CHILD[b]]], sk[CHILD[b]]['P'] - sk[b]['P'])
         T = W[j][sl]
         if bow < 1 and b in ('neck_01', 'Head'): B = W['Chest4'][sl]; T = B @ mat([slerp(q, bow) for q in quat(np.swapaxes(B, 1, 2) @ T)])
+        if style in BENT and b in ('spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head'): T = np.swapaxes(C, 1, 2) @ mat([slerp(q, BENT[style]) for q in quat(C @ T)]) # a stoop, not a hoop
         world[b] = C @ T @ A @ sk[b]['W']
     root = sk['root']['W']; Q = {}
     for b in BONES:

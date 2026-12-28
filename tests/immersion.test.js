@@ -23,6 +23,7 @@ function glbJson(file) {
   return JSON.parse(buf.toString('utf8', 20, 20 + chunkLen));
 }
 
+const CAUGHT = JSON.parse(fs.readFileSync('public/assets/motion/motion.json', 'utf8')).clips;
 describe('Quaternius CC0 asset library integration', () => {
   const ual1 = glbJson(path.join(QROOT, 'characters/anims/ual1.glb'));
   const ual2 = glbJson(path.join(QROOT, 'characters/anims/ual2.glb'));
@@ -66,6 +67,7 @@ describe('Quaternius CC0 asset library integration', () => {
       expect(j.meshes?.length, key).toBeGreaterThan(0);
     }
     for (const [state, def] of Object.entries(ANIM_STATES)) {
+      if (def.clip.startsWith('Cap_')) { expect(CAUGHT[def.clip.slice(4)], state).toBeTruthy(); continue; } // taken from people
       const shipped = STANCES[def.clip]?.[0] || def.clip; // standing clips are made from a library one at load
       expect(clips.has(shipped), `${state} -> ${shipped}`).toBe(true);
     }

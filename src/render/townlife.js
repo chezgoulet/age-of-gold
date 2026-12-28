@@ -129,7 +129,7 @@ export class Held {
 }
 
 /** Everybody walks at the pace their own gait was made for, give or take: legs hurried along by a faster body are what a puppet has. */
-export const paceOf = (c, roll) => Math.max(0.5, Math.min(1.7, (c.step || 0.95) * (1.02 + roll * 0.26)));
+export const paceOf = (c, roll) => Math.max(0.42, Math.min(1.7, (c.step || 0.95) * (1.02 + roll * 0.26)));
 /** The way somebody comes round: quickly at first, then settling, and never faster than feet allow. */
 export function comeRound(yaw, to, dt, most) { let d = (to - yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; const s = d * Math.min(1, dt * 7), m = most * dt; return yaw + Math.max(-m, Math.min(m, s)); }
 /** Ground speed: got up to over a step or two, eased off before a stop, and held back while the body is still coming round. */
