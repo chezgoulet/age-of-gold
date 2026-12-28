@@ -24,8 +24,8 @@ export function surfaceAt(layout, x, z) {
 }
 
 /** Which feet came down between two points in a looping clip. */
-export function footfalls(state, was, now) {
-  const marks = FOOTFALL[state]; if (!marks || was == null || was === now) return 0;
+export function footfalls(state, was, now, marks = FOOTFALL[state]) {
+  if (!marks || was == null || was === now) return 0;
   const gone = (now - was + 1) % 1; if (gone > 0.4) return 0; // a new clip, not a stride
   return marks.filter((m) => { const d = (m - was + 1) % 1; return d > 0 && d <= gone; }).length;
 }
@@ -84,12 +84,12 @@ export class Soundscape {
       const paddling = layout && s === 'soft' && walkHeightAt(layout, p.x - o.x, p.z - o.z) < 0.35;
       a.sfx(paddling ? 'splash' : `step${s}`, { pos: p, volume: quiet * (own ? 0.55 : 0.75) * (paddling ? 0.35 : 1) }); if (wet && !paddling && s !== 'wood') a.sfx('stepwet', { pos: p, volume: quiet * 0.4 });
     };
-    if (me?.gait && (layout || g.mode === 'city')) { const now = me.gait(); if (footfalls(now[0], this.phase.get(me), now[1])) tread(me.root.position, true, now[0]); this.phase.set(me, now[1]); }
+    if (me?.gait && (layout || g.mode === 'city')) { const now = me.gait(); if (footfalls(now[0], this.phase.get(me), now[1], now[2] || undefined)) tread(me.root.position, true, now[0]); this.phase.set(me, now[1]); }
     if (!layout) return;
     let budget = 3;
     for (const p of [...(g.portVisual.life?.agents || []), ...(g.portVisual.guards || [])]) {
       const c = p.character; if (!c?.clip || p.inside) continue; const q = placed(c); if (Math.abs(q.x - eye.x) > 13 || Math.abs(q.z - eye.z) > 13) { this.phase.delete(c); continue; }
-      const now = (c.frame - c.clip.start) / c.clip.n; if (budget && footfalls(c.state, this.phase.get(c), now)) { tread(q, false, STRIDE[c.state] ? c.state : 'walk'); budget--; } this.phase.set(c, now);
+      const now = (c.frame - c.clip.start) / c.clip.n; if (budget && footfalls(c.state, this.phase.get(c), now, c.clip.down || undefined)) { tread(q, false, STRIDE[c.state] ? c.state : 'walk'); budget--; } this.phase.set(c, now);
     }
   }
 }

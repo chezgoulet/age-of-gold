@@ -5,6 +5,7 @@
 //    whole town of animated people costs a couple of draws per archetype.
 import { solveStrokes } from './poses.js';
 import { STANCES } from './stance.js';
+import { STAND_IN, captured } from './motion.js';
 import '@babylonjs/loaders/glTF/index.js';
 import { gripFrameFrom } from './weapons.js';
 import {
@@ -580,13 +581,15 @@ export function instantiatePerson(scene, name, { id = name, dye = null, kin = id
 
 // Metres a second each clip covers with the foot planted, on a body of scale 1.
 // Where in each looping clip the feet come down (0 to 1).
-export const FOOTFALL = { walk: [0.47, 0.97], stroll: [0.47, 0.97], wheel: [0.47, 0.97], workCarry: [0.47, 0.97], crouchWalk: [0.3, 0.65], run: [0.02, 0.52], hoodRun: [0.02, 0.52], hoodWalk: [0.47, 0.97], sprint: [0.98, 0.6] };
-export const STRIDE = { walk: 0.97, stroll: 0.97, workCarry: 0.97, workPush: 0.95, wheel: 0.97, crouchWalk: 0.72, run: 5.6, hoodRun: 5.6, hoodWalk: 0.97, sprint: 9.0 };
+export const FOOTFALL = { walk: [0.22, 0.46, 0.71, 0.95], stroll: [0.24, 0.47, 0.72, 0.97], wheel: [0.22, 0.46, 0.71, 0.95], workCarry: [0.22, 0.46, 0.71, 0.95], crouchWalk: [0.3, 0.65], run: [0.02, 0.52], hoodRun: [0.02, 0.52], hoodWalk: [0.22, 0.46, 0.71, 0.95], sprint: [0.98, 0.6] };
+export const STRIDE = { walk: 0.87, stroll: 1.1, workCarry: 0.87, workPush: 0.95, wheel: 0.87, crouchWalk: 0.72, run: 5.6, hoodRun: 5.6, hoodWalk: 0.87, sprint: 9.0 };
 
 // ------------------------------------------------------------------ baking
 const FPS = 30;
 export const CROWD_CLIPS = {
-  idle: 'Idle_Stand_Loop', walk: 'Walk_Loop', stroll: 'Walk_Formal_Loop', run: 'Jog_Fwd_Loop', talk: 'Talk_Stand_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop',
+  idle: 'Cap_idle', walk: 'Cap_walk', stroll: 'Cap_walkProud', walkSwagger: 'Cap_walkSwagger', walkBrisk: 'Cap_walkBrisk', walkStoop: 'Cap_walkStoop', walkHeavy: 'Cap_walkHeavy', walkProud: 'Cap_walkProud', walkEasy: 'Cap_walkEasy',
+  walkStraight: 'Cap_walkStraight', walkSad: 'Cap_walkSad', walkLimp: 'Cap_walkLimp', walkDrunk: 'Cap_walkDrunk', standProud: 'Cap_standProud', standOld: 'Cap_standOld', standDrunk: 'Cap_standDrunk', standStraight: 'Cap_standStraight',
+  run: 'Jog_Fwd_Loop', talk: 'Talk_Stand_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop',
   armsFolded: 'FoldArms_Stand_Loop', railLean: 'Idle_Rail_Loop', workLantern: 'Lantern_Stand_Loop', workTorch: 'Torch_Stand_Loop', workChop: 'TreeChopping_Loop', workHarvest: 'Farm_Harvest', workPlant: 'Farm_PlantSeed',
   workFix: 'Fixing_Kneeling', workCarry: 'Walk_Carry_Loop', workPush: 'Push_Loop', crouch: 'Crouch_Idle_Loop', crouchWalk: 'Crouch_Fwd_Loop', dance: 'Dance_Loop', drink: 'Consume', cheer: 'Yes', interact: 'Interact',
   aim: 'Pistol_Aim_Neutral', fire: 'Pistol_Shoot', guardUp: 'Sword_Idle', attack: 'Sword_Regular_A', death: 'Death01',
@@ -595,24 +598,26 @@ export const CROWD_CLIPS = {
 export const TALK = ['talk', 'talkShow', 'talk', 'talkShrug', 'talkHip', 'talk', 'talkReckon', 'talkMuse'];
 /** How people carry themselves, by the sort of person: [walks, stands], the plain clip among them. */
 const GAIT = {
-  gentry: [['walkBehind', 'walk', 'walkBehind', 'walkBrisk', 'walkSwagger'], ['standBehind', 'standAkimbo', 'idle', 'standBelt', 'standLean']], women: [['walkClasp', 'walk', 'walkClasp', 'walkBrisk'], ['standClasp', 'standAkimbo', 'standClasp', 'idle', 'standLean']],
-  hands: [['walkSwagger', 'walk', 'walkBrisk', 'walkBelt', 'walk'], ['standBelt', 'standAkimbo', 'idle', 'standLean', 'standBehind']], old: [['walkStoop'], ['standLean', 'idle']], church: [['walkClasp', 'walkBehind'], ['standClasp']],
+  gentry: [['walkBehind', 'walkProud', 'walkBehind', 'walk', 'walkStraight'], ['standBehind', 'standAkimbo', 'standProud', 'standBelt', 'standLean']], women: [['walkClasp', 'walk', 'walkClasp', 'walkStraight'], ['standClasp', 'standAkimbo', 'standClasp', 'idle', 'standLean']],
+  hands: [['walkSwagger', 'walk', 'walkEasy', 'walkBelt', 'walkHeavy', 'walk', 'walkBrisk', 'walkSwagger', 'walkSad', 'walkEasy', 'walkLimp'], ['standBelt', 'standAkimbo', 'idle', 'standLean', 'standBehind', 'standStraight']], old: [['walkStoop'], ['standOld', 'standLean']], drunk: [['walkDrunk'], ['standDrunk']], church: [['walkClasp', 'walkBehind'], ['standClasp']],
 };
 /** The walk and the stand of one person; children, soldiers and people of the islands keep the plain ones. */
 export function gaitOf(kind, female, seed) {
   if (/child|guard|soldier|native/.test(kind)) return ['walk', 'idle'];
-  const g = GAIT[/beggar/.test(kind) || (seed >>> 5) % 13 === 0 ? 'old' : /priest/.test(kind) ? 'church' : female ? 'women' : /merchant|patrician|governor|courtier/.test(kind) ? 'gentry' : 'hands']; return [g[0][(seed >>> 3) % g[0].length], g[1][(seed >>> 7) % g[1].length]];
+  const g = GAIT[/drunk/.test(kind) ? 'drunk' : /beggar/.test(kind) || (seed >>> 5) % 13 === 0 ? 'old' : /priest/.test(kind) ? 'church' : female ? 'women' : /merchant|patrician|governor|courtier/.test(kind) ? 'gentry' : 'hands']; return [g[0][(seed >>> 3) % g[0].length], g[1][(seed >>> 7) % g[1].length]];
 }
+/** Somebody standing hardly stirs: ten pictures a second are plenty, and the poses have to fit in a texture. */
+const rateOf = (clip) => Math.min(FPS, captured.has(clip) ? Math.round(captured.get(clip).fps) : FPS), about = (clip) => { const c = captured.get(clip); return c?.speed ? { speed: c.speed, down: c.down } : null; };
 const ONCE = new Set(['drink', 'cheer', 'interact', 'fire', 'attack', 'death']);
 let sampled = null;
 
 function sampleClips() {
   const clips = getAssetLib().clips, table = {}, frames = [];
   for (const [state, clip] of Object.entries(CROWD_CLIPS)) {
-    const g = clips.get(clip) || clips.get(STANCES[clip]?.[0]);
+    const g = clips.get(clip) || clips.get(STAND_IN(clip)) || clips.get(STANCES[clip]?.[0]);
     if (!g) continue;
-    const fps = g.targetedAnimations[0].animation.framePerSecond, dur = (g.to - g.from) / fps, n = Math.max(2, Math.round(dur * FPS));
-    table[state] = { start: frames.length, n, loop: !ONCE.has(state) };
+    const fps = g.targetedAnimations[0].animation.framePerSecond, dur = (g.to - g.from) / fps, rate = rateOf(clip), n = Math.max(2, Math.round(dur * rate));
+    table[state] = { start: frames.length, n, rate, loop: !ONCE.has(state), ...about(clip) };
     const tracks = g.targetedAnimations.map((ta) => ({ bone: ta.target.name, prop: ta.animation.targetProperty, anim: ta.animation }));
     for (let i = 0; i <= n; i++) { // the last frame closes the loop for interpolation
       const pose = new Map(), f = g.from + (g.to - g.from) * (i / n);
@@ -625,9 +630,20 @@ function sampleClips() {
     }
   }
   const sitting = clips.get(CROWD_CLIPS.sit), grip = clips.get(CROWD_CLIPS.guardUp);
-  if (sitting) for (const [state, drawn] of Object.entries(solveStrokes(sitting, grip, FPS, { walk: clips.get(CROWD_CLIPS.walk), idle: clips.get(CROWD_CLIPS.idle), run: clips.get(CROWD_CLIPS.run) }))) { table[state] = { start: frames.length, n: drawn.length - 1, loop: true }; frames.push(...drawn); }
-  return { table, frames };
+  if (sitting) for (const [state, drawn] of Object.entries(solveStrokes(sitting, grip, FPS, new Proxy({}, { get: (_, k) => clips.get(CROWD_CLIPS[k]) || clips.get(k) || clips.get(STAND_IN(k)) }), (k) => rateOf(CROWD_CLIPS[k] || k)))) { table[state] = { start: frames.length, n: drawn.length - 1, rate: drawn.rate || FPS, loop: true, ...about(CROWD_CLIPS[drawn.on] || drawn.on) }; frames.push(...drawn); }
+  // How the legs lie in every frame, so that one gait can take over from another in mid-stride.
+  const legs = new Float32Array(frames.length * LEGS.length * 4); frames.forEach((pose, f) => LEGS.forEach((b, k) => { const q = pose.get(b)?.rotationQuaternion; if (q) { const s = q.w < 0 ? -1 : 1; legs.set([q.x * s, q.y * s, q.z * s, q.w * s], (f * LEGS.length + k) * 4); } }));
+  return { table, frames, legs };
 }
+const LEGS = ['thigh_l', 'thigh_r', 'calf_l', 'calf_r'];
+/** The frame of a loop whose legs lie most nearly as they do in frame `from`. */
+export function inStep(legs, from, clip, w = LEGS.length * 4) {
+  const o = Math.floor(from) * w; let best = 0, near = Infinity;
+  for (let i = 0; i < clip.n; i++) { const c = (clip.start + i) * w; let d = 0; for (let k = 0; k < w; k++) { const e = legs[o + k] - legs[c + k]; d += e * e; } if (d < near) { near = d; best = i; } }
+  return best;
+}
+/** Seconds one posture takes to become another. Getting up takes longest; a blow does not wait. */
+export const fadeFor = (was, now, once) => (once ? 0.16 : /^sit/.test(was) !== /^sit/.test(now) ? 0.6 : 0.36);
 
 /** How a hem hangs from the knee: afoot it barely stirs until the shin has used up the slack
  *  and pushes it, and over a raised lap it goes wholly with the shin. */
@@ -692,7 +708,7 @@ function gripRest(g, kind) {
 export const inLens = (m, c) => Math.hypot(m[12] - c.x, m[14] - c.z) < 0.6 && c.y > m[13] - 0.2 && c.y < m[13] + 2.1;
 const CLOSE = 14; // close-up bodies on screen at once
 const OWN_SHADOW = 4.5; // metres; nearer than this the shadow is cast by every last hair
-const NEAR = 12, FADE = 0.22;
+const NEAR = 12;
 const gazeM = new Matrix(), gazeP = new Vector3(), tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
 
 /** The crowd's poses come out of a texture, so the engine need not work out its bones afresh each frame: once, for the shader's sake, will do. */
@@ -760,11 +776,12 @@ export class Crowd {
     const a = {
       root, kind, person: who, female: g.p.info.female, isRigged: true, animatedBy: 'baked-clips', group: g, size, dye, kin: kinOf(who, seed),
       clip: T.idle || Object.values(T)[0], state: 'idle', baseState: 'idle', auto: true, t: (seed % 1000) / 97, speed: 0.92 + (seed % 17) / 100, from: 0, fade: 0, hold: null, distance: 0, frame: 0, pace: 0, px: 0, pz: 0,
-      weaponNodes: {}, activeWeapons: { type: null, node: null }, face: new Face(seed),
+      weaponNodes: {}, activeWeapons: { type: null, node: null }, face: new Face(seed), step: (T[gait]?.speed || STRIDE.walk) * size, // the pace this body walks at of itself
       setPosition(x, y, z) { root.position.set(x, y, z); }, setRotation(y) { root.rotation.y = y; }, setEnabled(v) { root.setEnabled(!!v); },
       _go(state, force) {
         if (a.state === state && !force) return; const c = (state === 'talk' ? a._say() : a.laden ? null : state === 'walk' ? T[gait] : state === 'idle' ? T[stand] : null) || T[state] || T.idle || a.clip;
-        a.from = a.frame; a.fade = 1; a.state = state; if (c !== a.clip || !c.loop) a.t = c.loop && c.n > 0 && state !== 'talk' ? (seed % 7) / 7 : 0; a.clip = c;
+        if (!(a.fade > 0.5)) a.from = a.frame; a.fade = 1; a.over = fadeFor(a.state, state, !c.loop); a.state = state;
+        if (c !== a.clip || !c.loop) a.t = !c.loop || state === 'talk' ? 0 : c.speed && sampled?.legs ? inStep(sampled.legs, a.frame, c) / c.rate : (seed % 7) / 7; a.clip = c;
       },
       /** The next gesture. Full hands stay as they are. */
       _say() { a.said = (a.said ?? seed) + 1 + (a.said ?? seed) % 3; return a.laden ? T.talk : T[TALK[a.said % TALK.length]] || T.talk; },
@@ -773,15 +790,15 @@ export class Crowd {
       update(dt, moving = 0, talking = 0) {
         if (a.distance < NEAR) a.face.update(dt, a.state === 'talk' || a.state === 'sitTalk', a.state);
         // Feet keep time with the ground: the clip runs at whatever rate the body is really travelling.
-        const px = root.position.x, pz = root.position.z, stride = STRIDE[a.state];
+        const px = root.position.x, pz = root.position.z, stride = a.clip.speed || STRIDE[a.state];
         if (dt > 1e-4) { const v = Math.hypot(px - a.px, pz - a.pz) / dt; if (v < 12) a.pace += (v - a.pace) * Math.min(1, dt * 10); a.px = px; a.pz = pz; }
         a.t += dt * (stride ? (a.pace > 0.15 ? Math.max(0.5, Math.min(2, a.pace / (stride * size))) : 0.75 + moving * 0.5) : a.speed);
-        if (a.key != null && a.clip.loop) a.t = a.key * a.clip.n / FPS; // feet on rungs: the body's place says where in the clip he is
-        if (!a.clip.loop && a.state !== 'death' && a.t * FPS >= a.clip.n - 1) a._go(a.baseState); // the dead stay down
-        if (a.state === 'talk' && a.t * FPS >= a.clip.n) { a.from = a.frame; a.fade = 1; a.t = 0; a.clip = a._say(); }
-        if (a.fade > 0) a.fade = Math.max(0, a.fade - dt / FADE);
+        if (a.key != null && a.clip.loop) a.t = a.key * a.clip.n / a.clip.rate; // feet on rungs: the body's place says where in the clip he is
+        if (!a.clip.loop && a.state !== 'death' && a.t * a.clip.rate >= a.clip.n - 1) a._go(a.baseState); // the dead stay down
+        if (a.state === 'talk' && a.t * a.clip.rate >= a.clip.n) { a.from = a.frame; a.fade = 1; a.over = 0.36; a.t = 0; a.clip = a._say(); }
+        if (a.fade > 0) a.fade = Math.max(0, a.fade - dt / (a.over || 0.3));
         if (a.auto && a.clip.loop) a._go(talking > 0.5 ? 'talk' : moving > 0.7 ? 'run' : moving > 0.08 ? 'walk' : a.baseState);
-        const n = a.clip.n; a.frame = a.clip.start + (a.clip.loop ? (a.t * FPS) % n : Math.min(n - 1, a.t * FPS));
+        const n = a.clip.n, f = a.t * a.clip.rate; a.frame = a.clip.start + (a.clip.loop ? f % n : Math.min(n - 1, f));
       },
       /** World matrix of a hand this frame, for held things. */
       handMatrix(side, out) {

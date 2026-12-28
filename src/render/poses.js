@@ -39,22 +39,19 @@ const HAND = { // where hands rest: at, tip and thumb as in GESTURES
   hip: { at: [0.18, 1.0, -0.005], tip: [-0.35, -0.6, 0.7], thumb: [-0.1, 0.7, 0.65] }, belt: { at: [0.165, 1.075, 0.125], tip: [-0.3, -0.85, 0.35], thumb: [-0.85, 0.3, 0.2] },
 };
 const both = (h) => ({ l: h, r: h });
-/** How somebody carries himself, over the walking or the standing clip, whose legs and time it keeps. `sway` tips the shoulders from side to side, `k` 1 throughout. */
+/** How somebody carries himself, over a captured walk or stand, whose body, legs and time it keeps: only the hands are set, to lie on this body's own clothes. `sway` tips the shoulders from side to side, `k` 1 throughout. */
 export const MANNERS = {
-  walkBehind: { on: 'walk', at: () => ({ k: 1, lean: -0.03, turn: 0, nod: 0.05, ...both(HAND.back) }) },
-  walkClasp: { on: 'walk', at: () => ({ k: 1, lean: 0, turn: 0, nod: 0.04, ...both(HAND.clasp) }) },
-  walkSwagger: { on: 'walk', at: (u) => { const arm = (p) => ({ at: [0.36, 0.945, 0.05 + 0.16 * Math.sin(u * TAU + p)], tip: [0.05, -0.9, 0.35], thumb: [-0.5, 0.2, 0.8] }); return { k: 1, lean: -0.07, turn: 0, nod: -0.05, sway: 0.07 * Math.sin(u * TAU), l: arm(Math.PI), r: arm(0) }; } },
-  walkStoop: { on: 'walk', at: () => ({ k: 1, lean: 0.34, turn: 0, nod: -0.2, l: { at: [0.05, 1.03, -0.17], tip: [-0.75, -0.5, -0.2], thumb: [0.1, -0.2, 0.9] } }) },
-  walkBelt: { on: 'walk', at: (u) => ({ k: 1, lean: -0.03, turn: 0, nod: 0, sway: 0.035 * Math.sin(u * TAU), ...both(HAND.belt) }) },
-  walkBrisk: { on: 'walk', at: () => ({ k: 1, lean: 0.12, turn: 0, nod: -0.06 }) },
-  standBehind: { on: 'idle', at: (u) => ({ k: 1, lean: -0.03, turn: 0.3 * wave(u, 1), nod: 0.03, ...both(HAND.back) }) },
-  standClasp: { on: 'idle', at: (u) => ({ k: 1, lean: 0, turn: 0.35 * wave(u, 1), nod: 0.05 + 0.05 * wave(u, 2), ...both(HAND.clasp) }) },
-  standAkimbo: { on: 'idle', at: (u) => ({ k: 1, lean: -0.02, turn: 0.4 * wave(u, 1), nod: 0, ...both(HAND.hip) }) },
+  walkBehind: { on: 'Cap_walkBehind', at: () => ({ k: 1, lean: 0, turn: 0, nod: 0, ...both(HAND.back) }) },
+  walkClasp: { on: 'Cap_walkClasp', at: () => ({ k: 1, lean: 0, turn: 0, nod: 0, ...both(HAND.clasp) }) },
+  walkBelt: { on: 'Cap_walkBelt', at: () => ({ k: 1, lean: 0, turn: 0, nod: 0, ...both(HAND.belt) }) },
+  standBehind: { on: 'Cap_standBehind', at: (u) => ({ k: 1, lean: -0.03, turn: 0.3 * wave(u, 1), nod: 0.03, ...both(HAND.back) }) },
+  standClasp: { on: 'Cap_standClasp', at: (u) => ({ k: 1, lean: 0, turn: 0.35 * wave(u, 1), nod: 0.05 + 0.05 * wave(u, 2), ...both(HAND.clasp) }) },
+  standAkimbo: { on: 'Cap_standAkimbo', at: (u) => ({ k: 1, lean: -0.02, turn: 0.4 * wave(u, 1), nod: 0, ...both(HAND.hip) }) },
   standBelt: { on: 'idle', at: (u) => ({ k: 1, lean: -0.02, turn: -0.35 * wave(u, 1), nod: 0.03, ...both(HAND.belt) }) },
   standLean: { on: 'idle', at: (u) => ({ k: 1, lean: 0.02, turn: 0.3 * wave(u, 1), nod: 0.08, sway: 0.05, l: HAND.hip }) },
 };
 /** Arms folded, one hand laid on the other arm and one round the elbow. The library's own clip put the hands inside the sleeves. */
-export const FOLDED = { armsFolded: { on: 'idle', at: (u) => ({ k: 1, lean: -0.03, turn: 0.3 * wave(u, 1), nod: 0.03,
+export const FOLDED = { armsFolded: { on: 'Cap_standFolded', at: (u) => ({ k: 1, lean: -0.03, turn: 0.3 * wave(u, 1), nod: 0.03,
   r: { at: [-0.01, 1.2, 0.235], tip: [-0.88, 0.12, -0.42], thumb: [0.1, 0.95, 0.2], elbow: [1, -0.75, -0.1] }, l: { at: [0.02, 1.115, 0.25], tip: [-0.88, 0.05, -0.42], thumb: [0, 0.95, 0.25], elbow: [1, -0.75, -0.1] } }) } };
 
 const GRIP = { tip: [-0.35, 0.15, 0.9], thumb: [0.1, 1, 0.1] }, YARD = { tip: [-0.25, -0.35, 0.9], thumb: [-0.95, 0.1, 0.1] };
@@ -79,7 +76,7 @@ const along = (v) => { const a = [v.x, v.y, v.z], i = a.reduce((m, x, k) => (Mat
 const turnTo = (a, b) => { const x = a.normalizeToNew(), y = b.normalizeToNew(), d = Vector3.Dot(x, y); if (d > 0.99999) return Quaternion.Identity(); if (d < -0.9999) return Quaternion.RotationAxis(Vector3.Up(), Math.PI); const c = Vector3.Cross(x, y), q = new Quaternion(c.x, c.y, c.z, 1 + d); return q.normalize(); };
 
 /** Frames for each stroke as Map(bone → { rotationQuaternion, position }), like the sampled clips. `clips` supplies the seated body and closed fingers. */
-export function solveStrokes(sitting, gripping, fps, bodies = {}) {
+export function solveStrokes(sitting, gripping, fps, bodies = {}, rate = () => fps) {
   const nodes = new Map(); for (const t of sitting.targetedAnimations) { let n = t.target; while (n && n.position && !nodes.has(n.name)) { nodes.set(n.name, n); n = n.parent; } }
   const at = (group, f) => { const m = new Map(); for (const t of group.targetedAnimations) { const p = t.animation.targetProperty; if (p === 'scaling') continue; const e = m.get(t.target.name) || {}, v = t.animation.evaluate(f); e[p] = v.clone ? v.clone() : v; m.set(t.target.name, e); } return m; };
   const seat = at(sitting, sitting.from), closed = gripping ? at(gripping, gripping.from) : new Map(), out = {};
@@ -88,11 +85,11 @@ export function solveStrokes(sitting, gripping, fps, bodies = {}) {
   const inside = (n) => seat.has(n);
   const seated = Object.entries(STROKES).map(([name, stroke]) => ({ name, stroke, N: Math.round(SECONDS[name] * fps) })), borne = Object.entries(BEARING).filter(([, b]) => bodies[b.on]).map(([name, b]) => {
     const g = bodies[b.on]; return { name, g, b, N: Math.max(2, Math.round((g.to - g.from) / g.targetedAnimations[0].animation.framePerSecond * fps)) };
-  }), whole = (g) => Math.max(2, Math.round((g.to - g.from) / g.targetedAnimations[0].animation.framePerSecond * fps));
-  const said = [...Object.entries(GESTURES), ...Object.entries(MANNERS), ...Object.entries(FOLDED)].filter(([, m]) => bodies[m.on || 'idle']).map(([name, say]) => { const g = bodies[say.on || 'idle']; return { name, g, b: say, say, N: say.secs ? Math.round(say.secs * fps) : whole(g) }; });
+  }), whole = (g, r = fps) => Math.max(2, Math.round((g.to - g.from) / g.targetedAnimations[0].animation.framePerSecond * r));
+  const said = [...Object.entries(GESTURES), ...Object.entries(MANNERS), ...Object.entries(FOLDED)].filter(([, m]) => bodies[m.on || 'idle']).map(([name, say]) => { const g = bodies[say.on || 'idle']; const r = say.secs ? fps : rate(say.on || 'idle'); return { name, g, b: say, say, on: say.secs ? null : say.on || 'idle', rate: r, N: say.secs ? Math.round(say.secs * fps) : whole(g, r) }; });
   const aloft = bodies.idle ? Object.entries(ALOFT).map(([name, say]) => ({ name, g: bodies.idle, b: say, say, N: say.frames, still: true })) : [];
   let axes = null, square = null, level = null;
-  for (const { name, stroke, N, g, b, say, still } of [...seated, ...borne, ...said, ...aloft]) {
+  for (const { name, stroke, N, g, b, say, still, on, rate: r0 } of [...seated, ...borne, ...said, ...aloft]) {
     const frames = []; level = null;
     for (let i = 0; i <= N; i++) {
       const pose = new Map([...base].map(([k, e]) => [k, { ...e, rotationQuaternion: e.rotationQuaternion.clone() }]));
@@ -140,7 +137,7 @@ export function solveStrokes(sitting, gripping, fps, bodies = {}) {
       if (plain) for (const [n, q] of plain) { const e = pose.get(n); Quaternion.SlerpToRef(q, e.rotationQuaternion.clone(), told.k, e.rotationQuaternion); }
       frames.push(pose);
     }
-    out[name] = frames;
+    frames.on = on || b?.on; frames.rate = r0 || fps; out[name] = frames;
   }
   return out;
 }

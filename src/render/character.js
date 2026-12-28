@@ -11,6 +11,7 @@ import { Mat } from './materials.js';
 import {
   assetsLoaded, getOutfitContainer, instantiateOutfit, instantiateHair, instantiateFpArm, retargetClip, getLibraryClip, libraryClipNames,
 } from './assets.js';
+import { STAND_IN, captured } from './motion.js';
 import { peopleReady, personFor, hashSeed, instantiatePerson, STRIDE } from './people.js';
 import charStyles from '../data/character_styles.json';
 import garmentRecipes from '../data/garment_recipes.json';
@@ -46,8 +47,8 @@ export const ROLE_CFG = Object.fromEntries(
 
 // State machine table. Each state maps to a Quaternius Universal Animation clip.
 export const ANIM_STATES = {
-  idle: { clip: 'Idle_Stand_Loop', loop: true, speed: 1 },
-  walk: { clip: 'Walk_Loop', loop: true, speed: 1.05 },
+  idle: { clip: 'Cap_idle', loop: true, speed: 1 },
+  walk: { clip: 'Cap_walkProud', loop: true, speed: 1 },
   run: { clip: 'Jog_Fwd_Loop', loop: true, speed: 1.1 },
   sprint: { clip: 'Sprint_Loop', loop: true, speed: 1.12 },
   talk: { clip: 'Talk_Stand_Loop', loop: true, speed: 1 },
@@ -388,7 +389,8 @@ function createRiggedCharacter(scene, opts, cfg) {
 
   function clipFor(stateName) {
     const def = ANIM_STATES[stateName] || ANIM_STATES.idle;
-    if (clipNames.has(def.clip)) return def.clip;
+    if (stateName === 'walk' && kind === 'captain' && clipNames.has('Cap_walkBrisk')) return 'Cap_walkBrisk'; // a captain walks as if he were expected
+    if (clipNames.has(def.clip)) return def.clip; if (clipNames.has(STAND_IN(def.clip))) return STAND_IN(def.clip);
     if (clipNames.has('Idle_Loop')) return 'Idle_Loop';
     return null;
   }
@@ -403,6 +405,12 @@ function createRiggedCharacter(scene, opts, cfg) {
     }
     return g;
   }
+  /** The moment of a gait at which the legs lie most nearly as they do now. */
+  function inStepNow(g) {
+    const T = g.targetedAnimations.filter((x) => /^(thigh|calf)_[lr]$/.test(x.animation.name.match(/(thigh|calf)_[lr]/)?.[0] || x.target.name.match(/(thigh|calf)_[lr]$/)?.[0] || '') && x.animation.targetProperty === 'rotationQuaternion'); if (!T.length) return g.from;
+    let best = g.from, near = -1; for (let i = 0; i < 24; i++) { const f = g.from + (g.to - g.from) * i / 24; let s = 0; for (const x of T) if (x.target.rotationQuaternion) s += Math.abs(Quaternion.Dot(x.animation.evaluate(f), x.target.rotationQuaternion)); if (s > near) { near = s; best = f; } }
+    return best;
+  }
   function stopCurrent() {
     if (currentGroup) { try { currentGroup.stop(); } catch { /* ignore */ } }
   }
@@ -412,6 +420,7 @@ function createRiggedCharacter(scene, opts, cfg) {
     if (!force && state === name && currentGroup) return;
     const g = getGroupFor(name);
     if (!g) return;
+    const step = def.loop && STRIDE[name] && g !== currentGroup ? inStepNow(g) : null;
     stopCurrent();
     state = name;
     currentGroup = g;
@@ -419,7 +428,7 @@ function createRiggedCharacter(scene, opts, cfg) {
     activeSpeed = (speed ?? 1) * (def.speed || 1);
     g.blendingSpeed = def.loop ? 0.085 : 0.2; // blows land quickly, everything else eases
     if (!animPaused) {
-      try { g.start(!!def.loop, activeSpeed, g.from, g.to, false); } catch { /* ignore */ }
+      try { g.start(!!def.loop, activeSpeed, g.from, g.to, false); if (step !== null && step > g.from) g.goToFrame(step); } catch { /* ignore */ }
     } else {
       // Keep the group dormant while offscreen; resume via play() later.
       g.loopAnimation = !!def.loop;
@@ -572,7 +581,7 @@ function createRiggedCharacter(scene, opts, cfg) {
       }
       // Feet keep time with the ground.
       if (currentGroup && STRIDE[state] && pace > 0.15) {
-        const rate = Math.max(0.45, Math.min(2.6, pace / (STRIDE[state] * (root.scaling.x || 1))));
+        const rate = Math.max(0.45, Math.min(2.6, pace / ((captured.get(currentClip)?.speed || STRIDE[state]) * (root.scaling.x || 1))));
         if (Math.abs(currentGroup.speedRatio - rate) > 0.03) currentGroup.speedRatio = rate;
       }
     },
@@ -592,7 +601,7 @@ function createRiggedCharacter(scene, opts, cfg) {
       };
     },
     /** The clip in play and how far through it we are, for footsteps. */
-    gait() { const f = currentGroup?.animatables?.[0]?.masterFrame; return [state, currentGroup && f != null ? (f - currentGroup.from) / (currentGroup.to - currentGroup.from) : null]; },
+    gait() { const f = currentGroup?.animatables?.[0]?.masterFrame; return [state, currentGroup && f != null ? (f - currentGroup.from) / (currentGroup.to - currentGroup.from) : null, captured.get(currentClip)?.down]; },
     animationSnapshot() {
       const bone = boneNode('upperarm_r');
       const a = currentGroup?.animatables?.[0];

@@ -128,6 +128,12 @@ export class Held {
   dispose() { for (const k of this.kinds.values()) for (const h of k.meshes) h.dispose(false, false); }
 }
 
+/** Everybody walks at the pace their own gait was made for, give or take: legs hurried along by a faster body are what a puppet has. */
+export const paceOf = (c, roll) => Math.max(0.5, Math.min(1.7, (c.step || 0.95) * (1.02 + roll * 0.26)));
+/** The way somebody comes round: quickly at first, then settling, and never faster than feet allow. */
+export function comeRound(yaw, to, dt, most) { let d = (to - yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; const s = d * Math.min(1, dt * 7), m = most * dt; return yaw + Math.max(-m, Math.min(m, s)); }
+/** Ground speed: got up to over a step or two, eased off before a stop, and held back while the body is still coming round. */
+export function gather(v, want, left, off, dt, run = false) { const w = want * (left < 0.7 ? Math.max(0.4, left / 0.7) : 1) * Math.max(0.2, Math.min(1, 1.25 * Math.cos(Math.min(Math.PI, Math.abs(off))) + 0.1)), a = (run ? 6 : 2.6) * dt; return v + Math.max(-a * 2, Math.min(a, w - v)); }
 const turn = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
 const mL = new Matrix(), mR = new Matrix(), mO = new Matrix(), vS = new Vector3(), vP = new Vector3(), qR = new Quaternion();
 const SEAT_Y = 0.0, BRIMMED = /captain|buccaneer|merchant|soldier|gentleman|fisher|lady|governor|daughter/; // a good hat is all the hood they need
@@ -200,10 +206,10 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     leave(a); a.spot = s; a.last = s; if (!s.many) s.user = a;
     const off = a.posts && !(s.type === 'post' || s === a.posts[0].door); if (off) a.away = true; // hands at a landmark know their own ground, and take the streets only when they leave it
     const wet = ctx.sky !== 'dry' && (s.type === 'shelter' || s.type === 'home'); a.path = (a.posts && !a.away ? null : nav.path(a, s, a.cast || inRing(s) ? ctx.bout : taken())) || [{ x: s.x, z: s.z }]; if (s.type === 'shelter') a.path.push({ x: s.x, z: s.z }); if (!off) a.away = false;
-    paths++; a.mode = 'walk'; a.run = run || wet && a.role !== 'beggar' || a.role === 'child' && rng.next() < 0.7; a.gap = 0;
+    paths++; a.v = a.mode === 'do' && /^sit/.test(a.character.state) ? -0.9 : Math.max(0, a.v || 0); a.close = 0; a.mode = 'walk'; a.run = run || wet && a.role !== 'beggar' || a.role === 'child' && rng.next() < 0.7; a.gap = 0;
   }
   function arrive(a) {
-    const s = a.spot; a.mode = 'do'; if (s.type === 'shelter' || s.type === 'home') a.hood = null; a.x = s.x; a.z = s.z; a.yawTo = s.yaw; a.character.setState(ctx.night && s.night || ctx.hour >= 17.5 && s.dusk || s.state);
+    const s = a.spot; a.mode = 'do'; a.v = 0; a.close = 0; if (s.type === 'shelter' || s.type === 'home') a.hood = null; if (Math.hypot(a.x - s.x, a.z - s.z) < 1) a.slip = { x: a.x - s.x, z: a.z - s.z }; a.x = s.x; a.z = s.z; a.yawTo = s.yaw; a.character.setState(ctx.night && s.night || ctx.hour >= 17.5 && s.dusk || s.state);
     a.left = s.type === 'cast' || s.type === 'shelter' || a.fixed && s.type === 'post' ? 1e9 : s.type === 'watch' ? 45 + rng.next() * 90 : s.long ? 60 + rng.next() * 90 : s.type === 'chat' ? 25 + rng.next() * 35 : s.seat ? 40 + rng.next() * 60 : s.load || s.unload ? 3.5 : s.brief ? 1 + rng.next() * 3 : 8 + rng.next() * 16;
     if (s.load) a.loaded = false;
     if (s.type === 'home') a.left = 1.4;
@@ -218,7 +224,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
 
   function add(entry) {
     if (entry.posts) { entry.posts = entry.posts.map((p) => ({ type: 'post', user: null, ...p })); entry.posts[0].door = { ...entry.posts[0], type: 'home', state: 'interact', many: true, load: false, unload: false }; }
-    const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), late: ((agents.length * 0.618034) % 1) * 3 - 1, yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.basket ?? (entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5), walkSpeed: entry.role === 'child' ? 1.5 : 1.15 + rng.next() * 0.35, sky: ctx.sky, roll: rng.next() });
+    const a = Object.assign(entry, { mode: 'think', spot: null, last: null, path: null, left: 0, yaw: rng.float(0, 6.28), late: ((agents.length * 0.618034) % 1) * 3 - 1, yawTo: 0, quiet: 3 + rng.next() * 14, loaded: false, inside: false, run: false, basket: entry.basket ?? (entry.character.female && ['native', 'merchant', 'refugee', 'vendor'].includes(entry.role) && rng.next() < 0.5), walkSpeed: entry.role === 'child' ? 1.5 : paceOf(entry.character, rng.next()), sky: ctx.sky, roll: rng.next() });
     // Open on a town already in motion: start most people at their business.
     const s = choose(a); if (s && !s.many) { a.spot = s; a.last = s; s.user = a; arrive(a); a.left *= rng.next(); a.yaw = s.yaw; } else if (s && appetite(a.role, 'home', hourOf(a), gale(a)) > 20) { a.mode = 'inside'; a.inside = true; a.left = 20 + rng.next() * 60; a.character.setEnabled(false); a.x = s.x; a.z = s.z; }
     a.character.auto = false; // this file says what they are doing; left to itself a slow walker reads as standing still
@@ -270,12 +276,13 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       if (!n) { if (a.mode === 'flee' || !a.spot) { a.mode = 'do'; a.left = 5; a.yawTo = p ? Math.atan2(p.x - a.x, p.z - a.z) : a.yaw; c.setState('idle'); } else arrive(a); }
       else {
         const dx = n.x - a.x, dz = n.z - a.z, d = Math.hypot(dx, dz) || 1e-3, v = a.run ? (a.role === 'child' ? 4 : 3.3 + a.roll * 1.2) : a.walkSpeed, hx = dx / d, hz = dz / d;
-        company(a, dt); const w = steer(a, hx, hz, v, a.near, WAY), st = Math.min(d, v * w.slow * dt), last = a.path.length === 1 && d < 0.9; let x = a.x + w.x * st, z = a.z + w.z * st, fx = w.x, fz = w.z;
+        company(a, dt); const end = a.path.length === 1 && a.mode === 'walk', off = turn(a.yaw, Math.atan2(hx, hz), 1) - a.yaw; a.v = gather(a.v || 0, v, end ? d : 9, off, dt, a.run); if (end && d < 0.4) a.close = (a.close || 0) + dt;
+        const w = steer(a, hx, hz, v, a.near, WAY), st = Math.min(d, Math.max(0, a.v) * w.slow * dt), last = a.path.length === 1 && d < 0.9; let x = a.x + w.x * st, z = a.z + w.z * st, fx = w.x, fz = w.z;
         if (last || !firm(x, z, a)) { x = a.x + w.z * st; z = a.z - w.x * st; fx = w.z; fz = -w.x; if (last || w.slow > 0.99 || !firm(x, z, a) || fx * hx + fz * hz < -0.2) { fx = hx; fz = hz; x = a.x + hx * st; z = a.z + hz * st; } }
         // Nobody walks through the captain. He may be waited for a moment, and is then gone round the hard way.
         if (p && Math.hypot(x - p.x, z - p.z) < 0.62 && Math.hypot(x - p.x, z - p.z) < pd) { x = a.x; z = a.z; a.gap = (a.gap || 0) + dt; if (a.gap > 1.4) { a.gap = 0; a.path = (nav.path(a, n, { x: p.x, z: p.z, r: 1.1 }) || [n]).concat(a.path.slice(1)); } }
         if (within(ctx.bout, { x, z })) { const b = ctx.bout, e = Math.hypot(x - b.x, z - b.z) || 1e-3, k = Math.min(b.r - e, 2.6 * dt) / e, u = x + (x - b.x) * k, w2 = z + (z - b.z) * k; if (firm(u, w2, a)) { x = u; z = w2; } } // steel is out: round it, never through it
-        a.x = x; a.z = z; a.yawTo = Math.atan2(fx, fz); if (d < 0.35 || (a.path.length > 1 && d < 0.9 && w.slow < 0.9)) a.path.shift();
+        a.x = x; a.z = z; a.yawTo = Math.atan2(fx, fz); if (d < (end && a.close < 1.2 ? 0.06 : 0.35) || (a.path.length > 1 && d < 0.9 && w.slow < 0.9)) a.path.shift();
         a.hood = a.sky === 'dry' || a.fixed ? null : covering(a.role, a.roll, a.loaded || !!c.laden || a.role === 'carter', a.run);
         c.setState(a.hood === 'sack' ? (a.run ? 'hoodRun' : 'hoodWalk') : a.run ? 'run' : a.role === 'carter' ? 'wheel' : a.loaded ? 'workCarry' : a.role === 'salter' && a.spot?.type === 'post' ? 'workCarry' : 'walk');
       }
@@ -297,10 +304,13 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
     if ((a.mode === 'walk' || a.mode === 'flee') && a.near) { const g = giveWay(a, a.near, dt); if ((g.x || g.z) && firm(a.x + g.x, a.z + g.z, a)) { a.x += g.x; a.z += g.z; } }
     a.vx = (a.x - X) / Math.max(dt, 1e-3); a.vz = (a.z - Z) / Math.max(dt, 1e-3);
     if (a.facing != null && !a.spot?.seat) a.yawTo = a.facing; // held in conversation
-    a.yaw = turn(a.yaw, a.yawTo, Math.min(1, dt * 7));
+    a.yaw = comeRound(a.yaw, a.yawTo, dt, a.run ? 7 : a.mode === 'do' ? 2.8 : 4.2);
+    // Feet are lifted to turn about; nobody is on a turntable.
+    if (a.mode === 'do' && !a.spot?.seat) { const off = Math.abs(turn(a.yaw, a.yawTo, 1) - a.yaw); if (!a.pivot && off > 0.75 && /^(idle|armsFolded|talk)$/.test(c.state)) { a.pivot = c.state; c.setState('walk'); } else if (a.pivot && (off < 0.3 || c.state !== 'walk')) { if (c.state === 'walk') c.setState(a.pivot); a.pivot = null; } } else a.pivot = null;
+    let sx = 0, sz = 0; if (a.slip) { const k = Math.exp(-dt * 7); a.slip.x *= k; a.slip.z *= k; if (Math.hypot(a.slip.x, a.slip.z) < 0.005) a.slip = null; else { sx = a.slip.x; sz = a.slip.z; } } // the last few inches into a seat
     const floor = heightAt(a.x, a.z); a.floor = Math.abs(floor - (a.floor ?? 1e9)) > 1.5 ? floor : a.floor + (floor - a.floor) * Math.min(1, dt * 12); // a stride takes a step smoothly
-    c.setPosition(a.x, a.floor + 0.02 + (a.mode === 'do' && a.spot?.seat ? SEAT_Y : 0) + (a.mode === 'do' && a.spot?.lift || 0), a.z); c.setRotation(a.yaw);
-    c.update(dt, c.state === 'walk' || c.state === 'wheel' ? 0.36 + (a.walkSpeed - 1.15) : c.state === 'run' || c.state === 'hoodRun' ? 0.9 : c.state === 'hoodWalk' ? 0.4 : 0, 0);
+    c.setPosition(a.x + sx, a.floor + 0.02 + (a.mode === 'do' && a.spot?.seat ? SEAT_Y : 0) + (a.mode === 'do' && a.spot?.lift || 0), a.z + sz); c.setRotation(a.yaw);
+    c.update(dt, c.state === 'walk' || c.state === 'wheel' ? 0.36 : c.state === 'run' || c.state === 'hoodRun' ? 0.9 : c.state === 'hoodWalk' ? 0.4 : 0, 0);
   }
 
   function hands(a) {
