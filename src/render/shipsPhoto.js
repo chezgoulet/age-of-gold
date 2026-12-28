@@ -110,14 +110,14 @@ class HullGrain extends MaterialPluginBase {
   getClassName() { return 'HullGrain'; }
   prepareDefines(d) { d.GAHULL = true; }
   getCustomCode(type) {
-    // All of it is worked out in the ship's own metres: far out on the chart, two neighbouring pixels share one world position.
-    if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 gaHullAt; varying vec3 gaHullN; varying vec3 gaHullUp; varying vec3 gaHullOut;', CUSTOM_VERTEX_MAIN_END: 'gaHullAt = position; gaHullN = normal; gaHullUp = normalize(mat3(finalWorld) * vec3(0.0, 1.0, 0.0)); gaHullOut = normalize(mat3(finalWorld) * vec3(1.0, 0.0, 0.0));' };
+    // All of it is worked out in metres along the ship herself: far out on the chart, two neighbouring pixels share one world position.
+    if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 gaHullAt; varying vec3 gaHullN; varying vec3 gaHullUp; varying vec3 gaHullOut;', CUSTOM_VERTEX_MAIN_END: 'gaHullAt = position * length(mat3(finalWorld) * vec3(1.0, 0.0, 0.0)); gaHullN = normal; // a hull is scaled up when it is placed\n gaHullUp = normalize(mat3(finalWorld) * vec3(0.0, 1.0, 0.0)); gaHullOut = normalize(mat3(finalWorld) * vec3(1.0, 0.0, 0.0));' };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `varying vec3 gaHullAt; varying vec3 gaHullN; varying vec3 gaHullUp; varying vec3 gaHullOut; vec3 gaTilt = vec3(0.0);
         float ghHash(vec2 p) { p = fract(mod(p, 289.0) * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float ghNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ghHash(i), ghHash(i + vec2(1.0, 0.0)), f.x), mix(ghHash(i + vec2(0.0, 1.0)), ghHash(i + vec2(1.0, 1.0)), f.x), f.y); }
         // broad grain, fine grain, open cracks
-        vec3 ghGrain(vec2 q, float keep) { return vec3(ghNoise(vec2(q.x * 1.7, q.y * 46.0)), mix(0.5, ghNoise(vec2(q.x * 5.0, q.y * 190.0)), keep), smoothstep(0.80, 0.93, ghNoise(vec2(q.x * 0.9 + 5.0, q.y * 31.0)))); }`,
+        vec3 ghGrain(vec2 q, float keep) { q.y += 0.006 * sin(q.x * 5.0 + 9.0 * ghNoise(q * vec2(0.9, 5.0))); return vec3(ghNoise(vec2(q.x * 1.3, q.y * 58.0)), mix(0.5, ghNoise(vec2(q.x * 4.0, q.y * 260.0)), keep), smoothstep(0.86, 0.95, ghNoise(vec2(q.x * 2.2 + 5.0, q.y * 85.0))) * keep); }`,
       CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
         vec3 gaN = abs(gaHullN); bool level = gaN.y >= gaN.x && gaN.y >= gaN.z; float near = 1.0 - smoothstep(5.0, 15.0, distance(vPositionW, vEyePosition.xyz));
         vec2 gu = level ? gaHullAt.zx : gaN.x >= gaN.z ? gaHullAt.zy : gaHullAt.xy; float wide = fwidth(gu.y);
@@ -133,10 +133,18 @@ class HullGrain extends MaterialPluginBase {
         if (near > 0.0) {
           vec2 q = vec2(gu.x, gu.y + ghNoise(gu * vec2(1.1, 7.0)) * 0.05); float keep = 1.0 - smoothstep(0.0022, 0.0055, wide), worn = ghNoise(gu * vec2(0.8, 2.6) + 11.0);
           vec3 g = ghGrain(q, keep), h = ghGrain(q + vec2(0.0, 0.0012), keep);
-          surfaceAlbedo *= mix(1.0, (0.70 + 0.34 * g.x + 0.26 * g.y) * mix(0.90, 1.10, worn) * (1.0 - 0.5 * g.z), near * 0.85);
+          surfaceAlbedo *= mix(1.0, (0.84 + 0.14 * g.x + 0.18 * g.y) * mix(0.92, 1.08, worn) * (1.0 - 0.35 * g.z), near * 0.85);
           if (big > 0.0) { // short flecks, hairline checks and a few old dents
             float fleck = mix(0.5, ghNoise(vec2(q.x * 19.0, q.y * 230.0) + 7.0), keep), check = smoothstep(0.74, 0.84, ghNoise(vec2(q.x * 4.6 + 3.0, q.y * 120.0))) * keep, dent = smoothstep(0.80, 0.95, ghNoise(gu * 17.0 + 60.0));
-            surfaceAlbedo *= mix(1.0, (0.56 + 0.34 * g.x + 0.62 * fleck) * mix(0.84, 1.14, ghNoise(gu * vec2(3.1, 13.0) + 31.0)) * (1.0 - 0.5 * check) * (1.0 - 0.22 * dent), big);
+            #if defined(ALBEDO)
+            if (level) { // hatch covers and rails were painted as one blur: pale level timber is laid in boards
+              vec3 broad = pow(max(textureLod(albedoSampler, vAlbedoUV, 5.0).rgb, vec3(0.02)), vec3(2.2)); float lum = dot(broad, vec3(0.3, 0.59, 0.11)), laid = smoothstep(0.09, 0.17, lum) * (1.0 - smoothstep(2.6, 4.0, broad.r / max(broad.g, 0.004))) * big;
+              float board = gu.y / 0.16, row = floor(board), soft = fwidth(board), along = gu.x / 1.9 + ghHash(vec2(row, 4.0)), seam = abs(fract(board) - 0.5) * 2.0, butt = (0.5 - abs(fract(along) - 0.5)) * 1.9;
+              vec3 wood = lum * vec3(1.40, 0.95, 0.58) * mix(0.80, 1.18, ghHash(vec2(row, floor(along)))) * (1.0 - 0.75 * smoothstep(0.90 - soft * 2.0, 0.97, seam)) * (1.0 - 0.6 * (1.0 - smoothstep(0.003, 0.010 + fwidth(gu.x), butt)));
+              surfaceAlbedo = mix(surfaceAlbedo, wood, laid);
+            }
+            #endif
+            surfaceAlbedo *= mix(1.0, (0.78 + 0.10 * g.x + 0.34 * fleck) * mix(0.90, 1.10, ghNoise(gu * vec2(3.1, 13.0) + 31.0)) * (1.0 - 0.5 * check) * (1.0 - 0.22 * dent), big);
           }
           gaTilt = (level ? gaHullOut : gaHullUp) * clamp(dot(h - g, vec3(0.55, 0.45, -0.9)) * 1.1, -0.35, 0.35) * near * keep;
         }
