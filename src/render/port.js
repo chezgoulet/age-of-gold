@@ -22,7 +22,7 @@ import { Kit, buildArchitecture, architectureSteps, surfaceMaterial } from './ar
 import { planQuays, gateBlocks, deckAt, buildHarbour } from './quays.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
-import { Crowd, peopleReady } from './people.js';
+import { Crowd, peopleReady, governorLook } from './people.js';
 import { lie } from '../sim/buoyancy.js';
 import { createTownLife } from './townlife.js';
 import { Stage } from './happenings.js';
@@ -727,6 +727,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const throng = peopleReady() ? new Crowd(scene) : null;
   const makePerson = (o) => (throng ? throng.actor(o) : createCharacter(scene, o));
   const fixedList = [];
+  const castOf = (kind, female) => (kind === 'governor' && port.governor ? { kind, ...governorLook(port.governor) } : { kind, name: `${port.id}_${kind}`, female }); // the governor at the door is the one behind the desk
   fixedList.push(['governor', port.governor, p.governor, false, 'armsFolded']);
   if (port.daughterId) fixedList.push(['daughter', port.daughterName || 'The Governor\u2019s Daughter', p.daughter, true, 'idle']);
   fixedList.push(['tavern', 'Tavern Keeper', p.tavern, false, 'workLantern']);
@@ -763,7 +764,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         for (const [kind, label, point, female, state] of batch) {
           if (!point) continue;
           const x = point.x + Math.cos(point.yaw || 0) * 1.3, z = point.z - Math.sin(point.yaw || 0) * 1.3;
-          const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' });
+          const c = makePerson({ ...castOf(kind, female), scale: 1, quality, minimalGear: true, static: quality === 'low' });
           c.setPosition(x, yAt(x, z), z);
           c.setRotation(point.yaw || 0);
           c.root.parent = root;
@@ -775,7 +776,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     }
   };
   for (const def of fixedList) pushFixedTask(def);
-  if (fixedBatch.length) { const batch = fixedBatch; fixedBatch = []; peopleTasks.push(() => { for (const [kind, label, point, female, state] of batch) { if (!point) continue; const x = point.x + Math.cos(point.yaw || 0) * 1.3, z = point.z - Math.sin(point.yaw || 0) * 1.3; const c = makePerson({ kind, name: `${port.id}_${kind}`, female, scale: 1, quality, minimalGear: true, static: quality === 'low' }); c.setPosition(x, yAt(x, z), z); c.setRotation(point.yaw || 0); c.root.parent = root; c.setBaseState?.(state || 'idle'); npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind })); npcs[kind] = c; residence(npcDefs.at(-1), point.yaw || 0); } }); }
+  if (fixedBatch.length) { const batch = fixedBatch; fixedBatch = []; peopleTasks.push(() => { for (const [kind, label, point, female, state] of batch) { if (!point) continue; const x = point.x + Math.cos(point.yaw || 0) * 1.3, z = point.z - Math.sin(point.yaw || 0) * 1.3; const c = makePerson({ ...castOf(kind, female), scale: 1, quality, minimalGear: true, static: quality === 'low' }); c.setPosition(x, yAt(x, z), z); c.setRotation(point.yaw || 0); c.root.parent = root; c.setBaseState?.(state || 'idle'); npcDefs.push(collectGear({ kind, label, x, z, character: c, state: state || 'idle', role: kind })); npcs[kind] = c; residence(npcDefs.at(-1), point.yaw || 0); } }); }
 
   const harbour = throng ? planHarbour(layout, { rich: prof.wealth }) : null; if (harbour) layout.clutter.push(...harbour.clutter);
   const cover = throng ? shelters(layout, overhead(arch.meshes, TOWN_Y), {
