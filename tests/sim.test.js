@@ -402,4 +402,10 @@ describe('long-session entity bounds', () => {
     world.updateShips(0.1);
     expect(world.entities.length).toBe(0);
   });
+
+  it('lets a sea fight take an afternoon, not a day and a night', () => {
+    const took = (fight) => { const w = new World({ seed: 4 }); w.flags.inBattle = fight; const t0 = w.time.totalDays * 24 + w.time.hour; for (let i = 0; i < 1800; i++) w.advance(0.1); return w.time.totalDays * 24 + w.time.hour - t0; };
+    const sailing = took(false), fighting = took(true);
+    expect(sailing).toBeGreaterThan(12); expect(fighting).toBeLessThan(6); expect(fighting).toBeGreaterThan(2);
+  });
 });

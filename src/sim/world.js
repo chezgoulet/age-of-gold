@@ -109,7 +109,7 @@ export class World {
     this.stats.ticks++;
     this._simClock += dt * speed;
     const prevDay = this.time.totalDays;
-    if (!lingers(this, dt * speed)) this.advanceClock(dt * speed);
+    const clock = dt * speed * (this.flags.inBattle ? TIME.battlePace : 1); if (!lingers(this, clock)) this.advanceClock(clock);
     this.advanceWeather(dt * speed);
     if (this._simClock - (this._lastPoliticsDay || 0) > 4) {
       this._lastPoliticsDay = this._simClock;

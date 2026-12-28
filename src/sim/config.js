@@ -22,6 +22,7 @@ export const WORLD = {
 export const TIME = {
   secondsPerDay: 240,      // one in-game day at 1× speed
   hoursPerDay: 24,
+  battlePace: 0.25,        // a fight of some minutes is an afternoon's work, not a day and a night
   // Passages are long: each night the player sees stands for about a week, so the
   // calendar, the seasons and the captain's age (PLAYER.daysPerYear nights) agree.
   calendarPerDay: 8,
