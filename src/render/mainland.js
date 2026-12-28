@@ -66,14 +66,14 @@ function* blockSteps(scene, I, J) {
     const X = x0 + a * cell, Z = z0 + b * cell, s = mainCoast(X, Z), y = mainHeight(X, Z, s), q = (b + 1) * (w + 2) + a + 1; H[q] = y; if (a < 0 || b < 0 || a >= w || b >= w) continue;
     const k = b * w + a; S[k] = s; pos[k * 3] = a * cell; pos[k * 3 + 1] = y + crowns(s); pos[k * 3 + 2] = b * cell;
     info[k * 3] = s > 24 ? Math.max(0.5, forestDensity(ground, a * cell, b * cell)) : 0; info[k * 3 + 1] = s > 40 ? 200 : Math.max(-60, s); info[k * 3 + 2] = drynessAt(X, Z);
-  } if (b % 4 === 3) yield; }
+  } if (b & 1) yield; }
   for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) { const k = b * w + a, q = (b + 1) * (w + 2) + a + 1, nx = H[q - 1] - H[q + 1], nz = H[q - w - 2] - H[q + w + 2], l = 1 / Math.hypot(nx, 2 * cell, nz); nrm[k * 3] = nx * l; nrm[k * 3 + 1] = 2 * cell * l; nrm[k * 3 + 2] = nz * l; }
-  const parts = [], N = w * w, twice = (a, drop = 0) => { const b = new Float32Array(a.length * 2); b.set(a); b.set(a, a.length); if (drop) for (let k = a.length + 1; k < b.length; k += 3) b[k] -= drop; return b; }; let any = false;
+  yield; const parts = [], N = w * w, twice = (a, drop = 0) => { const b = new Float32Array(a.length * 2); b.set(a); b.set(a, a.length); if (drop) for (let k = a.length + 1; k < b.length; k += 3) b[k] -= drop; return b; }; let any = false;
   for (let v = 0; v < BLOCK; v++) for (let u = 0; u < BLOCK; u++) { const idx = []; for (let b = v * SUB; b < (v + 1) * SUB; b++) for (let a = u * SUB; a < (u + 1) * SUB; a++) { const k = b * w + a; if (Math.max(S[k], S[k + 1], S[k + w], S[k + w + 1]) > -20) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
     any ||= idx.length > 0; // and a skirt round the square, so that no sky shows under its lip where finer ground lies beside it
     const hem = (p, q) => { if (Math.max(S[p], S[q]) > -20) idx.push(p, q, p + N, q, q + N, p + N, q, p, p + N, q + N, q, p + N); };
     for (let e = 0; e < SUB; e++) for (const g of [0, SUB]) { hem((v * SUB + g) * w + u * SUB + e, (v * SUB + g) * w + u * SUB + e + 1); hem((v * SUB + e) * w + u * SUB + g, (v * SUB + e + 1) * w + u * SUB + g); } parts.push(idx); }
-  if (!any) return { root, dispose: () => root.dispose(), show() {} };
+  if (!any) return { root, dispose: () => root.dispose(), show() {} }; yield;
   const mesh = new Mesh(`far_land_${I}_${J}`, scene), v = new VertexData(); v.positions = twice(pos, 45); v.normals = twice(nrm); v.indices = new Uint32Array(parts.flat()); v.applyToMesh(mesh, true);
   mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), twice(info), 'terrInfo', false, false, 3)); mesh.material = material(scene); mesh.isPickable = false; mesh.parent = root; let last = -1;
   return { root, show(standing) { // standing: one bit for each square already raised in full
