@@ -6,6 +6,12 @@ import '../src/render/relief.js';
 const DIR = 'public/assets/world/people/', faces = JSON.parse(readFileSync(`${DIR}faces.json`)), shapes = readFileSync(`${DIR}faces.bin`);
 const gltf = (n) => { const b = readFileSync(`${DIR}${n}.glb`); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()); };
 describe('eyelashes', () => {
+  it('meet the lower lid along its whole length, corners and all, when the eye shuts', () => { // tools/build-world-blink.py
+    for (const [name, f] of Object.entries(faces.people)) {
+      const m = gltf(name).meshes.find((q) => q.name.startsWith('lod0')), n = f.count, end = n - m.extras.lips, each = 34 + 8 * (['maid', 'market', 'goodwife', 'lady', 'daughter', 'islander', 'girl', 'boy', 'kalinago'].includes(name) ? 52 : 44), fall = (i) => -shapes.readInt8(f.offset + (n + i) * 4 + 1) * faces.range / 127;
+      for (const at of [end - 2 * each, end - each]) { expect(fall(at + 16), `${name} middle`).toBeGreaterThan(0.005); for (const corner of [0, 32]) expect(fall(at + corner), `${name} corner`).toBeLessThan(fall(at + 16) * 0.75); }
+    }
+  });
   it('stand on every face, and come down with the lid', () => {
     for (const [name, f] of Object.entries(faces.people)) {
       const j = gltf(name), m = j.meshes.find((q) => q.name.startsWith('lod0')), n = j.accessors[m.primitives[0].attributes.POSITION].count; expect(m.extras.lashed, name).toBe(1); expect(n, name).toBe(f.count);

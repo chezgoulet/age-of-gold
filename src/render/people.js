@@ -123,7 +123,7 @@ if (vertexInputs.bakedVertexAnimationSettingsInstanced.w<8388607.0) {ks=1.0;}
 #endif
 if (ks<0.9999 && positionUpdated.y>${BROW}) {let kc: i32=i32(uniforms.gaDye.w+0.5);var km: array<f32,6>=array<f32,6>(${KIN_MULT});var kl: array<f32,6>=array<f32,6>(${KIN_LEAST});var kh: array<f32,6>=array<f32,6>(${KIN_MOST});
 for (var k: i32=0;k<6;k++) {let ki: i32=i32(vertexInputs.vertexIndex)+(k+4)*kc;
-positionUpdated+=(textureLoad(gaFaceTex,vec2i(ki&255,ki>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*mix(kl[k],kh[k],fract((ks-0.9)*km[k]));}}}
+positionUpdated+=(textureLoad(gaFaceTex,vec2i(ki&255,ki>>8u),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*mix(kl[k],kh[k],fract((ks-0.9)*km[k]));}}
 {var gz: vec2f=uniforms.gaKin.yz;var near: bool=true;vertexOutputs.vGaEye=vec3f(0.0);
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
 let gq: i32=i32(fract(vertexInputs.bakedVertexAnimationSettingsInstanced.y)*2048.0+0.5);
@@ -134,13 +134,13 @@ let bare: i32=i32(uniforms.gaKin.w);let lock: bool=i32(vertexInputs.vertexIndex)
 if (near&&(lock||(positionUpdated.z>0.09&&positionUpdated.y>1.58&&abs(positionUpdated.x)<0.06))) {var ea: vec3f;let ec: i32=i32(uniforms.gaDye.w+0.5);
 for (var k: i32=0;k<3;k++) {let ei: i32=i32(vertexInputs.vertexIndex)+(k+1)*ec;ea[k]=(textureLoad(gaFaceTex,vec2i(ei&255,ei>>8u),0).w*255.0-128.0)*(0.03/127.0);}
 if (lock) {if (ea.x>0.0219) {let bh: f32=vertexInputs.position.y-uniforms.gaChart.y-0.132;vertexOutputs.vGaEye=vec3f(ea.y/0.03,ea.z/0.03,select(4.0,6.0,bh>0.004&&bh<0.031&&abs(vertexInputs.position.x)<0.056&&vertexInputs.position.z>uniforms.gaChart.x+0.06)+(ea.x/0.03*127.0-94.0)/34.0);}}
-else if (dot(ea,ea)>0.00003) {vertexOutputs.vGaEye=ea*70.0;let gs: vec2f=sin(gz);let gc: vec2f=cos(gz);
+else if (dot(ea,ea)>0.00003) {vertexOutputs.vGaEye=ea*70.0*(1.0+1.6*fw.y);let gs: vec2f=sin(gz);let gc: vec2f=cos(gz);
 let up: vec3f=vec3f(ea.x,ea.y*gc.y+ea.z*gs.y,ea.z*gc.y-ea.y*gs.y);
 positionUpdated+=vec3f(up.x*gc.x+up.z*gs.x,up.y,up.z*gc.x-up.x*gs.x)-ea;
 #ifdef NORMAL
 let un: vec3f=vec3f(normalUpdated.x,normalUpdated.y*gc.y+normalUpdated.z*gs.y,normalUpdated.z*gc.y-normalUpdated.y*gs.y);normalUpdated=vec3f(un.x*gc.x+un.z*gs.x,un.y,un.z*gc.x-un.x*gs.x);
 #endif
-}}}
+}}}}
 {var pk: f32=uniforms.gaKin.x;var pr: i32=4;
 #if defined(INSTANCES) && defined(INSTANCESCOLOR)
 pk=vertexInputs.instanceColor.a;
@@ -188,7 +188,7 @@ if (bakedVertexAnimationSettingsInstanced.w<8388607.0) ks=1.0;
 #endif
 if (ks<0.9999 && positionUpdated.y>${BROW}) {int kc=int(gaDye.w+0.5);float km[6]=float[6](${KIN_MULT}),kl[6]=float[6](${KIN_LEAST}),kh[6]=float[6](${KIN_MOST});
 for (int k=0;k<6;k++) {int ki=gl_VertexID+(k+4)*kc;
-positionUpdated+=(texelFetch(gaFaceTex,ivec2(ki&255,ki>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*mix(kl[k],kh[k],fract((ks-0.9)*km[k]));}}}
+positionUpdated+=(texelFetch(gaFaceTex,ivec2(ki&255,ki>>8),0).xyz*255.0-128.0)*(${FACE_RANGE}/127.0)*mix(kl[k],kh[k],fract((ks-0.9)*km[k]));}}
 {vec2 gz=gaKin.yz;bool near=true;vGaEye=vec3(0.0);
 #if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
 int gq=int(fract(bakedVertexAnimationSettingsInstanced.y)*2048.0+0.5);
@@ -199,13 +199,13 @@ int bare=int(gaKin.w);bool lock=gl_VertexID>=bare;
 if (near&&(lock||(positionUpdated.z>0.09&&positionUpdated.y>1.58&&abs(positionUpdated.x)<0.06))) {vec3 ea;int ec=int(gaDye.w+0.5);
 for (int k=0;k<3;k++) {int ei=gl_VertexID+(k+1)*ec;ea[k]=(texelFetch(gaFaceTex,ivec2(ei&255,ei>>8),0).w*255.0-128.0)*(0.03/127.0);}
 if (lock) {if (ea.x>0.0219) {float bh=position.y-gaChart.y-0.132;vGaEye=vec3(ea.y/0.03,ea.z/0.03,(bh>0.004&&bh<0.031&&abs(position.x)<0.056&&position.z>gaChart.x+0.06?6.0:4.0)+(ea.x/0.03*127.0-94.0)/34.0);}}
-else if (dot(ea,ea)>0.00003) {vGaEye=ea*70.0;vec2 gs=sin(gz),gc=cos(gz);
+else if (dot(ea,ea)>0.00003) {vGaEye=ea*70.0*(1.0+1.6*fw.y);vec2 gs=sin(gz),gc=cos(gz);
 vec3 up=vec3(ea.x,ea.y*gc.y+ea.z*gs.y,ea.z*gc.y-ea.y*gs.y);
 positionUpdated+=vec3(up.x*gc.x+up.z*gs.x,up.y,up.z*gc.x-up.x*gs.x)-ea;
 #ifdef NORMAL
 vec3 un=vec3(normalUpdated.x,normalUpdated.y*gc.y+normalUpdated.z*gs.y,normalUpdated.z*gc.y-normalUpdated.y*gs.y);normalUpdated=vec3(un.x*gc.x+un.z*gs.x,un.y,un.z*gc.x-un.x*gs.x);
 #endif
-}}}
+}}}}
 {float pk=gaKin.x;int pr=4;
 #if defined(INSTANCES) && defined(INSTANCESCOLOR)
 pk=instanceColor.a;
@@ -299,7 +299,9 @@ surfaceAlbedo=mix(mix(ir,sc,smoothstep(0.405-soft,0.405+soft,er)),${v}(0.004),1.
 // The upper lid and its lashes shade the ball beneath them, and the corners lie deep; the sky stands in the wet of it as one small light.
 surfaceAlbedo*=(1.0-0.66*smoothstep(0.02,0.40,ed.y))*(1.0-0.42*smoothstep(0.50,0.86,abs(ed.x)));
 ${v3('vw')}=normalize(${w ? 'scene.vEyePosition.xyz-fragmentInputs.vPositionW' : 'vEyePosition.xyz-vPositionW'});${v3('rf')}=reflect(-vw,normalize(${w ? 'fragmentInputs.' : ''}vNormalW));${v3('gl')}=normalize(${v}(vw.x,0.0,vw.z)+${v}(vw.z,0.0,-vw.x)*0.30+${v}(0.0,0.27,0.0));
-surfaceAlbedo+=${v}(1.25,1.3,1.35)*smoothstep(0.976,0.990,dot(rf,gl))*(1.0-fine);}}
+surfaceAlbedo+=${v}(1.25,1.3,1.35)*smoothstep(0.976,0.990,dot(rf,gl))*(1.0-fine);
+// The lid is a coarse thing and would leave slivers of white when it shuts (how far shut is told by the length of ge), so behind it the ball turns to lid as well.
+${f('lidded')}=smoothstep(0.6,0.95,(length(ge)-1.05)/1.5);${f('lide')}=1.0-2.2*lidded;surfaceAlbedo=mix(surfaceAlbedo,${w ? 'uniforms.gaLip' : 'gaLip'}.rgb*${v}(0.60,0.66,0.56),step(0.01,lidded)*smoothstep(lide-0.08,lide+0.08,ed.y));}}
 #endif
 `; };
 // A beard's stubble is a second skin a hair's breadth over the first. Filtering its cut edge passes through every alpha between, which
