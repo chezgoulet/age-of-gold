@@ -6,6 +6,7 @@ import {
   LoadAssetContainerAsync, Mesh, VertexData, TransformNode, PBRMaterial, MaterialPluginBase, DynamicTexture, RawTexture, Texture, Color3, MeshBuilder, Vector3, BoundingInfo,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/2.0/index.js';
+import { gunGeometry, measurePorts, portsFor } from './gunports.js';
 import { SHIP_BY_ID } from '../sim/content.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { createCharacter } from './character.js';
@@ -67,6 +68,15 @@ function rigPlan(cls, H) {
     else { sq('mizzen', 0, 1); if (H.name === 'frigate') plan.gaff = ['mizzen']; else plan.lateen = ['mizzen']; }
   }
   return plan;
+}
+
+/** The guns of a class, one mesh for all her sisters, and where their muzzles are. */
+function gunsOf(scene, H, cls) {
+  const n = Math.min(24, Math.ceil((cls.maxGuns || 0) / 2)), key = `guns_${n}`; let t = H.templates.get(key);
+  if (!n || (t && !t.isDisposed())) return n ? t : null;
+  H.reach ||= measurePorts(H.name, Object.entries(H.parts).filter(([k]) => k.startsWith('hull') && !k.endsWith('_lod')).map(([, v]) => v.data));
+  const g = gunGeometry(H.name, portsFor(H.name, n), H.reach), vd = new VertexData(); for (const k of ['positions', 'normals', 'colors', 'indices']) vd[k] = g[k];
+  t = new Mesh(`shipT_${H.name}_${key}`, scene); vd.applyToMesh(t); t.setEnabled(false); t.metadata = { muzzles: g.muzzles }; H.templates.set(key, t); return t;
 }
 
 function profile(list, u) {
@@ -227,7 +237,7 @@ function sailMaterial(scene, nation, torn = 0) {
 }
 
 const NU = 9, NV = 7;
-const WOOD = [0.13, 0.075, 0.04, 1], ROPE = [0.07, 0.055, 0.04, 1], IRON = [0.03, 0.032, 0.036, 1];
+const WOOD = [0.13, 0.075, 0.04, 1], ROPE = [0.07, 0.055, 0.04, 1];
 
 // Sails and spars, rebuilt in place whenever the trim changes.
 class LiveRig {
@@ -288,13 +298,6 @@ class LiveRig {
       else for (const s of [-1, 1]) this.tubes.push({ a: [0, tops[m] * 0.82, U[m]], b: [s * H.beam * 0.3, deck(stern * 0.88) + 0.7, stern * 0.9], r: 0.024, col: ROPE });
       for (let j = from; j < this.tubes.length; j++) { this.tubes[j].m = m; this.tubes[j].m2 = next; }
     });
-    // Run-out guns along the real curve of the side.
-    const per = Math.min(24, Math.ceil((cls.maxGuns || 0) / 2)), rows = per > 11 ? 2 : 1, row = Math.ceil(per / rows), span = H.length * 0.56;
-    for (let r = 0; r < rows; r++) for (let i = 0; i < Math.min(row, 12); i++) {
-      const u = (row > 1 ? i / (row - 1) - 0.5 : 0) * span - H.length * 0.03, w = profile(H.side, u), y = H.gunZ + r * 1.55;
-      for (const s of [-1, 1]) this.tubes.push({ a: [s * (w - 0.5), y, u], b: [s * (w + 0.55), y + 0.03, u], r: 0.13, col: IRON });
-    }
-    this.ports = []; for (let r = 0; r < rows; r++) for (let i = 0; i < Math.min(row, 12); i++) { const u = (row > 1 ? i / (row - 1) - 0.5 : 0) * span - H.length * 0.03; this.ports.push([profile(H.side, u) + 0.6, H.gunZ + r * 1.55, u]); }
     this.furl = this.sails.map(() => 0); this.tight = this.sails.map(() => 1); this.wait = this.sails.map(() => 0); this.manned = this.sails.map(() => 0); this.brace = 0; this.swing = 0.3; this.lee = 1;
     this.sailMesh = this._sailMesh(scene, sailMaterial(scene, nation), parent);
     this.sparMesh = this._sparMesh(scene, parent);
@@ -383,7 +386,7 @@ class LiveRig {
     // Spars and running rigging.
     const T = this.tp, N = this.tn, still = this._still === (this.gone || 1); this._still = this.gone || 1; k = 0;
     for (const t of this.tubes) {
-      if (still && !t.yaw) { k += t.rings * t.n * 3; continue; } // stays, shrouds and guns do not move
+      if (still && !t.yaw) { k += t.rings * t.n * 3; continue; } // stays, and shrouds do not move
       if (this._lost(t)) { for (let i = t.rings * t.n; i--;) { N[k] = 0; T[k++] = 0; N[k] = 1; T[k++] = 1; N[k] = 0; T[k++] = 0; } continue; }
       const yaw = this._yaw(t.yaw === 'end' ? t.mode || 'square' : t.yaw), ca = Math.cos(yaw), sa = Math.sin(yaw), o = t.u || 0;
       const turn = (p) => (t.yaw ? [p[0] * ca + p[2] * sa, p[1], o + p[2] * ca - p[0] * sa] : p);
@@ -430,7 +433,7 @@ function deckFloor(H) {
 export function prewarmHulls(scene, classIds) {
   for (const id of classIds) {
     const cls = SHIP_BY_ID.get(id), H = cls && lib.get(hullOf(cls)); if (!H) continue;
-    const rigs = ['bow', ...rigPlan(cls, H).masts].map((m) => `rig_${m}`), rk = rigs.join('-');
+    gunsOf(scene, H, cls); const rigs = ['bow', ...rigPlan(cls, H).masts].map((m) => `rig_${m}`), rk = rigs.join('-');
     for (const h of Object.keys(H.parts).filter((n) => n.startsWith('hull'))) template(scene, H, h, [h]);
     template(scene, H, rk, rigs); template(scene, H, `${rk}_lod`, rigs.map((r) => `${r}_lod`));
   }
@@ -454,6 +457,8 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
   if (quality !== 'low') { for (const h of hulls) add(near, h, [h]); add(near, rk, rigs); }
   for (const h of hulls) add(far, `${h}_lod`, [`${h}_lod`]);
   add(far, `${rk}_lod`, rigs.map((r) => `${r}_lod`));
+  const battery = gunsOf(scene, H, cls);
+  if (battery) { const m = new Mesh(`guns_${nameKey}`, scene, body); battery.geometry.applyToMesh(m); m.material = sharedMats(scene).spar; m.receiveShadows = true; m.isPickable = false; }
   let isNear = null;
   const setNear = (v) => { if (v === isNear) return; isNear = v; for (const m of near) m.setEnabled(v); for (const m of far) m.setEnabled(!v || !near.length); };
   setNear(true);
@@ -539,7 +544,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
   return {
     floorAt, clearings, duelGround, aloft,
     /** Muzzles down one side, in ship space (+1 starboard, -1 larboard). */
-    gunPorts: (side) => rig.ports.map(([x, y, z]) => [side * x * sx, (y - 0.3) * sy, z * sz]),
+    gunPorts: (side) => (battery?.metadata.muzzles[side < 0 ? -1 : 1] || []).map(([x, y, z]) => [side * x * sx, (y - 0.3) * sy, z * sz]),
     /** Canvas shows the shot that has gone through it. */
     setDismasted(down) { dismast(!!down); },
     get dismasted() { return !!rig.gone; },
