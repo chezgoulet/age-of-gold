@@ -314,6 +314,12 @@ class TerrainPlugin extends MaterialPluginBase {
         if (dirtN > 0.02) {
           float bare = dirtN * (1.0 - rock) * (1.0 - cob), worn = tNoise(wp * 0.16 + 40.0) * 0.55 + tNoise(vec2(dot(wp, vec2(0.8, 0.6)) * 0.12, dot(wp, vec2(-0.6, 0.8)) * 0.55) + 8.0) * 0.45;
           alb *= mix(vec3(1.0), mix(vec3(0.66, 0.62, 0.58), vec3(1.14, 1.12, 1.08), smoothstep(0.30, 0.68, worn)), bare);
+          float rut = mix(mk.b, smoothstep(0.26, 0.50, mk.b + (tNoise(wp * 5.0) - 0.5) * 0.34 + (tNoise(wp * 15.0) - 0.5) * 0.24) * step(0.02, mk.b), nigh) * bare * smoothstep(0.24, 0.50, tNoise(wp * 0.31 + 90.0)) * (1.0 - smoothstep(45.0, 90.0, dist));
+          if (rut > 0.02) { // pressed hard and dark, with a lip of crumbs either side
+            vec2 at = mp / (2.0 * terrOrigin.z) + 0.5, e = vec2(0.13 / (2.0 * terrOrigin.z), 0.0);
+            vec2 dip = vec2(textureLod(terrMask, at + e.xy, 0.0).b - textureLod(terrMask, at - e.xy, 0.0).b, textureLod(terrMask, at + e.yx, 0.0).b - textureLod(terrMask, at - e.yx, 0.0).b);
+            alb *= mix(vec3(1.0), vec3(0.70, 0.655, 0.61), clamp(rut * 1.15, 0.0, 1.0)); lean += vec3(dip.x, 0.0, dip.y) * 1.3 * nigh * clamp(rut + 0.3, 0.0, 1.0);
+          }
           if (nigh > 0.01) {
             vec2 g = wp * 2.6, gi = floor(g), gf = fract(g) - 0.5; float h1 = tHash(gi + 3.0), h2 = tHash(gi + 71.0), h3 = tHash(gi + 139.0);
             vec2 o = gf - (vec2(h2, h3) - 0.5) * 0.6; float an = h1 * 40.0; o = vec2(cos(an) * o.x - sin(an) * o.y, sin(an) * o.x + cos(an) * o.y);
@@ -442,7 +448,7 @@ export function terrainMaterial(scene, name, mask, maskHalf, dry, world = false)
   return m;
 }
 
-// Paints streets, plaza and trodden earth into a mask: R cobble, G dirt.
+// Paints streets, plaza and trodden earth into a mask: R cobble, G dirt, B the ruts of cartwheels.
 export const MASK_HALF = 112;
 export function paintTownMask(scene, layout) {
   const N = 1024, tex = new DynamicTexture(`terrMask_${layout.portId}`, N, scene, true);
@@ -472,6 +478,16 @@ export function paintTownMask(scene, layout) {
       const a = r.float(0, 6.28), d = 27 * Math.sqrt(r.float(0.05, 1)), x = Math.cos(a) * d, z = 4 + Math.sin(a) * d * 0.85, s = r.float(0.8, 2.6);
       if (lane(x) || layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + 2 && Math.abs(z - b.z) < b.d / 2 + 2)) continue;
       for (let j = 0; j < 5; j++) { const [u, v] = P(x + r.float(-s, s), z + r.float(-s, s)); c.filter = `blur(${0.5 * k}px)`; c.fillStyle = `rgba(0,0,0,${r.float(0.45, 0.95)})`; c.beginPath(); c.ellipse(u, v, s * r.float(0.4, 0.9) * k, s * r.float(0.3, 0.7) * k, r.float(0, 3), 0, 7); c.fill(); }
+    }
+  }
+  // Carts wear the same tracks year after year, never quite straight, and swing wide where streets meet.
+  const w = new RNG(layout.portId, 'ruts'); c.globalCompositeOperation = 'lighter';
+  if (!layout.isVillage) for (const s of plan.streets) {
+    const dx = s.x1 - s.x0, dz = s.z1 - s.z0, L = Math.hypot(dx, dz); if (s.w < 3.4 || L < 8) continue;
+    const ux = dx / L, uz = dz / L, n = Math.ceil(L / 1.5);
+    for (let cart = 0; cart < (s.w > 6 ? 3 : 2); cart++) {
+      const off = w.float(-0.5, 0.5) * Math.max(0, s.w - 2.6), a = w.float(0, 6.28), b = w.float(0, 6.28), over = 7, mid = (d) => off + Math.sin(d * 0.11 + a) * 0.55 + Math.sin(d * 0.29 + b) * 0.18;
+      for (const wheel of [-0.68, 0.68]) stroke(Array.from({ length: n + 1 }, (_, i) => { const d = -over + (L + over * 2) * i / n, q = mid(d) + wheel; return { x: s.x0 + ux * d - uz * q, z: s.z0 + uz * d + ux * q }; }), 0.26, `rgb(0,0,${cart ? 110 : 190})`, 0.07);
     }
   }
   c.filter = 'none'; c.globalCompositeOperation = 'source-over';
