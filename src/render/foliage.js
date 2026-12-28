@@ -645,7 +645,7 @@ export function cliffCover(x, z, slope) {
 
 // Deterministic planting plan for an island in island-local space.
 const tone = (c, m) => [c[0] * m[0], c[1] * m[1], c[2] * m[2], 1];
-const STRAW = [1.5, 1.02, 0.6], DUSTY = [1.18, 1.0, 0.78];
+const SERE = [1.75, 0.98, 0.85], STRAW = [1.5, 1.02, 0.6], DUSTY = [1.18, 1.0, 0.78];
 /** Which tree takes a place on this kind of coast. k and yaw are throws of the dice, s the distance from the sea. */
 export function treeFor(land, k, yaw, wet, s) {
   const palm = yaw > 3 ? 'palm0' : 'palm1';
@@ -708,7 +708,7 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
       const k = r.next(), x2 = x + r.float(-3, 3), z2 = z + r.float(-3, 3), y2 = height(x2, z2);
       if (y2 < 1.1) continue;
       const near = f > 0.05 ? 0.78 : 0.2;
-      if (dry ? k < 0.42 : k < near) out.push(dry ? { sp: k < 0.13 ? 'cactus' : k < 0.2 ? 'divi' : k < 0.3 ? 'shrub0' : 'shrub1', x: x2, y: y2 - 0.08, z: z2, s: k < 0.2 ? r.float(0.35, 0.8) : r.float(0.5, 1), yaw: k > 0.13 && k < 0.2 ? 2.6 : yaw, c: tone(tint(r), k < 0.13 ? [1, 1, 1] : STRAW) } : { sp: k < near * 0.36 ? 'fern' : k < near * 0.62 ? 'shrub0' : k < near * 0.88 ? 'shrub1' : 'banana', x: x2, y: y2 - 0.08, z: z2, s: r.float(0.7, 1.45), yaw, c: tint(r, 0.95) });
+      if (dry ? k < 0.42 : k < near) out.push(dry ? { sp: k < 0.13 ? 'cactus' : k < 0.2 ? 'divi' : k < 0.3 ? 'shrub0' : 'shrub1', x: x2, y: y2 - 0.08, z: z2, s: k < 0.2 ? r.float(0.35, 0.8) : r.float(0.5, 1), yaw: k > 0.13 && k < 0.2 ? 2.6 : yaw, c: tone(tint(r, k < 0.2 ? 1 : 0.9), k < 0.13 ? [1, 1, 1] : k < 0.2 ? STRAW : SERE) } : { sp: k < near * 0.36 ? 'fern' : k < near * 0.62 ? 'shrub0' : k < near * 0.88 ? 'shrub1' : 'banana', x: x2, y: y2 - 0.08, z: z2, s: r.float(0.7, 1.45), yaw, c: tint(r, 0.95) });
     }
   }
   // Cliffs are green too: scrub takes every crack and ledge, and leaves the sheerest faces bare.
@@ -764,7 +764,7 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
     if (big && (layout.plan?.trees || []).some((q) => Math.hypot(q.x - x, q.z - z) < 6)) continue;
     const y = height(x, z);
     const sp = k < 0.12 ? (k < 0.06 ? 'palm0' : 'palm1') : k < 0.2 ? (k < 0.16 ? 'tree0' : 'tree2') : k < 0.4 ? 'banana' : k < 0.62 ? 'shrub0' : k < 0.84 ? 'shrub1' : 'fern';
-    out.push({ sp, x, y: y - 0.1, z, s: big ? r.float(0.7, 1) : r.float(0.6, 1.1), yaw: r.float(0, 6.28), c: tint(r) }); n++;
+    out.push({ sp, x, y: y - 0.1, z, s: big ? r.float(0.7, 1) : r.float(0.6, 1.1), yaw: r.float(0, 6.28), c: dry && /^shrub/.test(sp) ? tone(tint(r, 0.9), SERE) : tint(r) }); n++; // where it seldom rains a bush is grey-olive
   }
   // The forest floor: litter everywhere, and between the trunks whatever can live on scraps of light.
   const F = 1.75 / Math.sqrt(density);

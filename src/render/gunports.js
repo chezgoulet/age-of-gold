@@ -79,8 +79,11 @@ export function gunGeometry(hull, ports, reach) {
       const w = half + 0.06, q = [at(-half, -half, 0.055), at(half, -half, 0.055), at(half, half, 0.055), at(-half, half, 0.055)];
       tri(q[0], q[1], q[2], [s, 0, 0], BORE); tri(q[0], q[2], q[3], [s, 0, 0], BORE);
       for (const [u0, v0, u1, v1] of [[-w, -w, w, -half], [-w, half, w, w], [-w, -half, -half, half], [half, -half, w, half]]) block([...[0.085, -0.08].flatMap((o) => [at(u0, v0, o), at(u1, v0, o), at(u1, v1, o), at(u0, v1, o)])], OAK);
-      const [l, r] = [at(-half, half + 0.03, 0.07), at(half, half + 0.03, 0.07)], span = half * 1.8, lid = (p, o, up) => [p[0] + s * o, p[1] + up, p[2]];
-      block([l, r, lid(r, span, span * 0.42), lid(l, span, span * 0.42), lid(l, 0, 0.06), lid(r, 0, 0.06), lid(r, span, span * 0.42 + 0.06), lid(l, span, span * 0.42 + 0.06)], OAK, RED);
+      // The lid, triced up: boards with a seam between them, two iron straps from the hinges, and the ring it is hauled shut by.
+      const [l, r] = [at(-half, half + 0.03, 0.07), at(half, half + 0.03, 0.07)], span = half * 1.8, on = (u, o, h) => [l[0] + (r[0] - l[0]) * u + s * o, l[1] + (r[1] - l[1]) * u + o * 0.42 + h, l[2] + (r[2] - l[2]) * u];
+      const slab = (u0, u1, o0, o1, h0, h1, col, inner) => block([on(u0, o0, h0), on(u1, o0, h0), on(u1, o1, h0), on(u0, o1, h0), on(u0, o0, h1), on(u1, o0, h1), on(u1, o1, h1), on(u0, o1, h1)], col, inner);
+      for (let k = 0; k < 4; k++) { const shade = [1.35, 1.05, 1.5, 1.15][(k + Math.round(Math.abs(z) * 3)) % 4], o0 = span * k / 4 + (k ? 0.006 : 0), o1 = span * (k + 1) / 4 - 0.006; slab(0, 1, o0, o1, 0.012, 0.055, OAK.map((v, c) => (c === 3 ? v : v * shade)), RED); }
+      slab(0.03, 0.97, 0.01, span - 0.01, 0, 0.014, RED, RED); for (const u of [0.2, 0.8]) slab(u - 0.045, u + 0.045, -0.02, span * 0.86, 0.055, 0.068, IRON); slab(0.455, 0.545, span * 0.8, span * 0.88, 0.055, 0.085, IRON);
     }
     // The gun: [how far out, how thick], with its muzzle swell, and the bore.
     const x0 = at(0, 0, 0)[0] * s, cy = round ? y : y - half * 0.12, N = 10, prof = [[-0.12, 0.135], [0.38, 0.112], [0.46, 0.112], [0.55, 0.15], [0.62, 0.135], [0.62, 0.07], [0.56, 0.0]];

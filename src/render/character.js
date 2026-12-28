@@ -92,6 +92,13 @@ export const ANIM_STATES = {
   sitTalkCrew: { clip: 'Sitting_Talking_Loop', loop: true, speed: 1 },
 };
 
+/** What a body goes back to when a move is over: the stance it was in. A man who is hit keeps his sword up. */
+export function afterMove(name, base = 'idle') {
+  const next = (ANIM_STATES[name] || ANIM_STATES.idle).next;
+  if (next === 'swordIdle' || next === 'pistolIdle') return base === 'pistolIdle' ? 'pistolIdle' : 'swordIdle';
+  return next === 'idle' || next === undefined ? base || 'idle' : next;
+}
+
 const RIG_SEQ = { n: 0 };
 
 export function roleConfig(kind, female) {
@@ -452,9 +459,9 @@ function createRiggedCharacter(scene, opts, cfg) {
     } else if (['swordHeavy', 'swordCombo', 'parry', 'feint', 'block', 'dodge', 'kick', 'pistolFire', 'pistolReload', 'hit', 'hitHead', 'cheer', 'pickUp', 'drink'].includes(action)) {
       if (!autoLocomotion && !baseState) baseState = 'idle';
     }
-    const def = ANIM_STATES[name] || ANIM_STATES.idle;
-    const next = def.next ? (['swordIdle', 'pistolIdle'].includes(def.next) ? (baseState === 'pistolIdle' ? 'pistolIdle' : 'swordIdle') : def.next) : baseState;
+    const next = afterMove(name, baseState);
     startState(name, { force: true, next });
+    if (name === 'block') { oneShotTimer = 0.5; returnState = next; } // the clip runs round and round; the blow does not
     return name;
   }
   function equipWeapon(slot, itemId) {
