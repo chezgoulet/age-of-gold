@@ -25,7 +25,7 @@ import { bestKnown, runOffers } from '../sim/smuggle.js';
 import { contrabandAt, quoteFor, victualOffer, loanOffer, cargoFree, bestSellPorts, sundriesStock, availabilityForShipyard } from '../sim/economy.js';
 import { SPECIALISTS, crewReport, storesDays, SPECIALIST_BY_ID, shareDue } from '../sim/crew.js';
 import { repairCost, damageReport, SHOT_TYPES } from '../sim/combat.js';
-import { questSummary, whither } from '../sim/quests.js';
+import { questSummary, whither, tavernBoard } from '../sim/quests.js';
 import { HALL_OF_FAME, hallOfFame } from '../sim/player.js';
 import { knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { KIN, KIN_IDS, reunionOf, kinRows, kinNotes, kinDesc, kinKnown, isHome } from '../sim/kin.js';
@@ -645,7 +645,7 @@ export class UI {
     return this.kinHTML(world, port, room) + fragmentsAt(world, port.id, room).map((f) => { const t = termsFor(world, f); return `<div class="list-row"><div><strong>${esc(t.ask)}</strong><span>${t.shut ? 'Mend matters with this flag first.' : 'A third part of an old map.'}</span></div>${t.shut ? '' : `<button class="btn small" data-action="ask-fragment" data-value="${f.id}" ${world.player.gold < t.cost ? 'disabled' : ''}>${t.cost ? `${t.cost}g` : 'Ask'}</button>`}</div>`; }).join('');
   }
 
-  tavernPanel(game, world, port) {
+  tavernPanel(game, world, port, errand = null) {
     const crew = crewReport(world.ship, world.modifiers);
 
     const gossip = game.getGossip(port);
@@ -671,7 +671,7 @@ export class UI {
         </div>
         <div class="tavern-col">
           <h3>Commissions</h3>
-          ${world.quests.available.slice(0, 5).map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Take</button></div>`).join('')}
+          ${tavernBoard(world, port.id, errand).map((q) => `<div class="list-row"><div><strong>${esc(q.title)}</strong><span>${esc(q.objective)} · ${q.reward.gold}g</span></div><button class="btn small" data-action="accept-quest" data-value="${q.id}">Take</button></div>`).join('')}
           <h3>Gossip</h3>
           ${gossip.map((g) => `<p class="gossip">“${esc(g)}”</p>`).join('')}
           ${taleOf(port.id) && storied(world, port) ? this.actions([{ action: 'hear-tale', label: hasHeard(world, port.id) ? `Hear “${esc(taleOf(port.id).title)}” again` : `Ask for a story of ${esc(port.name)}` }]) : ''}
@@ -1016,7 +1016,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
     const content = {
       journal: `<div class="journal">${[...p.log].reverse().slice(0, 40).map((l) => `<p><span class="date">${l.day}/${l.year}</span> ${esc(l.text)}</p>`).join('') || '<p class="muted">Nothing yet worth writing down.</p>'}</div>`,
       quests: `<div class="quest-list">${world.quests.active.map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g · ${Math.max(0, Math.ceil(q.deadlineDay - world.time.totalDays))} weeks left</span></div>`).join('') || '<p class="muted">No active commissions.</p>'}
-        <h3>Available</h3><p class="muted">Go into any tavern to take one of these. Governors have work of their own.</p>${world.quests.available.slice(0, 5).map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g</span></div>`).join('')}</div>`,
+        <h3>Available</h3><p class="muted">Go into any tavern to take one of these. Governors have work of their own.</p>${tavernBoard(world, world.flags.atPort).map((q) => `<div class="quest"><strong>${esc(q.title)}</strong><p>${esc(q.objective)}</p><span>${q.reward.gold}g</span></div>`).join('')}</div>`,
       family: this.familyHTML(world),
       trails: this.trailsHTML(world),
       crew: this.crewHTML(world),

@@ -3,7 +3,7 @@
   "templates": [
     {
       "id": "escort_merchant", "type": "escort", "title": "Safe Passage",
-      "brief": "See the merchant {target} safely to {dest}. The Spanish would love to see her cargo at the bottom.",
+      "brief": "See the merchant {target} safely to {dest}. There are captains who would love to see her cargo at the bottom.",
       "objective": "Escort {target} to {dest}",
       "reward": { "gold": [400, 900], "fame": 2 },
       "deadlineDays": 12, "risk": 2

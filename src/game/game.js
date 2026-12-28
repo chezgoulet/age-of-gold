@@ -782,7 +782,7 @@ export class Game {
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
       if (kind) {
-        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: kind === 'home' ? 0 : day, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
+        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: kind === 'home' ? 0 : day, hull: this.world.ship ? this.world.ship.hull / Math.max(1, this.world.ship.hullMax) : 1, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
         this.renderer.setCasters('room', this.room.casters());
         this._roomT = 0; this._roomHead = null; this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'trouble' ? 'They are all listening at the skylight, you know.' : panel === 'rising' ? 'Put the light down where we can see it.' : panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin' && !this._airing) this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
       }
@@ -2376,8 +2376,7 @@ export class Game {
   openTavern(portId) {
     if (!portId) { this.ui.toast('You must be ashore for the tavern.', 'bad'); return; }
     const port = this.world.ports[portId];
-    localErrand(this.world, portId);
-    this.ui.tavernPanel(this, this.world, port);
+    this.ui.tavernPanel(this, this.world, port, localErrand(this.world, portId));
   }
   openShipyard(portId) {
     if (!portId) { this.ui.toast('You must be ashore for the shipwright.', 'bad'); return; }

@@ -14,9 +14,11 @@ import { unfoundTreasures } from './treasure.js';
 import { TRAIL, giveChart, noteLead } from './clues.js';
 import { forecast } from './history.js';
 import { goodKnown, yearOf, strangers } from './settlements.js';
+import { christen, borneNow } from './ai.js';
 import { startConvoy, startCourier, convoyTick, release } from './convoy.js';
 
 let seq = 0;
+const AFLOAT = new Set(['escort', 'intercept', 'bounty', 'hunt']); // work with another ship in it
 /** Places with somebody in them to write a contract, or to sign for one. */
 const peopled = (world) => Object.values(world.ports).filter((p) => !['shore', 'camp'].includes(p.stage));
 
@@ -25,13 +27,13 @@ export function createQuestLog(world) {
   const available = [];
   // Four contracts per template, spread across ports: 40 live contracts.
   for (const template of QUEST_TEMPLATES) {
-    for (let i = 0; i < 4; i++) available.push(generateQuest(world, template));
+    for (let i = 0; i < 4; i++) available.push(generateQuest(world, template, { board: available }));
   }
   return { available, active: [], completed: [], failed: [], boardDay: world.time.totalDays };
 }
 
 export function generateQuest(world, template, opts = {}) {
-  const rng = world.rng, instead = () => generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'bounty_pirate'), { origin: opts.origin });
+  const rng = world.rng, instead = () => generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'bounty_pirate'), { origin: opts.origin, board: opts.board });
   // A town to take has to be an enemy's, a man to hunt has to be loose, and a cell has to have a door.
   const prey = template.type === 'hunt' ? quarry(world) : null; if (template.type === 'hunt' && !prey) return instead();
   for (const k of ['origin', 'dest']) if (opts[k]) opts = { ...opts, [k]: world.ports[opts[k].id] };
@@ -49,9 +51,9 @@ export function generateQuest(world, template, opts = {}) {
   const hoard = hoards && rng.pick(hoards), part = parts && rng.pick(parts);
   if (hoard) opts = { ...opts, dest: world.ports[hoard.nearPort] }; if (part) opts = { ...opts, origin: world.ports[part.port] };
   const all = peopled(world), towns = all.filter((p) => p.isPort), ends = template.type === 'conquest' ? towns : all;
-  const originPort = opts.origin || rng.pick(all);
+  let originPort = opts.origin || rng.pick(all);
   let destPort = opts.dest || rng.pick(ends);
-  if (destPort.id === originPort.id && !hoard) destPort = rng.pick(ends.filter((p) => p.id !== originPort.id));
+  if (destPort.id === originPort.id && !hoard) { if (opts.dest && !opts.origin) originPort = rng.pick(all.filter((p) => p.id !== destPort.id)); else destPort = rng.pick(ends.filter((p) => p.id !== originPort.id)); } // a place chosen for what it has, a gaol or a law, is kept
   let banned = null; // a run needs a port that forbids something
   if (template.type === 'smuggle') {
     const law = (p) => contrabandAt(p);
@@ -60,8 +62,10 @@ export function generateQuest(world, template, opts = {}) {
   }
   const good = rng.pick(GOODS.filter((g) => goodKnown(g.id, yearOf(world)) && (banned ? banned.has(g.id) : g.id !== 'food')));
   const qty = rng.int(6, 24);
-  const targetNames = ['The Greyhound', 'La Paloma', 'The Widow\u2019s Son', 'Black Nell', 'Santa Rosa', 'The Cormorant'];
-  const target = prey?.name || rng.pick(targetNames);
+  // A ship with a job of her own is named as her country names ships, and no two on the boards or in sight alike.
+  const flag = template.type === 'escort' ? originPort.owner : template.type === 'intercept' ? destPort.owner : 'Pirate', log = world.quests, spoken = borneNow(world);
+  for (const o of [...(opts.board || []), ...(log?.available || []), ...(log?.active || [])]) spoken.add(o.targetName);
+  const roll = prey ? 0 : rng.next(), target = prey?.name || (AFLOAT.has(template.type) ? christen(flag, roll, spoken) : null);
   const rewardGold = template.reward?.gold || [400, 900];
   const gold = Math.round(rng.int(rewardGold[0], rewardGold[1]) * (1 + (world.era?.strength?.[originPort.nation] || 3) * 0.03) * (world.ports?.[originPort.id]?.policy === 'privateers' ? 1.25 : 1));
   const vars = {
@@ -282,6 +286,15 @@ export function localErrand(world, portId, { nearest = false } = {}) {
   const q = generateQuest(world, QUEST_TEMPLATES.find((t) => t.id === 'deliver_immigrants'), { origin: port, dest: nearest ? near[0] : world.rng.pick(green ? near.slice(0, 2) : near) }), to = world.ports[q.dest].name; q.reward.gold = Math.round(q.reward.gold * 0.6 * Math.max(0.4, Math.min(1, far(world.ports[q.dest]) / 3200))); // paid by the mile, and a mile to windward is a long one
   if (wild) Object.assign(q, { title: 'Hatchets and Needles', brief: `They have hides and smoke at ${to}, and nothing to cut or sew with. Carry a chest of trade goods there from ${port.name}.`, objective: `Carry trade goods to ${to}` });
   q.local = true; log.available.unshift(q); return q;
+}
+
+/** What is pinned up in this tavern: the town's own work first, then its neighbours', and the kinds mixed while there are kinds to mix. */
+export function tavernBoard(world, portId, errand = null, n = 5) {
+  const from = world.ports[portId], here = from ? portPosition(from) : world.playerPos || { x: 0, z: 0 }, way = new Map(world.quests.available.map((q) => { const p = world.ports[q.origin] && portPosition(world.ports[q.origin]); return [q, q === errand ? -3 : q.origin === portId ? (q.type === 'delivery' ? -2 : -1) : p ? Math.hypot(p.x - here.x, p.z - here.z) : 1e9]; }));
+  const left = [...way.keys()].sort((a, b) => way.get(a) - way.get(b)), out = [], kinds = new Set();
+  for (const q of left) if (out.length < n && !kinds.has(q.type)) { kinds.add(q.type); out.push(q); }
+  for (const q of left) if (out.length < n && !out.includes(q)) out.push(q);
+  return out;
 }
 
 export function refreshBoard(world) {

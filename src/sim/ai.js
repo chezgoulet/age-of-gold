@@ -46,7 +46,7 @@ const NAMES = {
 };
 /** A name from her own country, and not one already borne by a ship of yours or one in sight while there is another to give. */
 export const christen = (nation, roll, borne = new Set()) => { const all = NAMES[nation] || NAMES.Pirate, l = all.filter((n) => !borne.has(n)), from = l.length ? l : all; return from[Math.floor(roll * from.length)]; };
-const borneNow = (w) => new Set([w.ship, ...(w.fleet || []), ...w.entities.filter((e) => e.alive)].map((s) => s?.name).filter(Boolean));
+export const borneNow = (w) => new Set([w.ship, ...(w.fleet || []), ...w.entities.filter((e) => e.alive)].map((s) => s?.name).filter(Boolean));
 /** Traders and passenger ships run from an enemy. They never begin a fight; whether there is one is the captain's choice. */
 export const seeksFight = (e) => !['merchant', 'smuggler', 'immigrant', 'governor', 'treasure', 'war_declaration'].includes(e.kind);
 

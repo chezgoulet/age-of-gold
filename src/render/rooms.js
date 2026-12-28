@@ -214,7 +214,7 @@ export function roomFor(panel, port) {
   return panel;
 }
 
-export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}) {
+export function buildRoom(scene, kind, port, { daylight = 1, guest = null, hull = 1 } = {}) {
   const S = SPEC[kind], rng = new RNG(port.id, `room-${kind}`), root = new TransformNode(`room_${kind}_${port.id}`, scene); root.position.copyFrom(AT);
   const k = new Kit(), f = new PropField(), throng = peopleReady() ? new Crowd(scene) : null, folk = [], walkers = [], own = [], lamps = [], fires = [];
   const person = (role, x, z, yaw, state, { host = false, female = false, y = 0, drinks = false, name = '' } = {}) => {
@@ -270,7 +270,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null } = {}
   const lit = guest?.rising && throng ? new Held(scene, root) : null, blades = lit ? new Arms(scene, 'cutlass', 6) : null, mh = new Matrix(), at = new Vector3(), up = new Quaternion();
   let t = 0; const eye = new Vector3(...S.eye).addInPlace(AT), look = new Vector3(...S.look).addInPlace(AT);
   return {
-    root, kind, eye, look, folk, casters: () => [...(throng?.casters?.() || []), ...own.flatMap((c) => c.root.getChildMeshes()), ...root.getChildMeshes().filter((m) => /prop/i.test(m.name))], line: guest?.line || rng.pick(kind === 'bohio' && strangers(port) ? ['Mind the hammock. It has a man in it.', 'You are the first sail since the rains.', 'Eat. Then tell us who is king.'] : kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line),
+    root, kind, eye, look, folk, casters: () => [...(throng?.casters?.() || []), ...own.flatMap((c) => c.root.getChildMeshes()), ...root.getChildMeshes().filter((m) => /prop/i.test(m.name))], line: guest?.line || rng.pick(kind === 'bohio' && strangers(port) ? ['Mind the hammock. It has a man in it.', 'You are the first sail since the rains.', 'Eat. Then tell us who is king.'] : kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line.filter((l) => hull < 0.75 || !/at the seams/.test(l))),
     update(dt) {
       t += dt; scene.environmentIntensity = 0.2 + 0.16 * daylight; if (hemi) hemi.intensity = 0.14 + 0.24 * daylight; if (sun) { sun.direction = beam; sun.position.copyFrom(eye).subtractInPlace(beam.scale(60)); sun.diffuse.copyFrom(beamColor); sun.intensity = beamPower; }
       for (const l of lights) { const { power, flick } = l.metadata; l.intensity = power * (1 + flick * (Math.sin(t * 9.1) * 0.06 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 41.3) * 0.03)); }
