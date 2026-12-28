@@ -240,23 +240,26 @@ function broadleaf(kind, lod) {
   const leavesFrom = g.c.length; // (a crown a quarter of a mile off hides its boughs)
   // Crowns are clumps of leaf cards around the branch ends, not one smooth ball.
   // Far off, many small clumps lit as one crown: a few big ones each shaded round look like balloons.
-  const lobes = lod > 1 ? 5 : lod ? 7 : 8, per = lod > 1 ? 2 : lod ? 4 : Math.round(K.n / 8); // the last is for a hillside: ten great leaves and a stick
+  const lobes = lod > 1 ? 5 : lod ? 7 : 8, per = lod > 1 ? 2 : lod ? 4 : Math.round(K.n / 8 * 2.4); // the last is for a hillside: ten great leaves and a stick
   for (let l = 0; l < lobes; l++) {
     const la = l * 2.39996, lr = l === 0 ? 0 : (0.42 + 0.3 * ((l * 0.37) % 1)) * (lod ? 0.82 : 1), ly = l === 0 ? 0.55 : ((l * 0.61) % 1) - 0.42;
     const L = C.add(V(Math.cos(la) * K.crown[0] * lr, ly * K.crown[1], Math.sin(la) * K.crown[2] * lr));
     const lobeR = K.crown[0] * (lod ? 0.52 : 0.44);
     for (let i = 0; i < per; i++) {
-      const yy = 1 - ((i + 0.5) / per) * 1.7, rr = Math.sqrt(Math.max(0, 1 - yy * yy)), a = i * 2.39996 + l, d = r.float(0.35, lod ? 0.75 : 0.95);
+      const yy = 1 - ((i + 0.5) / per) * 1.7, rr = Math.sqrt(Math.max(0, 1 - yy * yy)), a = i * 2.39996 + l, d = lod ? r.float(0.35, 0.75) : 0.3 + 0.8 * Math.sqrt(r.next());
       const dir = V(Math.cos(a) * rr, yy * 0.7, Math.sin(a) * rr), c = L.add(dir.scale(lobeR * d));
       const nr = V(r.float(-1, 1), r.float(-0.15, 1), r.float(-1, 1)).add(dir.scale(0.7));
-      const size = (lod > 1 ? 4.7 : lod ? 3.3 : 3.0) * r.float(0.8, 1.25) * (K.crown[0] / 4.8);
+      const size = (lod > 1 ? 4.7 : lod ? 3.3 : 1.95) * r.float(0.8, 1.25) * (K.crown[0] / 4.8);
       const q = card(g, c, size, nr, V(r.float(-0.6, 0.6), 1, r.float(-0.6, 0.6)), ATLAS[K.uv[i % 3]], 1, sw(c), 0.09, r.next() < 0.5);
+      if (!lod) { // a spray droops from its middle: a flat card shows itself for one as soon as it is seen from the side
+        const f = nr.normalizeToNew().scale(size * 0.2), mid = (u, v) => ({ ...u, p: u.p.add(v.p).scale(0.5).add(f), u: (u.u + v.u) / 2, v: (u.v + v.v) / 2 }); q.push(mid(q[0], q[3]), mid(q[1], q[2]));
+      }
       const id = q.map((k) => {
         const out = k.p.subtract(L).scale((lod ? 0.4 : 1) / lobeR).add(k.p.subtract(C).scale((lod ? 1 : 0.7) / K.crown[0])).add(V(0, lod ? 0.6 : 0.45, 0)).normalize();
         const inner = Vector3.Distance(k.p, L) / lobeR, low = (k.p.y - (C.y - K.crown[1])) / (2 * K.crown[1]);
         return g.v(k.p, out, k.u, k.v, lod ? clamp(0.56 + 0.12 * inner + 0.34 * low, 0.5, 1) : clamp(0.38 + 0.28 * inner + 0.36 * low, 0.36, 1), k.s0, k.s1);
       });
-      g.quad(id[0], id[1], id[2], id[3]);
+      if (lod) g.quad(id[0], id[1], id[2], id[3]); else { g.quad(id[0], id[1], id[5], id[4]); g.quad(id[4], id[5], id[2], id[3]); }
     }
   }
   if (K.leaf) for (let k = leavesFrom; k < g.c.length; k += 4) for (let q = 0; q < 3; q++) g.c[k + q] *= K.leaf[q];
