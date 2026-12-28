@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { generateTownLayout } from '../src/render/port.js';
-import { plantIsland, cliffCover } from '../src/render/foliage.js';
+import { plantIsland, cliffCover, brushAt, brushFor, roomFor } from '../src/render/foliage.js';
 import { forestDensity } from '../src/render/terrain.js';
 import { hillRise } from '../src/game/game.js';
 
@@ -15,6 +15,19 @@ describe('the woods', () => {
     expect(Math.max(...n) / all).toBeLessThan(0.5); const tall = of('tree1').map((p) => p.sy); expect(Math.max(...tall) - Math.min(...tall)).toBeGreaterThan(0.2);
   });
   it('are planted the same way every visit', () => { expect(plantIsland(layout).length).toBe(plan.length); });
+});
+
+describe('the brush', () => {
+  const BRUSH = ['heliconia', 'tussock', 'cyathea', 'thicket'], plant = (id) => { const l = generateTownLayout({ id, size: 4, wealth: 0.7, owner: 'Spain' }), all = plantIsland(l); return { l, all, own: all.filter((p) => BRUSH.includes(p.sp)) }; };
+  it('closes over open ground, clear of houses, beach and cane', () => {
+    for (const id of ['port_royale', 'havana']) {
+      const { l, all, own } = plant(id), cane = all.filter((p) => p.sp === 'cane'); expect(own.length, id).toBeGreaterThan(400); expect(own.filter((p) => forestDensity(l.terra, p.x, p.z) < 0.1).length, `${id} open ground`).toBeGreaterThan(100);
+      expect(own.filter((p) => !roomFor(l, p.x, p.z) || l.heightAt(p.x, p.z) < 1.6).length, `${id} on a doorstep or a beach`).toBe(0);
+      const at = (x, z) => `${Math.floor(x / 2)}:${Math.floor(z / 2)}`, sugar = new Set(cane.map((c) => at(c.x, c.z))); expect(own.filter((p) => sugar.has(at(p.x, p.z))).length, `${id} in the cane`).toBe(0);
+    }
+  }, 30000);
+  it('is grass and thorn on a dry coast', () => { const { own } = plant('coro'); expect(own.length).toBeGreaterThan(50); expect(new Set(own.map((p) => p.sp))).toEqual(new Set(['tussock'])); expect(brushFor(true, 0.9, 1, 3)).toBe('scrub1'); });
+  it('dies out under a closed canopy', () => { let open = 0, shade = 0; for (let k = 0; k < 900; k++) { open += brushAt(k * 7.3, k * 3.1, 0); shade += brushAt(k * 7.3, k * 3.1, 1); } expect(shade).toBeLessThan(open * 0.12); });
 });
 
 describe('camera on a hillside', () => {

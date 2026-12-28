@@ -431,7 +431,61 @@ function log(l) {
   return g.data();
 }
 
+// Heliconia: a stand of paddle leaves on long stalks, taller than a man, with red and gold claws of flower hanging among them.
+function heliconia(l) {
+  const g = new Geo(), r = new RNG('heliconia'), n = l ? 9 : 22;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996, d = Math.sqrt(i / n) * 0.8, foot = V(Math.cos(a) * d, -0.05, Math.sin(a) * d), H = r.float(0.9, 1.75) * (1 - d * 0.35), yaw = a + r.float(-0.7, 0.7), f = V(Math.sin(yaw), 0, Math.cos(yaw)), top = foot.add(f.scale(0.14)).add(V(0, H, 0));
+    if (!l) { const from = g.c.length; tube(g, [foot, foot.add(V(0, H * 0.55, 0)), top], [0.022, 0.018, 0.009], 3, ATLAS.palmbark, (q) => q.y * 0.05, 0.85); paint(g, from, [0.5, 0.75, 0.32]); }
+    const from = g.c.length; blade(g, l ? foot.add(V(0, H * 0.7, 0)) : top, yaw, r.float(1.0, 1.35), r.float(0.85, 1.3) * (l ? 1.15 : 1), r.float(0.27, 0.38) * (l ? 1.4 : 1), r.float(0.7, 1.5), l ? 2 : 4, ATLAS.banana, 0.06, 0.4, 0.7 + 0.25 * d); paint(g, from, [0.62, 0.8, 0.62]);
+  }
+  for (let i = 0; i < (l ? 0 : 5); i++) { // boat-shaped bracts, left and right down a bent stem
+    const a = i * 1.7 + 0.4, d = r.float(0.35, 0.8), at = V(Math.cos(a) * d, r.float(1.15, 1.7), Math.sin(a) * d), f = V(Math.cos(a), 0, Math.sin(a)), sd = V(-f.z, 0, f.x), stem = g.c.length;
+    tube(g, [V(at.x * 0.6, 0.3, at.z * 0.6), at, at.add(f.scale(0.16)).add(V(0, -0.5, 0))], [0.014, 0.012, 0.007], 3, ATLAS.palmbark, (q) => q.y * 0.05, 1); paint(g, stem, [1.5, 0.3, 0.2]);
+    for (let k = 0; k < 6; k++) { const s = k % 2 ? 1 : -1, y = -0.02 - k * 0.08, w = 0.19 - k * 0.02, c0 = at.add(f.scale(0.05 + k * 0.022)).add(V(0, y, 0)), from = g.c.length; tube(g, [c0, c0.add(sd.scale(s * w * 0.5)).add(V(0, -0.02, 0)), c0.add(sd.scale(s * w)).add(V(0, 0.05, 0))], [0.012, 0.028, 0.002], 4, ATLAS.palmbark, (q) => q.y * 0.05, 1); paint(g, from, k > 3 ? [2.1, 1.2, 0.2] : [2.0, 0.22, 0.14]); }
+  }
+  return g.data();
+}
+
+// Guinea grass: arching clumps, shoulder high, that close over any ground left alone for a season.
+function tussock(l) {
+  const g = new Geo(), r = new RNG('tussock'), uv = ATLAS.grass1, B = ATLAS.banana, um = B.u0 + (B.u1 - B.u0) * 0.26, vm = (B.v0 + B.v1) / 2, up = V(0, 1, 0);
+  for (let i = 0; i < (l ? 4 : 5); i++) {
+    const a = i * 1.257 + r.float(-0.2, 0.2), w = r.float(0.55, 0.8), h = r.float(0.95, 1.3), x = Math.cos(a) * w, z = Math.sin(a) * w, ox = r.float(-0.22, 0.22), oz = r.float(-0.22, 0.22), u = r.float(0, 0.4) * (uv.u1 - uv.u0), lean = r.float(-0.15, 0.15);
+    const id = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, t]) => g.v(V(ox + x * s - z * lean * t, t * h - 0.06, oz + z * s + x * lean * t), up, uv.u0 + u + (s < 0 ? 0 : 0.6 * (uv.u1 - uv.u0)), t ? uv.v1 : uv.v0, 0.62 + 0.5 * t, 0.02, t * 0.3)); g.quad(id[0], id[1], id[2], id[3]);
+  }
+  for (let i = 0; i < (l ? 0 : 46); i++) { // the long blades that hang out of it
+    const a = r.float(0, 6.28), d = 0.3 * Math.sqrt(r.next()), h = r.float(0.6, 1.25), out = r.float(0.25, 0.75) * h, w = r.float(0.009, 0.015), fx = Math.cos(a), fz = Math.sin(a), n = V(fx * 0.4, 1, fz * 0.4).normalize(), k = r.float(0.8, 1.15);
+    const P = (t, s) => g.v(V(fx * (d + out * t * t) - fz * w * s * (1 - t * 0.8), h * (1.5 * t - 0.72 * t * t) - 0.04, fz * (d + out * t * t) + fx * w * s * (1 - t * 0.8)), n, um, vm, (0.45 + 0.65 * t) * k, 0.02, t * t * 0.4), q = [0, 0.4, 0.75, 1].map((t) => [P(t, -1), P(t, 1)]);
+    for (let j = 0; j < 3; j++) g.quad(q[j][0], q[j][1], q[j + 1][1], q[j + 1][0]);
+  }
+  return g.data();
+}
+
+// A tree fern: a dark shaggy post and a wheel of fronds over it. (Not called a tree: nothing bumps into it.)
+function cyathea(l) {
+  const g = new Geo(), r = new RNG('cyathea'), H = 2.3, from = g.c.length; tube(g, [V(0, -0.15, 0), V(0.05, H * 0.5, 0.03), V(0.02, H, 0.08)], [0.13, 0.09, 0.1], l ? 4 : 7, ATLAS.bark, (q) => q.y * 0.02, 0.6); paint(g, from, [0.5, 0.42, 0.34]);
+  const top = V(0.02, H - 0.05, 0.08), n = l ? 8 : 15; for (let i = 0; i < n; i++) blade(g, top, i * 2.39996, 0.85 - (i / n) * 0.75, r.float(1.5, 2.05), l ? 0.75 : 0.62, r.float(1.1, 1.5), l ? 3 : 5, ATLAS.frond, 0.05, 0.3, 0.95);
+  for (let i = 0; i < (l ? 0 : 5); i++) blade(g, top.add(V(0, -0.1, 0)), i * 1.257 + 0.5, -0.8, r.float(0.8, 1.2), 0.42, 0.7, 3, ATLAS.dead, 0.04, 0.5, 0.6);
+  return g.data();
+}
+
+// A thicket: a mound of leaf with creepers thrown over it, too close to see through.
+function thicket(l) {
+  const g = new Geo(), r = new RNG('thicket'), n = l ? 7 : 17, uv = ['c1', 'c2', 'c0', 'c5'];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996, d = Math.sqrt(i / n), c = V(Math.cos(a) * d * 1.25, 1.25 * Math.sqrt(1.05 - d * d * 0.85) + r.float(-0.12, 0.12) - 0.1, Math.sin(a) * d * 1.05), nr = V(Math.cos(a) * d * 1.2, 0.35 + (1 - d) * 0.9, Math.sin(a) * d * 1.2);
+    const id = card(g, c, (l ? 1.9 : 1.35) * r.float(0.85, 1.15), nr, V(0, 1, 0), ATLAS[uv[i % (l ? 2 : 4)]], 1, 0.05, 0.05, i % 2).map((k) => g.v(k.p, V(k.p.x, k.p.y + 0.3, k.p.z).normalize(), k.u, k.v, clamp(0.34 + k.p.y * 0.44, 0.3, 1.02), k.s0, k.s1)); g.quad(id[0], id[1], id[2], id[3]);
+  }
+  for (let i = 0; i < (l ? 0 : 9); i++) { const a = r.float(0, 6.28), d = r.float(0.5, 1.15), from = g.c.length; blade(g, V(Math.cos(a) * d, 1.35 - d * 0.55, Math.sin(a) * d), a + r.float(-0.5, 0.5), 0.7, r.float(0.5, 0.8), 0.26, 2.1, 3, ATLAS.banana, 0.05, 0.3, 0.95); paint(g, from, [0.6, 0.85, 0.55]); }
+  return g.data();
+}
+
 const SPECIES = {
+  heliconia: { lod: [() => heliconia(0), () => heliconia(1)], swap: 20, far: 190 },
+  tussock: { lod: [() => tussock(0), () => tussock(1)], swap: 16, far: 130 },
+  cyathea: { lod: [() => cyathea(0), () => cyathea(1)], swap: 24, far: 170 },
+  thicket: { lod: [() => thicket(0), () => thicket(1)], swap: 22, far: 300 },
   litter: { lod: [() => litter(0), () => litter(1)], swap: 13, far: 40 },
   aroid: { lod: [() => aroid(0), () => aroid(1)], swap: 22, far: 95 },
   sapling: { lod: [() => sapling(0), () => sapling(1)], swap: 24, far: 130 },
@@ -511,6 +565,23 @@ export function treeFor(land, k, yaw, wet, s) {
   if (land === 'dry') return s < 45 && k < 0.25 ? palm : k < 0.5 ? 'cactus' : k < 0.92 ? 'divi' : 'tree5';
   if (land === 'cane') return k < 0.3 ? palm : k < 0.52 ? 'tree0' : k < 0.72 ? 'tree1' : k < 0.9 ? 'tree4' : s < 70 ? 'tree2' : 'tree3';
   return k < (wet ? 0.05 : 0.2) ? palm : k < 0.42 ? 'tree1' : k < 0.6 ? 'tree0' : k < 0.72 ? 'tree4' : k < 0.86 ? 'tree5' : k < 0.95 || s < 70 ? 'tree2' : 'tree3';
+}
+
+/** How thickly brush has closed over a place, 0 to 1: heaviest on open ground and in the skirts of the wood, all but gone under its shade. */
+export function brushAt(x, z, forest) {
+  const drift = 0.5 + 0.36 * Math.sin(x * 0.071 + 1.9 * Math.sin(z * 0.043)) + 0.26 * Math.sin(z * 0.088 - 1.4 * Math.sin(x * 0.037) + 0.8), skirt = 1 - Math.max(0, clamp(forest, 0, 1) - 0.2) * 1.35;
+  const k = clamp((drift - 0.28) * 3.4, 0, 1); return k * k * (3 - 2 * k) * clamp(skirt, 0.06, 1); // close growth or open grass, not a scatter of both
+}
+/** A town keeps the ground about its walls cut: nothing within a few paces of a house, and all of it thirty metres out. */
+export function roomFor(layout, x, z) {
+  let near = 1e9; for (const b of layout.buildings) { const d = Math.max(Math.abs(x - b.x) - b.w / 2, Math.abs(z - b.z) - b.d / 2); if (d < near) near = d; if (near < 7) return 0; }
+  return clamp((near - 7) / 22, 0, 1);
+}
+/** What grows there. Wet hollows keep heliconia and tree ferns; a dry coast has only grass and thorn. */
+export function brushFor(dry, m, thick, y) {
+  if (dry) return m < 0.8 ? 'tussock' : 'scrub1';
+  if (thick > 0.62) return m < 0.4 ? 'thicket' : m < 0.68 ? 'heliconia' : m < 0.8 ? (y > 6 ? 'cyathea' : 'aroid') : m < 0.92 ? 'aroid' : 'sapling';
+  return m < 0.55 ? 'tussock' : m < 0.75 ? 'heliconia' : m < 0.88 ? 'thicket' : 'fern';
 }
 
 export function plantIsland(layout, o) { return finish(plantSteps(layout, o)); }
@@ -631,6 +702,17 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
     const drift = Math.sin(x * 0.083 + 1.3) * Math.sin(z * 0.071 - 0.6) + 0.45 * Math.sin(x * 0.031 - z * 0.043);
     if (s > 30 && f < 0.6 && drift > 0.35 && r.next() < 0.05 + (drift - 0.35) * 0.16) out.push({ sp: `flower${(Math.floor(x / 34) * 7 + Math.floor(z / 34) * 5 & 255) % 3}`, x: x + 0.2, y, z: z + 0.2, s: r.float(0.8, 1.35), yaw: r.float(0, 6.28), c: [1, 1, 1, 1] });
   }
+  // Ground nobody clears goes to brush, head high, in drifts with glades between. Its own dice, so that nothing already standing moves.
+  const br = new RNG(layout.portId, 'brush'), B = 2.3 / Math.sqrt(density), plot = (x, z) => `${Math.floor(x / 5)}:${Math.floor(z / 5)}`, fields = new Set();
+  for (const p of out) if (p.sp === 'cane') for (const u of [-3, 0, 3]) for (const v of [-3, 0, 3]) fields.add(plot(p.x + u, p.z + v)); // nobody lets brush into the sugar
+  for (let gz = -R; gz < R; gz += B) for (let gx = -R; gx < R; gx += B) {
+    if (gx === -R) yield;
+    const x = gx + br.float(0, B), z = gz + br.float(0, B), k = br.next(), m = br.next(), yaw = br.float(0, 6.28), size = br.float(0.75, 1.25), c = tint(br, 0.98);
+    if (t.main) country(x, z); const thick = brushAt(x, z, forestDensity(t, x, z)) * (dry ? 0.55 : 1); if (k > thick * 0.9) continue;
+    if (fields.has(plot(x, z))) continue;
+    if (coastDistance(t, x, z) < 26 || road(x, z) > 0.02 || blocked(x, z, 3) || k > thick * 0.9 * roomFor(layout, x, z)) continue; const y = height(x, z); if (y < 1.7 || slopeAt(x, z) > 0.95) continue;
+    const sp = brushFor(dry, m, thick, y); if (sp) out.push({ sp, x, y: y - (sp === 'thicket' ? 0.22 : 0.05), z, s: size * (sp === 'thicket' ? 0.95 : 1), sy: 0.85 + 0.35 * ((m * 29) % 1), yaw, c: dry ? tone(c, STRAW) : c });
+  }
   return layout.clear?.length ? out.filter((p) => !kept(p.x, p.z)) : out;
 }
 
@@ -658,7 +740,8 @@ class Bed {
   }
 }
 
-const TINY = /^(cactus|scrub|shrub|cane|fern|banana|sapling|aroid)/; // a pixel or two across the water, and thousands of them
+const BRUSH = /^(heliconia|tussock|cyathea|thicket)/;
+const TINY = /^(cactus|scrub|shrub|cane|fern|banana|sapling|aroid|heliconia|tussock|cyathea|thicket)/; // a pixel or two across the water, and thousands of them
 /** Woods that are only ever looked at from a way off. `farOff` thins them to what can be made out at that distance. */
 class Farwood {
   constructor(scene, sp, list, root) { Object.assign(this, { scene, sp, list, root, big: SPECIES[sp].lod.length > 2, now: 1 }); this.level = { 1: instanced(scene, sp, Math.min(1, SPECIES[sp].lod.length - 1), list, root) }; }
@@ -675,7 +758,7 @@ export function* foliageSteps(scene, plan, parent, { distant = false } = {}) {
   const root = new TransformNode('flora', scene); root.parent = parent;
   const size = distant ? 4000 : 44, turf = 26, chunks = new Map();
   for (const p of plan) {
-    const k = distant ? size : p.sp.startsWith('grass') || p.sp.startsWith('flower') || p.sp === 'litter' ? turf : p.sp === 'fern' ? size : size * 1.7;
+    const k = distant ? size : p.sp.startsWith('grass') || p.sp.startsWith('flower') || p.sp === 'litter' ? turf : p.sp === 'fern' || BRUSH.test(p.sp) ? size * (p.sp === 'fern' ? 1 : 0.7) : size * 1.7;
     const key = distant ? p.sp : `${p.sp}:${Math.floor(p.x / k)}:${Math.floor(p.z / k)}`;
     if (!chunks.has(key)) chunks.set(key, { sp: p.sp, list: [], x: 0, z: 0, k });
     const c = chunks.get(key); c.list.push(p); c.x += p.x; c.z += p.z;
