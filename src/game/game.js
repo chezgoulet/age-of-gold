@@ -1756,6 +1756,13 @@ export class Game {
     setTimeout(() => this.autosave(), 6000);
   }
 
+  /** What the captain has his eye on ashore: whoever he is speaking to or passing, and otherwise wherever you are looking. */
+  captainMinds(x, y, z) {
+    const o = this.portOrigin || { x: 0, z: 0 }, near = this.converse?.soul || this.portVisual?.life?.addressable(this.charPos, 3.2), out = (this._minds ||= new Vector3());
+    const ahead = near && Math.cos(Math.atan2(near.x - this.charPos.x, near.z - this.charPos.z) - this.charHeading) > 0; if (near && (ahead || near === this.converse?.soul)) return out.set(o.x + near.x, y + 1.55, o.z + near.z);
+    const off = this.cameraYaw - this.charHeading, a = off - Math.round(off / (Math.PI * 2)) * Math.PI * 2; return Math.abs(a) > 1.7 ? null : out.set(x + Math.sin(this.cameraYaw) * 9, y + 1.6 - Math.max(-0.3, Math.min(0.3, this.cameraPitch)) * 5, z + Math.cos(this.cameraYaw) * 9);
+  }
+
   leavePort() {
     this.watchmen.stop();
     this.roads?.dispose(); this.roads = null; this.ocean.setShipPose(null);
@@ -2164,7 +2171,7 @@ export class Game {
       let dH = targetHeading - this.charHeading;
       while (dH > Math.PI) dH -= Math.PI * 2;
       while (dH < -Math.PI) dH += Math.PI * 2;
-      this.charHeading += dH * Math.min(1, dt * 14);
+      this.charHeading += dH * Math.min(1, dt * 11);
       moving = held ? (sprint && want > 6.2 ? 0.92 : want > 2.4 ? 0.7 : 0.45) : this._pace > 2.4 ? 0.7 : 0.45;
     } else {
       moving = 0;
@@ -2190,6 +2197,7 @@ export class Game {
       const pose = crouch ? (moving ? 'crouchWalk' : 'crouch') : null;
       if (pose !== this._low) { if (pose) this.playerChar.setBaseState?.(pose); else this.playerChar.setIdleMode?.(); this._low = pose; }
     }
+    this.playerChar.watch = this.captainMinds(wx, groundY, wz);
     this.playerChar.update(dt, moving, 0);
     this.portPlayerMoving = moving;
     const cam = this.camera;

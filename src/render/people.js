@@ -16,7 +16,7 @@ import { Constants } from '@babylonjs/core/Engines/constants.js';
 import '@babylonjs/core/ShadersWGSL/ShadersInclude/bakedVertexAnimation.js';
 import '@babylonjs/core/Shaders/ShadersInclude/bakedVertexAnimation.js';
 import { getAssetLib } from './assets.js';
-import { GAZE, Face, Drape, breeze } from './faces.js';
+import { GAZE, NECK, Face, Head, Drape, breeze } from './faces.js';
 
 // The CPU picks frames, so the stock time-driven include is replaced by one
 // that interpolates frame x and crossfades to frame y by z.
@@ -50,21 +50,35 @@ ${w ? 'let vs: vec4f' : 'vec4 vs'}=${I}bakedVertexAnimationSettingsInstanced;
 #else
 ${w ? 'let vs: vec4f=uniforms.' : 'vec4 vs='}bakedVertexAnimationSettings;
 #endif
-${f('f0')}=floor(vs.x);${f('ft')}=vs.x-f0;${mat('vm')};${vf}=0.0;
+${f('vz')}=fract(vs.z);${f('f0')}=floor(vs.x);${f('ft')}=vs.x-f0;${mat('vm')};${vf}=0.0;
 ${LIMBS.map((i) => `if (${I}matricesWeights[${i}]>${THIN}) {ws=ws+${I}matricesWeights[${i}];}`).join('')}
 if (ft>0.001) {
 ${each('vm', (b) => `(${READ}${b},f0)*(1.0-ft)+${READ}${b},f0+1.0)*ft)`)}
 } else {
 ${each('vm', (b) => `${READ}${b},f0)`)}
 }
-if (vs.z>0.001) {${mat('vb')};
+if (vz>0.001) {${mat('vb')};
 ${each('vb', (b) => `${READ}${b},floor(vs.y))`)}
-vm=vm*(1.0-vs.z)+vb*vs.z;}
+vm=vm*(1.0-vz)+vb*vz;}
 finalWorld=finalWorld*(vm*(1.0/max(ws,0.001)));}
 #endif
 `;
 };
 ShaderStore.IncludesShadersStoreWGSL.bakedVertexAnimation = VAT(true); ShaderStore.IncludesShadersStore.bakedVertexAnimation = VAT(false);
+
+/** The head and the upper part of the neck turned on the spine, before the body is posed: full at the jaw, nothing at the collar. */
+const TURN_HEAD = (w) => { const z = `${w ? 'vertexInputs.' : ''}bakedVertexAnimationSettingsInstanced.z`, v = (t, g, n) => (w ? `let ${n}: ${t}` : `${g} ${n}`), V3 = w ? 'vec3f' : 'vec3', V2 = w ? 'vec2f' : 'vec2';
+  const about = (p, o) => `${V3}(${p}.x*hc.x+(${o})*hs.x,${p}.y`, spin = (n, p, y, d) => `${v('vec3f', 'vec3', n)}=${V3}(${p}.x,(${y})*hc.y+(${d})*hs.y,(${d})*hc.y-(${y})*hs.y);`;
+  return `#if defined(INSTANCES) && defined(BAKED_VERTEX_ANIMATION_TEXTURE)
+if (${z}>=1.0 && positionUpdated.y>${COLLAR} && abs(positionUpdated.x)<0.24) {${v('f32', 'float', 'hq')}=floor(${z});${v('f32', 'float', 'hp')}=floor(hq/512.0);
+${v('f32', 'float', 'hk')}=smoothstep(${COLLAR},${JAW},positionUpdated.y);${v('vec2f', 'vec2', 'ha')}=${V2}((hq-hp*512.0)/255.0-1.0,hp/31.0-1.0)*${V2}(${NECK[0].toFixed(2)},${NECK[1].toFixed(2)})*hk;
+${v('vec2f', 'vec2', 'hs')}=sin(ha);${v('vec2f', 'vec2', 'hc')}=cos(ha);${spin('hu', 'positionUpdated', `positionUpdated.y-${NAPE[0]}`, `positionUpdated.z-(${NAPE[1]})`)}
+positionUpdated=${about('hu', 'hu.z')}+${NAPE[0]},hu.z*hc.x-hu.x*hs.x+(${NAPE[1]}));
+#ifdef NORMAL
+${spin('hn', 'normalUpdated', 'normalUpdated.y', 'normalUpdated.z')}normalUpdated=${about('hn', 'hn.z')},hn.z*hc.x-hn.x*hs.x);
+#endif
+}
+#endif`; };
 
 const BASE = `${import.meta.env?.BASE_URL || './'}assets/world/people/`;
 const lib = { scene: null, index: null, people: new Map(), loading: null };
@@ -83,6 +97,7 @@ export const kinOf = (person, seed) => (person === 'captain' ? 1 : 0.9 + ((Math.
 /** Whether somebody of this name goes without a hat: the shader's own sum. */
 export const bareheaded = (person, name) => { const v = (kinOf(person, hashSeed(name)) - 0.9) * LOOK[0]; return v - Math.floor(v) < BARE - 0.02; };
 const BROW = '1.44'; // metres up the unposed body; nothing lower belongs to a face (tests/faces.test.js)
+const COLLAR = '1.46', JAW = '1.55', NAPE = ['1.53', '-0.01']; // where a turning neck begins and ends, and what it turns about: up, forward
 const RELIEF = '0.00016'; // metres from the bottom of the deepest pore to the top of the highest fold
 const GOWN = '5.0'; // the governor's daughter wears silk painted blue: this lifts it to the pale weave the dyes expect
 const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
@@ -158,6 +173,7 @@ if (part>0) {var hat: bool=true;var chin: i32=3;
 if (pk<0.9999) {hat=fract((pk-0.9)*${LOOK[0]})>=${BARE};let grow: f32=fract((pk-0.9)*${LOOK[1]});chin=select(select(4,3,grow<0.72),0,grow<0.40);}
 if ((part==1&&!hat)||(part==2&&hat)||(part>2&&part!=chin)) {positionUpdated=vec3f(0.0,1.6,0.0);}
 if (part>2&&vertexOutputs.vGaEye.z< -10.0) {vertexOutputs.vGaEye.z-=20.0;}}}
+${TURN_HEAD(true)}
 #endif
 `, CUSTOM_VERTEX_MAIN_END: HATLESS(true), CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 worldPos=vec4f(worldPos.xyz/worldPos.w,1.0);vertexOutputs.vPositionW=worldPos.xyz; // weights kept in bytes add up to a hair over or under one: nothing on screen, but metres to a lamp, this far from the origin
@@ -223,6 +239,7 @@ if (part>0) {bool hat=true;int chin=3;
 if (pk<0.9999) {hat=fract((pk-0.9)*${LOOK[0]})>=${BARE};float grow=fract((pk-0.9)*${LOOK[1]});chin=grow<0.40?0:grow<0.72?3:4;}
 if ((part==1&&!hat)||(part==2&&hat)||(part>2&&part!=chin)) positionUpdated=vec3(0.0,1.6,0.0);
 if (part>2&&vGaEye.z<-10.0) vGaEye.z-=20.0;}}
+${TURN_HEAD(false)}
 #endif
 `, CUSTOM_VERTEX_MAIN_END: HATLESS(false), CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 worldPos=vec4(worldPos.xyz/worldPos.w,1.0);vPositionW=worldPos.xyz;
@@ -709,7 +726,7 @@ export const inLens = (m, c) => Math.hypot(m[12] - c.x, m[14] - c.z) < 0.6 && c.
 const CLOSE = 14; // close-up bodies on screen at once
 const OWN_SHADOW = 4.5; // metres; nearer than this the shadow is cast by every last hair
 const NEAR = 12;
-const gazeM = new Matrix(), gazeP = new Vector3(), tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
+const gazeO = new Vector3(), gazeM = new Matrix(), gazeP = new Vector3(), tmpM = new Matrix(), tmpQ = new Quaternion(), tmpS = new Vector3(), tmpP = new Vector3();
 
 /** The crowd's poses come out of a texture, so the engine need not work out its bones afresh each frame: once, for the shader's sake, will do. */
 export function settle(skeleton) { if (skeleton && !skeleton.settled) { skeleton.prepare(true); skeleton.settled = true; skeleton.prepare = () => {}; } }
@@ -776,7 +793,7 @@ export class Crowd {
     const a = {
       root, kind, person: who, female: g.p.info.female, isRigged: true, animatedBy: 'baked-clips', group: g, size, dye, kin: kinOf(who, seed),
       clip: T.idle || Object.values(T)[0], state: 'idle', baseState: 'idle', auto: true, t: (seed % 1000) / 97, speed: 0.92 + (seed % 17) / 100, from: 0, fade: 0, hold: null, distance: 0, frame: 0, pace: 0, px: 0, pz: 0,
-      weaponNodes: {}, activeWeapons: { type: null, node: null }, face: new Face(seed), step: (T[gait]?.speed || STRIDE.walk) * size, // the pace this body walks at of itself
+      weaponNodes: {}, activeWeapons: { type: null, node: null }, face: new Face(seed), head: new Head(seed ^ 0x5bd1), heed: null, keen: false, step: (T[gait]?.speed || STRIDE.walk) * size, // the pace this body walks at of itself
       setPosition(x, y, z) { root.position.set(x, y, z); }, setRotation(y) { root.rotation.y = y; }, setEnabled(v) { root.setEnabled(!!v); },
       _go(state, force) {
         if (a.state === state && !force) return; const c = (state === 'talk' ? a._say() : a.laden ? null : state === 'walk' ? T[gait] : state === 'idle' ? T[stand] : null) || T[state] || T.idle || a.clip;
@@ -823,7 +840,7 @@ export class Crowd {
 
   _put(l, a, w, near) {
     if (l.n >= l.cap) this._grow(l, l.cap * 2);
-    const o = l.n * 4; w.copyToArray(l.mats, l.n * 16); l.anim[o] = near || a.distance < 24 ? a.frame : Math.floor(a.frame); l.anim[o + 1] = Math.floor(a.from) + (near ? a.face.packGaze() : 0); l.anim[o + 2] = a.fade * a.fade * (3 - 2 * a.fade); l.anim[o + 3] = near ? a.face.pack() : 0;
+    const o = l.n * 4; w.copyToArray(l.mats, l.n * 16); l.anim[o] = near || a.distance < 24 ? a.frame : Math.floor(a.frame); l.anim[o + 1] = Math.floor(a.from) + (near ? a.face.packGaze() : 0); l.anim[o + 2] = Math.min(0.996, a.fade * a.fade * (3 - 2 * a.fade)) + (near ? a.head.pack() : 0); l.anim[o + 3] = near ? a.face.pack() : 0;
     l.dyes[o] = a.dye.r; l.dyes[o + 1] = a.dye.g; l.dyes[o + 2] = a.dye.b; l.dyes[o + 3] = a.kin; l.n++;
     const x = a.at.x, y = a.at.y, z = a.at.z, s = l.span; if (l.n === 1) { s[0] = s[1] = x; s[2] = s[3] = y; s[4] = s[5] = z; } else { if (x < s[0]) s[0] = x; else if (x > s[1]) s[1] = x; if (y < s[2]) s[2] = y; else if (y > s[3]) s[3] = y; if (z < s[4]) s[4] = z; else if (z > s[5]) s[5] = z; } if (a.seen) l.seen = true;
   }
@@ -854,10 +871,11 @@ export class Crowd {
   /** Where the eyes go. People look at whoever is by them: the captain, who stands where `eye` is or just before it. */
   _gaze(a, eye) {
     const now = performance.now(), dt = Math.min(0.1, (now - (a.looked ?? now)) / 1000); a.looked = now; const at = a.group.p.eyes; if (!at) return;
-    let x = null, y = 0; if (a.distance < 7) { // the watcher, as seen from inside the head
+    const other = a.heed !== a && a.heed?.at; if (other) eye = gazeO.set(other.x, other.y + 1.56 * (a.heed.size || 1), other.z);
+    let x = null, y = 0; if (other || a.distance < 7) { // the watcher, as seen from inside the head
       const m = a.handMatrix('skull', gazeM).invertToRef(gazeM), p = Vector3.TransformCoordinatesToRef(eye, m, gazeP); p.x -= at[0]; p.y -= at[1]; p.z -= at[2]; x = Math.atan2(p.x, p.z); y = Math.atan2(p.y, Math.hypot(p.x, p.z));
     }
-    a.face.look(dt, x, y, a.state === 'talk');
+    a.head.turn(dt, x, y, a.keen || !!a.heed, a.state); a.face.look(dt, x === null ? null : x - a.head.at[0], y - a.head.at[1], a.state === 'talk');
   }
 
   casters() { const out = []; for (const g of this.groups.values()) out.push(g.lods[0].mesh, g.lods[1].mesh, g.lods[3].mesh); return out; }  // all of them, at work or not: the list is only refreshed now and then

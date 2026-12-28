@@ -11,6 +11,7 @@ import { Mat } from './materials.js';
 import {
   assetsLoaded, getOutfitContainer, instantiateOutfit, instantiateHair, instantiateFpArm, retargetClip, getLibraryClip, libraryClipNames,
 } from './assets.js';
+import { Head } from './faces.js';
 import { STAND_IN, captured } from './motion.js';
 import { peopleReady, personFor, hashSeed, instantiatePerson, STRIDE } from './people.js';
 import charStyles from '../data/character_styles.json';
@@ -376,6 +377,26 @@ function createRiggedCharacter(scene, opts, cfg) {
       aimBone(U, L, A.add(dir.scale(x)).add(down.scale(h)), r.w); aimBone(L, H, r.p, r.w);
     }
   }
+  // The head minds something of its own over whatever the body is at, a third of the turn in the neck.
+  const head = new Head(hashSeed(name) ^ 0x5bd1), neck = [boneNode('neck_01'), boneNode('Head')], lean = { x: 0, z: 0, v: 0, yaw: null };
+  const minded = () => {
+    if (animPaused || !currentGroup?.isPlaying || !neck[0]?.rotationQuaternion || !neck[1]?.rotationQuaternion || Math.abs(head.at[0]) + Math.abs(head.at[1]) < 0.002 || !root.isEnabled()) return;
+    const a = root.rotation.y, up = Vector3.Up(), right = new Vector3(Math.cos(a), 0, -Math.sin(a));
+    neck.forEach((b, i) => {
+      const P = b.parent.computeWorldMatrix(true), inv = Matrix.Invert(P), hand = P.determinant() < 0 ? -1 : 1, share = i ? 0.66 : 0.34, part = (n, by) => Quaternion.RotationAxis(Vector3.TransformNormal(n, inv).normalize(), by * share * hand);
+      b.rotationQuaternion = part(up, head.at[0]).multiply(part(right, -head.at[1])).multiply(b.rotationQuaternion); b.computeWorldMatrix(true);
+    });
+  };
+  const mindHook = person ? scene.onAfterAnimationsObservable.add(minded) : null;
+  /** Weight: he leans into a start, back from a stop, and in on a bend. */
+  function carry(dt) {
+    if (!(dt > 1e-4)) return; let spin = lean.yaw === null ? 0 : root.rotation.y - lean.yaw; lean.yaw = root.rotation.y; spin -= Math.round(spin / (Math.PI * 2)) * Math.PI * 2;
+    const gain = (pace - lean.v) / dt, afoot = LOCO.has(state); lean.v = pace; const lim = (v, m) => Math.max(-m, Math.min(m, v));
+    const x = afoot ? lim(gain * 0.008, 0.09) : 0, z = afoot ? -lim(spin / dt * pace * 0.009, 0.15) : 0, k = Math.min(1, dt * 7), s = Math.cos(modelRoot.rotation.y) < 0 ? -1 : 1;
+    lean.x += (x - lean.x) * k; lean.z += (z - lean.z) * k; modelRoot.rotation.x = lean.x * s; modelRoot.rotation.z = lean.z * s;
+  }
+  /** Where the thing he minds lies from his own eyes: [round, up], or null. */
+  function mark(p) { if (!p) return [null, 0]; const o = root.getAbsolutePosition(), dx = p.x - o.x, dz = p.z - o.z, a = Math.atan2(dx, dz) - root.rotation.y; return [a - Math.round(a / (Math.PI * 2)) * Math.PI * 2, Math.atan2(p.y - o.y - 1.6 * (root.scaling.y || 1), Math.hypot(dx, dz))]; }
   let oneShotTimer = 0;
   let actionSeq = 0;
   let t = 0;
@@ -542,19 +563,23 @@ function createRiggedCharacter(scene, opts, cfg) {
     drawWeapon,
     holsterWeapon,
     setTraining(moving = 0) { curBaseMoving = moving; },
-    face: inst.face || null,
+    face: inst.face || null, head,
+    /** A point in the world he keeps an eye on, or null. */
+    watch: null,
     /** Hold a hand out to a point in the world, over whatever the clip is doing; null lets it fall. */
     reach(side, point) { const r = (reaching ||= { l: { w: 0, p: null, on: false }, r: { w: 0, p: null, on: false } })[side]; r.on = !!point; if (point) r.p = point.clone(); reachHook ||= scene.onAfterAnimationsObservable.add(applyReach); },
     update(dt, moving = 0, talking = 0) {
       if (reaching) for (const r of [reaching.l, reaching.r]) r.w += ((r.on ? 1 : 0) - r.w) * Math.min(1, dt * 7);
       inst.hang?.();
       if (inst.drape && !inst.face.off) { const m = root.computeWorldMatrix().m; inst.drape.update(dt, m[12], m[14], Math.atan2(m[8], m[10])); }
-      if (inst.face) { inst.face.look(dt); inst.face.update(dt, talking > 0.5 || state === 'talk', state); }
+      { const [x, y] = mark(api.watch); if (person) head.turn(dt, x, y, !!api.watch, state); if (inst.face) inst.face.look(dt, x === null ? null : x - head.at[0], y - head.at[1]); }
+      if (inst.face) { inst.face.update(dt, talking > 0.5 || state === 'talk', state); }
       if (animPaused) return;
       t += dt;
       talkingAmt = talking;
       // How fast the body is really going, whatever anyone says about it.
       if (dt > 1e-4) { const d = Math.hypot(root.position.x - lastX, root.position.z - lastZ), v = d / dt; if (v < 14) pace += (v - pace) * Math.min(1, dt * 14); lastX = root.position.x; lastZ = root.position.z; }
+      carry(dt);
       if (oneShotTimer > 0) {
         oneShotTimer -= dt;
         if (oneShotTimer <= 0) {
@@ -613,7 +638,7 @@ function createRiggedCharacter(scene, opts, cfg) {
       };
     },
     dispose() {
-      if (reachHook) scene.onAfterAnimationsObservable.remove(reachHook);
+      if (reachHook) scene.onAfterAnimationsObservable.remove(reachHook); if (mindHook) scene.onAfterAnimationsObservable.remove(mindHook);
       stopCurrent();
       for (const g of groups.values()) { try { g.dispose(); } catch { /* ignore */ } }
       groups.clear();

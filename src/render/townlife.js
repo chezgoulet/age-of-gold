@@ -154,7 +154,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
   let paths = 0, clock = 0;
 
   const say = (a, text, dur = 2.6 + text.length * 0.045) => { const o = speech.findIndex((s) => s.agent === a); if (o >= 0) speech.splice(o, 1); a.character.face?.say(text, dur); speech.push({ agent: a, text, left: dur }); a.quiet = 14 + rng.next() * 18; };
-  const leave = (a) => { if (a.spot && a.spot.user === a) a.spot.user = null; a.spot = null; a.character.setState('idle'); };
+  const leave = (a) => { if (a.spot && a.spot.user === a) a.spot.user = null; a.spot = null; a.character.heed = null; a.character.setState('idle'); };
   const WET = new Set(['cargo', 'store', 'yard', 'plant', 'stroll', 'sea', 'home']); // what is still worth doing in the rain
   const door = (a) => homes.reduce((p, q) => (p && Math.hypot(p.x - a.x, p.z - a.z) < Math.hypot(q.x - a.x, q.z - a.z) ? p : q), null);
   // Whether there is footing at a point the map of the streets leaves out: piers, decks, the edges of things.
@@ -241,7 +241,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       const near = p && Math.hypot(p.x - s.x, p.z - s.z) < 9;
       if (g.lines?.length) { const a = who[g.turn % who.length], l = g.lines.shift(); if (near) say(a, l); g.t = 2.8 + l.length * 0.045; }
       else { g.lines = ctx.world ? townTalk(ctx.world, port, rng) : []; g.t = near ? 0.4 : 3 + rng.next() * 4; if (g.spoken) { g.t = 3 + rng.next() * 5; } g.spoken = true; }
-      g.turn++; const speaker = who[g.turn % who.length]; for (const u of who) u.character.setState(u === speaker ? 'talk' : 'idle');
+      g.turn++; const speaker = who[g.turn % who.length]; for (const u of who) { u.character.setState(u === speaker ? 'talk' : 'idle'); u.character.heed = u === speaker ? who[(g.turn + 1) % who.length].character : speaker.character; } // they look at whoever has the word
     }
   }
 
@@ -294,7 +294,7 @@ export function createTownLife({ scene, root, layout, prof, port, seats, heightA
       const s = a.spot; if (s?.type === 'shelter') { if (a.playerDistance < 9 && a.quiet <= 0 && rng.next() < dt * 0.05) say(a, rng.pick(REMARKS.waiting)); if (s.state === 'idle' && rng.next() < dt * 0.05) c.setState(c.state === 'talk' ? 'idle' : a.playerDistance < 30 ? 'talk' : 'idle'); }
       if (s?.type === 'tavern' && s.seat && c.state !== 'drink' && rng.next() < dt * 0.09) c.playAction('drink');
       // Notice the captain standing in front of them.
-      const face = p && pd < 2.6 && !a.fixed && !s?.seat && !s?.group && s?.type !== 'cast' && s?.type !== 'watch' && s?.state !== 'workChop' && s?.state !== 'workFix'; a.greeting = face;
+      const face = p && pd < 2.6 && !a.fixed && !s?.seat && !s?.group && s?.type !== 'cast' && s?.type !== 'watch' && s?.state !== 'workChop' && s?.state !== 'workFix'; a.greeting = face; c.keen = !!face || a.facing != null;
       if (face) { const cart = a.role === 'carter'; if (!cart) a.yawTo = Math.atan2(p.x - a.x, p.z - a.z); if (a.quiet <= 0 && ctx.world) { say(a, townLine(ctx.world, port, a.role, rng)); if (!cart) c.setState('talk'); } } else if (s) a.yawTo = s.yaw;
     }
     // Never share a spot with the captain: give ground.
