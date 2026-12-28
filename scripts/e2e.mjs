@@ -315,7 +315,7 @@ try {
     const id = await window.__GAME__.spawnEnemy('pirate');
     await window.__GAME__.step(1 / 30, 3);
     const e = w.entities.find((x) => x.id === id);
-    e.x = w.playerPos.x + 60; e.z = w.playerPos.z; e.hull = 3000; e.hullMax = 3000;
+    e.x = g.body.x + Math.cos(g.body.heading) * 60; e.z = g.body.z - Math.sin(g.body.heading) * 60; e.hull = 3000; e.hullMax = 3000; // abeam: off the bow or stern the guns hardly bear, and a whole broadside may miss
     g.enterBattle(e);
     g.reloadTimer = 0;
     const hullBefore = e.hull;
