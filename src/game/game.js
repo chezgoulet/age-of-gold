@@ -507,6 +507,7 @@ export class Game {
   }
 
   disposePortGI() {
+    for (const pv of this.portVisuals.values()) if (pv.gi === this.portGI) pv.gi = null; // a spent probe is no use to the next visit
     this.portGI?.dispose();
     this.portGI = null;
   }
@@ -626,7 +627,7 @@ export class Game {
       this._aired.add(kind); this._airing = panel;
       await frames(4); const until = performance.now() + 900; while (performance.now() < until && this.room?.root.getChildMeshes().concat(this.room.casters()).some((m) => m.isEnabled() && !m.isReady(true))) await frames(1);
     }
-    if (this._airing) { this._airing = null; await frames(2); }
+    if (this._airing) { this._airing = null; await frames(2); await this.settled({ least: 100, limit: 6000 }); } // and the street again, now that it has its own reflections back
   }
 
   /** Run this once nothing else has the player's attention. */
@@ -782,6 +783,9 @@ export class Game {
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
       if (kind) {
+        const out = new Set(this.scene.meshes); for (const m of out) if (/^(oceanSheet|skyDome)/.test(m.name)) out.delete(m); // what a window may show
+        this._street ||= this.scene.getActiveMeshCandidates; this.scene.getActiveMeshCandidates = () => { const data = this.scene.meshes.filter((m) => !out.has(m)); return { data, length: data.length }; }; // nothing of the town is drawn behind the wall
+        this.portGI?.hold(true); // the same shaders in every town's rooms, and no street reflected in the tankards
         const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: kind === 'home' ? 0 : day, hull: this.world.ship ? this.world.ship.hull / Math.max(1, this.world.ship.hullMax) : 1, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
         this.renderer.setCasters('room', this.room.casters());
         this._roomT = 0; this._roomHead = null; this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'trouble' ? 'They are all listening at the skylight, you know.' : panel === 'rising' ? 'Put the light down where we can see it.' : panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin' && !this._airing) this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
@@ -805,7 +809,7 @@ export class Game {
   leaveRoom() {
     if (!this.room) return;
     if (this._roomFov) this.camera.fov = this._roomFov; this._roomFov = 0;
-    this.renderer.setCasters('room', []); this.room.dispose(); this.room = null; this.camera.lowerRadiusLimit = this._roomLimit; this.ui.leaveRoom(); this.renderer.wake?.();
+    this.renderer.setCasters('room', []); this.room.dispose(); this.room = null; this.portGI?.hold(false); if (this._street) { this.scene.getActiveMeshCandidates = this._street; this._street = null; } this.camera.lowerRadiusLimit = this._roomLimit; this.ui.leaveRoom(); this.renderer.wake?.();
   }
 
   setUIPaused(v) {
@@ -1683,11 +1687,12 @@ export class Game {
     this.portVisual.populatePeople?.(); this.portVisual.breachFort?.((port || {}).breach || 0);
     this.portVisual.root.position.set(portPosition(port).x, 0, portPosition(port).z);
     this.portVisual.setNight(this.lampLit());
-    this.disposePortGI();
+    this.portGI?.hold(true); this.portGI = null; // kept with its town for the next visit
     const _giVisual = this.portVisual;
     const _giNight = w.isNight();
-    if (this.portVisual.gi) this.portGI = this.portVisual.gi;
-    else setTimeout(() => { if (this.portVisual === _giVisual && !_giVisual.isDisposed) { this.portGI = createTownGI(this.scene, _giVisual, { night: _giNight }); if (!_giVisual.isDisposed) this.portVisual.gi = this.portGI; } }, 300);
+    for (const pv of this.portVisuals.values()) if (pv !== this.portVisual) pv.gi?.hold(true);
+    if (this.portVisual.gi) { this.portGI = this.portVisual.gi; this.portGI.hold(!!this.room); }
+    else setTimeout(() => { if (this.portVisual === _giVisual && !_giVisual.isDisposed) { this.portGI = createTownGI(this.scene, _giVisual, { night: _giNight }); if (!_giVisual.isDisposed) this.portVisual.gi = this.portGI; if (this.room) this.portGI?.hold(true); } }, 300);
     const _t2 = performance.now();
     this.enterTimings = { buildMs: +(_t1 - _t0).toFixed(1), giMs: +(_t2 - _t1).toFixed(1) };
     this.setAllDistantIslandsVisible(false);

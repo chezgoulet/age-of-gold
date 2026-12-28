@@ -23,8 +23,9 @@ export function createTownGI(scene, portVisual, { night = false } = {}) {
   let applied = 0;
   let attached = false;
   let disposed = false;
+  let held = false;
   function attach() {
-    if (disposed || attached) return;
+    if (disposed || attached || held) return;
     attached = true;
     applied = 0;
     for (const m of materials) {
@@ -64,6 +65,8 @@ export function createTownGI(scene, portVisual, { night = false } = {}) {
     get materials() { return applied; },
     get night() { return night; },
     get disposed() { return disposed; },
+    /** Let go of the materials, or take them up again. Towns share them, and so do rooms: only the town in view may lend its reflections. */
+    hold(on) { if (held === on) return; held = on; if (on) detach(); else attach(); },
     refresh(isNight = night) {
       if (disposed || !probe.cubeTexture) return;
       night = !!isNight;
