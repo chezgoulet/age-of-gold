@@ -27,6 +27,7 @@ import { SPECIALISTS, crewReport, storesDays, SPECIALIST_BY_ID, shareDue } from 
 import { repairCost, damageReport, SHOT_TYPES } from '../sim/combat.js';
 import { questSummary, whither, tavernBoard } from '../sim/quests.js';
 import { hallOfFame } from '../sim/player.js';
+import { reception } from './reception.js';
 import { knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { KIN, KIN_IDS, reunionOf, kinRows, kinNotes, kinDesc, kinKnown, isHome } from '../sim/kin.js';
 import { clueNow, fragmentsAt, termsFor, chartForSale, knownLeads, doorNotes, hoardDirections, cityDirections } from '../sim/clues.js';
@@ -731,7 +732,7 @@ export class UI {
     const [house, who, setting] = folk ? ['The Fire', 'the camp', { hunters: 'A man in a leather shirt stiff with old blood offers you beef on the point of a knife. It is very good beef.', cimarrons: 'They sit you with your back to the sea, where they can see your face. The old man asks which Spaniards you dislike, and listens to the answer.', castaways: 'The best chair is a rum cask, and it is given to you. Three people talk at once. One of them has not talked for some time.', smugglers: 'He does his accounts on a cocoa sack, and closes the book when you come in. Then he opens it again. Business is business.', soldiers: 'The sergeant has a table, a flag and a fever. He would like to know when he is to be relieved.' }[folk] || ''] : port.type === 'village' ? ['The Great House', 'the cacique', `The cacique sits on a carved duho with the ancestors in stone behind. ${cold ? 'Nobody offers you a place by the fire.' : 'You are given a place by the fire, and cassava bread.'}`]
       : port.type === 'mission' ? ['The Mission', 'the friar', `The friar receives you before the altar, sleeves still wet from the garden. ${cold ? 'He does not ask you to sit.' : 'He asks after your crew before your business.'}`]
         : port.owner === 'Pirate' ? ['The Captains\' Table', 'the council', `Somebody stole this desk from a viceroy, and somebody else has been carving it since. The black flag hangs above the mantel. ${cold ? 'Every pistol in the room is on the table.' : 'A bottle comes your way without being asked for.'}`]
-          : ["The Governor's House", 'the governor', `The governor receives you in a room of dark wood and darker politics. ${port.owner === 'Netherlands' ? 'The colours of the Netherlands hang' : `The colours of ${port.owner} hang`} above the mantel. ${cold ? 'Your welcome is colder than the wine.' : 'You are offered wine and a chair.'}`];
+          : ["The Governor's House", 'the governor', reception(port, cold, world.time.year).map((l) => `<span>${l}</span>`).join(' ')];
     return this.showScreen(`
       ${this.panelHeader(house, folk || / of /.test(port.governor) ? port.governor : `${port.governor} of ${port.name}`)}
       <div class="gov-wrap">
