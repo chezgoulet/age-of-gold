@@ -694,7 +694,7 @@ export class Game {
     if (this.mode === 'sail' || this.mode === 'battle') { const lit = this.lampLit(); if (lit !== this._farLit) { this._farLit = lit; lightWindows(this.scene, lit); } } else this._farLit = null;
     this.scene.__gaDay = this.danceScene ? 0 : clamp(skyState.sunDir.y * 2.6 + 0.12, 0, 1) * (1 - 0.55 * this.world.weather.storm); // how much day gets in at a window
     this.updateWorldDressing(dt);
-    this.ocean.applySun({ ...skyState, direction: skyState.sunDir, storm: this.world.weather.storm });
+    this.ocean.applySun({ ...skyState, direction: skyState.sunDir, storm: this.world.weather.storm, lamp: ['sail', 'battle', 'duel'].includes(this.mode) && this.lampLit() ? 1 : 0 });
     this.audio.setWeatherAmbient({ wind: this.world.weather.windSpeed, storm: this.world.weather.storm });
     this.godRays?.update(skyState.sunDir, { night: skyState.night, storm: this.world.weather.storm, camera: this.camera, sunColor: skyState.sunColor });
     this.depths.update(dt, this.camera, skyState, this.world.weather.storm); this.audio.setSubmerged?.(this.depths.on);

@@ -83,7 +83,7 @@ uniform float uWind;
 uniform vec2 uWindDir;
 uniform vec4 uShips[8];
 uniform vec4 uHulls[8];
-uniform vec4 uMurk;
+uniform float uLamp; uniform vec4 uMurk;
 uniform vec3 uRainHaze;
 ${ATMOS_GLSL}
 ${FIELD_GLSL}
@@ -161,7 +161,11 @@ void main() {
   vec3 H = normalize(sunDir + V); float nh = max(dot(N, H), 0.0), rough = mix(620.0, 90.0, smoothstep(20.0, 900.0, dist));
   float spark = pow(nh, rough) * (0.35 + 1.5 * nz(p * 3.7 + time * 3.0) * near) + pow(nh, 30.0) * 0.012;
   col += sunColor * spark * (rough * 0.016) * smoothstep(-0.02, 0.06, sunDir.y) * (1.0 - storm * 0.92);
-  if (night > 0.3) { vec3 md = normalize(vec3(0.45, 0.62, 0.55)); float mn = max(dot(N, normalize(md + V)), 0.0); col += vec3(0.62, 0.72, 0.92) * (pow(mn, rough * 0.55) * (0.4 + 1.3 * nz(p * 3.7 + time * 3.0) * near) * 1.5 + pow(mn, 26.0) * 0.045) * night * (1.0 - storm * 0.9); }
+  if (night > 0.3) { vec3 md = normalize(vec3(0.45, 0.33, 0.55)); float mn = max(dot(N, normalize(md + V)), 0.0); col += vec3(0.62, 0.72, 0.92) * (pow(mn, rough * 0.55) * (0.4 + 1.3 * nz(p * 3.7 + time * 3.0) * near) * 1.5 + pow(mn, 26.0) * 0.045) * night * (1.0 - storm * 0.9); }
+
+  // The stern lantern of the player's ship, broken up on the water round it.
+  if (uLamp > 0.01 && uHulls[0].x > 8.0) { vec4 S = uShips[0]; vec3 to = vec3(S.x - S.z * uHulls[0].x * 0.55 - p.x, uHulls[0].x * 0.26 - vHeight, S.y - S.w * uHulls[0].x * 0.55 - p.y); float ld = length(to); to /= ld;
+    float lh = max(dot(N, normalize(to + V)), 0.0); col += vec3(1.0, 0.52, 0.18) * (pow(lh, 90.0) * (0.3 + 1.4 * nz(p * 3.7 + time * 3.0) * near) * 0.75 + max(dot(N, to), 0.0) * 0.010) * uLamp / (1.0 + ld * ld * 0.010); }
 
   // Foam: whitecaps, surf and the ship's own wash.
   float lc = lace(p * 0.75), lf = lace(p * 0.23 + 11.0);
@@ -226,7 +230,7 @@ void main() {
     float torn = smoothstep(0.78 - broke * 0.62, 1.0 - broke * 0.42, grain + 0.10 * lc);
     foam = max(foam, torn * (0.35 + 0.65 * max(fresh, lc)) * smoothstep(0.02, 0.22, broke) * max(mid, 0.45) * 0.95);
   }
-  vec3 foamLit = (sunColor * (0.30 + 0.62 * max(dot(N, sunDir), 0.0)) + mix(zenith, horizon, 0.5) * 0.45) * mix(1.0, 0.5, storm);
+  vec3 foamLit = (sunColor * (0.30 + 0.62 * max(dot(N, sunDir), 0.0)) + mix(zenith, horizon, 0.5) * 0.45 + vec3(0.070, 0.098, 0.150) * night) * mix(1.0, 0.5, storm);
   col = mix(col, foamLit, foam * 0.9);
 
   float fog = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
@@ -574,10 +578,10 @@ export class FFTOcean {
     if (sun) this.applySun(sun);
   }
 
-  applySun({ direction, night, fogDensity, storm, sunColor, zenith, horizon, skyColor, ldr = 0 }) {
+  applySun({ direction, night, fogDensity, storm, sunColor, zenith, horizon, skyColor, ldr = 0, lamp = 0 }) { // lamp: the player's stern lantern, for its light on the water
     this._storm = storm ?? this._storm;
     for (const m of this.materials) {
-      m.setVector3('sunDir', direction); m.setFloat('night', night); m.setFloat('uLdr', ldr);
+      m.setVector3('sunDir', direction); m.setFloat('night', night); m.setFloat('uLdr', ldr); m.setFloat('uLamp', lamp);
       if (sunColor) m.setColor3('sunColor', sunColor);
       if (skyColor) m.setColor3('uRainHaze', skyColor);
       if (zenith) m.setColor3('zenith', zenith);
@@ -606,7 +610,7 @@ export class FFTOcean {
     mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh.alphaIndex = 1; mesh.applyFog = false;
     const mat = new ShaderMaterial('oceanSheetMat', this.scene, { vertex: 'gaOcean', fragment: 'gaOcean' }, {
       attributes: ['position'], samplers: ['heightMap', 'depthMap', 'noiseTex'], needAlphaBlending: true,
-      uniforms: ['viewProjection', 'uOffset', 'cameraPosition', 'time', 'uAmp', 'uGale', 'uTile', 'uRes', 'uDepth', 'uFogDensity', 'uWind', 'uWindDir', 'uShips', 'uHulls', 'uMurk', 'uRainHaze', ...ATMOS_UNIFORMS],
+      uniforms: ['viewProjection', 'uOffset', 'cameraPosition', 'time', 'uAmp', 'uGale', 'uTile', 'uRes', 'uDepth', 'uFogDensity', 'uWind', 'uWindDir', 'uShips', 'uHulls', 'uMurk', 'uLamp', 'uRainHaze', ...ATMOS_UNIFORMS],
     });
     mat.backFaceCulling = false; mat.needDepthPrePass = false; mat.forceDepthWrite = true;
     mat.setTexture('heightMap', this.texture); mat.setTexture('depthMap', this.depthTex); mat.setTexture('noiseTex', noiseTexture(this.scene));

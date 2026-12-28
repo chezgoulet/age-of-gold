@@ -64,7 +64,7 @@ void main() {
     float band = exp(-abs(dir.y - 0.45 + dir.x * 0.5) * 6.0) * (0.4 + 0.6 * texture2DLodEXT(noiseTex, sp * 0.0012, 0.0).r);
     col += (vec3(0.75, 0.85, 1.0) * star * 0.7 + vec3(0.30, 0.34, 0.5) * band * 0.035) * night * (1.0 - storm) * smoothstep(0.0, 0.2, dir.y);
     // The moon rides opposite the sun.
-    vec3 md = normalize(vec3(0.45, 0.62, 0.55)); float m = dot(dir, md);
+    vec3 md = normalize(vec3(0.45, 0.33, 0.55)); float m = dot(dir, md);
     col += vec3(0.9, 0.93, 1.0) * (smoothstep(0.99955, 0.99970, m) * 1.6 * (0.7 + 0.3 * texture2DLodEXT(noiseTex, dir.xy * 0.9, 0.0).r) + pow(max(m, 0.0), 220.0) * 0.12) * night;
   }
   float trans = 1.0;
@@ -73,10 +73,11 @@ void main() {
     float dt = (t1 - t0) / n;
     // Only part of a step: a whole one leaves a dotted comb along every cloud edge.
     float jit = 0.32 + 0.36 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    vec3 sum = vec3(0.0), L = normalize(vec3(sunDir.x, max(sunDir.y, 0.08), sunDir.z));
+    vec3 sum = vec3(0.0), MD = normalize(vec3(0.45, 0.33, 0.55)), L = night > 0.45 ? MD : normalize(vec3(sunDir.x, max(sunDir.y, 0.08), sunDir.z));
     vec3 amb = mix(zenith, horizon, 0.45) * 0.62 + cloudColor * 0.12;
     float phase = 0.55 + 0.9 * pow(sd, 5.0) + 1.8 * pow(sd, 28.0);
-    vec3 lightC = sunColor * phase * (1.0 - storm * 0.82);
+    float md2 = max(dot(dir, MD), 0.0), moonUp = smoothstep(0.45, 1.0, night);
+    vec3 lightC = mix(sunColor * phase, vec3(0.050, 0.066, 0.098) * (0.55 + 1.1 * pow(md2, 6.0) + 3.2 * pow(md2, 40.0)), moonUp) * (1.0 - storm * 0.82); // the moon silvers the edges nearest to it
     float seen = 0.0;
     for (int i = 0; i < 22; i++) {
       if (float(i) >= n || trans < 0.03) break;
@@ -301,7 +302,7 @@ export class SkySystem {
     this._lightClock += dt;
     const refreshLights = this._lightClock >= 0.2 || w.lightning > 0.05;
     if (refreshLights) this._lightClock = 0;
-    const moon = new Vector3(0.45, 0.62, 0.55).normalize(), day = Math.max(0, elevation);
+    const moon = new Vector3(0.45, 0.33, 0.55).normalize(), day = Math.max(0, elevation);
     const lit = night > 0.45 ? moon : dir;
     if (this.sunLight && refreshLights) {
       this.sunLight.direction = new Vector3(lit.x, Math.max(lit.y, 0.09), lit.z).normalize().scale(-1);
