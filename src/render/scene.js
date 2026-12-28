@@ -66,6 +66,8 @@ export async function takesCanvases(device, doc = document) {
 export const layerOf = (name) => name.startsWith('skyDome') ? 3 : name.startsWith('ocean') ? 2 : /^(island_|plug_|far_land_|terrain)/.test(name) ? 1 : 0;
 const layers = new WeakMap(), layer = (m) => { let k = layers.get(m); if (k === undefined) layers.set(m, k = layerOf(m.name)); return k; };
 export function drawFirst(a, b) { const m = a.getMesh(), n = b.getMesh(); return layer(m) - layer(n) || (m.material?.uniqueId ?? 0) - (n.material?.uniqueId ?? 0) || m.uniqueId - n.uniqueId; }
+/** Leaves and other cut-out things: beds of plants after the rest, the near ones before the far (`gaSlot`, foliage.js). */
+export function nearFirst(a, b) { const m = a.getMesh(), n = b.getMesh(); return (m.gaSlot ?? -1) - (n.gaSlot ?? -1) || (m.material?.uniqueId ?? 0) - (n.material?.uniqueId ?? 0) || m.uniqueId - n.uniqueId; }
 
 /** WebGPU worked out by the processor instead of the card: right, and a hundred times too slow. WebGL2 on the card is far better. */
 export const isPainted = (adapter) => !!(adapter?.isFallbackAdapter || adapter?.info?.isFallbackAdapter || /swiftshader|llvmpipe|lavapipe|basic render/i.test(`${adapter?.info?.vendor} ${adapter?.info?.architecture} ${adapter?.info?.device} ${adapter?.info?.description}`));
@@ -113,7 +115,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
   }
   let frames = 0; engine.onEndFrameObservable.add(() => { if (++frames % 300 === 0) shedDrafts(engine); });
   const scene = new Scene(engine);
-  scene.setRenderingOrder(0, drawFirst, null, null);
+  scene.setRenderingOrder(0, drawFirst, nearFirst, null);
   scene.autoClear = true;
   scene.autoClearColor = true;
   scene.autoClearDepthAndStencil = true;

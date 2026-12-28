@@ -1,4 +1,5 @@
 import './render/relief.js';
+import './render/lampreach.js';
 // Entry point: boot the renderer, world, UI and main loop, and expose the QA
 // hooks used by the headless smoke test.
 import { Game } from './game/game.js';
