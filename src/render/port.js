@@ -630,7 +630,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     free: (x, z, r) => !inHouse(x, z, r) && !(Math.abs(x) < 3 + r && z > -8) && !dressing.clutter.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r),
   });
   layout.clutter = [...dressing.clutter, ...furniture.clutter, ...shoreBlocks(layout)]; dressing.seats.push(...furniture.seats);
-  layout.spots = furniture.spots; layout.beds = furniture.beds;
+  layout.spots = furniture.spots; layout.beds = furniture.beds; layout.crops = furniture.crops;
   const flora = buildFoliage(scene, plantIsland(layout, { density: { low: 0.35, medium: 0.7, high: 1 }[quality] ?? 1 }), dressRoot); // after the beds, so that nothing wild comes up in them
   const palmsPlanted = flora.count;
   // Hearths: camp and kitchen fires, and smoke from the chimneys of northern towns.

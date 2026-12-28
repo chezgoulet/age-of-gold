@@ -297,6 +297,36 @@ function cane(lod) {
   return g.data();
 }
 
+// What the provision grounds grow. Maize: a jointed stalk, blades that arch over, a cob in its husk and a pale tassel.
+function maize(l) {
+  const g = new Geo(), r = new RNG('maize'), H = 1.85, n = l ? 5 : 10; let from = g.c.length;
+  tube(g, [V(0, -0.05, 0), V(0.02, H * 0.5, 0.01), V(0.03, H, 0)], [0.022, 0.018, 0.008], l ? 3 : 5, ATLAS.palmbark, (p) => p.y * 0.05, 0.9); paint(g, from, [0.62, 0.9, 0.36]);
+  for (let i = 0; i < n; i++) { const t = i / n; from = g.c.length; blade(g, V(0.02, H * (0.12 + t * 0.78), 0), i * Math.PI + r.float(-0.5, 0.5), r.float(0.95, 1.25), r.float(0.75, 1.0) * (1 - Math.abs(t - 0.45) * 0.6), l ? 0.16 : 0.1, r.float(1.7, 2.5), l ? 2 : 6, ATLAS.banana, 0.05 + t * 0.05, 0.35, 0.72 + 0.25 * t); paint(g, from, [0.62, 0.78, 0.55]); }
+  if (!l) for (let i = 0; i < 7; i++) { from = g.c.length; blade(g, V(0.03, H - 0.02, 0), i * 0.9, 1.15, r.float(0.2, 0.3), 0.022, 0.6, 2, ATLAS.dead, 0.12, 0.2, 1); paint(g, from, [1.7, 1.75, 1.3]); }
+  if (!l) { from = g.c.length; tube(g, [V(0.03, H * 0.42, 0.01), V(0.09, H * 0.5, 0.03), V(0.12, H * 0.57, 0.04)], [0.014, 0.032, 0.006], 5, ATLAS.palmbark, (p) => p.y * 0.05, 1); paint(g, from, [0.95, 1.1, 0.42]); }
+  return g.data();
+}
+// Cassava: red forked stalks and leaves like open hands.
+function cassava(l) {
+  const g = new Geo(), r = new RNG('cassava');
+  for (let s = 0; s < 2; s++) {
+    const top = V(s ? 0.2 : -0.14, s ? 0.95 : 1.15, s ? 0.1 : -0.06); let from = g.c.length;
+    tube(g, [V(0, -0.05, 0), top.scale(0.5), top], [0.02, 0.015, 0.008], l ? 3 : 4, ATLAS.palmbark, (p) => p.y * 0.05, 0.9); paint(g, from, [0.95, 0.5, 0.38]);
+    for (let i = 0; i < (l ? 4 : 8); i++) {
+      const t = i / 8, yaw = i * 2.39996 + s, f = V(Math.sin(yaw), 0, Math.cos(yaw)), foot = top.scale(1 - (l ? 2 : 1) * t * 0.5), hand = foot.add(f.scale(0.24)).add(V(0, 0.1, 0));
+      if (!l) { from = g.c.length; tube(g, [foot, hand], [0.006, 0.004], 3, ATLAS.palmbark, () => 0.06, 1); paint(g, from, [1.1, 0.42, 0.34]); }
+      const fingers = l ? 3 : 7; for (let k = 0; k < fingers; k++) { const u = k / (fingers - 1) - 0.5; from = g.c.length; blade(g, hand, yaw + u * 3.6, 0.22, (0.27 - Math.abs(u) * 0.16) * r.float(0.9, 1.1), l ? 0.11 : 0.062, 1.3, l ? 1 : 3, ATLAS.banana, 0.06, 0.3, 0.95 - t * 0.3); paint(g, from, [0.5, 0.72, 0.5]); }
+    }
+  }
+  return g.data();
+}
+// Greens: a loose rosette, the outer leaves lying open.
+function greens(l) {
+  const g = new Geo(), r = new RNG('greens'), n = l ? 6 : 13;
+  for (let i = 0; i < n; i++) { const t = i / n, from = g.c.length; blade(g, V(0, 0, 0), i * 2.39996, 1.25 - t * 0.85, r.float(0.24, 0.34) * (0.7 + t * 0.4), l ? 0.2 : 0.15, 0.5 + t * 0.9, l ? 1 : 4, ATLAS.banana, 0.01, 0.12, 0.72 + 0.28 * t); paint(g, from, [0.82 - 0.2 * t, 0.98, 0.72]); }
+  return g.data();
+}
+
 // A banana leaf: the wind splits it along the veins, and each strip hangs at its own angle.
 function tornLeaf(g, root, yaw, pitch, len, width, droop, r, ao, strips = 7) {
   const f = V(Math.sin(yaw), 0, Math.cos(yaw)), side = V(f.z, 0, -f.x), uv = ATLAS.banana, um = (uv.u0 + uv.u1) / 2, rib = []; let p = root.clone(), ang = pitch;
@@ -516,6 +546,9 @@ const SPECIES = {
   mangrove: { lod: [() => broadleaf(8, 0), () => broadleaf(8, 1), () => broadleaf(8, 2)], swap: 40, far: 1e9, shadow: true },
   cactus: { lod: [() => cactus(0), () => cactus(1)], swap: 36, far: 1e9, shadow: true },
   cane: { lod: [() => cane(0), () => cane(1)], swap: 24, far: 320 },
+  maize: { lod: [() => maize(0), () => maize(1)], swap: 20, far: 190 },
+  cassava: { lod: [() => cassava(0), () => cassava(1)], swap: 18, far: 170 },
+  greens: { lod: [() => greens(0), () => greens(1)], swap: 16, far: 130 },
   banana: { lod: [() => banana(0), () => banana(1)], swap: 26, far: 170, shadow: true },
   shrub0: { lod: [() => shrub(0, 0), () => shrub(0, 1)], swap: 26, far: 170 },
   shrub1: { lod: [() => shrub(1, 0), () => shrub(1, 1)], swap: 26, far: 170 },
@@ -677,6 +710,7 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
     out.push({ sp: ['tree0', 'tree1', 'tree2'][i % 3], x: s.x, y: height(s.x, s.z) + (s.bed ? 0.1 : -0.1), z: s.z, s: 0.62 + (i % 3) * 0.07, yaw: i * 1.7, c: tint(r) });
     if (s.bed) for (let j = 0; j < 5; j++) { const a = j * 1.257 + i; out.push({ sp: j % 2 ? 'shrub1' : 'fern', x: s.x + Math.cos(a) * 0.75, y: height(s.x, s.z) + 0.28, z: s.z + Math.sin(a) * 0.75, s: 0.42, yaw: a, c: tint(r) }); }
   }
+  { const cr = new RNG(layout.portId, 'crops'); for (const p of layout.crops || []) out.push({ ...p, c: tint(cr) }); }
   const road = layout.trodden || (() => 0);
   for (let i = 0, n = 0; i < 700 && n < 150; i++) {
     const a = r.float(0, 6.28), d = Math.sqrt(r.next()) * t.plateau * 1.02, x = Math.cos(a) * d, z = Math.sin(a) * d;

@@ -61,17 +61,24 @@ function cemi(k) { // three-pointed spirit stone on a carved post, offerings bef
 }
 
 /** One bed: a run of earth ridges or round mounds with something growing out of them. */
-function garden(k, r, w, d, crop, mounds) {
-  const leaf = (p, a, len, wd, rise, c) => { const s = Math.sin(a), q = Math.cos(a), m = [p[0] + s * len * 0.55, p[1] + rise, p[2] + q * len * 0.55], e = [p[0] + s * len, p[1] + rise - len * 0.35, p[2] + q * len], x = q * wd / 2, z = -s * wd / 2; k.poly('cloth', [p, [m[0] + x, m[1], m[2] + z], e, [m[0] - x, m[1], m[2] - z]], [0, 1, 0], c); };
-  const plant = (x, y, z) => {
-    const g = r.float(0.7, 1.15), G = (a, b, c) => [a * g, b * g, c * g], n0 = r.float(0, TAU);
-    if (crop === 'maize') { const h = r.float(1.3, 2); k.beam('timber', [x, y, z], [x + 0.04, y + h, z], 0.032, [0.9, 1.2, 0.45]); for (let i = 0; i < 7; i++) leaf([x, y + h * (0.18 + i * 0.12), z], n0 + i * 2.6, 0.72, 0.09, 0.22, G(0.11, 0.2, 0.035)); k.beam('timber', [x + 0.04, y + h, z], [x + 0.06, y + h + 0.22, z], 0.03, [2.4, 1.9, 0.9]); if (r.next() < 0.6) k.cyl('cloth', x + 0.05, y + h * 0.48, z, 0.035, 0.02, 0.2, 5, [0.5, 0.45, 0.14]); }
-    else if (crop === 'cassava') { const h = r.float(0.7, 1.25); for (let t = 0; t < 2; t++) { const tx = x + (t ? 0.1 : -0.08), ty = y + h * (t ? 0.8 : 1); k.beam('timber', [x, y, z], [tx, ty, z + t * 0.08], 0.028, [1.5, 0.8, 0.6]); for (let i = 0; i < 6; i++) leaf([tx, ty, z + t * 0.08], n0 + i * 1.05 + t, 0.4, 0.13, 0.1, G(0.075, 0.17, 0.04)); } }
-    else for (let i = 0; i < 8; i++) leaf([x, y, z], n0 + i * 0.8, r.float(0.22, 0.34), 0.17, 0.15, G(0.12, 0.24, 0.07));
-  };
-  if (mounds) { for (let x = -w / 2 + 0.6; x < w / 2; x += 1.25) for (let z = -d / 2 + 0.6; z < d / 2; z += 1.25) { const px = x + r.float(-0.12, 0.12), pz = z + r.float(-0.12, 0.12); k.cyl('cloth', px, -0.03, pz, 0.58, 0.4, 0.2, 9, SOIL, false); k.cyl('cloth', px, 0.17, pz, 0.4, 0.12, 0.12, 9, SOIL.map((v) => v * 1.25)); plant(px - 0.12, 0.24, pz); if (r.next() < 0.6) plant(px + 0.2, 0.2, pz + 0.12); } return; }
+function garden(k, r, w, d, crop, mounds, sow) {
+  const plant = (x, y, z) => sow({ sp: crop, x, y, z, s: r.float(0.75, 1.15), yaw: r.float(0, TAU) }); // drawn with the rest of what grows (SPECIES in foliage.js)
+  // Turned earth: uneven in colour, with clods lying where the hoe left them.
+  const earth = (v) => { const g = v * r.float(0.8, 1.2); return [0.2 * g, 0.135 * g, 0.09 * g]; }, clod = (x, y, z) => k.cyl('plaster_worn', x, y - 0.02, z, r.float(0.03, 0.075), 0.015, r.float(0.03, 0.06), 5, earth(1.1));
+  if (mounds) {
+    const R = [0.7, 0.58, 0.42, 0.24, 0.03], Y = [-0.05, 0.05, 0.16, 0.235, 0.265];
+    for (let x = -w / 2 + 0.6; x < w / 2; x += 1.25) for (let z = -d / 2 + 0.6; z < d / 2; z += 1.25) {
+      const px = x + r.float(-0.12, 0.12), pz = z + r.float(-0.12, 0.12), g = r.float(0.85, 1.12), c = earth(1);
+      const N = 11, wob = r.float(0, TAU), at = (i, a) => { const q = R[i] * g * (1 + 0.07 * Math.sin(a * 3 + wob) + 0.04 * Math.sin(a * 7 + wob * 2)); return [px + Math.sin(a) * q, Y[i] * g, pz + Math.cos(a) * q]; };
+      for (let i = 0; i < 4; i++) for (let m = 0; m < N; m++) { const a = m / N * TAU, b = (m + 1) / N * TAU, mid = (a + b) / 2, lean = [0.9, 0.6, 0.4, 0.15][i]; k.poly('plaster_worn', [at(i, a), at(i, b), at(i + 1, b), at(i + 1, a)], [Math.sin(mid) * lean, 1, Math.cos(mid) * lean], c.map((v) => v * (0.85 + i * 0.06))); }
+      for (let i = 0; i < 16; i++) { const a = r.float(0, TAU), q = r.float(0.12, 0.74); clod(px + Math.sin(a) * q, q > 0.6 ? 0.03 : 0.29 - q * 0.4, pz + Math.cos(a) * q); }
+      plant(px - 0.1, 0.25 * g, pz); if (r.next() < 0.6) plant(px + 0.2, 0.21 * g, pz + 0.12);
+    }
+    return;
+  }
   for (let x = -w / 2 + 0.45; x < w / 2; x += 0.9) {
-    k.poly('cloth', [[x - 0.42, -0.02, -d / 2], [x - 0.42, -0.02, d / 2], [x, 0.17, d / 2], [x, 0.17, -d / 2]], [-1, 1, 0], SOIL); k.poly('cloth', [[x + 0.42, -0.02, -d / 2], [x + 0.42, -0.02, d / 2], [x, 0.17, d / 2], [x, 0.17, -d / 2]], [1, 1, 0], SOIL.map((v) => v * 1.3));
+    const n = Math.ceil(d / 0.55), edge = (s, i) => x + s * (0.4 + 0.045 * Math.sin(i * 2.3 + x * 7 + s)), top = (i) => 0.15 + 0.035 * Math.sin(i * 1.7 + x * 5); // a ridge drawn with a hoe, not a ruler
+    for (let i = 0; i < n; i++) { const z0 = -d / 2 + d * i / n, z1 = -d / 2 + d * (i + 1) / n; for (const s of [-1, 1]) k.poly('plaster_worn', [[edge(s, i), -0.03, z0], [edge(s, i + 1), -0.03, z1], [x, top(i + 1), z1], [x, top(i), z0]], [s * 0.45, 1, 0], earth(s > 0 ? 1.08 : 0.95)); clod(x + r.float(-0.42, 0.42), 0.05, r.float(z0, z1)); }
     for (let z = -d / 2 + 0.3; z < d / 2; z += crop === 'greens' ? 0.5 : 0.62) if (r.next() < 0.92) plant(x + r.float(-0.05, 0.05), 0.15, z + r.float(-0.08, 0.08));
   }
 }
@@ -106,7 +113,7 @@ function hay(k) { const c = [1.25, 1.05, 0.62]; k.cyl('thatch', 0, 0, 0, 1.15, 1
 
 /** Lay out a village or mission commons. `free` answers for walls, the road and clutter already down. */
 export function furnishCommons(k, layout, r, { heightAt, free, clutter, seats }) {
-  const out = { hearths: [], torches: [], spots: [], beds: [] }, q = (yaw) => yaw / (Math.PI / 2);
+  const out = { hearths: [], torches: [], spots: [], beds: [], crops: [] }, q = (yaw) => yaw / (Math.PI / 2);
   const open = (x, z, pad) => free(x, z, pad) && !clutter.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + pad);
   const at = (o, lx, lz) => { const c = Math.cos(o.yaw), s = Math.sin(o.yaw); return { x: o.x + lx * c + lz * s, z: o.z - lx * s + lz * c }; };
   /** Find level, empty ground for a w × d rectangle between two radii. */
@@ -123,7 +130,7 @@ export function furnishCommons(k, layout, r, { heightAt, free, clutter, seats })
   const beds = (crops, n, r0, r1, mounds, fenced) => {
     for (let i = 0; i < n; i++) {
       const w = mounds ? 6.4 : 5.6, d = mounds ? 5.2 : 6.6, o = site(w + 1.6, d + 1.6, r0, r1, { yaws: mounds ? null : [0, Math.PI / 2, Math.PI] }); if (!o) continue;
-      put(o, 0, 0, 0, () => { garden(k, r, w, d, crops[i % crops.length], mounds); if (fenced) wattle(k, r, w + 1, d + 1); }); out.beds.push({ x: o.x, z: o.z, r: Math.hypot(w, d) / 2 });
+      put(o, 0, 0, 0, () => { garden(k, r, w, d, crops[i % crops.length], mounds, (p) => { const q2 = at(o, p.x, p.z); out.crops.push({ ...p, ...q2, y: heightAt(o.x, o.z) + p.y - 0.03 }); }); if (fenced) wattle(k, r, w + 1, d + 1); }); out.beds.push({ x: o.x, z: o.z, r: Math.hypot(w, d) / 2 });
       for (const [x, z] of [[-w / 4, -d / 4], [w / 4, -d / 4], [-w / 4, d / 5], [w / 4, d / 5]]) clutter.push({ ...at(o, x, z), r: w / 3.3 });
       if (fenced) spot('plant', o, 0, d / 2 + 1.15, Math.PI, 'workFix', { long: true });
       else for (const s of [-1, 1]) spot('plant', o, s * (w / 2 + 0.75), s * d * 0.2, -s * Math.PI / 2, s > 0 ? 'workHarvest' : 'workPlant', { long: true });

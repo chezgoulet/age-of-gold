@@ -227,5 +227,5 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
   const meshes = [...k.build(scene, parent, `furnish_${layout.portId}`), ...wares.build(scene, parent, `wares_${layout.portId}`)];
   // Afloat at the pier; returned separately so the swell can rock them.
   const afloat = (layout.isVillage ? [] : [[8.6, 66, 0.1], [9.4, 74, -0.15], [-8.8, 70, 3.0]]).map(([x, z, yaw], i) => { const b = new Kit(); boat(b, 5, 1.7, PAINT[(i + r.int(0, 3)) % 4]); const meshes = b.build(scene, parent, `skiff_${layout.portId}_${i}`); for (const m of meshes) m.metadata = { ...(m.metadata || {}), noMerge: true, afloat: true }; meshes.push(dryLid(scene, parent, RIMS.boat(5, 1.7), `skiffLid_${i}`)); return { x, z, yaw, meshes }; });
-  return { meshes, clutter, seats, afloat, hearths: rural.hearths, spots: rural.spots, beds: rural.beds };
+  return { meshes, clutter, seats, afloat, hearths: rural.hearths, spots: rural.spots, beds: rural.beds, crops: rural.crops };
 }
