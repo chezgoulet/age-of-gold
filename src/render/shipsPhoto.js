@@ -120,7 +120,7 @@ class HullGrain extends MaterialPluginBase {
         vec3 ghGrain(vec2 q, float keep) { q.y += 0.006 * sin(q.x * 5.0 + 9.0 * ghNoise(q * vec2(0.9, 5.0))); return vec3(ghNoise(vec2(q.x * 1.3, q.y * 58.0)), mix(0.5, ghNoise(vec2(q.x * 4.0, q.y * 260.0)), keep), smoothstep(0.86, 0.95, ghNoise(vec2(q.x * 2.2 + 5.0, q.y * 85.0))) * keep); }`,
       CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
         vec3 gaN = abs(gaHullN); bool level = gaN.y >= gaN.x && gaN.y >= gaN.z; float near = 1.0 - smoothstep(5.0, 15.0, distance(vPositionW, vEyePosition.xyz));
-        vec2 gu = level ? gaHullAt.zx : gaN.x >= gaN.z ? gaHullAt.zy : gaHullAt.xy; float wide = fwidth(gu.y);
+        vec2 gu = level ? gaHullAt.zx : gaN.x >= gaN.z ? gaHullAt.zy : gaHullAt.xy; float wide = fwidth(gu.y), wideX = fwidth(gu.x); // slopes are taken here, outside every branch: WebGPU refuses them inside one
         #if defined(ALBEDO)
         // The scan has some 65 texels to a metre. Where one of them covers several pixels it is only a smear: calm it, and let the grain be the detail.
         float big = smoothstep(1.6, 5.0, 1.0 / max(length(fwidth(vAlbedoUV)) * 2048.0, 0.001)) * (1.0 - smoothstep(5.0, 11.0, distance(vPositionW, vEyePosition.xyz)));
@@ -139,8 +139,8 @@ class HullGrain extends MaterialPluginBase {
             #if defined(ALBEDO)
             if (level) { // hatch covers and rails were painted as one blur: pale level timber is laid in boards
               vec3 broad = pow(max(textureLod(albedoSampler, vAlbedoUV, 5.0).rgb, vec3(0.02)), vec3(2.2)); float lum = dot(broad, vec3(0.3, 0.59, 0.11)), laid = smoothstep(0.09, 0.17, lum) * (1.0 - smoothstep(2.6, 4.0, broad.r / max(broad.g, 0.004))) * big;
-              float board = gu.y / 0.16, row = floor(board), soft = fwidth(board), along = gu.x / 1.9 + ghHash(vec2(row, 4.0)), seam = abs(fract(board) - 0.5) * 2.0, butt = (0.5 - abs(fract(along) - 0.5)) * 1.9;
-              vec3 wood = lum * vec3(1.40, 0.95, 0.58) * mix(0.80, 1.18, ghHash(vec2(row, floor(along)))) * (1.0 - 0.75 * smoothstep(0.90 - soft * 2.0, 0.97, seam)) * (1.0 - 0.6 * (1.0 - smoothstep(0.003, 0.010 + fwidth(gu.x), butt)));
+              float board = gu.y / 0.16, row = floor(board), soft = wide / 0.16, along = gu.x / 1.9 + ghHash(vec2(row, 4.0)), seam = abs(fract(board) - 0.5) * 2.0, butt = (0.5 - abs(fract(along) - 0.5)) * 1.9;
+              vec3 wood = lum * vec3(1.40, 0.95, 0.58) * mix(0.80, 1.18, ghHash(vec2(row, floor(along)))) * (1.0 - 0.75 * smoothstep(0.90 - soft * 2.0, 0.97, seam)) * (1.0 - 0.6 * (1.0 - smoothstep(0.003, 0.010 + wideX, butt)));
               surfaceAlbedo = mix(surfaceAlbedo, wood, laid);
             }
             #endif
