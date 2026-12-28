@@ -121,10 +121,23 @@ class HullGrain extends MaterialPluginBase {
       CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
         vec3 gaN = abs(gaHullN); bool level = gaN.y >= gaN.x && gaN.y >= gaN.z; float near = 1.0 - smoothstep(5.0, 15.0, distance(vPositionW, vEyePosition.xyz));
         vec2 gu = level ? gaHullAt.zx : gaN.x >= gaN.z ? gaHullAt.zy : gaHullAt.xy; float wide = fwidth(gu.y);
+        #if defined(ALBEDO)
+        // The scan has some 65 texels to a metre. Where one of them covers several pixels it is only a smear: calm it, and let the grain be the detail.
+        float big = smoothstep(1.6, 5.0, 1.0 / max(length(fwidth(vAlbedoUV)) * 2048.0, 0.001)) * (1.0 - smoothstep(5.0, 11.0, distance(vPositionW, vEyePosition.xyz)));
+        #else
+        float big = 0.0;
+        #endif
+        #if defined(ALBEDO)
+        if (big > 0.0) { vec3 fineP = max(textureLod(albedoSampler, vAlbedoUV, 0.0).rgb, vec3(0.02)), calmP = textureLod(albedoSampler, vAlbedoUV, 4.0).rgb; surfaceAlbedo *= mix(vec3(1.0), clamp(pow(calmP / fineP, vec3(2.2)), 0.25, 4.0), big * 0.85); }
+        #endif
         if (near > 0.0) {
           vec2 q = vec2(gu.x, gu.y + ghNoise(gu * vec2(1.1, 7.0)) * 0.05); float keep = 1.0 - smoothstep(0.0022, 0.0055, wide), worn = ghNoise(gu * vec2(0.8, 2.6) + 11.0);
           vec3 g = ghGrain(q, keep), h = ghGrain(q + vec2(0.0, 0.0012), keep);
           surfaceAlbedo *= mix(1.0, (0.70 + 0.34 * g.x + 0.26 * g.y) * mix(0.90, 1.10, worn) * (1.0 - 0.5 * g.z), near * 0.85);
+          if (big > 0.0) { // short flecks, hairline checks and a few old dents
+            float fleck = mix(0.5, ghNoise(vec2(q.x * 19.0, q.y * 230.0) + 7.0), keep), check = smoothstep(0.74, 0.84, ghNoise(vec2(q.x * 4.6 + 3.0, q.y * 120.0))) * keep, dent = smoothstep(0.80, 0.95, ghNoise(gu * 17.0 + 60.0));
+            surfaceAlbedo *= mix(1.0, (0.56 + 0.34 * g.x + 0.62 * fleck) * mix(0.84, 1.14, ghNoise(gu * vec2(3.1, 13.0) + 31.0)) * (1.0 - 0.5 * check) * (1.0 - 0.22 * dent), big);
+          }
           gaTilt = (level ? gaHullOut : gaHullUp) * clamp(dot(h - g, vec3(0.55, 0.45, -0.9)) * 1.1, -0.35, 0.35) * near * keep;
         }
       }`,
