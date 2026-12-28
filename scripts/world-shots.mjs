@@ -73,7 +73,10 @@ for (const name of want) {
     if (v.eye) {
       const pv = g.portVisual, o = pv.root.position, h = (x, z) => pv.layout.heightAt(x, z);
       const f = (p) => ({ x: o.x + p[0], y: p.length > 3 ? h(p[0], p[2]) + p[3] : p[1], z: o.z + p[2] });
-      const e = f(v.eye), a = f(v.at);
+      // Never from inside a house: its far walls are not drawn, and its hidden middle looks like a fault. Step towards the view until clear.
+      const eye = [...v.eye], dx = v.at[0] - eye[0], dz = v.at[2] - eye[2], far = Math.hypot(dx, dz) || 1, inside = () => pv.layout.buildings.some((b) => !b.open && Math.abs(eye[0] - b.x) < b.w / 2 + 2.8 && Math.abs(eye[2] - b.z) < b.d / 2 + 2.8);
+      for (let i = 0; i < far - 4 && inside(); i++) { eye[0] += dx / far; eye[2] += dz / far; }
+      const e = f(eye), a = f(v.at);
       window.__viewHook = g.renderer.scene.onBeforeRenderObservable.add(() => {
         cam.lowerRadiusLimit = 0.1; cam.upperRadiusLimit = 4000; cam.upperBetaLimit = 3.1;
         cam.target.set(a.x, a.y, a.z); const at = cam.position.clone(); at.set(e.x, e.y, e.z); cam.setPosition(at);
