@@ -197,6 +197,7 @@ export class Input {
     // Gamepad
     const gp = livePad(navigator.getGamepads?.()), dz = (v) => (Math.abs(v) < 0.16 ? 0 : v);
     this.axis.x = 0; this.axis.y = 0; this.axis.lookX = 0; this.axis.lookY = 0;
+    this.padBack = !!(gp?.buttons[1]?.pressed && !this._gpPrev.has(1)); // B leads out, whatever else it does here
     if (!gp) { // pulled out, or its battery is flat: nothing may stay held down
       for (const i of this._gpPrev) if (this.pad[i]) this.releasedSet.add(this.pad[i]); this._gpPrev.clear(); this.padAsk = null; if (this.usingPad) { this.usingPad = false; this.padLost = true; }
     }

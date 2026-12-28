@@ -655,7 +655,7 @@ export class Game {
   // ---------- Main update ----------
   update(dt) {
     this.frame++;
-    this.input.update();
+    this.input.update(); if (this.photoMode && this.input.padBack) { this.togglePhotoMode(); this.input.pressedSet.clear(); }
     // Behind the card everything runs as it will be seen, camera and all, with time all but stopped.
     if (this.crossing) { this.input.pressedSet.clear(); dt = Math.min(dt, 0.001); }
     const uiOpen = !this.ui.overlay.classList.contains('hidden');
