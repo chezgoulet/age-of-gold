@@ -29,12 +29,12 @@
       "desc": "The officer who burned your childhood home. He has never lost a ship, and he knows it."
     },
     {
-      "id": "black_bart", "name": "Black Bart", "nation": "Pirate", "title": "The Terror of the Main",
-      "flagship": "frigate", "flagshipName": "Royal Fortune", "port": "nassau",
+      "id": "black_bart", "name": "Black Harrow", "nation": "Pirate", "title": "The Terror of the Main",
+      "flagship": "frigate", "flagshipName": "Thirty Pieces", "port": "nassau",
       "behavior": "hunter", "strength": 1.3, "gold": 9000, "fame": 32,
       "family": "brother", "color": "#2f3f4a",
       "taunt": "There is no prize on this sea worth more than a brother's betrayal. Let us settle it.",
-      "defeat": "Black Bart laughs, throws his sword on the deck, and tosses you a key after it.",
+      "defeat": "Black Harrow laughs, throws his sword on the deck, and tosses you a key after it.",
       "desc": "Your old first mate, who sold your brother to Montalban for a ship and a pardon. Now a legend in his own right."
     }
   ],
