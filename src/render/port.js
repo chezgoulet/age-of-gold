@@ -976,7 +976,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       if (portVisualNight && lampClock <= 0 && camera && lights.length) {
         lampClock = 0.35;
         const here = Math.hypot(camera.position.x - root.position.x, camera.position.z - root.position.z) < 170;
-        if (here && lamps.owner !== tenant) { lamps.owner = tenant; const warm = Color3.Lerp(Color3.FromHexString(lightsCfg.color), Color3.FromHexString(lightsCfg.color).toLinearSpace(), 0.6); for (const l of lights) l.diffuse = warm; }
+        if (here && lamps.owner !== tenant) { lamps.owner = tenant; const warm = Color3.FromHexString(lightsCfg.color).toLinearSpace(); for (const l of lights) l.diffuse = warm; }
         if (!here && lamps.owner === tenant) { lamps.owner = null; for (const l of lights) l.intensity = 0; }
         if (here) {
         const cx = camera.position.x - root.position.x, cz = camera.position.z - root.position.z, fw = camera.getForwardRay(1).direction;

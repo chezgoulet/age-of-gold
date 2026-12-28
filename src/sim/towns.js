@@ -214,7 +214,7 @@ export function townProfile(port, world = null) {
     rich, poor,
     guardShare: guards,
     lights: {
-      color: poor ? '#ffb766' : rich ? '#ffd690' : '#ffc97a',
+      color: poor ? '#ffa550' : rich ? '#ffbe72' : '#ffb160',
       intensity: clamp(0.55 + wealth * 0.28 + (blockade ? -0.25 : 0) + (isHaven ? -0.15 : 0), 0.35, 1.8),
       windowsLit: clamp(0.25 + wealth * 0.17 + (atWar ? -0.08 : 0) - unrest * 0.2, 0.15, 0.95),
       bunting: wealth >= 3 || atWar,

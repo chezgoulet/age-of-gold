@@ -6,6 +6,7 @@ import {
   MeshBuilder, ShaderMaterial, Effect, Vector3, Vector4, Color3, Color4,
   ParticleSystem, DynamicTexture, Texture, TransformNode, StandardMaterial,
 } from '@babylonjs/core';
+import { flagsAtNight } from './flags.js';
 import { ATMOS_GLSL, ATMOS_UNIFORMS, noiseTexture } from './atmosphere.js';
 
 Effect.ShadersStore['gaSkyVertexShader'] = `
@@ -259,7 +260,7 @@ export class SkySystem {
     const low = Math.pow(Math.max(0, 1 - Math.max(0, sinElev) * 2.3), 1.5);
     const dir = new Vector3(Math.cos(solar) * 0.62, elevation, 0.24 + Math.max(0, sinElev) * 0.2).normalize();
     this.state.sunDir = dir;
-    this.state.night = night; this.scene.__gaNight = night;
+    this.state.night = night; this.scene.__gaNight = night; flagsAtNight(night);
     const quality = this.renderer?.quality, ldr = this.renderer?.hdr === false ? 1 : 0;
 
     const sunColor = mixC3(new Color3(1.0, 0.95, 0.86), new Color3(1.0, 0.50, 0.20), low).scale(1 - night * 0.97);

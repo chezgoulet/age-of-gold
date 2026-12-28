@@ -26,9 +26,11 @@ export function flagMaterial(scene, nation) {
   const t = new DynamicTexture(`flag_${key}`, { width: 256, height: 160 }, scene, true), c = t.getContext();
   PAINT[key](c);
   const g = c.createLinearGradient(0, 0, 256, 0); for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, i % 2 ? 'rgba(40,30,20,.16)' : 'rgba(40,30,20,.02)'); c.fillStyle = g; c.fillRect(0, 0, 256, 160); t.update();
-  const m = new PBRMaterial(`flagMat_${key}`, scene); m.albedoTexture = t; m.metallic = 0; m.roughness = 0.95; m.backFaceCulling = false; m.twoSidedLighting = true; m.emissiveTexture = t; m.emissiveColor = new Color3(0.1, 0.1, 0.1);
+  const m = new PBRMaterial(`flagMat_${key}`, scene); m.albedoTexture = t; m.albedoColor = new Color3(0.55, 0.53, 0.49); m.metallic = 0; m.roughness = 0.95; m.backFaceCulling = false; m.twoSidedLighting = true; m.emissiveTexture = t; m.emissiveColor = new Color3(0.1, 0.1, 0.1);
   cache.set(key, m); return m;
 }
+/** Bunting lets the daylight through; after dark there is none to let. */
+export function flagsAtNight(night) { const k = 0.1 * (1 - night); for (const m of cache.values()) m.emissiveColor.set(k, k, k); }
 // A flag that streams from its hoist; call update(time, wind) each frame.
 export function createFlag(scene, nation, { width = 3.6, height = 2.2, cols = 14 } = {}) {
   const m = new Mesh('gaFlag', scene), rows = 3, pos = [], uv = [], idx = [];
