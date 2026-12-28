@@ -69,3 +69,8 @@ export function ride(vis, cls, e, dt, ocean, weather, canvas = 0.85) {
   f.update(dt, e.x, e.z, heading, (x, z) => ocean.sampleHeight(x, z), { lean: windLean(heading, weather.windDir, weather.windSpeed, canvas * (e.sails ?? 1)) + turnLean(clamp(turn / 0.2, -1, 1), e.speed || 0), flood: 1 - clamp((e.hull ?? 1) / Math.max(1, e.hullMax || e.hull || 1), 0, 1), list: (e.id ?? 0) % 2 ? 1 : -1 });
   vis.root.position.set(e.x, f.y, e.z); vis.root.rotation.set(f.pitch, heading, f.heel);
 }
+/** Something small enough to lie on the water as the water lies: a cask, a skiff, a man. Its height, and the slope under it. */
+export function lie(level, x, z, yaw = 0, reach = 1) {
+  const s = Math.sin(yaw) * reach, c = Math.cos(yaw) * reach, bow = level(x + s, z + c) || 0, aft = level(x - s, z - c) || 0, right = level(x + c, z - s) || 0, left = level(x - c, z + s) || 0;
+  return { y: (bow + aft + right + left) / 4, pitch: Math.atan2(aft - bow, 2 * reach), heel: Math.atan2(right - left, 2 * reach) };
+}

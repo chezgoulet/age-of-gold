@@ -117,3 +117,10 @@ export const sated = (e, now) => e.sated > now;
 export function rewindGraces(entities, then) {
   for (const e of entities) for (const k of ['sated', 'shookOff', 'repelled']) if (e[k] != null) { const left = e[k] - then; if (left > 0) e[k] = left; else delete e[k]; }
 }
+
+/** A fire ship, helm lashed and match lit: gathers way, comes round as a ship must, and loses way in the turn, so she cannot circle her mark for ever. */
+export function runDown(f, to, dt) {
+  const off = Math.atan2(Math.sin(Math.atan2(to.x - f.x, to.z - f.z) - f.heading), Math.cos(Math.atan2(to.x - f.x, to.z - f.z) - f.heading)), top = (17 + f.t * 1.5) * (0.3 + 0.7 * Math.max(0, Math.cos(off)));
+  f.heading += clamp(off * 1.6, -1, 1) * (0.5 + f.t * 0.05) * dt; f.speed += (top - f.speed) * (1 - Math.exp(-0.9 * dt));
+  f.x += Math.sin(f.heading) * f.speed * dt; f.z += Math.cos(f.heading) * f.speed * dt; return f;
+}

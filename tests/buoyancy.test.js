@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Matrix, Vector3 } from '@babylonjs/core';
-import { HullFloat, hullCells, windLean, turnLean } from '../src/sim/buoyancy.js';
+import { HullFloat, hullCells, windLean, turnLean, lie } from '../src/sim/buoyancy.js';
+import { runDown } from '../src/sim/seafight.js';
 import ships from '../src/data/ships.json';
 
 const settle = (cls, level, opts, secs = 40, dt = 1 / 60) => { const f = new HullFloat(cls); for (let t = 0; t < secs; t += dt) f.update(dt, 0, 0, 0, level, opts); return f; };
@@ -37,5 +38,16 @@ describe('buoyancy', () => {
   });
   it('survives any frame time', () => {
     for (const dt of [0.001, 0.05, 0.25, 2]) for (const s of [ships.ships[0], brig, ships.ships.find((q) => q.id === 'first_rate')]) { const f = new HullFloat(s); for (let i = 0; i < 400; i++) f.update(dt, i, 0, 0, (x) => Math.sin(x * 0.3) * 1.5); expect(Number.isFinite(f.y) && Math.abs(f.y) < 8, `${s.id} ${dt}`).toBe(true); }
+  });
+  it('lays small things on the water as the water lies, and still on a calm', () => {
+    expect(lie(flat, 3, 4, 1)).toEqual({ y: 0, pitch: 0, heel: 0 });
+    expect(lie((x) => x * 0.1, 0, 0, 0).heel).toBeCloseTo(Math.atan(0.1)); expect(lie((x, z) => z * 0.1, 0, 0, 0).pitch).toBeCloseTo(-Math.atan(0.1));
+  });
+  it('sends a fire ship round like a ship, and into her mark wherever it lies or runs', () => {
+    for (let k = 0; k < 12; k++) for (const run of [0, 7]) for (const far of [40, 150]) {
+      const a = k * Math.PI / 6, f = { x: 0, z: 0, heading: 0, speed: 3, t: 0 }, foe = { x: Math.sin(a) * far, z: Math.cos(a) * far }; let near = 1e9;
+      while (f.t < 60 && near > 11) { const h = f.heading; f.t += 1 / 30; foe.x += run / 30; runDown(f, foe, 1 / 30); expect(Math.abs(f.heading - h)).toBeLessThan(0.12); near = Math.min(near, Math.hypot(foe.x - f.x, foe.z - f.z)); }
+      expect(near, `${k} ${run} ${far}`).toBeLessThanOrEqual(11); expect(f.t).toBeLessThan(35);
+    }
   });
 });

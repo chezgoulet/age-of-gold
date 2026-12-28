@@ -7,6 +7,8 @@ import { buildSimpleShip } from './scenes.js';
 import { SHIP_BY_ID, GOOD_BY_ID } from '../sim/content.js';
 import { cargoFree } from '../sim/economy.js';
 import { setAlight } from '../sim/combat.js';
+import { runDown } from '../sim/seafight.js';
+import { ride, lie } from '../sim/buoyancy.js';
 import { clamp } from '../core/rng.js';
 
 const reachOf = (length, beam, heading, ux, uz) => { // half-extent of a hull along a direction
@@ -61,7 +63,7 @@ export class Afloat {
   spill(e, n = 1) {
     const g = this.g, rng = g.world.rng, goods = Object.entries(e.cargo || {}).filter(([, q]) => q > 0);
     for (let i = 0; i < n && this.floats.length < 14; i++) {
-      const man = rng.next() < 0.3, a = rng.float(0, Math.PI * 2), r = rng.float(7, 20), f = { x: e.x + Math.cos(a) * r, z: e.z + Math.sin(a) * r, yaw: a, ttl: 150, ph: rng.float(0, 6) };
+      const man = rng.next() < 0.3, a = rng.float(0, Math.PI * 2), r = rng.float(7, 20), f = { x: e.x + Math.cos(a) * r, z: e.z + Math.sin(a) * r, yaw: a, ttl: 150 };
       if (man) f.man = true; else if (goods.length) { const [id, q] = rng.pick(goods); f.good = id; f.qty = Math.max(1, Math.min(q, rng.int(2, 6))); e.cargo[id] -= f.qty; } else f.gold = rng.int(20, 90);
       const root = f.root = new TransformNode('adrift', g.scene);
       if (propsReady()) new PropField().add(!man && i % 2 ? 'crate' : 'barrel', 0, man ? 0.1 : -0.35, man ? 0.55 : 0, 0, 1, man ? 0 : 0.35, man ? Math.PI / 2 : 0.5).build(g.scene, root, 'adrift');
@@ -73,7 +75,7 @@ export class Afloat {
     if (!this.floats.length) return; const g = this.g, w = g.world, wind = w.weather;
     this.floats = this.floats.filter((f) => {
       f.ttl -= dt; f.x -= Math.sin(wind.windDir) * 0.35 * dt; f.z -= Math.cos(wind.windDir) * 0.35 * dt;
-      const y = g.ocean.sampleHeight(f.x, f.z); f.root.position.set(f.x, f.ttl < 6 ? y - (6 - f.ttl) * 0.3 : y, f.z); f.root.rotation.set(Math.sin(this.t * 1.1 + f.ph) * 0.12, f.yaw + this.t * 0.05, Math.cos(this.t * 0.9 + f.ph) * 0.14); f.person?.update?.(dt, {});
+      f.yaw += 0.05 * dt; const on = lie((x, z) => g.ocean.sampleHeight(x, z), f.x, f.z, f.yaw, 0.9); f.root.position.set(f.x, f.ttl < 6 ? on.y - (6 - f.ttl) * 0.3 : on.y, f.z); f.root.rotation.set(on.pitch, f.yaw, on.heel); f.person?.update?.(dt, {});
       const near = Math.hypot(f.x - g.body.x, f.z - g.body.z) < g.body.cls.length * 0.5 + 7, slow = g.body.speed < 14;
       if (near && slow) { this.take(f); this.drop(f); return false; }
       if (f.ttl > 0) return true; this.drop(f); return false;
@@ -92,13 +94,13 @@ export class Afloat {
   launch(prize, enemy) {
     const g = this.g, a = g.body.heading + Math.PI * 0.8, vis = buildSimpleShip(g.scene, prize.classId, { nation: g.world.player.nation, key: `fireship${Math.round(this.t * 10)}`, quality: g.renderer.quality });
     const there = Number.isFinite(prize.x) && Math.hypot(prize.x - g.body.x, prize.z - g.body.z) < 800;
-    this.fire = { vis, x: there ? prize.x : g.body.x + Math.sin(a) * 45, z: there ? prize.z : g.body.z + Math.cos(a) * 45, enemy, name: prize.name, t: 0 }; g.ui.toast(`${prize.name} is cast loose with her helm lashed.`, 'info', 3000);
+    this.fire = { vis, x: there ? prize.x : g.body.x + Math.sin(a) * 45, z: there ? prize.z : g.body.z + Math.cos(a) * 45, heading: there ? prize.heading ?? g.body.heading : g.body.heading, speed: there ? prize.way || 0 : g.body.speed * 0.6, classId: prize.classId, hull: 0.6, hullMax: 1, sails: 1, enemy, name: prize.name, t: 0 }; g.ui.toast(`${prize.name} is cast loose with her helm lashed.`, 'info', 3000);
   }
   updateFireship(dt) {
-    const f = this.fire, g = this.g; if (!f) return; f.t += dt; const e = f.enemy, dx = e.x - f.x, dz = e.z - f.z, d = Math.hypot(dx, dz), v = 17 + f.t * 1.5, c = SHIP_BY_ID.get(e.shipClass) || { beam: 6 };
+    const f = this.fire, g = this.g; if (!f) return; f.t += dt; const e = f.enemy, dx = e.x - f.x, dz = e.z - f.z, d = Math.hypot(dx, dz), c = SHIP_BY_ID.get(e.shipClass) || { beam: 6 };
     const gone = !e.alive || g.mode !== 'battle', hit = d < c.beam + 7;
-    if (!hit && !gone) { f.x += dx / d * v * dt; f.z += dz / d * v * dt; }
-    const r = f.vis.root; r.position.set(f.x, g.ocean.sampleHeight(f.x, f.z) - 0.1, f.z); r.rotation.set(0, Math.atan2(dx, dz), Math.sin(f.t) * 0.04, 'YXZ'); f.vis.update?.(dt, { time: this.t, sailState: 2, windDir: g.world.weather.windDir, windSpeed: g.world.weather.windSpeed }); g.naval.wounds(f.vis, 0.02, dt);
+    if (!hit && !gone) runDown(f, e, dt);
+    ride(f.vis, SHIP_BY_ID.get(f.classId) || { length: 20, beam: 5, draft: 1.5 }, f, dt, g.ocean, g.world.weather); f.vis.update?.(dt, { time: this.t, sailState: 2, windDir: g.world.weather.windDir, windSpeed: g.world.weather.windSpeed }); g.naval.wounds(f.vis, Math.max(0.02, 0.45 - f.t * 0.13), dt); // the fire takes hold as she goes
     if (!hit && !gone) return;
     f.vis.sinking = true; g.aiVisuals.set(`fire${f.name}${this.t}`, f.vis); this.fire = null; if (!hit) return;
     setAlight(e, 25); e.hull = Math.max(0, e.hull - e.hullMax * 0.3); e.crew = Math.max(0, Math.round(e.crew * 0.75));

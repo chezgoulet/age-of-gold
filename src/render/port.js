@@ -23,6 +23,7 @@ import { planQuays, gateBlocks, deckAt, buildHarbour } from './quays.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
 import { Crowd, peopleReady } from './people.js';
+import { lie } from '../sim/buoyancy.js';
 import { createTownLife } from './townlife.js';
 import { Stage } from './happenings.js';
 import { furnishTown } from './furnish.js';
@@ -1093,7 +1094,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
       fauna?.update(dt, t, life?.ctx, camera);
       shore.update(dt); boats?.update(dt, life.ctx, camera);
       hearths.update(dt, portVisualNight, camera);
-      for (const b of furniture.afloat) for (const m of b.meshes) { m.position.set(b.x, (boats?.sea ? boats.sea(root.position.x + b.x, root.position.z + b.z) * 0.85 : 0) - 0.2 + Math.sin(t * 0.9 + b.x) * 0.03, b.z); m.rotation.set(Math.sin(t * 0.8 + b.z) * 0.025, b.yaw + Math.sin(t * 0.23 + b.x) * 0.06, Math.sin(t * 1.1 + b.x * 2) * 0.045); }
+      for (const b of furniture.afloat) { const on = lie(boats?.sea || (() => 0), root.position.x + b.x, root.position.z + b.z, b.yaw, 1.4); for (const m of b.meshes) { m.position.set(b.x, on.y * 0.85 - 0.2, b.z); m.rotation.set(on.pitch, b.yaw, on.heel); } }
       for (const b of bannerMeshes) { b.mesh.rotation.y = 0.12 + Math.sin(t * 1.4 + b.phase) * 0.16; b.mesh.rotation.z = Math.sin(t * 2.1 + b.phase) * 0.025; }
     },
     get isDisposed() { return disposedFlag; },

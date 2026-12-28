@@ -1592,7 +1592,7 @@ export class Game {
     const entities = this.world.entities.filter((e) => e.alive);
     const now = performance.now() / 1000; let built = false;
     if (this.mode === 'sail' || this.mode === 'battle') this.consorts.update(dt);
-    if (!this.roads) this.ocean.setTraffic([...entities, ...this.consorts.ships.filter((p) => Number.isFinite(p.x)).map((p) => ({ x: p.x, z: p.z, heading: p.heading, speed: p.way, shipClass: p.classId }))].map((e) => ({ e, d: Math.hypot(e.x - (this.body?.x ?? 0), e.z - (this.body?.z ?? 0)) })).filter((q) => q.d < 700).sort((a, b) => a.d - b.d).slice(0, 7)
+    if (!this.roads) this.ocean.setTraffic([...entities, ...this.consorts.ships.filter((p) => Number.isFinite(p.x)).map((p) => ({ x: p.x, z: p.z, heading: p.heading, speed: p.way, shipClass: p.classId })), ...(this.afloat?.fire ? [{ ...this.afloat.fire, shipClass: this.afloat.fire.classId }] : [])].map((e) => ({ e, d: Math.hypot(e.x - (this.body?.x ?? 0), e.z - (this.body?.z ?? 0)) })).filter((q) => q.d < 700).sort((a, b) => a.d - b.d).slice(0, 7)
       .map(({ e }) => { const c = SHIP_BY_ID.get(e.shipClass) || {}; return { x: e.x, z: e.z, heading: e.heading || 0, length: c.length || 24, beam: c.beam || 6, speed: e.speed ?? 5 }; }));
     for (const e of entities) {
       const dist = Math.hypot(e.x - (this.body?.x ?? 0), e.z - (this.body?.z ?? 0));

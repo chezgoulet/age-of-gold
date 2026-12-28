@@ -3,6 +3,7 @@
 // racing to see the ship, and boats pulling between the pier and the roads.
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core';
 import { RNG } from '../core/rng.js';
+import { lie } from '../sim/buoyancy.js';
 import { Kit } from './architecture.js';
 import { boat } from './furnish.js';
 import { dugout } from './commons.js';
@@ -135,7 +136,7 @@ export class HarbourBoats {
         const state = p.way > 0.08 ? (this.village ? 'paddle' : 'row') : 'sit'; if (c.state !== state) c.setBaseState(state);
       }
       const far = camera && Math.hypot(camera.globalPosition.x - o.x - b.x, camera.globalPosition.z - o.z - b.z) > 170;
-      const swell = this.sea ? this.sea(o.x + b.x, o.z + b.z) * 0.85 : 0, y = swell + (this.village ? -0.16 : -0.2) + Math.sin(t * 0.95 + b.x) * 0.03, roll = Math.sin(t * 1.1 + b.z) * 0.03 * (b.way === 0 ? 0.5 : 1), pitch = Math.sin(t * 0.8 + b.x * 0.3) * 0.015;
+      const on = this.sea ? lie(this.sea, o.x + b.x, o.z + b.z, b.yaw, 1.6) : { y: 0, pitch: 0, heel: 0 }, swell = on.y * 0.85, y = swell + (this.village ? -0.16 : -0.2), roll = on.heel, pitch = on.pitch; // she lies as the water lies
       b.y = y; for (const m of b.meshes) { m.position.set(b.x, y, b.z); m.rotation.set(pitch, b.yaw, roll); }
       const s = Math.sin(b.yaw), k = Math.cos(b.yaw), seat = this.village ? -0.9 : 0, facing = this.village || b.still ? b.yaw : b.yaw + Math.PI, back = this.village ? 0.28 : b.still ? 0.12 : -0.12; // an oarsman sits with his back to where he is going
       c.setPosition(b.x + s * (seat + back), y + (this.village ? -0.1 : 0), b.z + k * (seat + back)); c.setRotation(facing); c.update(dt, 0, 0);
