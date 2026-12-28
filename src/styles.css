@@ -268,6 +268,7 @@ em{font-style:normal;opacity:.7}
 .stat{display:flex;flex-direction:column;font-size:11px;color:#8b9aa2;border-left:2px solid var(--line);padding-left:10px}
 .stat strong{color:var(--gold);font-size:16px;font-family:var(--serif)}
 .market-top .tabs{margin:0 0 0 auto}
+.th{display:none}
 .market-table{width:100%;border-collapse:collapse;font-size:12.5px}
 .market-table th{text-align:left;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:#8b9aa2;padding:6px 8px;border-bottom:1px solid var(--line)}
 .market-table td{padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.05)}
@@ -714,6 +715,7 @@ body.touch input[type=range]{height:34px} body.touch input[type=checkbox]{width:
   body.touch #dialogue{padding:0 max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left))} body.touch .dlg-box{padding:10px 14px;max-height:92vh;overflow:auto} body.touch .dlg-text{margin-bottom:8px;line-height:1.45} body.touch .dialogue-screen .dialogue-card{margin:2vh auto}
 }
 @media (max-width:620px) and (orientation:portrait){
+  body.touch .screen table{display:block} body.touch .screen tbody{display:block} body.touch .screen thead,body.touch .screen tr:has(> th){display:none} body.touch .screen tr{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:4px 0;border-bottom:1px solid rgba(232,194,106,.12)} body.touch .screen td{border:0} body.touch .screen td:has(button){flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px} body.touch .screen td{padding:5px 2px} body.touch .screen td .th{display:block;font-style:normal;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#9fb0b8} body.touch .market-table td:first-child{flex:1 0 100%} body.touch .armoury-grid{grid-template-columns:1fr}
   body.touch .turn-note{display:block;color:var(--gold);font-size:13px} body.touch .title-menu{grid-template-columns:1fr 1fr}
   body.touch #overlay.inroom .screen{width:100%} body.touch.inroom #tutorial-box.over{top:auto;bottom:4px;width:calc(100vw - 20px)} body.touch[data-place] #toasts{top:calc(var(--st) + 330px)} body.touch #hud-objective{display:none} body.touch #hud-top-right{top:calc(var(--st) + 92px)} body.touch #hud-compass{left:var(--sl);top:calc(var(--st) + 98px)}
   body.touch #hud-prompt{bottom:calc(var(--sb) + 236px);left:50%;max-width:88vw} body.touch #sail-gauge{bottom:calc(var(--sb) + 296px);left:50%} body.touch #shot-selector{bottom:calc(var(--sb) + 200px);left:50%} body.touch #tutorial-box:not(.over){left:var(--sl);top:calc(var(--st) + 190px);width:min(340px,92vw)}

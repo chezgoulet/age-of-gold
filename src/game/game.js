@@ -4570,7 +4570,7 @@ export class Game {
       async trade(goodId, qty, side) { return trade(game.world, game.world.flags.atPort, goodId, qty, side); },
       async startDuel(opts = {}) {
         const w = game.world;
-        const duel = new DuelState({ player: { skill: opts.playerSkill ?? 8 }, enemy: { skill: opts.enemySkill ?? 4, name: 'Test Captain', hp: opts.enemyHp ?? 60 }, rng: w.rng.next.bind(w.rng), difficulty: 1 });
+        const duel = new DuelState({ player: { skill: opts.playerSkill ?? 8 }, enemy: { skill: opts.enemySkill ?? 4, name: opts.enemyName ?? 'Test Captain', hp: opts.enemyHp ?? 60 }, rng: w.rng.next.bind(w.rng), difficulty: 1 });
         game.startDuelMode({ duel, context: 'test', title: 'Test Duel', onEnd: (r) => { game.debugDuelResult = r; game.mode = 'sail'; } });
         return true;
       },

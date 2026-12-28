@@ -587,7 +587,7 @@ export class UI {
       const wh = port.warehouse?.[g.id] || 0;
       return `<tr>
         <td><strong>${esc(g.name)}</strong><span class="sub">${g.weight}t/unit</span></td>
-        <td>${price ? price : '<span class="forbid">forbidden</span>'}${shut && price ? '<span class="sub">under the counter</span>' : ''}</td><td class="word">${tab === 'buy' ? word(bestKnown(world, g.id, port.id), price) : held && paid(g.id) ? `${fmt(paid(g.id))}<span class="sub ${price >= paid(g.id) ? 'up' : 'down'}">${price >= paid(g.id) ? '+' : '\u2212'}${fmt(Math.abs(price - paid(g.id)))} each</span>` : held ? '<span class="sub">cost you nothing</span>' : '\u2014'}</td><td>${Math.round(m.stock)}</td><td>${held}</td><td>${port.warehouseInvested ? wh : '—'}</td>
+        <td><i class="th">Price</i>${price ? price : '<span class="forbid">forbidden</span>'}${shut && price ? '<span class="sub">under the counter</span>' : ''}</td><td class="word"><i class="th">${tab === 'buy' ? 'Sells best at' : 'You paid'}</i>${tab === 'buy' ? word(bestKnown(world, g.id, port.id), price) : held && paid(g.id) ? `${fmt(paid(g.id))}<span class="sub ${price >= paid(g.id) ? 'up' : 'down'}">${price >= paid(g.id) ? '+' : '\u2212'}${fmt(Math.abs(price - paid(g.id)))} each</span>` : held ? '<span class="sub">cost you nothing</span>' : '\u2014'}</td><td><i class="th">Stock</i>${Math.round(m.stock)}</td><td><i class="th">Hold</i>${held}</td><td><i class="th">Store</i>${port.warehouseInvested ? wh : '—'}</td>
         <td class="row-actions">
           <button class="mini" data-action="trade" data-value="${tab}:${g.id}:1">1</button>
           <button class="mini" data-action="trade" data-value="${tab}:${g.id}:10">10</button>
