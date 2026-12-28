@@ -1012,10 +1012,12 @@ export class Game {
     this.mainland?.show(!on); this.playerVisual?.root.setEnabled(!on); if (!on) this.setAllDistantIslandsVisible(false);
   }
 
+  /** Where a town is not standing yet, or is out of sight, the country has ground of its own to show. */
+  closeCountry() { this.mainland?.make((id) => (this.portVisual && this.mode !== 'sail' && this.world.flags.atPort === id) || !!this.islandVisuals.get(id)?.root.isEnabled(false)); }
   ensureIslandVisuals() {
     if (this.danceScene) return;
     const pos = this.world.playerPos; if (!pos) return;
-    (this.mainland ||= new Mainland(this.scene, this.renderer.quality)).update(pos.x, pos.z, { hurry: !!this.crossing });
+    (this.mainland ||= new Mainland(this.scene, this.renderer.quality)).update(pos.x, pos.z, { hurry: !!this.crossing }); this.closeCountry();
     const active = new Set(), due = [];
     for (const port of Object.values(this.world.ports)) {
       const pp = portPosition(port);
@@ -1766,6 +1768,7 @@ export class Game {
     if (!port) { this.mode = 'sail'; return; }
     if (!this.danceScene) this.lookOut(dt);
     if (!this.danceScene && !this._loading) (this.mainland ||= new Mainland(this.scene, this.renderer.quality)).update(this.portOrigin.x, this.portOrigin.z, { budget: 1, sight: 1500, hurry: !!this.crossing }); // the country behind the town goes on being raised
+    if (!this.danceScene && !this._loading) this.closeCountry();
     if (this.input.consume('pause')) { this.openPause(); return; }
     if (this.input.consume('map')) { this.openMap(); return; }
     if (this.input.consume('log')) { this.openLog(); return; }

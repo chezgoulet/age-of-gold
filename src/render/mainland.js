@@ -13,9 +13,11 @@ import { plantSteps, foliageSteps } from './foliage.js';
 export const TILE = 600; const NEAR = 1500, SIGHT = 3300;
 /** Beyond the tiles the land goes on, bare of leaves, in great blocks: the blue line of a coast or a mountain a day's sail off. */
 export const BLOCK = 4; const FAR = 5600, BN = 32, SUB = BN / BLOCK;
-const towns = PORTS.filter((p) => !isIsle(p.id)).map((p) => ({ ...portPosition(p), half: islandRadiusFor(p) * 1.36 }));
+const towns = PORTS.filter((p) => !isIsle(p.id)).map((p) => ({ id: p.id, ...portPosition(p), half: islandRadiusFor(p) * 1.36 }));
 /** How far inside the square a town's own ground covers, or below zero outside them all. */
 const covered = (x, z) => { let d = -1e9; for (const t of towns) d = Math.max(d, t.half - Math.max(Math.abs(x - t.x), Math.abs(z - t.z))); return d; };
+/** The town whose ground reaches furthest over this place. */
+const ownerOf = (x, z) => { let d = -1e9, id = null; for (const t of towns) { const k = t.half - Math.max(Math.abs(x - t.x), Math.abs(z - t.z)); if (k > d) { d = k; id = t.id; } } return id; };
 /** Is there anything to raise here: a shore, or hills near enough to one to be seen over it? */
 export function worthRaising(i, j) { const s = shoreDistance((i + 0.5) * TILE, (j + 0.5) * TILE), r = TILE * 0.72; return s > -r - 60 && (s < 950 || (s < 1900 && tallestNear((i + 0.5) * TILE, (j + 0.5) * TILE, TILE / 2) > 60)); }
 let shared = null;
@@ -33,15 +35,23 @@ function* tileSteps(scene, i, j, fine) {
   } if (b % 5 === 4) yield; }
   if (!any) return { root, flora: null, dispose: () => root.dispose() };
   for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) { const k = b * w + a, q = (b + 1) * (w + 2) + a + 1, nx = H[q - 1] - H[q + 1], nz = H[q - w - 2] - H[q + w + 2], l = 1 / Math.hypot(nx, 2 * cell, nz); nrm[k * 3] = nx * l; nrm[k * 3 + 1] = 2 * cell * l; nrm[k * 3 + 2] = nz * l; }
-  const idx = []; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const k = b * w + a; if ((hid[k] & hid[k + 1] & hid[k + w] & hid[k + w + 1]) || Math.max(S[k], S[k + 1], S[k + w], S[k + w + 1]) < -150) continue; idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
-  yield; if (!idx.length) return { root, flora: null, dispose: () => root.dispose() };
-  const mesh = new Mesh(`island_main_${i}_${j}`, scene), v = new VertexData(); v.positions = pos; v.normals = nrm; v.indices = new Uint32Array(idx); v.applyToMesh(mesh);
-  mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), info, 'terrInfo', false, false, 3)); mesh.material = material(scene); mesh.receiveShadows = fine; mesh.isPickable = false; mesh.parent = root; yield;
+  const idx = [], room = new Map(); // room: the ground left out for a town, by town, to be shown for as long as the town itself is not
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+    const k = b * w + a; if (Math.max(S[k], S[k + 1], S[k + w], S[k + w + 1]) < -150) continue; let into = idx;
+    if (hid[k] & hid[k + 1] & hid[k + w] & hid[k + w + 1]) { const id = ownerOf(ox + pos[k * 3] + cell / 2, oz + pos[k * 3 + 2] + cell / 2); into = room.get(id); if (!into) room.set(id, into = []); }
+    into.push(k, k + 1, k + w, k + 1, k + w + 1, k + w);
+  }
+  yield; const plugs = [];
+  const lay = (name, list) => { const mesh = new Mesh(name, scene), v = new VertexData(); v.positions = pos; v.normals = nrm; v.indices = new Uint32Array(list); v.applyToMesh(mesh); mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), info, 'terrInfo', false, false, 3)); mesh.material = material(scene); mesh.receiveShadows = fine; mesh.isPickable = false; mesh.parent = root; return mesh; };
+  for (const [id, list] of room) { plugs.push({ id, mesh: lay(`plug_${id}_${i}_${j}`, list) }); yield; }
+  const strip = () => { for (const q of plugs) q.mesh.material = null; };
+  if (!idx.length) return { root, flora: null, plugs, dispose() { strip(); root.dispose(false, false); } };
+  const mesh = lay(`island_main_${i}_${j}`, idx); yield;
   const layout = { portId: `main_${i}_${j}`, terra: t, islandRadius: t.islandRadius, plateau: 0, buildings: [], paths: [], plan: { squares: [], streets: [], trees: [] }, heightAt: (x, z) => mainHeight(ox + x, oz + z) };
   const plan = (yield* plantSteps(layout, { distant: true, density: fine ? 0.62 : 0.3 })).filter((p) => covered(ox + p.x, oz + p.z) < -2);
   if (!fine) for (const p of plan) p.s *= 1.35;
   const flora = plan.length ? yield* foliageSteps(scene, plan, root, { distant: true }) : null;
-  return { root, flora, dispose() { flora?.dispose?.(); mesh.material = null; root.dispose(false, false); } };
+  return { root, flora, plugs, dispose() { flora?.dispose?.(); strip(); mesh.material = null; root.dispose(false, false); } };
 }
 
 /** A far block: one mesh, with a square left out wherever a nearer tile stands. */
@@ -54,13 +64,16 @@ function* blockSteps(scene, I, J) {
     info[k * 3] = s > 24 ? Math.max(0.5, forestDensity(ground, a * cell, b * cell)) : 0; info[k * 3 + 1] = s > 60 ? 200 : Math.max(-60, s); info[k * 3 + 2] = drynessAt(X, Z);
   } if (b % 4 === 3) yield; }
   for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) { const k = b * w + a, q = (b + 1) * (w + 2) + a + 1, nx = H[q - 1] - H[q + 1], nz = H[q - w - 2] - H[q + w + 2], l = 1 / Math.hypot(nx, 2 * cell, nz); nrm[k * 3] = nx * l; nrm[k * 3 + 1] = 2 * cell * l; nrm[k * 3 + 2] = nz * l; }
-  const parts = []; let any = false;
-  for (let v = 0; v < BLOCK; v++) for (let u = 0; u < BLOCK; u++) { const idx = []; for (let b = v * SUB; b < (v + 1) * SUB; b++) for (let a = u * SUB; a < (u + 1) * SUB; a++) { const k = b * w + a; if (Math.max(S[k], S[k + 1], S[k + w], S[k + w + 1]) > -20) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); } parts.push(idx); any ||= idx.length > 0; }
+  const parts = [], N = w * w, twice = (a, drop = 0) => { const b = new Float32Array(a.length * 2); b.set(a); b.set(a, a.length); if (drop) for (let k = a.length + 1; k < b.length; k += 3) b[k] -= drop; return b; }; let any = false;
+  for (let v = 0; v < BLOCK; v++) for (let u = 0; u < BLOCK; u++) { const idx = []; for (let b = v * SUB; b < (v + 1) * SUB; b++) for (let a = u * SUB; a < (u + 1) * SUB; a++) { const k = b * w + a; if (Math.max(S[k], S[k + 1], S[k + w], S[k + w + 1]) > -20) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
+    any ||= idx.length > 0; // and a skirt round the square, so that no sky shows under its lip where finer ground lies beside it
+    const hem = (p, q) => { if (Math.max(S[p], S[q]) > -20) idx.push(p, q, p + N, q, q + N, p + N, q, p, p + N, q + N, q, p + N); };
+    for (let e = 0; e < SUB; e++) for (const g of [0, SUB]) { hem((v * SUB + g) * w + u * SUB + e, (v * SUB + g) * w + u * SUB + e + 1); hem((v * SUB + e) * w + u * SUB + g, (v * SUB + e + 1) * w + u * SUB + g); } parts.push(idx); }
   if (!any) return { root, dispose: () => root.dispose(), show() {} };
-  const mesh = new Mesh(`far_land_${I}_${J}`, scene), v = new VertexData(); v.positions = pos; v.normals = nrm; v.indices = new Uint32Array(parts.flat()); v.applyToMesh(mesh, true);
-  mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), info, 'terrInfo', false, false, 3)); mesh.material = material(scene); mesh.isPickable = false; mesh.parent = root; let last = -1;
+  const mesh = new Mesh(`far_land_${I}_${J}`, scene), v = new VertexData(); v.positions = twice(pos, 45); v.normals = twice(nrm); v.indices = new Uint32Array(parts.flat()); v.applyToMesh(mesh, true);
+  mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), twice(info), 'terrInfo', false, false, 3)); mesh.material = material(scene); mesh.isPickable = false; mesh.parent = root; let last = -1;
   return { root, show(standing) { // standing: one bit for each square already raised in full
-    if (standing === last) return; last = standing; const idx = parts.filter((_, n) => !(standing >> n & 1)).flat(); mesh.setEnabled(idx.length > 0); if (idx.length) mesh.setIndices(new Uint32Array(idx), w * w, true);
+    if (standing === last) return; last = standing; const idx = parts.filter((_, n) => !(standing >> n & 1)).flat(); mesh.setEnabled(idx.length > 0); if (idx.length) mesh.setIndices(new Uint32Array(idx), N * 2, true);
   }, dispose() { mesh.material = null; root.dispose(false, false); } };
 }
 
@@ -99,6 +112,8 @@ export class Mainland {
     this.due = want.filter(lacking).length + (this.job && lacking(this.job) ? 1 : 0); // counted once the work is done: a title card waits on it
     this.settled = this.job || want.length ? null : { x, z, sight };
   }
+  /** Told which towns stand on ground of their own at the moment, by id; everywhere else the country closes over the place. */
+  make(standing) { for (const t of this.tiles.values()) for (const q of t.plugs || []) { const on = !standing(q.id); if (q.on !== on) { q.on = on; q.mesh.setEnabled(on); } } }
   show(on) { for (const t of [...this.tiles.values(), ...this.blocks.values()]) t.root.setEnabled(on); this.job?.root.setEnabled(on); }
   dispose() { this.job?.root.dispose(); this.job = null; for (const t of [...this.tiles.values(), ...this.blocks.values()]) t.dispose(); this.tiles.clear(); this.blocks.clear(); }
 }
