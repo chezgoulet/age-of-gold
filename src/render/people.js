@@ -11,6 +11,7 @@ import {
   LoadAssetContainerAsync, TransformNode, Matrix, Quaternion, Vector3, Color3, RawTexture, Texture, Engine,
   MaterialPluginBase, PBRMaterial, BakedVertexAnimationManager, Frustum, Plane, ShaderStore, ShaderLanguage,
 } from '@babylonjs/core';
+import { Constants } from '@babylonjs/core/Engines/constants.js';
 import '@babylonjs/core/ShadersWGSL/ShadersInclude/bakedVertexAnimation.js';
 import '@babylonjs/core/Shaders/ShadersInclude/bakedVertexAnimation.js';
 import { getAssetLib } from './assets.js';
@@ -232,7 +233,8 @@ worldPos.xyz+=vec3(gaSway.x*cw+sin(ph)*fl,length(gaSway.xy)*cw*0.3,gaSway.y*cw+c
 #endif
 ` };
     if (type !== 'fragment') return null;
-    return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_DEFINITIONS: `\n#ifdef GAFACE\nvarying vGaEye: vec3f;\n#endif\n#ifdef GASKIN\nvar gaSkinTexSampler: sampler;\nvar gaSkinTex: texture_2d<f32>;var<private> gaGrown: f32=0.0;${STRANDS(true)}#endif\n`, CUSTOM_FRAGMENT_BEFORE_LIGHTS: PORES(true), CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(true), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(true), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
+    // The engine lets a shader take derivatives inside a branch only if it also receives shadows. Indoors nothing casts any, and WebGPU refused these.
+    return lang === ShaderLanguage.WGSL ? { CUSTOM_FRAGMENT_DEFINITIONS: `\n${Constants.DISABLEUA}\n#ifdef GAFACE\nvarying vGaEye: vec3f;\n#endif\n#ifdef GASKIN\nvar gaSkinTexSampler: sampler;\nvar gaSkinTex: texture_2d<f32>;var<private> gaGrown: f32=0.0;${STRANDS(true)}#endif\n`, CUSTOM_FRAGMENT_BEFORE_LIGHTS: PORES(true), CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(true), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(true), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
       var dm: f32=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);
 #ifdef REFLECTIVITY
 dm*=1.0-smoothstep(0.32,0.42,textureSampleLevel(reflectivitySampler,reflectivitySamplerSampler,fragmentInputs.vReflectivityUV,0.0).r);

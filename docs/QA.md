@@ -107,6 +107,9 @@ out explicitly.
 
 ## The release build
 
+* `scripts/shader-check.mjs` opens every mode and room at each graphics level on a real
+  GPU and fails if WebGPU refuses a shader. Nothing else notices: the frame rate stays
+  healthy and the engine draws with an older shader.
 * `scripts/release-check.mjs` serves `dist` from a sub-path with the outside world
   blocked: missing files, download size, console, licences, no graphics, no storage,
   damaged and old saves.

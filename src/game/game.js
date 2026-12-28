@@ -428,6 +428,7 @@ export class Game {
   }
 
   _prepareScene() {
+    this.ui.clearModeHud(); // a raid or a landing left by loading a game must not leave its plates over the next
     this.afloat?.clear();
     this.disposePortGI();
     for (const pv of this.portVisuals.values()) { pv.gi?.dispose(); pv.dispose(); }
