@@ -23,13 +23,13 @@ const CHARTED = {
 };
 const ISLES = new Set(['tortuga', 'nassau', 'nassau_haven', 'eleuthera', 'santa_catalina', 'ile_a_vache', 'roatan_haven', 'margarita', 'curacao', 'st_martin', 'st_eustatius', 'st_kitts', 'nevis', 'antigua', 'montserrat', 'guadeloupe', 'martinique', 'barbados', 'grand_bahama', 'bermuda']);
 const SHORES = new Set(['yucatan_village', 'florida_keys', 'trinidad']);
-const { base, at: PLACES, channels, coast, lands } = settle(PORTS.map((p) => ({
+const { base, at: PLACES, channels, necks, coast, lands } = settle(PORTS.map((p) => ({
   id: p.id, lon: CHARTED[p.id]?.[0] ?? p.lon, lat: CHARTED[p.id]?.[1] ?? p.lat, r: islandReach(p), town: townGround(p), weight: p.size || 1,
-  isle: ISLES.has(p.id) ? true : SHORES.has(p.id) ? false : undefined,
+  isle: ISLES.has(p.id) ? true : SHORES.has(p.id) ? false : undefined, key: p.id === 'florida_keys',
 })), 700);
 
 /** The surveyed shorelines in world metres, and the ways cut to the harbours. */
-export const LANDS = lands, CHANNELS = channels;
+export const LANDS = lands, CHANNELS = channels, NECKS = necks;
 export function projectLonLat(lon, lat) { return { x: WORLD.lonToX(lon), z: WORLD.latToZ(lat) }; }
 export function portPosition(port) { const p = PLACES.get(port.id); return p ? { x: p.x, z: p.z } : projectLonLat(port.lon, port.lat); } // modded ports lie where they say
 /** Is this port an island to itself, or a town on a longer shore? */

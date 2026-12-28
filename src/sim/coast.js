@@ -8,7 +8,7 @@ import { clamp } from '../core/rng.js';
 
 const C = 20, NX = Math.ceil(WORLD.xMax / C) + 1, NZ = Math.ceil(WORLD.zMax / C) + 1, HUGE = 1e12;
 const ISLE = 105000; // square metres: a real island smaller than this is drawn as its port's own
-export const HALF_CHANNEL = 112;
+export const HALF_CHANNEL = 112, NECK = 62;
 
 const rings = COAST.rings.map((r) => { const out = []; for (let i = 0; i < r.length; i += 2) out.push([WORLD.lonToX(r[i]), WORLD.latToZ(r[i + 1])]); return out; });
 const areaOf = (r) => Math.abs(r.reduce((s, q, i) => { const p = r.at(i - 1); return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
@@ -121,6 +121,27 @@ export function settle(ports, gap) {
     const line = [from, { x: o.x, z: o.z + 190 }, ...pts.filter((_, i, a) => i % 3 === 2 || i === a.length - 1)];
     channels.push({ id: p.id, pts: line, open: end >= 0 }); o.channel = line;
   }
-  return { base, at, channels, coast, lands: rings.filter((_, k) => !gone.has(k)) };
+  // A town set out on a point must not be left an islet by the channel dug behind it: a neck of land joins it to the
+  // country, on whichever side the ships do not use. (Old San Juan was an islet, and the Keys still are.)
+  const necks = [], dug = (x, z) => { let d = Infinity; for (const c of channels) for (let i = 1; i < c.pts.length; i++) { const a = c.pts[i - 1], b = c.pts[i]; d = Math.min(d, segGap([a.x, a.z], [b.x, b.z], x, z)); } return d - HALF_CHANNEL; };
+  const dry = (x, z) => Math.min(sample(base, x, z), dug(x, z));
+  for (const p of shore) {
+    if (p.key) continue; const o = at.get(p.id); let touch = false, best = null;
+    for (let a = 0; a < 72; a++) for (let r = p.town - 30; r <= p.town + 20; r += 10) if (dry(o.x + Math.cos(a / 36 * Math.PI) * r, o.z + Math.sin(a / 36 * Math.PI) * r) > 15) touch = true;
+    if (touch) continue;
+    for (const side of [-1, 1]) { // from the town's flank, a little behind the quays
+      const ax = o.x + side * (p.town - 30), az = o.z - 55;
+      for (let a = 0; a < 120; a++) for (let r = 40, u = Math.cos(a / 60 * Math.PI), v = Math.sin(a / 60 * Math.PI); r < 540; r += 10) {
+        const x = ax + u * r, z = az + v * r; if (dug(x, z) < NECK * 0.8 && Math.hypot(x - o.x, z - o.z) > p.town - 20) break;
+        if (dry(x, z) > 40) { if (!best || r < best.r) best = { r, ax, az, x: ax + u * (r + 40), z: az + v * (r + 40) }; break; }
+      }
+    }
+    if (best) necks.push({ id: p.id, a: { x: best.ax, z: best.az }, b: { x: best.x, z: best.z } });
+  }
+  if (necks.length) {
+    for (const { a, b } of necks) for (let j = Math.floor((Math.min(a.z, b.z) - NECK) / C); j <= (Math.max(a.z, b.z) + NECK) / C; j++) for (let i = Math.floor((Math.min(a.x, b.x) - NECK) / C); i <= (Math.max(a.x, b.x) + NECK) / C; i++) if (segGap([a.x, a.z], [b.x, b.z], i * C, j * C) < NECK) land[j * NX + i] = 1;
+    base = field(land);
+  }
+  return { base, at, channels, necks, coast, lands: rings.filter((_, k) => !gone.has(k)) };
 }
 export { sample as sampleField, C as CELL, NX, NZ, rings, segGap };

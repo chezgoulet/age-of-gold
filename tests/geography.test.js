@@ -34,4 +34,10 @@ describe('the Caribbean as it is', () => {
   it('brings ships of the old chart to the same waters', () => {
     const d = migrateSave({ version: 5, playerPos: { x: (-75 + 100) * 250, z: (15 - 6.5) * 270 }, entities: [], fleet: [] }), w = projectLonLat(-75, 15); expect(Math.hypot(d.playerPos.x - w.x, d.playerPos.z - w.z)).toBeLessThan(80);
   });
+  it('joins every town on a longer shore to its country', () => {
+    const lone = []; for (const p of PORTS) { if (isIsle(p.id) || ['florida_keys', 'san_juan', 'trinidad'].includes(p.id)) continue; // islands in truth
+      const o = portPosition(p), S = 20, seen = new Set(['0,0']), todo = [[0, 0]]; let far = 0; while (todo.length && far < 700) { const [i, j] = todo.pop(); far = Math.max(far, Math.hypot(i, j) * S); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = `${i + a},${j + b}`; if (seen.has(k) || landDistance(o.x + (i + a) * S, o.z + (j + b) * S) <= 0) continue; seen.add(k); todo.push([i + a, j + b]); } }
+      if (far < 700) lone.push(p.id); }
+    expect(lone).toEqual([]);
+  });
 });
