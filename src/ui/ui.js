@@ -1220,6 +1220,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       <div class="credits"><p>Design, code and procedural content: the Age of Gold team.</p>
       <p>Engine: <a href="./licenses/babylonjs.md" target="_blank" rel="noopener">Babylon.js</a>, under the Apache License 2.0. The game’s own code and art are under the <a href="./licenses/age-of-gold.txt" target="_blank" rel="noopener">MIT License</a>.</p>
       <p>Models, animation and scans: Quaternius, Poly Haven and MakeHuman. Recorded sound: the contributors of OpenGameArt. All of it is given to the public domain under CC0 1.0. <a href="./licenses/credits.md" target="_blank" rel="noopener">Every source, by name</a> · <a href="./audio/CREDITS.md" target="_blank" rel="noopener">Every sound, by name</a></p>
+      <p>How people walk and stand: <a href="https://zenodo.org/records/8127870" target="_blank" rel="noopener" translate="no">The 100STYLE Dataset, Ian Mason</a>, under the Creative Commons Attribution 4.0 licence, changed to fit the game.</p>
       <p>Music: traditional airs, and new tunes written for this game.</p>
       <p>Historical inspiration: the buccaneers, privateers and merchants of the seventeenth-century Caribbean. Any resemblance between the Marquis de Montalban and a real person is a libel he richly deserves.</p>
       <p class="muted" id="game-version">Age of Gold <span translate="no">${version}</span></p></div>

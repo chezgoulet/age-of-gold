@@ -7,6 +7,8 @@ const FINGER = /^(index|middle|ring|pinky|thumb)_/, SPINE = /^(spine_0[123]|neck
 // clip made: [from, how upright the back, whether the arms hang]
 export const STANCES = {
   Idle_Stand_Loop: ['Idle_Loop', 0.75, true], Talk_Stand_Loop: ['Idle_Talking_Loop', 0.45, false], FoldArms_Stand_Loop: ['Idle_FoldArms_Loop', 0.45, false],
+  // On guard: knees bent and ready, not squatting. Half the crouch goes.
+  Guard_Stand_Loop: ['Sword_Idle', 0.5, false, 0.55], Block_Stand_Loop: ['Sword_Block', 0.5, false, 0.55],
   Lantern_Stand_Loop: ['Idle_Lantern_Loop', 0.5, false], Torch_Stand_Loop: ['Idle_Torch_Loop', 0.5, false],
 };
 const swing = (from, to) => { // shortest turn from one direction to another
@@ -15,7 +17,7 @@ const swing = (from, to) => { // shortest turn from one direction to another
 };
 
 /** Straighten one frame. rest: bones parent-first, {name, parent, q, t}; pose: name -> {rotationQuaternion, position}. Returns a new pose. */
-export function straighten(rest, pose, back, arms) {
+export function straighten(rest, pose, back, arms, part = 1) {
   const at = new Map(rest.map((r, i) => [r.name, i])), n = rest.length, zero = Vector3.Zero();
   const solve = (qs, hip) => { const W = [], P = []; rest.forEach((r, i) => { const t = r.name === 'pelvis' ? hip : r.t; if (r.parent < 0) { W[i] = qs[i].clone(); P[i] = t.clone(); } else { W[i] = W[r.parent].multiply(qs[i]); P[i] = P[r.parent].add(t.applyRotationQuaternion(W[r.parent])); } }); return { W, P }; };
   const restQ = rest.map((r) => r.q), R = solve(restQ, rest[at.get('pelvis')].t), I = (k) => at.get(k);
@@ -33,6 +35,7 @@ export function straighten(rest, pose, back, arms) {
     const { W } = solve(Q, rest[I('pelvis')].t), f = I(`foot_${s}`); Q[f] = Quaternion.Inverse(W[rest[f].parent]).multiply(Quaternion.RotationAxis(up, k * 0.2 * Math.sign(Vector3.Dot(Vector3.Cross(up, fwd), side) || 1)).multiply(R.W[f])).normalize(); Q[I(`ball_${s}`)] = rest[I(`ball_${s}`)].q.clone();
     if (arms) { aim(`upperarm_${s}`, `lowerarm_${s}`, dir(-1, k * 0.17, -0.04), 0.1); aim(`lowerarm_${s}`, `hand_${s}`, dir(-1, k * 0.05, 0.24), 0.1); }
   }
+  if (part < 1) rest.forEach((r, i) => { Q[i] = Quaternion.Slerp(pose.get(r.name)?.rotationQuaternion || r.q, Q[i], part); });
   // Set the soles back on the ground.
   const hip = rest[I('pelvis')].t.clone(), S = solve(Q, hip), low = (o) => Math.min(Vector3.Dot(o.P[I('foot_l')], up), Vector3.Dot(o.P[I('foot_r')], up)), par = rest[I('pelvis')].parent;
   const lift = up.scale(low(R) - low(S)); hip.addInPlace(par < 0 ? lift : lift.applyRotationQuaternion(Quaternion.Inverse(S.W[par])));
@@ -41,7 +44,7 @@ export function straighten(rest, pose, back, arms) {
 
 /** Make the standing clips and register them beside the library's own. */
 export function makeStances(scene, clips, clipMeta) {
-  for (const [name, [from, back, arms]] of Object.entries(STANCES)) {
+  for (const [name, [from, back, arms, part]] of Object.entries(STANCES)) {
     const g = clips.get(from); if (!g || clips.has(name)) continue;
     const nodes = new Map(); for (const ta of g.targetedAnimations) nodes.set(ta.target.name, ta.target); if (!nodes.has('pelvis') || !nodes.has('ball_l')) continue;
     const order = [], seen = new Map(), visit = (node) => { if (seen.has(node.name)) return seen.get(node.name); const p = nodes.get(node.parent?.name), parent = p ? visit(p) : -1; seen.set(node.name, order.length); order.push({ name: node.name, parent, q: node.rotationQuaternion.clone(), t: node.position.clone() }); return order.length - 1; };
@@ -49,7 +52,7 @@ export function makeStances(scene, clips, clipMeta) {
     const fps = g.targetedAnimations[0].animation.framePerSecond, step = Math.max(1, fps / 15), N = Math.max(2, Math.round((g.to - g.from) / step)), keys = new Map(order.map((r) => [r.name, []])), hip = [];
     for (let i = 0; i <= N; i++) {
       const f = g.from + (g.to - g.from) * (i / N), pose = new Map(); for (const ta of g.targetedAnimations) if (ta.animation.targetProperty === 'rotationQuaternion') pose.set(ta.target.name, { rotationQuaternion: ta.animation.evaluate(f).clone() });
-      const p = straighten(order, pose, back, arms); for (const [b, v] of p) { const K = keys.get(b), last = K[K.length - 1]?.value; if (last && Quaternion.Dot(last, v.rotationQuaternion) < 0) v.rotationQuaternion.scaleInPlace(-1); K.push({ frame: f, value: v.rotationQuaternion }); } hip.push({ frame: f, value: p.get('pelvis').position });
+      const p = straighten(order, pose, back, arms, part); for (const [b, v] of p) { const K = keys.get(b), last = K[K.length - 1]?.value; if (last && Quaternion.Dot(last, v.rotationQuaternion) < 0) v.rotationQuaternion.scaleInPlace(-1); K.push({ frame: f, value: v.rotationQuaternion }); } hip.push({ frame: f, value: p.get('pelvis').position });
     }
     const out = new AnimationGroup(name, scene); const track = (b, prop, type, K) => { const a = new Animation(`${name}_${b}_${prop}`, prop, fps, type, Animation.ANIMATIONLOOPMODE_CYCLE); a.setKeys(K); out.addTargetedAnimation(a, nodes.get(b)); };
     for (const [b, K] of keys) track(b, 'rotationQuaternion', Animation.ANIMATIONTYPE_QUATERNION, K); track('pelvis', 'position', Animation.ANIMATIONTYPE_VECTOR3, hip);

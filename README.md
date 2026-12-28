@@ -203,7 +203,8 @@ Design, code and procedural content by the Age of Gold team. Inspired by
 [Babylon.js](https://www.babylonjs.com/). The townsfolk are built on
 MakeHuman / MPFB2 bodies; ship hulls, rocks, street props and ground, wall and
 timber materials come from Poly Haven; animations and further props and plants are
-by Quaternius; all of these are CC0. The sound effects are cut from CC0 recordings
+by Quaternius; all of these are CC0. How people walk and stand was captured from life:
+[The 100STYLE Dataset](https://zenodo.org/records/8127870) by Ian Mason, CC BY 4.0, adapted. The sound effects are cut from CC0 recordings
 ([public/audio/CREDITS.md](public/audio/CREDITS.md)). See [CREDITS.md](CREDITS.md)
 for the complete source and licence list. The animals, weapons, buildings, effects
 and the score's arrangements are our own work.

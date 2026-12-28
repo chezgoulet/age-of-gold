@@ -51,7 +51,7 @@ export function cueFor(duel) {
   const p = duel.player, e = duel.enemy; if (!duel.active) return null; const left = duel.raider ? duel.raider.windup : e.attackQueued ? e.windup : 9, line = duel.raider ? duel.raider.stance : e.telegraphStance;
   if (e.stagger > 0.12 || e.guardBroken > 0.12) return { key: 'Space', word: 'Strike!' };
   if (left < 9 && line === 'mid' && p.guard !== 'mid') return { key: '', word: 'Let go, and cover the middle' };
-  if (left < 9) { if (e.heavy && !duel.raider) return left < 0.42 ? { key: 'V', word: 'Dodge!' } : { key: '', word: 'A heavy blow' }; if (p.guard !== line) return { key: 'WASD', word: 'Cover the red' }; return !duel.raider && left < 0.34 && p.parryTimer <= 0 ? { key: 'H', word: 'Parry!' } : { key: '', word: 'Hold it there' }; }
+  if (left < 9) { if (e.heavy && !duel.raider) return left < 0.42 ? { key: 'V', word: 'Dodge!' } : { key: '', word: 'A heavy blow' }; if (p.guard !== line) return { key: 'WASD', word: duel.raider ? 'Cover the purple' : 'Cover the red' }; return !duel.raider && left < 0.34 && p.parryTimer <= 0 ? { key: 'H', word: 'Parry!' } : { key: '', word: 'Hold it there' }; }
   if (p.stamina < 20) return { key: '', word: 'Out of breath. Wait for him' };
   return p.guard === e.guard ? { key: 'WASD', word: 'He covers that line' } : { key: 'Space', word: 'He is open there' };
 }

@@ -227,3 +227,11 @@ Inspired by *Sid Meier's Pirates!* (MicroProse 1987; Firaxis 2004). The
 Assassin's Creed IV: Black Flag benchmark is a look-and-feel target only; no
 Ubisoft assets, names, story, music or UI are used. All additions are original
 or CC0.
+
+## Motion capture
+
+* **How people walk and stand** — [The 100STYLE Dataset](https://zenodo.org/records/8127870), Ian Mason
+  (Mason, Starke and Komura, *Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations
+  and Local Motion Phases*, 2022). [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed for the game by
+  `tools/build-motion.py`: carried over to our skeleton, cut to a few strides or seconds and closed into loops,
+  stoops and bowed heads eased, stances opened and given a slow shift of weight. In `public/assets/motion/`.
