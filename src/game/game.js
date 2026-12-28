@@ -625,7 +625,8 @@ export class Game {
     for (const panel of ['tavern', 'governor', 'market', 'shipyard']) {
       const kind = port && roomFor(panel, port); if (!kind || this._aired.has(kind) || this.ui.currentPanel) continue;
       this._aired.add(kind); this._airing = panel;
-      await frames(4); const until = performance.now() + 900; while (performance.now() < until && this.room?.root.getChildMeshes().concat(this.room.casters()).some((m) => m.isEnabled() && !m.isReady(true))) await frames(1);
+      await frames(4); const until = performance.now() + 900; while (performance.now() < until && (this.room?.root.getChildMeshes().concat(this.room.casters()).some((m) => m.isEnabled() && !m.isReady(true)) || this.room?.folk.some((f) => f.c.group && !f.c.group.close))) await frames(1);
+      await frames(3); // and once more, now that everybody can be seen close to
     }
     if (this._airing) { this._airing = null; await frames(2); await this.settled({ least: 100, limit: 6000 }); } // and the street again, now that it has its own reflections back
   }
@@ -697,7 +698,7 @@ export class Game {
       return;
     }
     if (!this.world) { this.input.endFrame(); return; }
-    const paused = this.paused || uiOpen || dialogueOpen || this.held || this.crossing === 'leaving';
+    const paused = this.paused || uiOpen || dialogueOpen || this.held || this.crossing === 'leaving' || !!this._airing; // while a room is aired the street must leave the camera alone
     if (this.body) {
       this.world.playerPos = { x: this.body.x, z: this.body.z };
       this.world.playerHeading = this.body.heading;
@@ -803,6 +804,8 @@ export class Game {
     if (this._mercyFor && performance.now() > this._mercyAt && this.mode === 'sail' && !this.ui.currentPanel) { const id = this._mercyFor; this._mercyFor = null; this.openMercy(id); }
     const panel = this._airing || this.ui.currentPanel, aft = panel === 'mercy' || (panel === 'kin' || panel === 'customs') || panel === 'trouble' || panel === 'rising' || panel === 'age' || (panel === 'log' && this.mode === 'sail'), port = aft ? { id: `cabin_${panel === 'trouble' || panel === 'rising' ? `${panel}${this._guest?.female ? 1 : 0}` : panel === 'customs' ? `officer${this._customs?.stop.look.length}` : panel === 'kin' ? this._home?.id : this.world.flags.mercy || 'own'}`, owner: 'Pirate' } : this.mode === 'port' ? this.world?.ports[this.world.flags.atPort] : null;
     const kind = !panel && this.room && this.dialogueOpen ? this.room.kind : aft ? 'cabin' : port ? roomFor(panel, port) : null; // nobody is put out of doors in the middle of a sentence
+    if (kind && kind !== this.room?.kind && !this._airing && this._roomDue !== kind) { this._roomDue = kind; return; } // the panel had this frame to itself; the room has the next
+    this._roomDue = null;
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
       if (kind) {
@@ -2691,10 +2694,11 @@ export class Game {
       const pair = (pool[i] ||= []); for (const k of [0, 1]) pair[k] ||= this.makeBoarder(i, k, foe);
       pair.forEach((ch, k) => {
         const z = c[1] + (k ? -0.7 : 0.7); ch.root.parent = vis.root; ch.setPosition(c[0], vis.floorAt?.(c[0], z) ?? c[2], z); ch.setRotation(k ? 0 : Math.PI);
-        ch.root.setEnabled(true); ch.setAnimationActive?.(true); ch.drawWeapon?.('sword');
+        ch.root.setEnabled(false); ch.setAnimationActive?.(true); ch.drawWeapon?.('sword');
       });
       return { pair, kinds: ['crew', foe], who: [0, 1].map((k) => `boarder${i}${k}`), n: 0, vis, x: c[0], y: c[2], z: [c[1] + 0.7, c[1] - 0.7], gone: [0, 0], in: [0, 0], fresh: true };
     });
+    this._comeUp = 0; // a pair to a frame: seven at once are a stumble
     // Grapnels hold her alongside.
     const L = Math.min(own?.cls?.length || 24, deckVis.cls?.length || 24) * 0.32;
     this.grapnels = [-L, -L * 0.3, L * 0.4, L].map((z, i) => {
@@ -2711,6 +2715,7 @@ export class Game {
       Object.assign(this.body, { x, z, heading: h }); r.position.set(x, this.ocean.sampleHeight(x, z), z); r.rotation.set(0, h, 0, 'YXZ');
       this.playerVisual.update(dt, { sailState: 0, time: performance.now() / 1000, windDir: this.world.weather.windDir, windSpeed: this.world.weather.windSpeed });
     }
+    if (this._comeUp < this.melee?.length) for (const ch of this.melee[this._comeUp++].pair) ch.root.setEnabled(true);
     for (const m of this.melee || []) m.pair.forEach((ch, k) => {
       const lie = m.lie?.[k]; if (lie) { // he staggers, goes down, and there he stays
         lie.t += dt; const u = Math.min(1, lie.t / 0.9), q = 1 - (1 - u) ** 2, x = m.x + (lie.x - m.x) * q, z = m.z[k] + (lie.z - m.z[k]) * q; ch.setPosition(x, m.vis.floorAt?.(x, z) ?? m.y, z); ch.setRotation((k ? 0 : Math.PI) + lie.yaw * q); ch.update(dt, 0);

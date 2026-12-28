@@ -28,8 +28,15 @@ export function createTownGI(scene, portVisual, { night = false } = {}) {
   let attached = false;
   let disposed = false;
   let held = false;
-  function attach() {
-    if (disposed || attached || held) return;
+  // Changing one material's reflection sends the engine round every mesh in the scene to say so. Fifty change together here: they are told in one round.
+  function together(change) {
+    for (const m of materials) m._blockDirtyMechanism = true;
+    try { change(); } finally { for (const m of materials) m._blockDirtyMechanism = false; }
+    for (const mesh of scene.meshes) if (mesh.material && materials.has(mesh.material)) for (const sub of mesh.subMeshes || []) for (const w of sub._drawWrappers || []) w?.defines?.markAsTexturesDirty?.();
+  }
+  function attach() { if (!(disposed || attached || held)) together(takeUp); }
+  function detach() { if (attached) together(letGo); }
+  function takeUp() {
     attached = true;
     applied = 0;
     for (const m of materials) {
@@ -43,8 +50,7 @@ export function createTownGI(scene, portVisual, { night = false } = {}) {
       } catch { /* ignore exotic materials */ }
     }
   }
-  function detach() {
-    if (!attached) return;
+  function letGo() {
     attached = false;
     for (const m of materials) {
       try {

@@ -459,7 +459,7 @@ function createRiggedCharacter(scene, opts, cfg) {
   }
   function equipWeapon(slot, itemId) {
     if (slot !== 'sword' && slot !== 'firearm') return;
-    makeHeldNode(slot, itemId || (slot === 'sword' ? 'cutlass' : 'flintlock_pistol'));
+    const id = itemId || (slot === 'sword' ? 'cutlass' : 'flintlock_pistol'); if (!weaponNodes[slot] || weaponIds[slot] !== id) makeHeldNode(slot, id); // the one he has already needs no forging
     if (activeWeapons.type === slot) {
       activeWeapons.node = weaponNodes[slot];
       if (activeWeapons.node) { activeWeapons.node.setEnabled(true); }
