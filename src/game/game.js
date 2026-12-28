@@ -2977,7 +2977,7 @@ export class Game {
       treasure: () => { const lost = TREASURES.filter((t) => !w.treasureState[t.id]?.found && !(w.quests.maps || []).some((m) => m.treasureId === t.id)), t = lost[Math.floor(w.rng.next() * lost.length)]; return t && giveChart(w, t.id) !== false ? '\u201CThis was in my grandfather\u2019s prayer book.\u201D A chart, folded small, passes from her glove to yours.' : null; },
       city: () => { const f = promisedFragment(w); return f && noteLead(w, f.id) ? `She tells you where to ask. ${clueNow(w, f)}` : null; },
     };
-    for (const k of [kind, 'villain', 'city', 'treasure']) { const text = KNOWS[k]?.(); if (text) return text; } // nobody whispers the same thing twice while she has something new
+    for (const k of [kind, 'villain', 'city', ...(w.quests.maps?.length ? [] : ['treasure'])]) { const text = KNOWS[k]?.(); if (text) return text; } // nobody whispers the same thing twice while she has something new
     return news;
   }
 
