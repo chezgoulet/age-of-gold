@@ -62,3 +62,8 @@ describe('relief far from the middle of the map', () => {
     for (const s of [ShaderStore.IncludesShadersStore, ShaderStore.IncludesShadersStoreWGSL]) { const c = s.bumpFragmentMainFunctions; expect(c).toContain('normalize(p-'); expect(c).not.toMatch(/(dFdx|dpdx)\(p\)/); }
   });
 });
+describe('skin', () => {
+  it('is marked as skin under every jaw, so that no dark patches show there', () => { // tools/build-world-marks.py; run it last, after any rebuild
+    for (const name of Object.keys(faces.people)) expect(gltf(name).meshes.find((q) => q.name.startsWith('lod0')).extras.marked, name).toBe(1);
+  });
+});
