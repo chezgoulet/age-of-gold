@@ -6,6 +6,7 @@ import {
   LoadAssetContainerAsync, Mesh, VertexData, TransformNode, PBRMaterial, MaterialPluginBase, DynamicTexture, RawTexture, Texture, Color3, MeshBuilder, Vector3, BoundingInfo,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/2.0/index.js';
+import { scannedRoll, spritsailRoll } from './spritsail.js';
 import { sternboard } from './sternboard.js';
 import { gunGeometry, measurePorts, portsFor } from './gunports.js';
 import { SHIP_BY_ID } from '../sim/content.js';
@@ -37,9 +38,9 @@ const LOOSE = {
   fluyt: { rig_fore: [[[0, 7.75, 5.9], [0.6, 0.2, 0.3]]], rig_main: [[[0, 8.7, -0.7], [0.7, 0.25, 0.35]]] },
   galleon: { rig_fore: [YARD_F], rig_main: [STRAY] }, merchant: { rig_fore: [YARD_F], rig_main: [STRAY] }, frigate: {},
 };
-function clearLoose(data, boxes) {
-  if (!boxes) return data;
-  const P = data.positions, I = data.indices, hung = (i) => boxes.some(([c, h]) => c.every((v, a) => Math.abs(P[i * 3 + a] - v) < h[a])), out = [];
+function clearLoose(data, boxes = [], bow = false) {
+  if (!boxes.length && !bow) return data;
+  const P = data.positions, I = data.indices, hung = (i) => boxes.some(([c, h]) => c.every((v, a) => Math.abs(P[i * 3 + a] - v) < h[a])) || (bow && scannedRoll(data.uvs[i * 2], data.uvs[i * 2 + 1])), out = [];
   for (let i = 0; i < I.length; i += 3) if (!(hung(I[i]) && hung(I[i + 1]) && hung(I[i + 2]))) out.push(I[i], I[i + 1], I[i + 2]);
   data.indices = out; return data;
 }
@@ -53,7 +54,7 @@ export async function loadShips(scene) {
     for (const m of c.meshes) {
       if (!m.getTotalVertices()) continue;
       m.computeWorldMatrix(true); m.bakeTransformIntoVertices(m.getWorldMatrix());
-      const part = m.name.replace(/_primitive\d+$/, ''); parts[part] = { data: clearLoose(VertexData.ExtractFromMesh(m, true, true), LOOSE[name][part.replace('_lod', '')]), mat: m.material };
+      const part = m.name.replace(/_primitive\d+$/, ''); parts[part] = { data: clearLoose(VertexData.ExtractFromMesh(m, true, true), LOOSE[name][part.replace('_lod', '')], name !== 'frigate' && part.startsWith('rig_bow')), mat: m.material };
     }
     for (const mat of c.materials) { mat.environmentIntensity = 0.9; mat.transparencyMode = 0; mat.albedoColor = new Color3(1.7, 1.6, 1.5); mat.metallic = 0; mat.twoSidedLighting = false; scene.addMaterial(mat); }
     const wood = new Map(c.materials.filter((mat) => !/rigging/.test(mat.name)).map((mat) => [mat, timbered(scene, mat)])); for (const p of Object.values(parts)) p.mat = wood.get(p.mat) || p.mat;
@@ -486,6 +487,8 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
   add(far, `${rk}_lod`, rigs.map((r) => `${r}_lod`));
   const battery = gunsOf(scene, H, cls);
   if (battery) { const m = new Mesh(`guns_${nameKey}`, scene, body); battery.geometry.applyToMesh(m); m.material = sharedMats(scene).spar; m.receiveShadows = true; m.isPickable = false; }
+  let roll = H.templates.get('spritsail'); if (!roll || roll.isDisposed()) { roll = new Mesh(`shipT_${H.name}_spritsail`, scene); Object.assign(new VertexData(), spritsailRoll(H.name)).applyToMesh(roll); roll.setEnabled(false); H.templates.set('spritsail', roll); }
+  const sprit = new Mesh(`spritsail_${nameKey}`, scene, body); roll.geometry.applyToMesh(sprit); sprit.material = sailMaterial(scene, nation); sprit.isPickable = false; sprit.receiveShadows = true;
   const board = H.name === 'frigate' ? sternboard(scene, H, body, nameKey, name === cls.name ? '' : name) : null;
   let isNear = null;
   const setNear = (v) => { if (v === isNear) return; isNear = v; for (const m of near) m.setEnabled(v); for (const m of far) m.setEnabled(!v || !near.length); };
@@ -583,7 +586,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
     // Canvas furled at once, for ships already at rest.
     stow() { rig.furl.fill(1); rig.tight.fill(1); rig.wait.fill(0); rig.apply(0, 0); },
     setNation(n) {
-      nation = n;
+      nation = n; sprit.material = sailMaterial(scene, n);
       for (const m of [...near, ...far]) m.material = tinted(H, H.templates.get([...H.templates.keys()].find((k) => m.name === `${k.startsWith('hull') ? 'hull' : 'rigging'}_${k}_${nameKey}`)).metadata.src, n);
       rig.sailMesh.material = sailMaterial(scene, n, torn);
       for (const f of [flag, ...pennants]) f.material = flagMaterial(scene, n);
