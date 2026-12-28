@@ -405,9 +405,9 @@ try {
     await window.__GAME__.save('boardmid');
     g.duel = null;
     const loaded = await window.__GAME__.load('boardmid');
-    return { before, mode: loaded.mode, context: g.duelContext?.context, hp: g.duel?.player.hp, board: !!g.boardContext, err: g.lastBoardingError, enemy: !!e, emode: g.mode };
+    return { before, mode: loaded.mode, context: g.duelContext?.context, hp: g.duel?.player.hp, board: !!g.boardContext, deck: g.duelRoot === g.aiVisuals.get(id)?.root, cast: [g.duelPlayerChar, g.duelEnemyChar].every((c) => c?.root.isEnabled()), crews: g.melee?.length || 0, same: g.boardContext?.enemy === g.world.entities.find((x) => x.id === id), err: g.lastBoardingError, enemy: !!e, emode: g.mode };
   });
-  check('save/load mid-boarding restores boarding duel', midboard.mode === 'duel' && midboard.context === 'boarding' && midboard.board === true, JSON.stringify(midboard));
+  check('save/load mid-boarding restores boarding duel', midboard.mode === 'duel' && midboard.context === 'boarding' && midboard.board === true && midboard.deck && midboard.cast && midboard.crews > 0 && midboard.same, JSON.stringify(midboard));
   await page.evaluate(() => { const g = window.__GAME__.game; if (g.duel) { g.debugFinishDuel(); } });
   await page.waitForTimeout(1400);
 

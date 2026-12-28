@@ -632,7 +632,7 @@ export class Game {
 
   /** One fight is set out before the eye while the loading screen still covers it, so that nothing is seen for the first time at the moment of boarding. */
   async rehearseFight() {
-    if (this._rehearsed || !peopleReady()) return; this._rehearsed = true;
+    if (this._rehearsed || this.mode === 'duel' || !peopleReady()) return; this._rehearsed = true; // a fight already on needs no rehearsal
     const cast = [];
     try {
       this.duelPlayerChar ||= createCharacter(this.scene, { kind: 'captain', name: 'duelPlayer' });
@@ -1615,6 +1615,11 @@ export class Game {
     return w.shunned(e.nation);
   }
 
+  raiseShip(e) {
+    const vis = buildSimpleShip(this.scene, e.shipClass, { nation: e.nation, key: e.id, quality: this.renderer.quality }); vis.entity = e;
+    this.aiVisuals.set(e.id, vis); return vis;
+  }
+
   updateAI(dt, paused) {
     if (!this.world) return;
     const entities = this.world.entities.filter((e) => e.alive);
@@ -1629,9 +1634,7 @@ export class Game {
       if (!vis) {
         if (built && dist > 500) continue; // one hull a frame; the far ones can wait their turn
         built = true;
-        vis = buildSimpleShip(this.scene, e.shipClass, { nation: e.nation, key: e.id, quality: this.renderer.quality });
-        vis.entity = e;
-        this.aiVisuals.set(e.id, vis);
+        vis = this.raiseShip(e);
       }
       const cls = SHIP_BY_ID.get(e.shipClass) || { draft: 1 };
       ride(vis, cls, e, dt, this.ocean, this.world.weather, 0.85 * (e.canvas ?? 1));
@@ -3958,7 +3961,7 @@ export class Game {
         context: this.duelContext?.context || 'test',
         board: this.boardContext ? {
           enemy: JSON.parse(JSON.stringify(this.boardContext.enemy)),
-          fight: this.boardContext.fight?.serialize(),
+          fight: this.boardContext.fight?.serialize(), crew0: this.boardContext.crew0,
         } : null,
       };
     }
@@ -4052,9 +4055,11 @@ export class Game {
   heirScreen() { const w = this.world; this.createDraft.name = heirName(w.player.name); this.ui.createScreen(ERAS, NATIONS_DATA, this.createDraft, `${w.player.name} is done with the sea. Somebody in the family is not.`); }
 
   restoreDuel(saved) {
-    const w = this.world;
-    if (saved.board) {
-      this.boardContext = { enemy: saved.board.enemy, fight: DeckFight.from(saved.board.fight, w.rng) };
+    const w = this.world; let deckOf = null;
+    if (saved.board) { // back on her deck, with both crews at it: she is the ship in the world, not the copy of her in the log
+      const id = saved.board.enemy.id; deckOf = w.entities.find((e) => e.id === id); if (!deckOf) w.entities.push(deckOf = saved.board.enemy);
+      this.boardContext = { enemy: deckOf, fight: DeckFight.from(saved.board.fight, w.rng), crew0: saved.board.crew0 ?? w.ship.crew };
+      const vis = this.aiVisuals.get(id) || this.raiseShip(deckOf); ride(vis, SHIP_BY_ID.get(deckOf.shipClass) || { draft: 1 }, deckOf, 0, this.ocean, w.weather, 0);
     }
     const duel = DuelState.from(saved.snapshot, { rng: w.rng.next.bind(w.rng), difficulty: w.difficultyData.enemyAccuracy });
     const context = saved.context || 'duel';
@@ -4063,7 +4068,7 @@ export class Game {
       else this.mode = 'sail';
     };
     this.mode = 'sail';
-    this.startDuelMode({ duel, context, title: saved.title || 'Duel', onEnd });
+    this.startDuelMode({ duel, context, title: saved.title || 'Duel', onEnd, deckOf });
     this.ui.toast('Duel restored from save.', 'info', 3000);
   }
 
