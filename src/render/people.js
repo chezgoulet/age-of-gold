@@ -606,7 +606,7 @@ const FPS = 30;
 export const CROWD_CLIPS = {
   idle: 'Cap_idle', walk: 'Cap_walk', stroll: 'Cap_walkProud', walkSwagger: 'Cap_walkSwagger', walkBrisk: 'Cap_walkBrisk', walkStoop: 'Cap_walkStoop', walkHeavy: 'Cap_walkHeavy', walkProud: 'Cap_walkProud', walkEasy: 'Cap_walkEasy',
   walkStraight: 'Cap_walkStraight', walkSad: 'Cap_walkSad', walkLimp: 'Cap_walkLimp', walkDrunk: 'Cap_walkDrunk', standProud: 'Cap_standProud', standOld: 'Cap_standOld', standDrunk: 'Cap_standDrunk', standStraight: 'Cap_standStraight',
-  run: 'Jog_Fwd_Loop', talk: 'Talk_Stand_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop',
+  run: 'Run_Loop', talk: 'Talk_Stand_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop',
   armsFolded: 'FoldArms_Stand_Loop', railLean: 'Idle_Rail_Loop', workLantern: 'Lantern_Stand_Loop', workTorch: 'Torch_Stand_Loop', workChop: 'TreeChopping_Loop', workHarvest: 'Farm_Harvest', workPlant: 'Farm_PlantSeed',
   workFix: 'Fixing_Kneeling', workCarry: 'Walk_Carry_Loop', workPush: 'Push_Loop', crouch: 'Crouch_Idle_Loop', crouchWalk: 'Crouch_Fwd_Loop', dance: 'Dance_Loop', drink: 'Consume', cheer: 'Yes', interact: 'Interact',
   aim: 'Pistol_Aim_Neutral', fire: 'Pistol_Shoot', guardUp: 'Sword_Idle', attack: 'Sword_Regular_A', death: 'Death01',

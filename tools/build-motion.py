@@ -145,12 +145,23 @@ def build(name, folder, sk):
         if style in BENT and b in ('spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head'): T = np.swapaxes(C, 1, 2) @ mat([slerp(q, BENT[style]) for q in quat(C @ T)]) # a stoop, not a hoop
         if b in LIFT: T = np.swapaxes(C, 1, 2) @ axis(0, np.full(1, LIFT[b]))[0] @ C @ T
         world[b] = C @ T @ A @ sk[b]['W']
+    shift = np.zeros(N + 1)
+    if not going and style not in BENT and style != 'Drunk':
+        # Told to stand still, he stood to attention. People stand with one foot out, and their weight goes from leg to leg while the feet stay down.
+        tau = 2 * np.pi * u; shift = 0.024 * np.sin(tau) + 0.009 * np.sin(2 * tau + 1); L = 0.83; breath = np.sin(tau * max(1, round(N / fps / 4)))
+        roll, pitch, yaw = (lambda d: axis(2, np.broadcast_to(d, N + 1))), (lambda d: axis(0, np.broadcast_to(d, N + 1))), (lambda d: axis(1, np.broadcast_to(d, N + 1)))
+        over = -np.degrees(shift / L)
+        for s, side, ahead in (('l', 1, 5.5), ('r', -1, -1.5)):
+            for b, k in ((f'thigh_{s}', 1.0), (f'calf_{s}', 0.55)): world[b] = roll(over + side * 4.2) @ pitch(-ahead * k) @ world[b]
+            for b in (f'foot_{s}', f'ball_{s}'): world[b] = yaw(side * 13) @ world[b]
+        world['pelvis'] = roll(shift / 0.024 * 1.6) @ world['pelvis']
+        for b, k in (('spine_01', 0.5), ('spine_02', -0.3), ('spine_03', -0.9), ('neck_01', -0.4)): world[b] = roll(shift / 0.024 * k) @ pitch(-1.1 * breath * (b in ('spine_02', 'spine_03'))) @ world[b]
     root = sk['root']['W']; Q = {}
     for b in BONES:
         p = sk[b]['parent']; L = np.swapaxes(world[p], 1, 2) @ world[b] if p in world else root.T @ world[b]; q = quat(L); gap = quat((np.swapaxes(L[-1:], 1, 2) @ L[:1]))[0]; gap = gap if gap[3] > 0 else -gap
         ang = 2 * np.arccos(min(1, gap[3])); ax = gap[:3] / (np.linalg.norm(gap[:3]) + 1e-12); h = ang * (u - 0.5) / 2; dq = np.concatenate([ax[None] * np.sin(h)[:, None], np.cos(h)[:, None]], 1); Q[b] = quat(L @ mat(dq))
     # Hips: the straight way he went is taken out, the sway kept.
-    line = (path[e] - path[a]) * [1, 0, 1]; h = hip[sl] - (path[a] * [1, 0, 1] + line * u[:, None] if going else path[a:e].mean(0) * [1, 0, 1]); h = np.einsum('nij,nj->ni', C, h); h -= np.outer(u - 0.5, h[-1] - h[0]); h[:, [0, 2]] -= h[:, [0, 2]].mean(0); h *= size
+    line = (path[e] - path[a]) * [1, 0, 1]; h = hip[sl] - (path[a] * [1, 0, 1] + line * u[:, None] if going else path[a:e].mean(0) * [1, 0, 1]); h = np.einsum('nij,nj->ni', C, h); h -= np.outer(u - 0.5, h[-1] - h[0]); h[:, [0, 2]] -= h[:, [0, 2]].mean(0); h *= size; h[:, 0] += shift
     v = np.linalg.norm(line) / N * fps * size if going else 0.0
     # Where that puts the feet, and the ground under them.
     Lm = {b: mat(Q[b]) for b in BONES}
@@ -161,6 +172,7 @@ def build(name, folder, sk):
         return pos
     pos = solve(h); balls = np.stack([pos['ball_l'], pos['ball_r']]); h[:, 1] += sk['ball_l']['P'][1] - np.percentile(balls[:, :, 1].min(0), 20); pos = solve(h)
     slide, down = 0.0, []
+    if not going: slide = max(np.linalg.norm(np.gradient(pos[f'ball_{s}'][:, [0, 2]], axis=0), axis=1).max() * fps for s in 'lr')
     if going:
         t = np.arange(N + 1) / fps
         for s in 'lr':

@@ -5,7 +5,7 @@ import { Animation, AnimationGroup, Quaternion, Vector3 } from '@babylonjs/core'
 
 const FINGER = /^(index|middle|ring|pinky|thumb)_/;
 /** What to play if the captures could not be had. */
-export const STAND_IN = (name) => (/^Cap_walk/.test(name) ? 'Walk_Loop' : /^Cap_/.test(name) ? 'Idle_Stand_Loop' : name);
+export const STAND_IN = (name) => (/^Cap_walk/.test(name) ? 'Walk_Loop' : /^Cap_/.test(name) ? 'Idle_Stand_Loop' : name === RUN ? 'Jog_Fwd_Loop' : name);
 /** Clip name → { speed: metres a second with the foot planted, on a body of scale 1; down: when feet land, 0 to 1 }. */
 export const captured = new Map();
 
@@ -14,6 +14,17 @@ export function unpack(clip, bones) {
   const v = new Int16Array(b.buffer), n = clip.n + 1, w = bones.length * 4;
   return { n, turn: (f, k) => new Quaternion(...v.subarray(f * w + k * 4, f * w + k * 4 + 4)).normalize(), hip: (f) => Vector3.FromArray(v, n * w + f * 3).scaleInPlace(1e-4) };
 }
+
+/** The library's jog is thrown forward from the waist like a sprinter's. Half of that is taken out of the back; the legs and arms are left alone. */
+export function straightenRun(scene, clips, clipMeta) {
+  const from = clips.get('Jog_Fwd_Loop'); if (!from || clips.has(RUN)) return; const g = new AnimationGroup(RUN, scene);
+  for (const t of from.targetedAnimations) {
+    let a = t.animation; if (/^(spine_0[12]|neck_01)$/.test(t.target.name) && a.targetProperty === 'rotationQuaternion') { const rest = t.target.rotationQuaternion.clone(), back = t.target.name === 'neck_01' ? 0.25 : 0.65; a = a.clone(); a.setKeys(a.getKeys().map((k) => ({ frame: k.frame, value: Quaternion.Slerp(k.value, rest, back) }))); }
+    g.addTargetedAnimation(a, t.target);
+  }
+  g.normalize(from.from, from.to); clips.set(RUN, g); clipMeta.set(RUN, { ...clipMeta.get('Jog_Fwd_Loop'), source: 'straightened' });
+}
+export const RUN = 'Run_Loop';
 
 /** Make groups of the captures and register them beside the library's own. */
 export function makeMotion(scene, data, clips, clipMeta) {
