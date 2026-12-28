@@ -6,6 +6,7 @@ import {
   LoadAssetContainerAsync, Mesh, VertexData, TransformNode, PBRMaterial, MaterialPluginBase, DynamicTexture, RawTexture, Texture, Color3, MeshBuilder, Vector3, BoundingInfo,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF/2.0/index.js';
+import { sternboard } from './sternboard.js';
 import { gunGeometry, measurePorts, portsFor } from './gunports.js';
 import { SHIP_BY_ID } from '../sim/content.js';
 import { createFlag, flagMaterial } from './flags.js';
@@ -15,6 +16,20 @@ import { Aloft, footropes, netsFor } from './aloft.js';
 import { furlOf } from '../sim/topmen.js';
 
 const lib = new Map();
+// The panes of the stern lanterns the hulls already have: middles, faces, half the width of a pane, and [height, how far out] at foot and head of each row.
+const LAMPS = {
+  frigate: { at: [[1.76, -17.38], [-1.76, -17.38]], faces: 4, half: 0.165, rows: [[[9.31, 0.245], [9.45, 0.265]], [[9.57, 0.27], [9.75, 0.298]], [[9.86, 0.3], [9.95, 0.318]]] },
+  fluyt: { at: [[0, -10.735]], faces: 8, half: 0.055, rows: [[[5.46, 0.186], [5.63, 0.19]], [[5.71, 0.205], [5.8, 0.225]]] },
+};
+function lanternPanes(scene, { at, faces, half, rows }, name) {
+  const vd = new VertexData(); vd.positions = []; vd.normals = []; vd.indices = [];
+  for (const [x, z] of at) for (let f = 0; f < faces; f++) for (const [[y0, r0], [y1, r1]] of rows) {
+    const a = f / faces * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), o = vd.positions.length / 3;
+    for (const [y, r, w] of [[y0, r0, -half], [y0, r0, half], [y1, r1, half], [y1, r1, -half]]) { vd.positions.push(x + s * r + c * w, y, z + c * r - s * w); vd.normals.push(s, 0, c); }
+    vd.indices.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  }
+  const m = new Mesh(name, scene); vd.applyToMesh(m); return m;
+}
 let decks = null;
 // Pieces the scans left hanging in the air where a yard was cut away: [part, middle, half its size], in the hull's metres.
 const YARD_F = [[0, 9.4, 8.2], [0.75, 0.25, 0.35]], STRAY = [[2.55, 4.1, -1.5], [0.2, 0.45, 0.12]];
@@ -123,7 +138,7 @@ const mats = new WeakMap();
 function sharedMats(scene) {
   let s = mats.get(scene); if (s) return s;
   const spar = new PBRMaterial('shipSpars', scene); spar.metallic = 0; spar.roughness = 0.78; spar.environmentIntensity = 0.6;
-  const glow = new PBRMaterial('shipLantern', scene); glow.albedoColor = new Color3(1, 0.7, 0.35); glow.emissiveColor = new Color3(1, 0.55, 0.2); glow.emissiveIntensity = 2.2; glow.roughness = 0.5; glow.metallic = 0;
+  const glow = new PBRMaterial('shipLantern', scene); glow.backFaceCulling = false; glow.albedoColor = new Color3(1, 0.7, 0.35); glow.emissiveColor = new Color3(1, 0.55, 0.2); glow.emissiveIntensity = 2.2; glow.roughness = 0.5; glow.metallic = 0;
   s = { spar, glow, sail: new Map() }; mats.set(scene, s); return s;
 }
 /** A hull is one scan stretched over a whole ship. Within a few paces it is given what the scan was too coarse to hold: grain along the planks, pores, tar and wear. */
@@ -451,7 +466,7 @@ export function prewarmHulls(scene, classIds) {
   }
 }
 
-export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = 'a', quality = 'high', hero = false } = {}) {
+export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = 'a', quality = 'high', hero = false, name = '' } = {}) {
   const cls = SHIP_BY_ID.get(classId) || SHIP_BY_ID.get('sloop'), H = lib.get(hullOf(cls));
   const root = new TransformNode(`ship_${classId}_${nameKey}`, scene), body = new TransformNode(`shipBody_${nameKey}`, scene);
   body.parent = root;
@@ -471,13 +486,16 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
   add(far, `${rk}_lod`, rigs.map((r) => `${r}_lod`));
   const battery = gunsOf(scene, H, cls);
   if (battery) { const m = new Mesh(`guns_${nameKey}`, scene, body); battery.geometry.applyToMesh(m); m.material = sharedMats(scene).spar; m.receiveShadows = true; m.isPickable = false; }
+  const board = H.name === 'frigate' ? sternboard(scene, H, body, nameKey, name === cls.name ? '' : name) : null;
   let isNear = null;
   const setNear = (v) => { if (v === isNear) return; isNear = v; for (const m of near) m.setEnabled(v); for (const m of far) m.setEnabled(!v || !near.length); };
   setNear(true);
 
   const deckAt = (z) => (profile(H.deck, z / sz) - 0.3) * sy, stern = -cls.length / 2;
   const lampY = deckAt(stern * 0.93) + 1.9 * sy;
-  const lamp = MeshBuilder.CreateSphere(`lantern_${nameKey}`, { diameter: 0.34, segments: 6 }, scene); lamp.material = sharedMats(scene).glow; lamp.parent = root; lamp.position.set(0, lampY, stern * 0.97); lamp.isPickable = false; root.gaLamps = [[0, lampY + 0.5, stern * 1.16, 5.5], [0, deckAt(0) + 3.4 * sy, cls.length * 0.04, 3.2]];
+  const panes = LAMPS[H.name], lamp = panes ? lanternPanes(scene, panes, `lantern_${nameKey}`) : MeshBuilder.CreateSphere(`lantern_${nameKey}`, { diameter: 0.34, segments: 6 }, scene);
+  lamp.material = sharedMats(scene).glow; lamp.parent = panes ? body : root; if (!panes) lamp.position.set(0, lampY, stern * 0.97); lamp.isPickable = false;
+  root.gaLamps = [[0, lampY + 0.5, stern * 1.16, 5.5], [0, deckAt(0) + 3.4 * sy, cls.length * 0.04, 3.2]];
   const fw = Math.max(1.8, cls.length * 0.115), topM = rig.plan.masts.includes('main') ? 'main' : rig.plan.masts[0];
   const mastZ = (m) => H.masts[['fore', 'main', 'mizzen'].indexOf(m)] * sz;
   const flag = createFlag(scene, nation, { width: fw, height: fw * 0.62 }); flag.parent = root; flag.position.set(0, lampY + fw * 0.5, stern * 1.02); flag.name = `flag_${nameKey}`;
@@ -586,7 +604,7 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
     },
     dispose() {
       for (const c of crew) { try { c.dispose(); } catch { /* already gone */ } }
-      root.dispose(false, false);
+      board?.dispose(); root.dispose(false, false);
     },
   };
 }

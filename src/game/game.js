@@ -578,7 +578,7 @@ export class Game {
 
   ensurePlayerVisual() {
     if (this.playerVisual) this.playerVisual.dispose();
-    this.playerVisual = buildShipMesh(this.scene, this.world.ship.classId, { nation: this.world.player.nation, nameKey: 'player', quality: this.renderer.quality });
+    this.playerVisual = buildShipMesh(this.scene, this.world.ship.classId, { nation: this.world.player.nation, nameKey: 'player', quality: this.renderer.quality, name: this.world.ship.name });
     this.ocean.setShipSize(this.playerVisual.cls.length, this.playerVisual.cls.beam);
     this.playerVisual.root.position.set(this.body.x, this.body.y, this.body.z);
   }
@@ -1619,7 +1619,7 @@ export class Game {
   }
 
   raiseShip(e) {
-    const vis = buildSimpleShip(this.scene, e.shipClass, { nation: e.nation, key: e.id, quality: this.renderer.quality }); vis.entity = e;
+    const vis = buildSimpleShip(this.scene, e.shipClass, { nation: e.nation, key: e.id, quality: this.renderer.quality, name: e.name }); vis.entity = e;
     this.aiVisuals.set(e.id, vis); return vis;
   }
 

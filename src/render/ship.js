@@ -266,9 +266,9 @@ function enhancedFlagTexture(scene, nation, key) {
   });
 }
 
-export function buildShipMesh(scene, classId, { nation = 'England', nameKey = 'a', quality = 'high' } = {}) {
+export function buildShipMesh(scene, classId, { nation = 'England', nameKey = 'a', quality = 'high', name = '' } = {}) {
   if (shipsReady() && classId === 'war_canoe') return buildCanoe(scene, { nation, nameKey, quality, hero: true });
-  if (shipsReady()) return buildPhotoShip(scene, classId, { nation, nameKey, quality, hero: true });
+  if (shipsReady()) return buildPhotoShip(scene, classId, { nation, nameKey, quality, name, hero: true });
   const cls = SHIP_BY_ID.get(classId) || SHIP_BY_ID.get('sloop');
   const rig = cls.rig || 'Square';
   const isCanoe = classId === 'war_canoe';

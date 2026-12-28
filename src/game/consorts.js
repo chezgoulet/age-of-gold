@@ -48,7 +48,7 @@ export class Consorts {
         const at = stationOf(lead, i, SHIP_BY_ID.get(e.classId)?.length); if (g.shoals(at.x, at.z, 3)) { e.x = NaN; this.vis.get(e)?.root.setEnabled(false); return; }
         e.x = at.x; e.z = at.z; e.heading = body.heading; e.way = body.speed; this.vis.get(e)?.root.setEnabled(true);
       }
-      let v = this.vis.get(e); if (!v) { v = buildSimpleShip(g.scene, e.classId, { nation: w.player.nation, key: `consort${i}_${Math.round(performance.now())}`, quality: g.renderer.quality }); this.vis.set(e, v); }
+      let v = this.vis.get(e); if (!v) { v = buildSimpleShip(g.scene, e.classId, { nation: w.player.nation, key: `consort${i}_${Math.round(performance.now())}`, quality: g.renderer.quality, name: e.name }); this.vis.set(e, v); }
       if (battle && this.line.includes(e)) this.fight(e, v, battle, dt, shoal(e)); else keepStation(e, lead, i, dt, shoal(e));
       this.clearView(e, dt); this.fend(e, i, ships);
       const cls = SHIP_BY_ID.get(e.classId) || { draft: 1 }, t = performance.now() / 1000 + i * 3.1;

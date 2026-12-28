@@ -20,9 +20,9 @@ function mat(scene, name, hex, gloss = 0.1) {
   return m;
 }
 
-export function buildSimpleShip(scene, classId, { nation = 'Spain', key = 0, quality = 'high' } = {}) {
+export function buildSimpleShip(scene, classId, { nation = 'Spain', key = 0, quality = 'high', name = '' } = {}) {
   if (shipsReady() && classId === 'war_canoe') return buildCanoe(scene, { nation, nameKey: `ai${key}`, quality });
-  if (shipsReady()) return buildPhotoShip(scene, classId, { nation, nameKey: `ai${key}`, quality });
+  if (shipsReady()) return buildPhotoShip(scene, classId, { nation, nameKey: `ai${key}`, quality, name });
   const root = new TransformNode(`simpleShip_${key}`, scene);
   const cls = SHIP_BY_ID.get(classId) || { length: 24, beam: 6, masts: 2, draft: 1.8, maxGuns: 10 };
   const L = cls.length, B = cls.beam, D = cls.draft || 1.8;
