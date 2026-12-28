@@ -422,12 +422,14 @@ function house(k, b, W, D, S, rng, civic) {
               for (const zz of [0.03, -0.43]) k.poly('plaster', [[u0, h0, zf + zz], [u1, h1, zf + zz], [u1, sh, zf + zz], [u0, sh, zf + zz]], [0, 0, zz > 0 ? 1 : -1], S.tint);
               k.poly('plaster', [[u0, h0, zf + 0.03], [u1, h1, zf + 0.03], [u1, h1, zf - 0.43], [u0, h0, zf - 0.43]], [0, -1, 0], S.tint.map((v) => v * 0.7)); }
           }
-        } else k.box('painted', x, y + sh / 2, zf - 0.1, 0.15, sh, 0.15, S.trim);
+        } else { const tall = s === storeys - 1 ? sh - 0.42 : sh; k.box('painted', x, y + tall / 2, zf - 0.1, 0.15, tall, 0.15, S.trim); }
       }
     }
-    const y = storeys * sh; k.box('painted', 0, y - 0.05, zf - 0.1, W + 0.3, 0.2, 0.2, S.trim);
-    k.poly(S.roof, [[-W / 2 - 0.3, y - 0.1, zf + 0.35], [W / 2 + 0.3, y - 0.1, zf + 0.35], [W / 2 + 0.3, y + 0.75, D / 2], [-W / 2 - 0.3, y + 0.75, D / 2]], [0, 1, 0.4], S.roofTint);
-    k.poly('timber', [[-W / 2 - 0.3, y - 0.2, zf + 0.35], [W / 2 + 0.3, y - 0.2, zf + 0.35], [W / 2 + 0.3, y + 0.65, D / 2], [-W / 2 - 0.3, y + 0.65, D / 2]], [0, -1, -0.4], [0.5, 0.45, 0.4]);
+    // The roof comes out from under the eaves, never above them, and has boards along its edges.
+    const y = storeys * sh, top = y + 0.12, low = y - 0.5, x = W / 2 + 0.3, edge = zf + 0.35; k.box('painted', 0, y - 0.48, zf - 0.1, W + 0.3, 0.2, 0.2, S.trim);
+    k.poly(S.roof, [[-x, low, edge], [x, low, edge], [x, top, D / 2], [-x, top, D / 2]], [0, 1, 0.24], S.roofTint);
+    k.poly('timber', [[-x, low - 0.1, edge], [x, low - 0.1, edge], [x, top - 0.1, D / 2], [-x, top - 0.1, D / 2]], [0, -1, -0.24], [0.5, 0.45, 0.4]);
+    k.box('painted', 0, low - 0.05, edge, W + 0.66, 0.16, 0.05, S.trim); for (const q of [-1, 1]) k.beam('painted', [q * x, low - 0.05, edge], [q * x, top - 0.05, D / 2], 0.13, S.trim);
   } else if (balcony) {
     const bw = Math.min(W - 0.6, 5.4), z = D / 2, y = sh + 0.02;
     k.box('timber', 0, y, z + 0.55, bw, 0.14, 1.1, S.wood.map((v) => v * 2 + 0.05)); railing(k, -bw / 2, bw / 2, y + 0.07, z + 1.05, S.wood); for (const q of [-1, 1]) railing(k, z, z + 1.05, y + 0.07, q * (bw / 2 - 0.04), S.wood, 1);
