@@ -151,3 +151,20 @@ jobs:
             gh release create "$TAG" --draft --verify-tag --title "Age of Gold ${TAG#v}" --notes "Draft. Read docs/RELEASE.md before publishing." "${pre[@]}"
           fi
           gh release upload "$TAG" out/* --clobber
+      - name: Tell the public site about this release
+        if: env.TAG != ''
+        env:
+          SITE_DISPATCH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SITE_DISPATCH_TOKEN" ]; then
+            echo "::warning::SITE_DISPATCH_TOKEN is not set; the site will catch up on its daily schedule."
+            exit 0
+          fi
+          curl -sS --fail-with-body -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${SITE_DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/chezgoulet/ageofgold.org/dispatches \
+            -d "{\"event_type\":\"age-of-gold-release\",\"client_payload\":{\"tag\":\"${TAG}\"}}"
+          echo "dispatched age-of-gold-release for ${TAG} to chezgoulet/ageofgold.org"
