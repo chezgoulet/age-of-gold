@@ -412,8 +412,9 @@ ${v3('tone')}=mix(${V3}(1.0),${V3}(1.0+ka*0.44+kb*0.10,1.0+ka*0.50-kb*0.07,1.0+k
 ${f('hot2')}=min(hot,1.7)+max(hot-1.7,0.0)*0.42;${f('tan2')}=min(tan,1.45)+max(tan-1.45,0.0)*0.45;
 ${v3('fair')}=${V3}(1.0,hot/hot2,hot*tan/(hot2*tan2));${f('even')}=dot(surfaceAlbedo,${V3}(0.3,0.59,0.11))/max(dot(surfaceAlbedo*fair,${V3}(0.3,0.59,0.11)),0.0005);
 ${v3('flesh')}=mix(${V3}(1.0),fair*even,sk);finalDiffuse*=flesh;finalAmbient*=flesh;}
+// Dark skin throws back little of what falls on it, but as much of the sky as any other: in shade that sheen is what shows its form.
 {${f('sky')}=dot(finalAmbient,${V3}(0.333))/(dot(surfaceAlbedo,${V3}(0.333))+0.004);${f('graze')}=1.0-clamp(dot(normalW,viewDirectionW),0.0,1.0);
-${f('deep')}=1.0+sk*1.1*(1.0-smoothstep(0.03,0.20,dot(surfaceAlbedo,${V3}(0.333))));finalDiffuse*=deep;finalAmbient*=deep*(1.0+sk*(0.14+0.30*clamp(0.5-0.5*normalW.y,0.0,1.0)));finalAmbient+=sk*min(sky,3.0)*(0.020+0.085*graze*graze*graze)*${V3}(0.94,0.97,1.0)*(0.75+0.25*normalW.y);}
+${f('dark')}=sk*(1.0-smoothstep(0.03,0.20,dot(surfaceAlbedo,${V3}(0.333))));${f('deep')}=1.0+1.1*dark;finalDiffuse*=deep;finalAmbient*=deep*(1.0+1.05*dark)*(1.0+sk*(0.14+0.30*clamp(0.5-0.5*normalW.y,0.0,1.0)));finalAmbient+=sk*min(sky,3.0)*(0.020+0.085*graze*graze*graze+dark*(0.026+0.075*graze*graze))*${V3}(0.94,0.97,1.0)*(0.75+0.25*normalW.y);}
 finalAmbient*=1.0+wet*0.35;
 // Hair: dark between the locks, and a band of light that lies across the strands, not a wet spot.
 ${f('strand')}=sin(q.x*0.31+sin(q.y*0.05)*1.5)*0.5+sin(q.x*0.87+q.y*0.03)*0.3+sin(q.y*0.29+sin(q.x*0.05)*1.5)*0.2;
