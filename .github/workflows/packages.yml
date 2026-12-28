@@ -1,0 +1,153 @@
+name: Desktop packages
+
+# A tag v* builds every package and puts them in a DRAFT release with their SHA-256 sums; a person publishes it.
+# Started by hand, it builds the same and leaves them as artifacts of the run, or in the draft of the tag it is given.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'An existing tag whose draft release should get the packages (empty: only build)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: npm test
+      - name: .deb and AppImage
+        run: VERSION="$TAG" npm run package:linux
+      - name: The .deb installs, starts, sails and keeps a save
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth ./release/*.deb
+          scripts/desktop-check.sh x11 /usr/bin/age-of-gold desktop-check
+      - name: Lay out the snap and the flatpak
+        run: |
+          set -euo pipefail
+          VERSION="$TAG" node scripts/package.mjs layout snap
+          VERSION="$TAG" node scripts/package.mjs layout flatpak
+          tar -C release -cf stores.tar snap flatpak
+      - uses: actions/upload-artifact@v4
+        with: { name: stores, path: stores.tar, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          if-no-files-found: error
+          path: |
+            release/*.deb
+            release/*.AppImage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: desktop-check, path: desktop-check, if-no-files-found: ignore }
+
+  snap:
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: stores }
+      - run: tar -xf stores.tar
+      - uses: snapcore/action-build@v1
+        id: build
+        with: { path: snap }
+      - name: No road to the network
+        run: |
+          set -euo pipefail
+          unsquashfs -cat "${{ steps.build.outputs.snap }}" meta/snap.yaml > snap.yaml
+          ! grep -E '^ +- network' snap.yaml
+          grep -q '^confinement: strict' snap.yaml
+      - uses: actions/upload-artifact@v4
+        with: { name: snap, path: '${{ steps.build.outputs.snap }}', if-no-files-found: error }
+
+  flatpak:
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: stores }
+      - run: tar -xf stores.tar
+      - name: Build the bundle
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flatpak flatpak-builder appstream-compose
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          cd flatpak
+          flatpak-builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse --repo=repo build org.chezgoulet.AgeOfGold.yml
+          flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo repo ../age-of-gold-x86_64.flatpak org.chezgoulet.AgeOfGold
+          ! grep -E '^shared=.*network' build/metadata
+      - uses: actions/upload-artifact@v4
+        with: { name: flatpak, path: age-of-gold-x86_64.flatpak, if-no-files-found: error }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - name: Installer and portable zip
+        shell: bash
+        run: VERSION="$TAG" npm run package:win
+      - name: The unpacked game starts, sails and keeps a save
+        shell: bash
+        run: node scripts/desktop-check.mjs "release/win-unpacked/Age of Gold.exe" desktop-check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          if-no-files-found: error
+          path: |
+            release/*.exe
+            release/*.zip
+
+  draft:
+    needs: [linux, snap, flatpak, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all, pattern: '{linux,snap,flatpak,windows}' }
+      - name: Gather and sum
+        run: |
+          set -euo pipefail
+          mkdir out
+          find all -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.snap' -o -name '*.flatpak' -o -name '*.exe' -o -name '*.zip' \) -exec mv -t out {} +
+          cd out
+          [ -z "$TAG" ] || mv age-of-gold-x86_64.flatpak "age-of-gold-${TAG#v}-x86_64.flatpak"
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: all-packages, path: out }
+      - name: Draft release
+        if: env.TAG != ''
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          set -euo pipefail
+          pre=(); case "$TAG" in *-*) pre=(--prerelease);; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] || { echo "$TAG is already published; not touching it"; exit 1; }
+          else
+            gh release create "$TAG" --draft --verify-tag --title "Age of Gold ${TAG#v}" --notes "Draft. Read docs/RELEASE.md before publishing." "${pre[@]}"
+          fi
+          gh release upload "$TAG" out/* --clobber

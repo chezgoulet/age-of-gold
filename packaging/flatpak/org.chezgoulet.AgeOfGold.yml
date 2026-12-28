@@ -1,0 +1,29 @@
+# Built by `node scripts/package.mjs flatpak`, which lays the unpacked Linux build beside a copy of this file.
+# Flathub wants a source it can fetch: there, replace `path: app` by the released archive and its SHA-256.
+app-id: org.chezgoulet.AgeOfGold
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '26.08'
+command: age-of-gold
+separate-locales: false
+finish-args: # and no --share=network: the game never needs it
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=all # the card (--device=dri) and gamepads: `--device=input` says it better, but needs Flatpak 1.16, and Ubuntu 24.04 has 1.14
+modules:
+  - name: age-of-gold
+    buildsystem: simple
+    build-options: { no-debuginfo: true, strip: false }
+    build-commands:
+      - mkdir -p /app/age-of-gold && cp -a app/. /app/age-of-gold/ && rm -f /app/age-of-gold/chrome-sandbox
+      - install -Dm755 age-of-gold.sh /app/bin/age-of-gold
+      - install -Dm644 org.chezgoulet.AgeOfGold.desktop -t /app/share/applications/
+      - install -Dm644 org.chezgoulet.AgeOfGold.metainfo.xml -t /app/share/metainfo/
+      - for n in 16 24 32 48 64 128 256 512; do install -Dm644 icons/${n}x${n}.png /app/share/icons/hicolor/${n}x${n}/apps/org.chezgoulet.AgeOfGold.png; done
+      - install -Dm644 app/LICENSE.age-of-gold.txt app/CREDITS.md app/THIRD-PARTY-NOTICES.md -t /app/share/licenses/org.chezgoulet.AgeOfGold/
+    sources:
+      - { type: dir, path: . }

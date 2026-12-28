@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Age of Gold
+GenericName=Pirate Game
+GenericName[es]=Juego de piratas
+GenericName[fr]=Jeu de pirates
+Comment=An open-world pirate life in the Caribbean
+Comment[es]=Una vida de pirata en el Caribe, en mundo abierto
+Comment[fr]=Une vie de pirate aux Caraïbes, en monde ouvert
+Exec=age-of-gold
+Icon=org.chezgoulet.AgeOfGold
+Terminal=false
+Categories=Game;AdventureGame;Simulation;
+Keywords=pirate;sailing;caribbean;
+StartupWMClass=org.chezgoulet.AgeOfGold
