@@ -79,6 +79,8 @@ export const KIN_REACH = [[-1.1, 1.2], [-0.8, 1.0], [-0.55, 1.0], [-0.3, 0.85], 
 const LOOK = ['577.3', '739.1', '853.7'], BARE = '0.36';
 const KIN_MULT = KIN.map((k) => k.toFixed(1)).join(','), [KIN_LEAST, KIN_MOST] = [0, 1].map((i) => KIN_REACH.map((r) => r[i].toFixed(2)).join(','));
 export const kinOf = (person, seed) => (person === 'captain' ? 1 : 0.9 + ((Math.imul(seed ^ (seed >>> 13), 1540483477) >>> 8) % 9973) / 99800);
+/** Whether somebody of this name goes without a hat: the shader's own sum. */
+export const bareheaded = (person, name) => { const v = (kinOf(person, hashSeed(name)) - 0.9) * LOOK[0]; return v - Math.floor(v) < BARE - 0.02; };
 const BROW = '1.44'; // metres up the unposed body; nothing lower belongs to a face (tests/faces.test.js)
 const RELIEF = '0.00016'; // metres from the bottom of the deepest pore to the top of the highest fold
 const GOWN = '5.0'; // the governor's daughter wears silk painted blue: this lifts it to the pale weave the dyes expect
@@ -544,6 +546,9 @@ export function governorLook(governor) {
   const female = /^(Madame|Doña|Lady) /.test(governor), name = `governor_${governor}`, bodies = ['governor', 'gentleman', 'merchant'];
   return { name, female, person: female ? 'lady' : bodies[(hashSeed(name) >>> 4) % bodies.length], color: wardrobeDye('governor', name) };
 }
+
+/** The minister of an English or a Dutch town, in black with white at the neck: one man, in the street and in his church. */
+export const parsonLook = (port) => { let name = `parson_${port.id}`; for (let i = 0; i < 40 && !bareheaded('gentleman', name); i++) name = `parson_${port.id}_${i}`; return { name, person: 'gentleman', color: '#141416' }; }; // no man preaches in his hat
 
 /** One woman at her father's door, at the ball and at home when she is married: her looks go with who she is, not with where she stands. */
 export function daughterLook(id) {

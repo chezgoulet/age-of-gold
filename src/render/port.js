@@ -22,7 +22,7 @@ import { Kit, buildArchitecture, architectureSteps, surfaceMaterial } from './ar
 import { planQuays, gateBlocks, deckAt, buildHarbour } from './quays.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
-import { Crowd, peopleReady, governorLook, daughterLook } from './people.js';
+import { Crowd, peopleReady, governorLook, parsonLook, daughterLook } from './people.js';
 import { lie } from '../sim/buoyancy.js';
 import { createTownLife } from './townlife.js';
 import { Stage } from './happenings.js';
@@ -35,7 +35,7 @@ import { HarbourBoats, planHarbour } from './harbourlife.js';
 import { overhead, shelters } from './cover.js';
 import { giveWay, steer } from '../sim/steer.js';
 import { planShore, sugarAt, buildShore, shoreDeck, shoreHands, shoreBlocks } from './shoreline.js';
-import { townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
+import { reformed, townProfile, ROLE_BEHAVIOUR, NATION_UNIFORMS, DRESS_TIERS } from '../sim/towns.js';
 
 const MAT_CACHE = new Map();
 // One set of real lamps for the whole scene, lent to the town the camera is in.
@@ -725,7 +725,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const p = layout.points;
   // Townsfolk are drawn by one GPU crowd; the old per-skeleton path only covers missing assets.
   const throng = peopleReady() ? new Crowd(scene) : null;
-  const makePerson = (o) => (throng ? throng.actor(o) : createCharacter(scene, o));
+  const makePerson = (o) => { if (o.kind === 'priest' && reformed(port)) o = { ...o, ...parsonLook(port) }; return throng ? throng.actor(o) : createCharacter(scene, o); }; // a parson in black, where there are no friars
   const fixedList = [];
   const castOf = (kind, female) => (kind === 'governor' && port.governor ? { kind, ...governorLook(port.governor) } : kind === 'daughter' ? daughterLook(port.daughterId) : { kind, name: `${port.id}_${kind}`, female }); // the governor at the door is the one behind the desk
   fixedList.push(['governor', port.governor, p.governor, false, 'armsFolded']);
@@ -733,7 +733,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   fixedList.push(['tavern', 'Tavern Keeper', p.tavern, false, 'workLantern']);
   fixedList.push(['merchant', 'Merchant', p.market && { ...p.market, z: p.market.z + (layout.buildings.find((b) => b.type === 'market')?.open ? 9 : 0) }, false, 'talk']);
   fixedList.push(['shipwright', 'Shipwright', p.shipwright, false, 'armsFolded']);
-  fixedList.push(['priest', 'Priest', p.church, false, 'armsFolded']);
+  fixedList.push(['priest', reformed(port) ? 'Parson' : 'Priest', p.church, false, 'armsFolded']);
   fixedList.push(['guard', 'Jailer', p.prison, false, 'armsFolded']);
   if (layout.isVillage) {
     fixedList.push([layout.local, layout.folk ? port.governor : 'Cacique', p.chief, false, 'armsFolded']);

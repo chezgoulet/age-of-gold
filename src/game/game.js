@@ -45,7 +45,7 @@ import { setFoliageWind, subject } from '../render/foliage.js';
 import { forestDensity } from '../render/terrain.js';
 import { loadQuaterniusAssets, loadSpareOutfits, assetStats, getAssetLib } from '../render/assets.js';
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
-import { townProfile, townMoodLine, sortOfTown } from '../sim/towns.js';
+import { reformed, townProfile, townMoodLine, sortOfTown } from '../sim/towns.js';
 import { createTownGI, createGodRays } from '../render/gi.js';
 import { NightWatch, Companies } from '../render/fieldops.js';
 import { setBreeze } from '../render/faces.js';
@@ -1423,7 +1423,7 @@ export class Game {
     const w = this.world, at = w.flags.atPort, r = kinAct(w, at, id); if (!r.ok) { this.ui.toast(r.reason, 'bad'); return; }
     if (r.home) { this.reunion(r.home); return; }
     this.audio.sfx(r.miss ? 'click' : 'discover'); this.ui.hideScreen(); this.room?.folk?.find((f) => f.host)?.c.face?.say(r.text);
-    this.ui.dialogue({ speaker: { ask: 'The Tavern', letter: 'The Priest', sister: 'The Friar' }[id] || 'A Stranger', text: r.text, choices: [{ text: r.miss ? 'Somewhere else, then.' : 'Put it in the log.' }] }); this.autosave?.();
+    this.ui.dialogue({ speaker: { ask: 'The Tavern', letter: this.world.ports[this.world.flags.atPort] && reformed(this.world.ports[this.world.flags.atPort]) ? 'The Parson' : 'The Priest', sister: 'The Friar' }[id] || 'A Stranger', text: r.text, choices: [{ text: r.miss ? 'Somewhere else, then.' : 'Put it in the log.' }] }); this.autosave?.();
   }
   /** One of the family is aboard: see them in the cabin before anything else. */
   reunion(home) {
@@ -2431,10 +2431,10 @@ export class Game {
   openChurch(portId) {
     const w = this.world;
     const port = w.ports[portId];
-    const cost = Math.max(20, Math.round(w.player.gold * 0.02));
+    const cost = Math.max(20, Math.round(w.player.gold * 0.02)), plain = reformed(port);
     this.ui.showScreen(`
-      ${this.ui.panelHeader('The Church', 'Candlelight, incense and quiet politics.')}
-      <p class="flavor">The priest hears confessions from every nation and sells absolution to all of them. He offers to bless your voyage for ${cost} gold, or to hear what the town is saying.</p>
+      ${this.ui.panelHeader('The Church', plain ? 'Whitewash, hard benches and quiet politics.' : 'Candlelight, incense and quiet politics.')}
+      <p class="flavor">${plain ? `The parson preaches to any nation that will sit still. He offers to pray for your voyage for ${cost} gold, or to tell you what the town is saying.` : `The priest hears confessions from every nation and sells absolution to all of them. He offers to bless your voyage for ${cost} gold, or to hear what the town is saying.`}</p>
       <div class="actions">
         <button class="btn" data-action="church-bless" data-value="${portId}" ${w.player.gold < cost ? 'disabled' : ''}>Make an offering (${cost}g) · +crew morale</button>
         <button class="btn" data-action="church-gossip" data-value="${portId}">Ask about the town</button>

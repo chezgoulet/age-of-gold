@@ -36,6 +36,7 @@ export function fromCode(src) {
   function visitIn(n, up) {
     if (n.type === 'BinaryExpression' && /^[!=]==?$/.test(n.operator)) return false; // a comparison
     if (n.type === 'ThrowStatement') return false;
+    if (n.type === 'VariableDeclarator' && /^PAINTED_/.test(n.id.name || '')) return false; // lettering on a wall, in the language of whoever painted it
     if (n.type === 'BinaryExpression' && n.operator === '+') { const s = joined(n); if (s) { take(s); walkHoles(n); return false; } }
     if (n.type === 'TemplateLiteral') { take(n.quasis.map((q) => q.value.cooked).join('\u0002')); return true; }
     if (n.type === 'Literal' && typeof n.value === 'string') { if (up?.type === 'Property' && up.key === n) return true; take(n.value); }

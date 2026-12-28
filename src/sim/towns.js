@@ -250,3 +250,6 @@ export function townMoodLine(profile, port) {
   if (profile.isHaven) return `${port.name}: contraband, cut-throats and not a customs officer in sight.`;
   return `${port.name}: a workaday ${ADJECTIVE[profile.owner] || 'free'} harbour, busy with trade and gossip.`;
 }
+
+/** English and Dutch towns keep a parson and a plain church; the Spanish, the French and the free ports keep a priest. */
+export const reformed = (port) => (port.owner === 'England' || port.owner === 'Netherlands') && port.type !== 'mission';
