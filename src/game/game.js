@@ -64,7 +64,7 @@ import { buildBallroom, buildRuinScene, buildDigSite } from '../render/setpieces
 import { shipTaken, requestLetter, pardon } from '../sim/standing.js';
 import { layUp } from '../sim/layup.js';
 import { Underwater } from '../render/underwater.js';
-import { buildRoom, roomFor } from '../render/rooms.js';
+import { buildRoom, readyRooms, roomFor } from '../render/rooms.js';
 import { captureNemesis, decideFate, captives, petition, intercepted, shiftFlag, shipwreck, towPort } from '../sim/fates.js';
 import { Input, DEFAULT_BINDINGS } from '../core/input.js';
 import { AudioEngine } from '../core/audio.js';
@@ -806,7 +806,7 @@ export class Game {
     if (kind !== (this.room?.kind || null)) {
       this.leaveRoom();
       if (kind) {
-        const out = new Set(this.scene.meshes); for (const m of out) if (/^(oceanSheet|skyDome)/.test(m.name)) out.delete(m); // what a window may show
+        const out = new Set(this.scene.meshes); for (const m of out) if (/^(oceanSheet|skyDome)/.test(m.name) || m.metadata?.indoors) out.delete(m); // what a window may show, and the company
         this._street ||= this.scene.getActiveMeshCandidates; this.scene.getActiveMeshCandidates = () => { const data = this.scene.meshes.filter((m) => !out.has(m)); return { data, length: data.length }; }; // nothing of the town is drawn behind the wall
         this.portGI?.hold(true); // the same shaders in every town's rooms, and no street reflected in the tankards
         const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: kind === 'home' ? 0 : day, hull: this.world.ship ? this.world.ship.hull / Math.max(1, this.world.ship.hullMax) : 1, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
@@ -814,7 +814,7 @@ export class Game {
         this._roomT = 0; this._roomHead = null; this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'trouble' ? 'They are all listening at the skylight, you know.' : panel === 'rising' ? 'Put the light down where we can see it.' : panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin' && !this._airing) this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
       }
     }
-    if (!this.room) return;
+    if (!this.room) { if (this.mode === 'port' && this.frame % 5 === 0 && !this._airing && this.world.ports[this.world.flags.atPort]) readyRooms(this.scene, this.world.ports[this.world.flags.atPort]); return; }
     this.room.update(dt); this.ui.roomPanel();
     if (this.freeCamera) return;
     const t = (this._roomT = (this._roomT || 0) + dt), { eye, look } = this.room, cam = this.camera, e = eye.add(new Vector3(Math.sin(t * 0.21) * 0.05, Math.sin(t * 0.33) * 0.015, Math.sin(t * 0.17) * 0.04)), d = e.subtract(look);

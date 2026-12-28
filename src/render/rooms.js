@@ -8,7 +8,7 @@ import { Vector3, Matrix, Quaternion, TransformNode, PointLight, Color3, MeshBui
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
 import { createCharacter } from './character.js';
-import { Crowd, peopleReady, wardrobeDye, governorLook } from './people.js';
+import { Crowd, peopleReady, wardrobeDye, governorLook, personFor, hashSeed } from './people.js';
 import { NATION_UNIFORMS } from '../sim/towns.js';
 import { PropField, propsReady } from './dressing.js';
 import { createFlag } from './flags.js';
@@ -214,9 +214,26 @@ export function roomFor(panel, port) {
   return panel;
 }
 
+/** One company for every room there is: making ten people afresh at each visit stopped the picture for a sixth of a second. */
+const COMPANY = new WeakMap();
+const company = (scene) => { let c = COMPANY.get(scene); if (!c) COMPANY.set(scene, c = new Crowd(scene, { indoors: true })); return c; };
+/** Who will be found in a room, without building it. */
+function companyOf(kind, port) {
+  const who = new Set(), rng = new RNG(port.id, `room-${kind}`), S = SPEC[kind], nobody = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nobody), apply: () => nobody, set: () => true }); let n = 0;
+  const person = (role, x, z, yaw, state, { female = false, name = '', look = null } = {}) => { const o = { kind: role, name: `${kind}_${port.id}_${name || n}`, female, ...look }; n++; who.add(o.person || personFor(o.kind, o.female, hashSeed(o.name))); return nobody; };
+  try { ROOMS[kind]({ k: new Kit(), f: new PropField(), rng, ...S, kind, port, person, guest: null, fires: [], lamps: [], flags: [], spot() {}, walk() {}, hang() {} }, port); } catch (err) { console.warn('no roster for', kind, err); }
+  return who;
+}
+/** Call now and then while the captain is about the town: the people of its rooms are got ready a piece at a time. */
+export function readyRooms(scene, port) {
+  if (!peopleReady()) return; const c = company(scene);
+  if (c.town !== port.id) { c.town = port.id; const all = new Set(); for (const panel of ['tavern', 'governor', 'market', 'shipyard', 'church', 'prison']) { const kind = roomFor(panel, port); if (kind) for (const w of companyOf(kind, port)) all.add(w); } c.retain(all); c.due = [...all]; }
+  while (c.due.length && c.groups.has(c.due[0])) c.due.shift(); if (c.due.length && c.warm(c.due[0])) c.due.shift();
+}
+
 export function buildRoom(scene, kind, port, { daylight = 1, guest = null, hull = 1 } = {}) {
   const S = SPEC[kind], rng = new RNG(port.id, `room-${kind}`), root = new TransformNode(`room_${kind}_${port.id}`, scene); root.position.copyFrom(AT);
-  const k = new Kit(), f = new PropField(), throng = peopleReady() ? new Crowd(scene) : null, folk = [], walkers = [], own = [], lamps = [], fires = [];
+  const k = new Kit(), f = new PropField(), throng = peopleReady() ? company(scene) : null, folk = [], walkers = [], own = [], lamps = [], fires = [];
   const person = (role, x, z, yaw, state, { host = false, female = false, y = 0, drinks = false, name = '', look = null } = {}) => {
     const o = { kind: role, name: `${kind}_${port.id}_${name || folk.length}`, female }; let c; o.color = role === 'guard' || role === 'soldier' ? NATION_UNIFORMS[port.owner]?.coat : wardrobeDye(role, o.name); if (look) Object.assign(o, look);
     if (!throng || (host && ['cabin', 'home'].includes(kind))) { c = createCharacter(scene, { ...o, minimalGear: true }); own.push(c); } else c = throng.actor(o);
@@ -270,7 +287,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null, hull 
   const lit = guest?.rising && throng ? new Held(scene, root) : null, blades = lit ? new Arms(scene, 'cutlass', 6) : null, mh = new Matrix(), at = new Vector3(), up = new Quaternion();
   let t = 0; const eye = new Vector3(...S.eye).addInPlace(AT), look = new Vector3(...S.look).addInPlace(AT);
   return {
-    root, kind, eye, look, folk, casters: () => [...(throng?.casters?.() || []), ...own.flatMap((c) => c.root.getChildMeshes()), ...root.getChildMeshes().filter((m) => /prop/i.test(m.name))], line: guest?.line || rng.pick(kind === 'bohio' && strangers(port) ? ['Mind the hammock. It has a man in it.', 'You are the first sail since the rains.', 'Eat. Then tell us who is king.'] : kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line.filter((l) => hull < 0.75 || !/at the seams/.test(l))),
+    root, kind, eye, look, folk, casters: () => [...(throng ? [...new Set(folk.map((p) => p.c.group).filter(Boolean))].flatMap((g) => [0, 1, 3].map((i) => g.lods[i].mesh)) : []), ...own.flatMap((c) => c.root.getChildMeshes()), ...root.getChildMeshes().filter((m) => /prop/i.test(m.name))], line: guest?.line || rng.pick(kind === 'bohio' && strangers(port) ? ['Mind the hammock. It has a man in it.', 'You are the first sail since the rains.', 'Eat. Then tell us who is king.'] : kind === 'governor' && port.owner === 'Pirate' ? ['One vote a man, Captain. Two if he brought the rum.', 'Articles first. Business after.', 'Kings hang us for what they pay admirals to do.', 'Speak up. The council is drunk, not deaf.'] : S.line.filter((l) => hull < 0.75 || !/at the seams/.test(l))),
     update(dt) {
       t += dt; scene.environmentIntensity = 0.2 + 0.16 * daylight; if (hemi) hemi.intensity = 0.14 + 0.24 * daylight; if (sun) { sun.direction = beam; sun.position.copyFrom(eye).subtractInPlace(beam.scale(60)); sun.diffuse.copyFrom(beamColor); sun.intensity = beamPower; }
       for (const l of lights) { const { power, flick } = l.metadata; l.intensity = power * (1 + flick * (Math.sin(t * 9.1) * 0.06 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 41.3) * 0.03)); }
@@ -285,7 +302,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null, hull 
       if (lit) { lit.begin(); blades.begin(); for (const p of folk) { if (p.host) continue; if (p.state === 'guardUp') blades.put(p.c.gripMatrix('sword', mh)); else if (p.state === 'workLantern') { p.c.handMatrix('r', mh).getTranslationToRef(at); at.y -= 0.32; Quaternion.RotationYawPitchRollToRef(p.yaw, 0, 0, up); Matrix.ComposeToRef(new Vector3(0.9, 0.9, 0.9), up, at, mh); lit.put('lantern', mh); } } lit.end(); blades.end(); }
     },
     dispose() {
-      scene.environmentIntensity = envWas; for (const c of own) c.dispose?.(); throng?.dispose(); lit?.dispose(); blades?.dispose(); for (const l of lights) l.dispose(); for (const l of away) if (!l.isDisposed?.()) l.setEnabled(true);
+      scene.environmentIntensity = envWas; for (const p of folk) p.c.dispose?.(); throng?.hide(); lit?.dispose(); blades?.dispose(); for (const l of lights) l.dispose(); for (const l of away) if (!l.isDisposed?.()) l.setEnabled(true);
       root.dispose(false, false); for (const m of mats) m.dispose(false, true);
     },
   };

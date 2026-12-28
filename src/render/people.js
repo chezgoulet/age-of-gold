@@ -680,7 +680,7 @@ const gazeM = new Matrix(), gazeP = new Vector3(), tmpM = new Matrix(), tmpQ = n
 export function settle(skeleton) { if (skeleton && !skeleton.settled) { skeleton.prepare(true); skeleton.settled = true; skeleton.prepare = () => {}; } }
 
 export class Crowd {
-  constructor(scene) { this.scene = scene; this.groups = new Map(); this.actors = new Set(); this.planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0)); this.stats = { drawn: 0 }; }
+  constructor(scene, { indoors = false } = {}) { this.scene = scene; this.indoors = indoors; this.half = new Map(); this.groups = new Map(); this.actors = new Set(); this.planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0)); this.stats = { drawn: 0 }; }
 
   _lookup(name) { const p = lib.people.get(name); return [p, bakePerson(this.scene, p)]; }
   get near() { return this.reach ?? NEAR; }
@@ -688,26 +688,40 @@ export class Crowd {
   _budget(close) { const r = this.reach ?? NEAR; this.reach = close > CLOSE ? Math.max(5, r * 0.97) : close < CLOSE * 0.75 ? Math.min(NEAR, r * 1.01) : r; }
 
   _group(name) {
-    let g = this.groups.get(name);
-    if (g) return g;
+    while (!this.warm(name)); return this.groups.get(name);
+  }
+
+  /** One more body of the four that a person is drawn with: a few milliseconds each. True once all are made. */
+  warm(name) {
+    if (this.groups.has(name)) return true;
+    const h = this.half.get(name) || this._start(name); this.half.set(name, h); h.lods.push(h.body(h.lods.length)); if (h.lods.length < 4) return false;
+    this.half.delete(name); const { p, vat, fix, unfix, lods } = h, g = { p, vat, lods, fix, unfix, close: false }; this.groups.set(name, g);
+    // Nobody blinks out while the close-up version is still compiling.
+    const m0 = lods[0].mesh; Promise.resolve(p.material.forceCompilationAsync?.(m0, { useInstances: true })).catch(() => {}).then(() => { g.close = true; });
+    return true;
+  }
+
+  /** Keep these people and let the others go. */
+  retain(names) {
+    for (const [n, g] of [...this.groups, ...this.half]) if (!names.has(n) && ![...this.actors].some((a) => a.group === g)) { for (const l of g.lods) l.mesh.dispose(false, false); this.groups.delete(n); this.half.delete(n); }
+  }
+
+  _start(name) {
     const [p, vat] = this._lookup(name);
     const base = p.container.rootNodes[0]; base.computeWorldMatrix(true);
     const fix = base.getWorldMatrix().clone(), unfix = Matrix.Invert(fix);
-    const lods = [0, 1, 0, 1].map((k, i) => { // full, simple; full but casting no shadow, and the simple body that casts it instead
+    const body = (i) => { const k = i % 2; // full, simple; full but casting no shadow, and the simple body that casts it instead
       const src = p.container.meshes.find((m) => m.name.startsWith(`lod${k}`));
       settle(src.skeleton); const m = src.clone(`crowd_${name}_${i}`, null, true); m.makeGeometryUnique();
       if (!this.scene.meshes.includes(m)) this.scene.addMesh(m);
       m.parent = null; m.rotationQuaternion = new Quaternion(); m.position.setAll(0); m.scaling.setAll(1);
       fix.decompose(m.scaling, m.rotationQuaternion, m.position);
-      m.material = p.material; m.isPickable = false; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; m.metadata = { noMerge: true, crowd: true };
+      m.material = p.material; m.isPickable = false; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; m.metadata = { noMerge: true, crowd: true, indoors: this.indoors };
       m.bakedVertexAnimationManager = vat.mgr; if (i === 3) m.layerMask = 0; // no camera sees it; shadow maps, which go by a list, do
       const l = { mesh: m, cap: 0, n: 0, span: (m.gaSpan = new Float32Array(6)), seen: false }; this._grow(l, 24); m.thinInstanceCount = 0; m.setEnabled(false);
       return l;
-    });
-    g = { p, vat, lods, fix, unfix, close: false }; this.groups.set(name, g);
-    // Nobody blinks out while the close-up version is still compiling.
-    const m0 = lods[0].mesh; Promise.resolve(p.material.forceCompilationAsync?.(m0, { useInstances: true })).catch(() => {}).then(() => { g.close = true; });
-    return g;
+    };
+    return { p, vat, fix, unfix, body, lods: [] };
   }
 
   _grow(l, cap) {
@@ -814,5 +828,5 @@ export class Crowd {
 
   /** Nobody is drawn until the next render: the instances belong to the scene, not to the town they stand in. */
   hide() { for (const g of this.groups.values()) for (const l of g.lods) { l.n = 0; l.mesh.thinInstanceCount = 0; l.mesh.setEnabled(false); } }
-  dispose() { for (const a of [...this.actors]) a.dispose(); for (const g of this.groups.values()) for (const l of g.lods) l.mesh.dispose(false, false); this.groups.clear(); }
+  dispose() { for (const a of [...this.actors]) a.dispose(); for (const g of [...this.groups.values(), ...this.half.values()]) for (const l of g.lods) l.mesh.dispose(false, false); this.groups.clear(); this.half.clear(); }
 }
