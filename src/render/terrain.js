@@ -335,10 +335,11 @@ class TerrainPlugin extends MaterialPluginBase {
         if (shore > 130.0) { // land too far off to plant: the colour of the crowns, in light and shade
           float cr = tNoise(wp * 0.11) * 0.6 + tNoise(wp * 0.031 + 5.0) * 0.4;
           vec3 crown = mix(vec3(0.050, 0.085, 0.022), vec3(0.150, 0.205, 0.060), cr); crown = mix(crown, vec3(0.200, 0.175, 0.085), vTerr.z * 0.6);
-          vec2 cp = wp / 8.0; float seen = 1.0 - smoothstep(0.35, 1.1, max(length(pdx.xz), length(pdy.xz)) / 8.0); // they melt together before they could shimmer
-          if (seen > 0.01) { vec2 rag = vec2(tNoise(wp * 0.55), tNoise(wp * 0.55 + 19.0)) - 0.5; vec4 cw = tCrown(cp + (n2 - 0.5) * 0.5 + rag * 0.55); float deep = smoothstep(0.30, 1.05, cw.x + (n3 - 0.5) * 0.35);
-            crown *= mix(1.0, (0.42 + 0.78 * deep) * (0.84 + 0.32 * cw.w), seen); crown = mix(crown, crown * vec3(1.20, 1.05, 0.80), smoothstep(0.6, 1.0, cw.w) * seen); lean = vec3(cw.y, 0.0, cw.z) * 1.15 * seen; }
-          float held = (0.55 + 0.45 * forest) * (1.0 - smoothstep(0.50, 0.72, slope)); lean *= held; alb = mix(alb, crown, held); }
+          bool cs = slope > 0.30 + (n1 - 0.5) * 0.12, cx = abs(normalW.x) > abs(normalW.z); // on a steep face crowns are set out as seen from the side, or each would be drawn out down the hill
+          vec2 cp = (cs ? (cx ? vec2(wp.y, y) : vec2(wp.x, y)) : wp) / 8.0; float seen = 1.0 - smoothstep(0.35, 1.1, max(length(cs ? (cx ? pdx.zy : pdx.xy) : pdx.xz), length(cs ? (cx ? pdy.zy : pdy.xy) : pdy.xz)) / 8.0); // they melt together before they could shimmer
+          if (seen > 0.01) { vec2 rag = vec2(tNoise(cp * 4.4), tNoise(cp * 4.4 + 19.0)) - 0.5; vec4 cw = tCrown(cp + (n2 - 0.5) * 0.5 + rag * 0.55); float deep = smoothstep(0.30, 1.05, cw.x + (n3 - 0.5) * 0.35);
+            crown *= mix(1.0, (0.42 + 0.78 * deep) * (0.84 + 0.32 * cw.w), seen); crown = mix(crown, crown * vec3(1.20, 1.05, 0.80), smoothstep(0.6, 1.0, cw.w) * seen); lean = (cs ? (cx ? vec3(0.0, cw.z, cw.y) : vec3(cw.y, cw.z, 0.0)) : vec3(cw.y, 0.0, cw.z)) * 1.15 * seen; }
+          float held = (0.55 + 0.45 * forest) * (1.0 - smoothstep(0.58, 0.78, slope)); lean *= held; alb = mix(alb, crown, held); }
         float wet = 1.0 - smoothstep(0.10, 0.62, y + (n2 - 0.5) * 0.22);
         float beach = sand * soft * smoothstep(-0.45, -0.05, y) * (1.0 - smoothstep(0.10, 0.22, slope));
         // The last wave reaches up in tongues: dark, smooth sand that holds the sky, with a thin edge of dried foam.
