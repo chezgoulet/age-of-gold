@@ -8,7 +8,7 @@ import { Vector3, Matrix, Quaternion, TransformNode, PointLight, Color3, MeshBui
 import { RNG } from '../core/rng.js';
 import { Kit } from './architecture.js';
 import { createCharacter } from './character.js';
-import { Crowd, peopleReady, wardrobeDye, governorLook, personFor, hashSeed } from './people.js';
+import { Crowd, peopleReady, wardrobeDye, governorLook, daughterLook, personFor, hashSeed } from './people.js';
 import { NATION_UNIFORMS } from '../sim/towns.js';
 import { PropField, propsReady } from './dressing.js';
 import { createFlag } from './flags.js';
@@ -103,7 +103,7 @@ const ROOMS = {
     k.box('gilt', 0, 2.55, hd - 0.05, 1.3, 1.65, 0.08); k.box('cloth', 0, 2.55, hd - 0.1, 1.1, 1.45, 0.03, [0.09, 0.06, 0.04]); r.portrait = [0, 2.55, hd - 0.125, 1.08, 1.43];
     globe(k, -2.25, 0, 1.9, 0.34); table(k, 3.2, -0.4, 1.1, 1.7, wood); k.poly('plaster', [[2.78, 0.768, -1.1], [3.64, 0.768, -1.1], [3.64, 0.768, 0.25], [2.78, 0.768, 0.25]], [0, 1, 0], [0.92, 0.76, 0.5]); r.chart = [3.21, 0.774, -0.42, 0.84, 1.3]; candle(k, 3.55, 0.77, 0.32); chair(k, 0, 1.75, Math.PI, wood); chair(k, -0.95, -1.0, 0.35, wood); chair(k, 1.05, -1.05, -0.3, wood); f.add('chest', -hw + 0.55, 0, -0.6, Math.PI / 2);
     r.flags.push([-1.45, 3.1, hd - 0.25], [1.45, 3.1, hd - 0.25]); for (const x of [-1.45, 1.45]) k.beam('timber', [x, 3.55, hd - 0.05], [x, 3.62, hd - 0.7], 0.04, OAK);
-    const h = hostFor(port); if (r.kind === 'home') person('daughter', 0.35, -0.35, Math.PI, 'talk', { host: true, female: true, name: 'wife' }); else person(h.kind, 0.1, 1.35, Math.PI, 'talk', { host: true, look: h.kind === 'governor' && port.governor ? governorLook(port.governor) : null }); if (r.kind === 'home') f.add('bottles', -0.5, 0.8, 0.5, 1); else if (pirate) { person('scoundrel', -2.6, -0.4, 1.3, 'armsFolded'); person('pirate', 2.4, 1.9, -2.6, 'armsFolded'); } else { person('guard', -2.3, 3.2 > hd - 0.7 ? hd - 0.8 : 3.2, Math.PI, 'idle'); person('guard', 2.35, hd - 0.8, Math.PI, 'idle'); person('patrician', 3.25, 0.85, Math.PI, 'armsFolded'); }
+    const h = hostFor(port); if (r.kind === 'home') person('daughter', 0.35, -0.35, Math.PI, 'talk', { host: true, female: true, name: 'wife', look: r.wife ? daughterLook(r.wife) : null }); else person(h.kind, 0.1, 1.35, Math.PI, 'talk', { host: true, look: h.kind === 'governor' && port.governor ? governorLook(port.governor) : null }); if (r.kind === 'home') f.add('bottles', -0.5, 0.8, 0.5, 1); else if (pirate) { person('scoundrel', -2.6, -0.4, 1.3, 'armsFolded'); person('pirate', 2.4, 1.9, -2.6, 'armsFolded'); } else { person('guard', -2.3, 3.2 > hd - 0.7 ? hd - 0.8 : 3.2, Math.PI, 'idle'); person('guard', 2.35, hd - 0.8, Math.PI, 'idle'); person('patrician', 3.25, 0.85, Math.PI, 'armsFolded'); }
     k.beam('iron', [0, r.H, -0.6], [0, 3.05, -0.6], 0.03); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, x = Math.cos(a) * 0.62, z = -0.6 + Math.sin(a) * 0.62; k.beam('gilt', [0, 2.95, -0.6], [x, 2.9, z], 0.03); candle(k, x, 2.9, z, false); } r.lamps.push([0, 2.75, -0.6]);
   },
   market(r) {
@@ -231,7 +231,7 @@ export function readyRooms(scene, port) {
   while (c.due.length && c.groups.has(c.due[0])) c.due.shift(); if (c.due.length && c.warm(c.due[0])) c.due.shift();
 }
 
-export function buildRoom(scene, kind, port, { daylight = 1, guest = null, hull = 1 } = {}) {
+export function buildRoom(scene, kind, port, { daylight = 1, guest = null, hull = 1, wife = null } = {}) {
   const S = SPEC[kind], rng = new RNG(port.id, `room-${kind}`), root = new TransformNode(`room_${kind}_${port.id}`, scene); root.position.copyFrom(AT);
   const k = new Kit(), f = new PropField(), throng = peopleReady() ? company(scene) : null, folk = [], walkers = [], own = [], lamps = [], fires = [];
   const person = (role, x, z, yaw, state, { host = false, female = false, y = 0, drinks = false, name = '', look = null } = {}) => {
@@ -239,7 +239,7 @@ export function buildRoom(scene, kind, port, { daylight = 1, guest = null, hull 
     if (!throng || (host && ['cabin', 'home'].includes(kind))) { c = createCharacter(scene, { ...o, minimalGear: true }); own.push(c); } else c = throng.actor(o);
     c.root.parent = root; c.setPosition(x, y, z); c.setRotation(yaw); c.setBaseState?.(state === 'sitGround' ? 'workPlant' : state); folk.push({ c, role, host, drinks, state, next: 3 + rng.next() * 12, x, z, yaw }); return c;
   };
-  const r = { k, f, rng, ...S, kind, port, person, guest, fires, lamps, flags: [], spot() {}, walk: (c, path, state = 'walk') => walkers.push({ c, path, i: 0, x: path[0][0], z: path[0][1], yaw: 0, state, rest: 0 }),
+  const r = { k, f, rng, ...S, kind, port, person, guest, wife, fires, lamps, flags: [], spot() {}, walk: (c, path, state = 'walk') => walkers.push({ c, path, i: 0, x: path[0][0], z: path[0][1], yaw: 0, state, rest: 0 }),
     hang: (x, z, y) => { k.beam('iron', [x, S.H - 0.2, z], [x, y + 0.3, z], 0.015); f.add('lantern', x, y, z, 0.4); k.cyl('flame', x, y + 0.08, z, 0.018, 0.004, 0.09, 6); lamps.push([x, y + 0.05, z]); } };
   ROOMS[kind](r, port); k.build(scene, root, `room_${kind}`); if (propsReady()) f.build(scene, root, `room_${kind}`);
 

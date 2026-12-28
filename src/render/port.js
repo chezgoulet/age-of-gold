@@ -22,7 +22,7 @@ import { Kit, buildArchitecture, architectureSteps, surfaceMaterial } from './ar
 import { planQuays, gateBlocks, deckAt, buildHarbour } from './quays.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
-import { Crowd, peopleReady, governorLook } from './people.js';
+import { Crowd, peopleReady, governorLook, daughterLook } from './people.js';
 import { lie } from '../sim/buoyancy.js';
 import { createTownLife } from './townlife.js';
 import { Stage } from './happenings.js';
@@ -727,7 +727,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const throng = peopleReady() ? new Crowd(scene) : null;
   const makePerson = (o) => (throng ? throng.actor(o) : createCharacter(scene, o));
   const fixedList = [];
-  const castOf = (kind, female) => (kind === 'governor' && port.governor ? { kind, ...governorLook(port.governor) } : { kind, name: `${port.id}_${kind}`, female }); // the governor at the door is the one behind the desk
+  const castOf = (kind, female) => (kind === 'governor' && port.governor ? { kind, ...governorLook(port.governor) } : kind === 'daughter' ? daughterLook(port.daughterId) : { kind, name: `${port.id}_${kind}`, female }); // the governor at the door is the one behind the desk
   fixedList.push(['governor', port.governor, p.governor, false, 'armsFolded']);
   if (port.daughterId) fixedList.push(['daughter', port.daughterName || 'The Governor\u2019s Daughter', p.daughter, true, 'idle']);
   fixedList.push(['tavern', 'Tavern Keeper', p.tavern, false, 'workLantern']);

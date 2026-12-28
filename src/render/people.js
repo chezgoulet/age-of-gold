@@ -81,16 +81,17 @@ const KIN_MULT = KIN.map((k) => k.toFixed(1)).join(','), [KIN_LEAST, KIN_MOST] =
 export const kinOf = (person, seed) => (person === 'captain' ? 1 : 0.9 + ((Math.imul(seed ^ (seed >>> 13), 1540483477) >>> 8) % 9973) / 99800);
 const BROW = '1.44'; // metres up the unposed body; nothing lower belongs to a face (tests/faces.test.js)
 const RELIEF = '0.00016'; // metres from the bottom of the deepest pore to the top of the highest fold
+const GOWN = '5.0'; // the governor's daughter wears silk painted blue: this lifts it to the pale weave the dyes expect
 const FACE_RANGE = '0.05'; // metres, as written by build-world-faces.py
 /** Where the face in conversation is, and how much light is held up to it: x, y, z, strength. */
 export const portraitLight = [0, 0, 0, 0];
 // Albedo alpha is a dye mask: 1 undyed .. 0.55 fully dyed (0 is cut away). Hair and skin are never dyed: along the cut
 // edge of the hair the mask passes through every value, and drew a line in the colour of the clothes.
 class DyePlugin extends MaterialPluginBase {
-  constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false, GASKIN: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; this.sway = breeze; this.kin = 1; this.gaze = [0, 0]; this.tone = 0.9; }
+  constructor(m) { super(m, 'GaDye', 170, { GADYE: false, GAFACE: false, GASKIN: false, GAGOWN: false }, true, true); this.dye = new Color3(1, 1, 1); this.face = null; this.weights = [0, 0, 0, 0]; this.sway = breeze; this.kin = 1; this.gaze = [0, 0]; this.tone = 0.9; }
   getClassName() { return 'DyePlugin'; }
   isCompatible() { return true; }
-  prepareDefines(d) { d.GADYE = true; d.GAFACE = !!this.face; d.GASKIN = !!this.face?.skin; }
+  prepareDefines(d) { d.GADYE = true; d.GAFACE = !!this.face; d.GASKIN = !!this.face?.skin; d.GAGOWN = this.face?.name === 'daughter'; }
   getSamplers(l) { l.push('gaFaceTex', 'gaSkinTex'); }
   getUniforms(lang) {
     return { ubo: [{ name: 'gaDye', size: 4, type: 'vec4' }, { name: 'gaFace', size: 4, type: 'vec4' }, { name: 'gaSway', size: 4, type: 'vec4' }, { name: 'gaKin', size: 4, type: 'vec4' }, { name: 'gaTalk', size: 4, type: 'vec4' }, { name: 'gaChart', size: 4, type: 'vec4' }, { name: 'gaLip', size: 4, type: 'vec4' }, { name: 'gaHair', size: 4, type: 'vec4' }], vertex: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;uniform vec4 gaKin;uniform vec4 gaTalk;uniform vec4 gaChart;uniform vec4 gaLip;uniform vec4 gaHair;', fragment: lang === ShaderLanguage.WGSL ? '' : 'uniform vec4 gaDye;uniform vec4 gaFace;uniform vec4 gaSway;uniform vec4 gaKin;uniform vec4 gaTalk;uniform vec4 gaChart;uniform vec4 gaLip;uniform vec4 gaHair;' };
@@ -243,6 +244,9 @@ var dc: vec3f=uniforms.gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=fragmentInputs.vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3f(0.01));
       #endif
+      #ifdef GAGOWN
+      if (min(dc.r,min(dc.g,dc.b))<0.999) {let blue: f32=smoothstep(1.35,1.9,surfaceAlbedo.b/max(surfaceAlbedo.r,0.002))*smoothstep(1.0,1.25,surfaceAlbedo.b/max(surfaceAlbedo.g,0.002));surfaceAlbedo=mix(surfaceAlbedo,dc*dot(surfaceAlbedo,vec3f(0.3,0.59,0.11))*${GOWN},blue);}
+      #endif
       surfaceAlbedo=surfaceAlbedo*mix(vec3f(1.0),dc,dm);surfaceAlbedo+=vec3f(0.003)*exp(-dot(surfaceAlbedo,vec3f(14.0)));}${RIM(true)}${IRIS(true)}` }
       : { CUSTOM_FRAGMENT_DEFINITIONS: `\n#ifdef GAFACE\nvarying vec3 vGaEye;\n#endif\n#ifdef GASKIN\nuniform sampler2D gaSkinTex;float gaGrown=0.0;${STRANDS(false)}#endif\n`, CUSTOM_FRAGMENT_BEFORE_LIGHTS: PORES(false), CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: EYE(false), CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: FLESH(false), CUSTOM_FRAGMENT_UPDATE_ALBEDO: `{
       float dm=clamp((1.0-albedoTexture.a)/0.45,0.0,1.0);
@@ -252,6 +256,9 @@ dm*=1.0-smoothstep(0.32,0.42,textureLod(reflectivitySampler,vReflectivityUV,0.0)
 vec3 dc=gaDye.rgb;
       #if defined(INSTANCESCOLOR) && defined(INSTANCES)
       dc=vColor.rgb;surfaceAlbedo=surfaceAlbedo/max(dc,vec3(0.01));
+      #endif
+      #ifdef GAGOWN
+      if (min(dc.r,min(dc.g,dc.b))<0.999) {float blue=smoothstep(1.35,1.9,surfaceAlbedo.b/max(surfaceAlbedo.r,0.002))*smoothstep(1.0,1.25,surfaceAlbedo.b/max(surfaceAlbedo.g,0.002));surfaceAlbedo=mix(surfaceAlbedo,dc*dot(surfaceAlbedo,vec3(0.3,0.59,0.11))*${GOWN},blue);}
       #endif
       surfaceAlbedo=surfaceAlbedo*mix(vec3(1.0),dc,dm);surfaceAlbedo+=vec3(0.003)*exp(-dot(surfaceAlbedo,vec3(14.0)));}${RIM(false)}${IRIS(false)}` };
   }
@@ -465,6 +472,7 @@ function dress(m) {
 // What an ordinary wardrobe holds: madder, indigo, weld, walnut, logwood and undyed drab.
 const WORKDAY = ['#7a4a34', '#4a5a72', '#8a7440', '#5e4632', '#5d6448', '#8c8068', '#6d3a34', '#3f4a58', '#c9bda0', '#b8a888', '#c4b8a4'];
 const FINERY = ['#5a2430', '#2f4460', '#6a5a2c', '#3c5246', '#5c3a58', '#7a6a58'];
+const SILKS = ['#35567a', '#8a2436', '#2f6650', '#6a3560', '#a9803a', '#b0616a', '#2c6a72', '#d8cbb0'];
 const FINE = new Set(['patrician', 'courtier', 'merchant', 'governor', 'gentleman', 'lady', 'official']);
 const UNDYED = new Set(['captain', 'native', 'priest', 'friar', 'guardian', 'soldier', 'guard']); // wear their own, or are given a coat
 /** The colour somebody wears when nobody has chosen one for them. */
@@ -535,6 +543,12 @@ export function hashSeed(s) { let h = 2166136261; for (const ch of String(s)) h 
 export function governorLook(governor) {
   const female = /^(Madame|Doña|Lady) /.test(governor), name = `governor_${governor}`, bodies = ['governor', 'gentleman', 'merchant'];
   return { name, female, person: female ? 'lady' : bodies[(hashSeed(name) >>> 4) % bodies.length], color: wardrobeDye('governor', name) };
+}
+
+/** One woman at her father's door, at the ball and at home when she is married: her looks go with who she is, not with where she stands. */
+export function daughterLook(id) {
+  const name = `daughter_${id}`, h = hashSeed(name);
+  return { kind: 'daughter', name, female: true, person: 'daughter', color: SILKS[(h >>> 9) % SILKS.length] };
 }
 
 /** Live, individually skinned copy. Root faces +Z. */

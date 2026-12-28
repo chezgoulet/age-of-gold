@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { World } from '../src/sim/world.js';
-import { PORTS } from '../src/sim/content.js';
+import { PORTS, DAUGHTERS } from '../src/sim/content.js';
 import { officer } from '../src/sim/officers.js';
 import { capturePort } from '../src/sim/politics.js';
 import { hallOfFame } from '../src/sim/player.js';
-import { governorLook } from '../src/render/people.js';
+import { governorLook, daughterLook } from '../src/render/people.js';
 
 const make = (eraId) => new World({ seed: 5, eraId, player: { name: 'T', specialty: 'Navigation', nation: 'Spain' } });
 const ERAS = ['1600', '1615', '1630', '1645', '1660', '1680'];
@@ -37,5 +37,9 @@ describe('what they look like', () => {
     const looks = Object.values(make('1660').ports).filter((p) => p.stage === 'colony').map((p) => governorLook(p.governor));
     expect(new Set(looks.map((l) => l.person)).size).toBeGreaterThan(2); expect(new Set(looks.map((l) => l.color)).size).toBeGreaterThan(3);
     expect(governorLook('Madame du Parquet')).toMatchObject({ female: true, person: 'lady' }); expect(governorLook('Sir Henry Morgan')).toEqual(governorLook('Sir Henry Morgan'));
+  });
+  it('gives every daughter one look of her own', () => {
+    const looks = DAUGHTERS.map((d) => daughterLook(d.id)); expect(new Set(looks.map((l) => l.name)).size).toBe(DAUGHTERS.length);
+    expect(new Set(looks.map((l) => l.color)).size).toBeGreaterThan(4); expect(daughterLook(DAUGHTERS[0].id)).toEqual(looks[0]);
   });
 });

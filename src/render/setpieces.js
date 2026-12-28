@@ -6,7 +6,7 @@ import { RNG } from '../core/rng.js';
 import { Kit, surfaceMaterial } from './architecture.js';
 import { Mat } from './materials.js';
 import { createCharacter } from './character.js';
-import { Crowd, peopleReady } from './people.js';
+import { Crowd, peopleReady, daughterLook } from './people.js';
 import { PropField, propsReady } from './dressing.js';
 import { dugout } from './commons.js';
 import { buildFoliage, plantIsland } from './foliage.js';
@@ -135,7 +135,7 @@ export function buildBallroom(scene, port, daughter) {
   for (let i = 0; i < 4; i++) for (const e of [0, 1]) guests.push({ c: place(person({ kind: e ? 'courtier' : 'patrician', name: `pair${i}${e}_${port.id}`, female: !!e }), 0, 0, 0, 0, 'dance'), pair: i, e });
   const spots = [[-10.2, -2.2, -1.57], [-10.3, 0.6, -1.3], [-9.6, 2.4, 2.6], [10.2, 3.4, -1.5], [10.6, 1.2, -1.9], [10, -3.6, -1.2], [-7.6, 7.6, 2.5], [-6.6, 8.2, 3.6], [7.4, 7.7, 3.7], [8.4, 7, 3.9], [6.4, 8.3, 2.9]];
   spots.forEach(([x, z, yaw], i) => guests.push({ c: place(person({ kind: ['governor', 'courtier', 'merchant', 'patrician', 'courtier'][i % 5], name: `guest${i}_${port.id}`, female: i % 5 === 1 || i % 5 === 4 }), x, 0, z, yaw, i % 3 === 0 ? 'armsFolded' : 'talk') }));
-  const daughterChar = place(createCharacter(scene, { kind: 'daughter', name: `dance_${port.id}`, female: true, minimalGear: false }), 0, 0, -1, 0, 'idle');
+  const daughterChar = place(createCharacter(scene, { ...daughterLook(daughter?.id || port.daughterId), minimalGear: false }), 0, 0, -1, 0, 'idle');
   const playerChar = place(createCharacter(scene, { kind: 'captain', name: 'dancePlayer' }), 0, 0, 1, Math.PI, 'idle');
   const envWas = scene.environmentIntensity; scene.environmentIntensity = envWas * 0.45;
   // Where the next steps fall, drawn on the marble in gold.

@@ -119,7 +119,7 @@ import { homePort, homeOfDaughter, placeKey, settlementAt, storied, factorAt, un
 import { tavernWord, plateWord, planters, warn } from '../sim/history.js';
 import { resolveBroadside, deedWorth, hullTick, rigFactor, salvageShip, addPrizeToFleet, sellPrize, switchFlagship, repairShip, fitUpgrade, buyShip, repairCost, SHOT_TYPES } from '../sim/combat.js';
 import { DuelState, captainSkillFor, duelSkill } from '../sim/duel.js';
-import { DanceState, GIFTS, LEAD_IN, applyDanceResult, marry, marryThreshold, answerOf, comeHome } from '../sim/dance.js';
+import { DanceState, GIFTS, LEAD_IN, applyDanceResult, marry, marryThreshold, answerOf, comeHome, isWife } from '../sim/dance.js';
 import { StealthState } from '../sim/stealth.js';
 import { STEADY, LandBattle } from '../sim/landbattle.js';
 import { DigState, unfoundTreasures, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, cityChainStatus } from '../sim/treasure.js';
@@ -812,7 +812,7 @@ export class Game {
         const out = new Set(this.scene.meshes); for (const m of out) if (/^(oceanSheet|skyDome)/.test(m.name) || m.metadata?.indoors) out.delete(m); // what a window may show, and the company
         this._street ||= this.scene.getActiveMeshCandidates; this.scene.getActiveMeshCandidates = () => { const data = this.scene.meshes.filter((m) => !out.has(m) && !(m.metadata?.held && m.metadata.held !== this.room?.root)); return { data, length: data.length }; }; // nothing of the town is drawn behind the wall
         this.portGI?.hold(true); // the same shaders in every town's rooms, and no street reflected in the tankards
-        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: kind === 'home' || panel === 'rising' ? 0 : day, hull: this.world.ship ? this.world.ship.hull / Math.max(1, this.world.ship.hullMax) : 1, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
+        const hour = this.world.time.hour, day = clamp((hour - 5.5) / 2, 0, 1) * clamp((19 - hour) / 2, 0, 1); this.room = buildRoom(this.scene, kind, port, { daylight: kind === 'home' || panel === 'rising' ? 0 : day, wife: kind === 'home' ? Object.keys(this.world.relations).find((id) => isWife(this.world, id)) : null, hull: this.world.ship ? this.world.ship.hull / Math.max(1, this.world.ship.hullMax) : 1, guest: ['mercy', 'kin', 'customs', 'trouble', 'rising'].includes(panel) ? this._guest : null });
         this.renderer.setCasters('room', this.room.casters());
         this._roomT = 0; this._roomHead = null; this._roomLimit = this.camera.lowerRadiusLimit; this.camera.lowerRadiusLimit = 0.5; this.ui.enterRoom(panel === 'trouble' ? 'They are all listening at the skylight, you know.' : panel === 'rising' ? 'Put the light down where we can see it.' : panel === 'customs' ? 'Mind the third step, sir. Everybody does, once.' : panel === 'kin' ? 'We will be on deck, Captain. Nobody will knock.' : this.room.line); if (kind !== 'cabin' && !this._airing) this.audio.sfx('door'); this.ui.speech([], null, this.scene, this.camera); this.renderer.wake?.();
       }
