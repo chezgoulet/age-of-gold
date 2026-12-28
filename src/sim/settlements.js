@@ -9,6 +9,7 @@ import { SETTLEMENTS, PORT_BY_ID, PORTS, DAUGHTERS, DAUGHTER_BY_ID, GOODS } from
 import { TIME } from './config.js';
 import { portPosition, islandReach } from './geography.js';
 import { launch } from './politics.js';
+import { officer } from './officers.js';
 import { shunned, CROWNS } from './standing.js';
 import { ADJECTIVE, TheNation } from './nations.js';
 
@@ -33,6 +34,8 @@ const firstColony = (id) => SETTLEMENTS[id]?.t.find((e) => e[1] === 'colony') ||
 /** What the country gives in that year, as {good: how much more than the common}. A colony founded early plants what the first planters planted. */
 export function makesAt(id, y, colony = false) { const c = colony && firstColony(id); return { ...(lastBefore(SETTLEMENTS[id]?.goods, c ? Math.max(y, c[0]) : y)?.[1] || {}) }; }
 const governorAt = (id, y) => { const c = courseAt(id, y), g = lastBefore(SETTLEMENTS[id]?.gov, y); return g && c && g[0] >= c.since - 40 ? g[1] : null; };
+/** Who speaks for the place: the governor history names, or a crown's officer, or whoever is oldest. */
+const headOf = (id, e, y) => { const c = courseAt(id, y), own = c && c.owner === e.owner && c.stage === e.stage; return (own && governorAt(id, y)) || (TYPE[e.stage] === 'village' ? HEAD[e.folk || 'natives'] : officer(id, e.owner, y, e.stage)); };
 export const goodKnown = (id, y) => !(KNOWN[id] > y);
 
 /** What a place is short of, as a multiplier on what it will pay. */
@@ -59,7 +62,7 @@ function dress(port, e, y) {
   Object.assign(port, { stage: e.stage, type: TYPE[e.stage] || base.type, isPort: e.stage === 'colony', isHaven: e.stage === 'haven' || (e.stage === 'colony' && !!e.haven), owner: e.owner, nation: e.owner, shared: e.shared || null, folk: TYPE[e.stage] === 'village' ? e.folk || 'natives' : null });
   port.style = e.stage === 'haven' ? 'haven' : e.stage === 'mission' ? 'mission' : port.type === 'village' ? 'native' : e.owner === base.nation ? base.style : STYLE[e.owner] || base.style;
   const tag = lastBefore(SETTLEMENTS[port.id]?.tags, y); port.tagline = tag?.[1] || base.tagline;
-  port.governor = governorAt(port.id, y) || (port.folk && base.type !== 'village' ? HEAD[port.folk] : null) || base.governor;
+  port.governor = headOf(port.id, e, y);
   stockGoods(port, y); port.built = builtFor(port, base); port.rank = rankOf(port);
   return port;
 }
@@ -196,7 +199,7 @@ export function settleTick(world, nights = 1) {
       if (p.due) {
         if (p.isPort) p.due = null; else if (y >= p.due.after && !world.entities.some((e) => e.alive && e.id === p.due.ship)) sendSettlers(world, p, p.due.owner);
       }
-      if (p.goodsYear !== Math.floor(y)) { stockGoods(p, y); const c = courseAt(p.id, y), g = governorAt(p.id, y); if (g && c.owner === p.owner && c.stage === p.stage && !p.playerGovernor) p.governor = g; if (c.stage === p.stage && c.owner === p.owner) p.shared = c.shared || null; if (c.stage === p.stage && c.owner === p.owner) { const tag = lastBefore(S.tags, y); p.tagline = tag?.[1] || base.tagline; } }
+      if (p.goodsYear !== Math.floor(y)) { stockGoods(p, y); const c = courseAt(p.id, y); if (!p.playerGovernor) p.governor = headOf(p.id, p, y); if (c.stage === p.stage && c.owner === p.owner) p.shared = c.shared || null; if (c.stage === p.stage && c.owner === p.owner) { const tag = lastBefore(S.tags, y); p.tagline = tag?.[1] || base.tagline; } }
     }
     const c = courseAt(p.id, y), on = c.stage === p.stage && c.owner === p.owner, mood = clamp(0.62 + (p.prosperity ?? 0.7) * 0.45 - (p.blockade ? 0.2 : 0) - (p.unrest || 0) * 0.15, 0.4, 1.3);
     const people = (on ? c.people : p.stage === 'colony' ? Math.max(180, Math.min(c.people, 900)) : c.people || 40) * mood, k = 1 - Math.exp(-1.1 * nights / NIGHTS);

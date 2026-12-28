@@ -26,7 +26,7 @@ import { contrabandAt, quoteFor, victualOffer, loanOffer, cargoFree, bestSellPor
 import { SPECIALISTS, crewReport, storesDays, SPECIALIST_BY_ID, shareDue } from '../sim/crew.js';
 import { repairCost, damageReport, SHOT_TYPES } from '../sim/combat.js';
 import { questSummary, whither, tavernBoard } from '../sim/quests.js';
-import { HALL_OF_FAME, hallOfFame } from '../sim/player.js';
+import { hallOfFame } from '../sim/player.js';
 import { knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { KIN, KIN_IDS, reunionOf, kinRows, kinNotes, kinDesc, kinKnown, isHome } from '../sim/kin.js';
 import { clueNow, fragmentsAt, termsFor, chartForSale, knownLeads, doorNotes, hoardDirections, cityDirections } from '../sim/clues.js';
@@ -1026,8 +1026,7 @@ const s = document.getElementById('duel-stance'); if (s) s.textContent = duel.en
       lessons: lessonsHTML(world),
       crowns: tab === 'crowns' ? crownsHTML(world) : '',
       tales: `<div class="journal"><p class="muted">${heardTales(world).length} of ${TALE_COUNT} tales of the Main gathered. Every settlement has one. Ask in the street or the tavern.</p>${heardTales(world).reverse().map((t) => `<p><strong>${esc(t.title)}</strong> <span class="date">${esc(world.ports[t.id]?.name || '')}</span><br>${esc(t.text)}</p>`).join('')}</div>`,
-      legacy: `<div class="legacy">${HALL_OF_FAME.map((h) => `<div class="hall-row ${h.name === p.name ? 'you' : ''}"><span>${esc(h.name)}</span><span>${h.fame}</span><em>${esc(h.note)}</em></div>`).join('')}
-        <div class="hall-row you"><span>${esc(p.name)}</span><span>${Math.round(p.fame)}</span><em>${fameTitle(p.fame)} · age ${p.age}</em></div></div>`,
+      legacy: `<div class="legacy">${hallOfFame(p, world.time.year).rows.map((h) => `<div class="hall-row ${h.you ? 'you' : ''}"><span>${esc(h.name)}</span><span>${h.fame}</span><em>${h.you ? `${fameTitle(p.fame)} · age ${p.age}` : esc(h.note)}</em></div>`).join('')}</div>`,
     }[tab] || '';
     return this.showScreen(`
       ${this.panelHeader(`Captain's Log`, `${esc(p.name)} · ${fameTitle(p.fame)} · ${world.time.year}`)}

@@ -49,7 +49,7 @@ export function fromData(value, out = new Set()) { if (typeof value === 'string'
 
 export function catalogue() {
   const out = {};
-  for (const [list, dirs] of Object.entries(LISTS)) { const seen = new Set(); for (const d of dirs) for (const f of files(d).sort()) { if (/character_styles|garment_recipes|i18n\.js|replay\.js|playstyles\.js/.test(f)) continue; const txt = readFileSync(f, 'utf8'); if (f.endsWith('.json')) fromData(JSON.parse(txt)).forEach((s) => seen.add(s)); else if (f.endsWith('.js')) fromCode(txt).forEach((s) => seen.add(s)); } out[list] = [...seen]; }
+  for (const [list, dirs] of Object.entries(LISTS)) { const seen = new Set(); for (const d of dirs) for (const f of files(d).sort()) { if (/character_styles|garment_recipes|i18n\.js|replay\.js|playstyles\.js|officers\.js/.test(f)) continue; const txt = readFileSync(f, 'utf8'); if (f.endsWith('.json')) fromData(JSON.parse(txt)).forEach((s) => seen.add(s)); else if (f.endsWith('.js')) fromCode(txt).forEach((s) => seen.add(s)); } out[list] = [...seen]; }
   const html = readFileSync('index.html', 'utf8').replace(/[\s\S]*<body>/, '').replace(/<script[\s\S]*/, ''); out.ui = [...new Set([...pieces(html), ...out.ui])];
   const had = new Set(); for (const k in out) out[k] = out[k].filter((s) => !had.has(s) && had.add(s)); return out;
 }

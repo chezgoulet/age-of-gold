@@ -231,7 +231,7 @@ export function runPlaystyle(style, difficulty = 'normal', seed = 42) {
   const c = new Career(style, difficulty, seed), w = c.w; let guard = 0;
   while (!c.over && guard++ < 6000) { const n = c.nights + c.clock; PLAY[style](c); if (c.nights + c.clock - n < 0.02) c.pass(0.3); }
   const s = retirementSummary(w), years = (n) => (n == null ? null : +(n / 45).toFixed(1));
-  return { style, difficulty, seed, fame: Math.round(w.player.fame), rank: hallOfFame(w.player).rank, title: s.title, ending: s.ending, gold: fortune(w.player), age: w.player.age, nights: c.nights, years40: years(c.marks[40]), years80: years(c.marks[80]), years110: years(c.marks[110]), years126: years(c.marks[126]), ship: w.ship.classId, fights: c.fights, landings: c.landings, mutinies: c.mutinies || 0, stats: { ...w.player.stats } };
+  return { style, difficulty, seed, fame: Math.round(w.player.fame), rank: hallOfFame(w.player, w.time.year).rank, title: s.title, ending: s.ending, gold: fortune(w.player), age: w.player.age, nights: c.nights, years40: years(c.marks[40]), years80: years(c.marks[80]), years110: years(c.marks[110]), years126: years(c.marks[126]), ship: w.ship.classId, fights: c.fights, landings: c.landings, mutinies: c.mutinies || 0, stats: { ...w.player.stats } };
 }
 export function allPlaystyles() { return Object.keys(PLAY); }
 

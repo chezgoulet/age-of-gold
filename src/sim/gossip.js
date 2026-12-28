@@ -78,7 +78,7 @@ export function townNews(world, port) {
   }
   if (rep < -25) add('player', 3, `You've a nerve, walking about under ${owner}'s guns.`);
   else if (rep > 40) add('player', 2, 'Captain! Your money\u2019s no good here. I say that, but do leave some.');
-  if (port.governor) add('governor', 0.8, `${port.governor.replace(/^Governor /, 'Old ')} walks the wall at dusk and counts the ships. Counts them twice, if he's worried.`);
+  if (port.governor && port.type === 'port') add('governor', 0.8, `${port.governor.replace(/^Governor /, 'Old ')} walks the wall at dusk and counts the ships. Counts them twice, if he's worried.`);
   for (const t of world.player?.family ? kinNews(world, port.id) : []) add('daughter', 3, t);
   const d = DAUGHTER_BY_ID.get(port.daughterId);
   if (d) add('daughter', 0.8, `${d.name} at the governor's house has turned down three captains and a bishop's nephew.`);

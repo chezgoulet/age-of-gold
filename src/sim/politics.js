@@ -10,6 +10,7 @@ import { TIME, WORLD } from './config.js';
 import { grieve, overWhat, nextWar, heat, affairsTick } from './affairs.js';
 import { serve } from './honours.js';
 import { fledgling } from './firstvoyage.js';
+import { officer } from './officers.js';
 
 const EMPIRES = ['England', 'France', 'Spain', 'Netherlands'];
 /** Politics runs on its own quick clock: so many of its days go by in one night of the captain's. */
@@ -53,7 +54,7 @@ export function declareWar(world, a, b, { dated = false, text = null } = {}) {
 function handBack(world, a, b) {
   for (const p of Object.values(world.ports)) {
     const from = p.heldFrom; if (!from || pair(from, p.owner) !== pair(a, b) || world.flags?.atPort === p.id) continue;
-    p.heldFrom = null; if (p.playerGovernor) continue; p.owner = p.nation = from; p.blockade = false; p.history.push({ day: world.time.totalDays, year: world.time.year, owner: from, note: 'Returned at the peace' });
+    p.heldFrom = null; if (p.playerGovernor) continue; p.owner = p.nation = from; p.governor = officer(p.id, from, world.time.year, p.stage); p.blockade = false; p.history.push({ day: world.time.totalDays, year: world.time.year, owner: from, note: 'Returned at the peace' });
     world.events.emit('worldEvent', { text: `${p.name} goes back to ${theNation(from)}, less the sugar works.`, kind: 'capture', portId: p.id, owner: from }); world.log(`${p.name} is returned to ${theNation(from)}.`, 'politics');
   }
 }
@@ -189,7 +190,7 @@ export function capturePort(world, portId, newOwner, { player = false, note = ''
   const old = port.owner;
   port.owner = newOwner; port.shared = port.shared === newOwner ? null : port.shared;
   port.heldFrom = player || keep || !EMPIRES.includes(old) || !EMPIRES.includes(newOwner) ? null : port.heldFrom === newOwner ? null : port.heldFrom || old; // what a peace may undo
-  port.nation = newOwner; port.blockade = false;
+  port.nation = newOwner; port.blockade = false; if (newOwner !== old) port.governor = officer(portId, newOwner, world.time.year, port.stage); // his predecessor left by the back gate
   port.wealth = Math.max(1, port.wealth - 1);
   port.wealthF = Math.max(1, port.wealthF - 1);
   port.defense = Math.max(1, port.defense - (player ? 1 : 2));

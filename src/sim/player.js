@@ -183,23 +183,32 @@ export function pushLog(world, text, kind = 'note') {
   return entry;
 }
 
-// Hall of Fame: historical figures plus the player's rank.
+// The roll of the Main: captains whose great deed is already done, and the player among them.
 export const HALL_OF_FAME = [
-  { name: 'Henry Morgan', fame: 118, note: 'Sacked Panama and died a governor.' },
-  { name: 'Bartholomew Roberts', fame: 112, note: 'Took more prizes than any man afloat.' },
-  { name: 'Blackbeard', fame: 104, note: 'Ruled by terror alone.' },
-  { name: 'Anne Bonny', fame: 96, note: 'Fought like a woman: to win.' },
-  { name: 'Captain Kidd', fame: 88, note: 'Hanged for a fortune he never found.' },
-  { name: 'Roche Brasiliano', fame: 80, note: 'A devil in the shallows.' },
-  { name: 'Calico Jack', fame: 64, note: 'Remembered for the coat.' },
+  { name: 'Henry Morgan', fame: 118, since: 1671, note: 'Sacked Panama and died a governor.', before: 'Sacked Panama, and was asked to explain it.', until: 1688 },
+  { name: 'Piet Heyn', fame: 114, since: 1628, note: 'Took the whole silver fleet, and hardly fired a gun.' },
+  { name: 'Bartholomew Roberts', fame: 112, since: 1722, note: 'Took more prizes than any man afloat.' },
+  { name: 'Francis Drake', fame: 110, since: 1586, note: 'Held Cartagena to ransom, and complained of the price.' },
+  { name: 'Laurens de Graaf', fame: 106, since: 1683, note: 'Walked into Vera Cruz before breakfast.' },
+  { name: 'Blackbeard', fame: 104, since: 1718, note: 'Ruled by terror alone.' },
+  { name: 'Anne Bonny', fame: 96, since: 1720, note: 'Fought like a woman: to win.' },
+  { name: 'Christopher Myngs', fame: 92, since: 1663, note: 'Burnt Campeche, and lost count of the money.' },
+  { name: 'François l’Olonnais', fame: 90, since: 1667, note: 'Took Maracaibo. Nobody who met him recommends it.' },
+  { name: 'Captain Kidd', fame: 88, since: 1701, note: 'Hanged for a fortune he never found.' },
+  { name: 'Cornelis Jol', fame: 84, since: 1635, note: 'One leg, one deck, and no fear of galleons.' },
+  { name: 'Roche Brasiliano', fame: 80, since: 1665, note: 'A devil in the shallows.' },
+  { name: 'François Le Clerc', fame: 76, since: 1554, note: 'The first of the wooden legs. Santiago paid him to leave.' },
+  { name: 'Jacques de Sores', fame: 70, since: 1555, note: 'Burnt Havana when the ransom came late.' },
+  { name: 'William Parker', fame: 66, since: 1602, note: 'Took Puerto Bello by moonlight.' },
+  { name: 'Calico Jack', fame: 64, since: 1720, note: 'Remembered for the coat.' },
 ];
 
-export function hallOfFame(player) {
-  const rank = 1 + HALL_OF_FAME.filter((h) => h.fame > player.fame).length;
+export function hallOfFame(player, year = Infinity) {
+  const known = HALL_OF_FAME.filter((h) => h.since <= year).slice(0, 9);
   return {
-    rank,
+    rank: 1 + known.filter((h) => h.fame > player.fame).length,
     title: fameTitle(player.fame),
-    rows: [...HALL_OF_FAME.map((h) => ({ ...h, you: false })), { name: player.name, fame: player.fame, note: 'You.', you: true }]
+    rows: [...known.map((h) => ({ name: h.name, fame: h.fame, note: h.before && year < h.until ? h.before : h.note, you: false })), { name: player.name, fame: Math.round(player.fame), note: 'You.', you: true }]
       .sort((a, b) => b.fame - a.fame),
   };
 }
@@ -252,7 +261,7 @@ export function retirementSummary(world) {
     age: p.age,
     year: world.time.year,
     narrative: parts.join(' '),
-    hall: hallOfFame(p),
+    hall: hallOfFame(p, world.time.year),
     familyRescued,
     defeated,
     wealth: Math.round(p.gold + (p.banked || 0)),
