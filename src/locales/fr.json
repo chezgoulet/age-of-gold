@@ -5762,5 +5762,12 @@
 "Stick {0}": "Stick {0}",
 "Stand fast": "Tenir",
 "Press on": "Pousser",
-"Crouch": "Accroupi"
+"Crouch": "Accroupi",
+"She will carry the tale to {0}. Expect a sharper watch there.": "Elle portera la nouvelle à {0}. Attendez-vous à une garde plus vigilante là-bas.",
+"The hands are glad to be alive, and say so.": "Les hommes sont contents d’être en vie, et le disent.",
+"The hands do not like running from a smaller ship. Morale falls.": "Les hommes n’aiment pas fuir devant un plus petit navire. Le moral baisse.",
+"{0} got away from you, and will carry the tale to {1}.": "{0} vous a échappé et portera la nouvelle à {1}.",
+"{0} came in with shot in her side and her master shouting before the anchor was down. They have doubled the watch on the quay.": "{0} est arrivé des boulets dans le flanc, et son patron criait avant que l’ancre ne soit au fond. On a doublé la garde sur le quai.",
+"{0} was fired on and got clean away to {1}. Her master is dining on it nightly.": "On a tiré sur {0}, qui s’est échappé sans mal jusqu’à {1}. Son patron se fait offrir à dîner chaque soir pour le raconter.",
+"The crew of {0} say a certain captain has a very handsome stern. They saw nothing else of him.": "L’équipage de {0} dit qu’un certain capitaine a une fort belle poupe. Ils n’ont rien vu d’autre de lui."
 }

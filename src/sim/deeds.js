@@ -3,6 +3,8 @@
 import { clamp } from '../core/rng.js';
 import { factionsAtWar, spawnSpecial } from './politics.js';
 import { CROWNS } from './standing.js';
+import { PORTS, SHIP_BY_ID } from './content.js';
+import { portPosition } from './geography.js';
 
 const KEPT = 12, TALK = 150, TRAVEL = 5; // days a story is told, and days it takes to reach the neighbours
 
@@ -37,6 +39,25 @@ export function gaolbreak(world, portId, name = '') { const port = world.ports[p
 
 /** Gold out of the ground brings diggers, and diggers must eat: the nearest harbour does well out of it. */
 export function found(world, kind, port, name) { if (!port) return; port.prosperity = clamp((port.prosperity ?? 0.6) + (kind === 'city' ? 0.12 : 0.04), 0, 1.2); remember(world, kind, port.id, name); }
+
+/** Her fighting strength as a seaman would judge it over the rail: guns, and how much ship is left to carry them. */
+const might = (s) => (SHIP_BY_ID.get(s.shipClass || s.classId)?.maxGuns ?? 8) * clamp((s.hull ?? 1) / Math.max(1, s.hullMax || s.hull || 1), 0.15, 1) + (s.crew ?? 20) / 12;
+/** Her own people's nearest harbour, where she will run with what she knows. */
+function refuge(world, e) {
+  let best = null, d = 1e12; for (const p of PORTS) { const port = world.ports[p.id]; if (port?.owner !== e.nation) continue; const at = portPosition(p), q = Math.hypot(at.x - e.x, at.z - e.z); if (q < d) { d = q; best = port; } } return best;
+}
+/** A ship you fired on has got away. She makes her own harbour and tells them who did it, and the watch there looks harder at strangers. */
+export function escaped(world, e) {
+  if (!e?.wronged || !CROWNS.includes(e.nation)) return null; const port = refuge(world, e); if (!port) return null;
+  port.suspicion = clamp((port.suspicion || 0) + 0.25, 0, 1.5); e.goalPort = port.id; remember(world, 'escaped', port.id, e.name);
+  world.log(`${e.name} got away from you, and will carry the tale to ${port.name}.`, 'navy'); return port;
+}
+/** You have broken off and run. From a stronger ship the hands call it seamanship; from a weaker one they call it something else. */
+export function brokeOff(world, e) {
+  const ship = world.ship; if (!ship || !e) return null; const odds = might(e) / Math.max(1, might(ship)), was = ship.morale ?? 60, by = odds > 1.25 ? 3 : odds < 0.7 ? -6 : 0;
+  ship.morale = clamp(was + by, 0, 100); if (e.kind === 'nemesis') { const port = nearestTown(world, e); if (port) remember(world, 'ran', port.id, e.name); } return { by, odds };
+}
+function nearestTown(world, e) { let best = null, d = 1e12; for (const p of PORTS) { const port = world.ports[p.id], at = portPosition(p), q = Math.hypot(at.x - e.x, at.z - e.z); if (port && port.type !== 'village' && q < d) { d = q; best = port; } } return best; }
 
 const OFFICIAL = { delivery: 1, bounty: 2, rescue: 2, escort: 3, intercept: 3, hunt: 3, conquest: 4 }; // what a crown thinks a commission is worth; cellars, charts and ruins are no business of hers
 const BLAMELESS = new Set(['There is nothing left there to take.', 'Somebody else took the town first.']);

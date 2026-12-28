@@ -71,6 +71,8 @@ export function townNews(world, port) {
     if (d.kind === 'broken' && d.here) add('deed', 3, 'The governor gave a captain his trust and a paper with a ribbon on it. He has neither back.');
     if (d.kind === 'kept' && d.here) add('deed', 2, 'There is a captain who does what was agreed, for the price that was agreed. The governor tells everyone, as if he had invented it.');
     if (d.kind === 'wreck') add('deed', d.here ? 4 : 2, d.here ? (d.name ? `That is what ${d.name} left of a good ship. They were bailing her with hats when she came in.` : 'The sea gave back most of a ship not long ago. The captain walked up from the quay and asked what day it was.') : `They towed a wreck into ${at}, captain and all. The captain has bought another hat, and means to go on.`);
+    if (d.kind === 'escaped') add('deed', d.here ? 5 : 2.5, d.here ? `${d.name} came in with shot in her side and her master shouting before the anchor was down. They have doubled the watch on the quay.` : `${d.name} was fired on and got clean away to ${at}. Her master is dining on it nightly.`);
+    if (d.kind === 'ran') add('deed', d.here ? 4 : 2, `The crew of ${d.name} say a certain captain has a very handsome stern. They saw nothing else of him.`);
     if (d.kind === 'hoard') add('deed', d.here ? 4 : 2, d.here ? 'A hole on the beach as deep as a grave, and nothing in it. Half the town has bought a spade.' : `Somebody has dug up a fortune near ${at}. My brother has gone to look for the rest of it.`);
     if (d.kind === 'city') add('deed', d.here ? 6 : 3, d.here ? `${d.name}! So it was there all along. Every bed in town is taken by men with maps.` : `They say ${d.name} is found, inland of ${at}, and that the finder came out alive.`);
   }

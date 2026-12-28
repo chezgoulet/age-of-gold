@@ -2,7 +2,7 @@
 // ship body and every gameplay mode (sailing, naval battle, boarding, deck duel,
 // port exploration, market/tavern/shipwright/governor, courtship dance, stealth,
 // land battle, treasure digging, lost cities, retirement and dynasty).
-import { repulsed, gaolbreak, remember } from '../sim/deeds.js';
+import { repulsed, gaolbreak, remember, escaped, brokeOff } from '../sim/deeds.js';
 import { ride } from '../sim/buoyancy.js';
 import { rescued } from '../sim/chases.js';
 import { prisonerIn, describePrisoner, deliverPrisoner, papersIn, readPapers, villainNews } from '../sim/raids.js';
@@ -1227,7 +1227,7 @@ export class Game {
       player: { ...this.body, name: w.ship.name, hull: w.ship.hull, hullMax: w.ship.hullMax, sails: w.ship.sails, crew: w.ship.crew },
       enemy, fleet: this.consorts.ships,
     });
-    if (enemy.fleeing && dist > ESCAPE_RANGE && this.mode === 'battle') { this.ui.toast(`${enemy.name} shows you her heels and is gone.`, 'bad', 5000); this.exitBattle(false); }
+    if (enemy.fleeing && dist > ESCAPE_RANGE && this.mode === 'battle') { this.ui.toast(`${enemy.name} shows you her heels and is gone.`, 'bad', 5000); const told = escaped(this.world, enemy); if (told) this.ui.toast(`She will carry the tale to ${told.name}. Expect a sharper watch there.`, 'info', 7000); this.exitBattle(false); }
     else if (!paused && this.mode === 'battle') this.breakOff(enemy, dist, dt);
   }
 
@@ -1237,7 +1237,8 @@ export class Game {
     const near = c.t > 0.5 && !gone; if (near !== !!c.told) { c.told = near; this.ui.prompt(near ? `<b>Drawing clear of ${enemy.name}</b> · hold your course` : null); }
     if (!gone) return;
     enemy.shookOff = clockOf(this.world) + HEELS.peace; if (enemy.ai) { enemy.ai.mode = 'patrol'; enemy.ai.timer = 30; }
-    this.ui.toast(`You have shown ${enemy.name} your heels.`, 'good', 5000); this.replay?.event('flee', 'You break off and run'); this.exitBattle(false);
+    this.ui.toast(`You have shown ${enemy.name} your heels.`, 'good', 5000); const by = brokeOff(this.world, enemy)?.by;
+    if (by) this.ui.toast(by > 0 ? 'The hands are glad to be alive, and say so.' : 'The hands do not like running from a smaller ship. Morale falls.', by > 0 ? 'good' : 'bad', 6000); this.replay?.event('flee', 'You break off and run'); this.exitBattle(false);
     this.world.ai.encounterCooldown = Math.max(this.world.ai.encounterCooldown || 0, 30);
   }
 

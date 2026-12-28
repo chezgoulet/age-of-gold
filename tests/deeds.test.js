@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { World } from '../src/sim/world.js';
 import { makeOff, sated } from '../src/sim/seafight.js';
 import { done } from '../src/sim/chases.js';
-import { repulsed, gaolbreak, deedsHeard, remember } from '../src/sim/deeds.js';
+import { repulsed, gaolbreak, deedsHeard, remember, escaped, brokeOff } from '../src/sim/deeds.js';
 import { declareWar } from '../src/sim/politics.js';
 import { claimTreasure } from '../src/sim/treasure.js';
 import { TREASURES } from '../src/sim/content.js';
@@ -21,6 +21,16 @@ describe('what the captain does is felt by the world', () => {
     expect(port.garrison).toBeLessThan(men * 0.6); expect(w.reputation('Spain')).toBeLessThan(spain); expect(w.reputation('France')).toBeGreaterThan(france);
     expect(r.relief?.goalPort).toBe('havana'); expect(w.entities.some((e) => e.alive && e.special === 'troops' && e.goalPort === 'havana')).toBe(true);
     expect(talk(w, port)).toMatch(/beach/);
+  });
+  it('a ship you fired on that gets away carries the tale to her own nearest harbour; one that began it does not', () => {
+    const w = start(), at = portPosition(w.ports.havana), e = { name: 'Santa Ana', nation: 'Spain', kind: 'merchant', x: at.x + 300, z: at.z, wronged: true };
+    const port = escaped(w, e); expect(port.id).toBe('havana'); expect(port.suspicion).toBeGreaterThan(0.2); expect(e.goalPort).toBe('havana'); expect(talk(w, port)).toMatch(/Santa Ana came in/);
+    expect(escaped(w, { ...e, wronged: false })).toBe(null); expect(escaped(w, { ...e, nation: 'Pirate' })).toBe(null);
+  });
+  it('running from a stronger ship heartens the hands, from a weaker one it shames them, and a villain tells of it', () => {
+    const run = (e) => { const w = start(); w.ship.morale = 60; const at = portPosition(w.ports.havana); brokeOff(w, { hull: 100, hullMax: 100, x: at.x, z: at.z, ...e }); return [w.ship.morale, w]; };
+    expect(run({ shipClass: 'galleon', crew: 200 })[0]).toBeGreaterThan(60); expect(run({ shipClass: 'pinnace', crew: 8, hull: 20 })[0]).toBeLessThan(60);
+    const w = run({ shipClass: 'galleon', crew: 200, kind: 'nemesis', name: 'La Venganza' })[1]; expect(talk(w, w.ports.havana)).toMatch(/handsome stern/);
   });
   it('a landing that hurt nobody changes no garrison and calls no help', () => { const w = start(), men = w.ports.havana.garrison, r = repulsed(w, 'havana', 0); expect(w.ports.havana.garrison).toBe(men); expect(r.relief).toBe(null); });
   it('an opened gaol sharpens the watch and is talked of', () => { const w = start(), port = w.ports.cartagena, was = port.suspicion || 0; gaolbreak(w, 'cartagena', 'Tom'); expect(port.suspicion).toBeGreaterThan(was); expect(talk(w, port)).toMatch(/gaol/); });
