@@ -9,3 +9,7 @@ docs/qa/*.log
 docs/qa/*.pid
 __pycache__/
 dist-*/
+release/
+packaging/flatpak/build/
+packaging/flatpak/repo/
+.flatpak-builder/
