@@ -368,14 +368,48 @@ function banana(lod) {
   });
   return g.data();
 }
+// One small leaf, creased along the midrib: four triangles, cut from the smooth middle of the great banana leaf.
+function leaflet(g, p, yaw, pitch, L, W, ao, sway, lit) {
+  const B = ATLAS.banana, um = (B.u0 + B.u1) / 2, uw = (B.u1 - B.u0) * 0.4, vm = (B.v0 + B.v1) / 2, vh = (B.v1 - B.v0) * 0.42, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const f = V(sy * cp, sp, cy * cp), sd = V(cy, 0, -sy), up = V(-sy * sp, cp, -cy * sp), n = up.scale(0.55).add(lit.scale(0.6)).normalize(), at = (t, w, y) => p.add(f.scale(L * t)).add(sd.scale(w * W)).add(up.scale(y * L));
+  const a = g.v(at(0, 0, 0), n, um, vm + vh, ao * 0.7, sway, 0.02), m = g.v(at(0.52, 0, -0.03), n, um, vm, ao * 0.86, sway, 0.05), t = g.v(at(1, 0, -0.17), n, um, vm - vh, ao, sway, 0.09);
+  const l = g.v(at(0.45, -0.5, 0.06), n.subtract(sd.scale(0.25)), um - uw, vm, ao, sway, 0.07), r = g.v(at(0.45, 0.5, 0.06), n.add(sd.scale(0.25)), um + uw, vm, ao, sway, 0.07); g.i.push(a, l, m, l, t, m, t, r, m, r, a, m);
+}
+// Leaves set along a twig. `pairs` face each other across it, as coffee and guava grow; otherwise they go round by turns.
+function leafy(g, r, a, b, count, L, W, tint, { pairs = false, sway = 0.05, from = 0.2, light = V(0, 1, 0), low = 0.55, tall = 1.2 } = {}) {
+  const d = b.subtract(a), heading = Math.atan2(d.x, d.z);
+  for (let i = 0; i < count; i++) {
+    const t = from + (1 - from) * (count > 1 ? i / (count - 1) : 1), p = a.add(d.scale(t)), end = i === count - 1, yaw = end ? heading : pairs ? heading + (i % 2 ? 1 : -1) * r.float(0.8, 1.25) : heading + i * 2.39996 + r.float(-0.3, 0.3), k = r.float(0.8, 1.15) * (1 - 0.25 * t), c = g.c.length;
+    leaflet(g, p, yaw, r.float(-0.25, 0.5), L * k, W * k, clamp(low + (1 - low) * p.y / tall, 0.4, 1) * r.float(0.88, 1.06), sway, V(p.x, 0.5 + p.y * 0.6, p.z).normalize().add(light).normalize());
+    const young = t > 0.85 ? 1.22 : 1; paint(g, c, [tint[0] * young * r.float(0.88, 1.14), tint[1] * young, tint[2] * r.float(0.85, 1.1)]);
+  }
+}
+const SHRUBS = [ // guava and wild coffee: upright, glossy; and lantana: low, sprawling, small in the leaf, with heads of orange flower
+  { stems: 8, spread: 0.6, tall: [0.8, 1.45], twigs: 3, leaves: 8, leaf: [0.31, 0.16], tint: [0.74, 0.70, 0.36], pairs: true },
+  { stems: 7, spread: 0.95, tall: [0.45, 0.95], twigs: 4, leaves: 7, leaf: [0.19, 0.125], tint: [1.02, 0.82, 0.38], bloom: [2.6, 0.62, 0.25] },
+];
 function shrub(kind, lod) {
-  const r = new RNG(`shrub${kind}`), g = new Geo(), n = lod ? 4 : 9, uv = [['c1', 'c2'], ['c0', 'c5']][kind];
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.39996, d = Math.sqrt(i / n) * 0.75, y = 0.75 - d * 0.35 + r.float(-0.1, 0.15);
-    const c = V(Math.cos(a) * d, y, Math.sin(a) * d), nr = V(Math.cos(a) * 0.9, r.float(0.15, 0.7), Math.sin(a) * 0.9);
-    const q = card(g, c, (lod ? 2.1 : 1.5) * r.float(0.85, 1.15), nr, V(0, 1, 0), ATLAS[uv[i % 2]], 1, 0.05, 0.05, i % 2);
-    const id = q.map((k) => g.v(k.p, V(k.p.x, k.p.y + 0.4, k.p.z).normalize(), k.u, k.v, clamp(0.45 + k.p.y * 0.42, 0.4, 1), k.s0, k.s1));
-    g.quad(id[0], id[1], id[2], id[3]);
+  const K = SHRUBS[kind], r = new RNG(`bush${kind}`), g = new Geo(), [L, W] = K.leaf, opt = { pairs: K.pairs, tall: K.tall[1] };
+  for (let i = 0; i < K.stems; i++) {
+    const a = i * 2.39996 + r.float(-0.4, 0.4), out = K.spread * (0.35 + 0.75 * Math.sqrt((i + 0.5) / K.stems)) * r.float(0.8, 1.2), h = r.float(...K.tall) * (1 - 0.3 * i / K.stems), dir = V(Math.cos(a), 0, Math.sin(a));
+    const foot = dir.scale(0.06).add(V(0, -0.05, 0)), knee = dir.scale(out * 0.45).add(V(0, h * 0.6, 0)), tip = dir.scale(out).add(V(r.float(-0.08, 0.08), h, r.float(-0.08, 0.08)));
+    if (lod) { leafy(g, r, foot.add(V(0, 0.15, 0)), tip, kind ? 4 : 5, L * 2.5, W * 2.7, K.tint, opt); continue; }
+    tube(g, [foot, knee, tip], [0.016, 0.011, 0.004], 3, ATLAS.bark, () => 0.03, 0.75); leafy(g, r, knee, tip, K.leaves, L, W, K.tint, opt);
+    for (let j = 0; j < K.twigs; j++) {
+      const t = 0.3 + 0.6 * j / K.twigs, b = a + (j % 2 ? 1 : -1) * r.float(0.6, 1.5), root = t < 0.5 ? Vector3.Lerp(foot, knee, t * 2) : Vector3.Lerp(knee, tip, t * 2 - 1), reach = r.float(0.24, 0.46) * (K.pairs ? 0.9 : 1), end = root.add(V(Math.cos(b) * reach, r.float(0.12, 0.34), Math.sin(b) * reach));
+      tube(g, [root, end], [0.007, 0.003], 3, ATLAS.bark, () => 0.04, 0.75); leafy(g, r, root, end, K.leaves, L, W, K.tint, opt);
+      if (K.bloom && r.next() < 0.45) for (let q = 0; q < 4; q++) { const c = g.c.length, w = q * 1.571; leaflet(g, end.add(V(Math.cos(w) * 0.012, 0.03, Math.sin(w) * 0.012)), w, 0.35, 0.036, 0.034, 1, 0.05, V(0, 1, 0)); paint(g, c, q % 3 ? K.bloom : [2.4, 1.15, 0.2]); }
+    }
+  }
+  return g.data();
+}
+// The same scrub from across the water: four cards of leaf.
+function clump(kind) {
+  const r = new RNG(`shrub${kind}`), g = new Geo(), uv = [['c1', 'c2'], ['c0', 'c5']][kind];
+  for (let i = 0; i < 4; i++) {
+    const a = i * 2.39996, d = Math.sqrt(i / 4) * 0.75, y = 0.75 - d * 0.35 + r.float(-0.1, 0.15), c = V(Math.cos(a) * d, y, Math.sin(a) * d), nr = V(Math.cos(a) * 0.9, r.float(0.15, 0.7), Math.sin(a) * 0.9);
+    const q = card(g, c, 2.1 * r.float(0.85, 1.15), nr, V(0, 1, 0), ATLAS[uv[i % 2]], 1, 0.05, 0.05, i % 2);
+    const id = q.map((k) => g.v(k.p, V(k.p.x, k.p.y + 0.4, k.p.z).normalize(), k.u, k.v, clamp(0.45 + k.p.y * 0.42, 0.4, 1), k.s0, k.s1)); g.quad(id[0], id[1], id[2], id[3]);
   }
   return g.data();
 }
@@ -454,9 +488,12 @@ function aroid(l) {
 // A young tree reaching for the light: one whip of a stem and a few sprays of leaf.
 function sapling(l) {
   const g = new Geo(), r = new RNG('sapling'), H = 3.1, bend = (p) => 0.12 * p.y / H; tube(g, [V(0, -0.1, 0), V(0.08, H * 0.4, 0.05), V(0.02, H * 0.75, 0.16), V(0.12, H, 0.1)], [0.045, 0.034, 0.022, 0.008], l ? 3 : 5, ATLAS.bark, bend, 0.9);
-  for (let i = 0; i < (l ? 4 : 9); i++) {
-    const t = 0.38 + 0.62 * (i / (l ? 4 : 9)), a = i * 2.39996, d = (1.15 - t) * 0.75, c = V(Math.cos(a) * d, H * t + 0.1, Math.sin(a) * d), q = card(g, c, (l ? 1.35 : 0.95) * r.float(0.85, 1.15), V(Math.cos(a) * 0.6, 0.8, Math.sin(a) * 0.6), V(0, 1, 0), ATLAS[['c0', 'c2', 'c1'][i % 3]], 1, bend(c), 0.07, i % 2), id = q.map((k) => g.v(k.p, V(k.p.x, 0.9, k.p.z).normalize(), k.u, k.v, 0.7 + 0.3 * t, k.s0, k.s1));
-    g.quad(id[0], id[1], id[2], id[3]);
+  // Boughs in tiers, longest below, each with its leaves held out flat to the light.
+  for (let i = 0, n = l ? 6 : 11; i < n; i++) {
+    const t = 0.34 + 0.64 * (i / (n - 1)), a = i * 2.39996 + r.float(-0.3, 0.3), reach = (1.2 - t) * r.float(0.75, 1.05), root = V(0.06, H * t, 0.08), end = root.add(V(Math.cos(a) * reach, r.float(0.12, 0.4), Math.sin(a) * reach)), tint = [0.72, 0.68, 0.36], opt = { sway: bend(root) + 0.02, tall: H, low: 0.62, pairs: true };
+    if (l) { leafy(g, r, root, end, 4, 0.52, 0.27, tint, opt); continue; }
+    tube(g, [root, end], [0.011, 0.004], 3, ATLAS.bark, bend, 0.8); leafy(g, r, root, end, 8, 0.29, 0.135, tint, opt);
+    for (const e of [-1, 1]) { const mid = Vector3.Lerp(root, end, r.float(0.35, 0.6)), b = a + e * 0.85, q = reach * 0.45, tip = mid.add(V(Math.cos(b) * q, 0.1, Math.sin(b) * q)); leafy(g, r, mid, tip, 4, 0.27, 0.125, tint, opt); }
   }
   return g.data();
 }
@@ -510,14 +547,22 @@ function cyathea(l) {
   return g.data();
 }
 
-// A thicket: a mound of leaf with creepers thrown over it, too close to see through.
+// A thicket: canes of three or four plants grown through each other, arching out over a dark heart too close to see through.
 function thicket(l) {
-  const g = new Geo(), r = new RNG('thicket'), n = l ? 7 : 17, uv = ['c1', 'c2', 'c0', 'c5'];
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.39996, d = Math.sqrt(i / n), c = V(Math.cos(a) * d * 1.25, 1.25 * Math.sqrt(1.05 - d * d * 0.85) + r.float(-0.12, 0.12) - 0.1, Math.sin(a) * d * 1.05), nr = V(Math.cos(a) * d * 1.2, 0.35 + (1 - d) * 0.9, Math.sin(a) * d * 1.2);
-    const id = card(g, c, (l ? 1.9 : 1.35) * r.float(0.85, 1.15), nr, V(0, 1, 0), ATLAS[uv[i % (l ? 2 : 4)]], 1, 0.05, 0.05, i % 2).map((k) => g.v(k.p, V(k.p.x, k.p.y + 0.3, k.p.z).normalize(), k.u, k.v, clamp(0.34 + k.p.y * 0.44, 0.3, 1.02), k.s0, k.s1)); g.quad(id[0], id[1], id[2], id[3]);
+  const g = new Geo(), r = new RNG('thicket'), uv = ['c1', 'c2'], hearts = l ? 4 : 6, canes = l ? 6 : 13, kinds = [[0.27, 0.12, [0.70, 0.66, 0.36], true], [0.19, 0.10, [1.05, 0.82, 0.38], false], [0.34, 0.10, [0.80, 0.78, 0.36], true], [0.15, 0.095, [1.2, 0.90, 0.42], false]];
+  for (let i = 0; i < hearts; i++) {
+    const a = i * 2.39996, d = Math.sqrt(i / hearts) * 0.62, c = V(Math.cos(a) * d, 0.62 - d * 0.18, Math.sin(a) * d), nr = V(Math.cos(a), 0.5, Math.sin(a));
+    const id = card(g, c, (l ? 1.45 : 1.15) * r.float(0.85, 1.1), nr, V(r.float(-0.8, 0.8), 1, 0), ATLAS[uv[i % 2]], 1, 0.05, 0.03, i % 2).map((k) => g.v(k.p, V(k.p.x, k.p.y + 0.3, k.p.z).normalize(), k.u, k.v, clamp(0.26 + k.p.y * 0.3, 0.24, 0.72), k.s0, k.s1)); g.quad(id[0], id[1], id[2], id[3]);
   }
-  for (let i = 0; i < (l ? 0 : 9); i++) { const a = r.float(0, 6.28), d = r.float(0.5, 1.15), from = g.c.length; blade(g, V(Math.cos(a) * d, 1.35 - d * 0.55, Math.sin(a) * d), a + r.float(-0.5, 0.5), 0.7, r.float(0.5, 0.8), 0.26, 2.1, 3, ATLAS.banana, 0.05, 0.3, 0.95); paint(g, from, [0.6, 0.85, 0.55]); }
+  for (let i = 0; i < canes; i++) {
+    const [L, W, tint, pairs] = kinds[(i * 7 + (i >> 2)) % 4], a = i * 2.39996 + r.float(-0.4, 0.4), q = Math.sqrt((i + 0.6) / canes), out = q * r.float(0.95, 1.5), h = (1.75 - q * 0.75) * r.float(0.72, 1.2), dir = V(Math.cos(a), 0, Math.sin(a));
+    const foot = dir.scale(out * 0.25), knee = dir.scale(out * 0.6).add(V(0, h * 0.78, 0)), tip = dir.scale(out).add(V(r.float(-0.15, 0.15), h * r.float(0.82, 1.05), r.float(-0.15, 0.15))), opt = { pairs, tall: 1.6, low: 0.42, from: 0 };
+    if (l) { leafy(g, r, foot.add(V(0, h * 0.35, 0)), tip, 4, L * 2.7, W * 3.1, tint, opt); continue; }
+    tube(g, [foot, knee, tip], [0.018, 0.012, 0.004], 3, ATLAS.bark, () => 0.04, 0.6); leafy(g, r, Vector3.Lerp(foot, knee, 0.35), knee, 6, L * 1.1, W * 1.2, tint, opt); leafy(g, r, knee, tip, 7, L * 1.1, W * 1.2, tint, opt);
+    for (const e of [-1, 1]) { const b = a + e * r.float(0.7, 1.4), root = Vector3.Lerp(foot, knee, r.float(0.55, 0.95)), end = root.add(V(Math.cos(b) * 0.42, r.float(0.05, 0.32), Math.sin(b) * 0.42)); leafy(g, r, root, end, 5, L * 1.1, W * 1.2, tint, opt); }
+  }
+  // Creepers thrown over the top, with a few broad leaves.
+  for (let i = 0; i < (l ? 0 : 7); i++) { const a = r.float(0, 6.28), d = r.float(0.4, 1.0), from = g.c.length; blade(g, V(Math.cos(a) * d, 1.3 - d * 0.5, Math.sin(a) * d), a + r.float(-0.5, 0.5), 0.7, r.float(0.45, 0.7), 0.24, 2.1, 3, ATLAS.banana, 0.05, 0.3, 0.95); paint(g, from, [0.6, 0.85, 0.55]); }
   return g.data();
 }
 
@@ -525,10 +570,10 @@ const SPECIES = {
   heliconia: { lod: [() => heliconia(0), () => heliconia(1)], swap: 20, far: 190 },
   tussock: { lod: [() => tussock(0), () => tussock(1)], swap: 16, far: 130 },
   cyathea: { lod: [() => cyathea(0), () => cyathea(1)], swap: 24, far: 170 },
-  thicket: { lod: [() => thicket(0), () => thicket(1)], swap: 22, far: 300 },
+  thicket: { lod: [() => thicket(0), () => thicket(1)], swap: 13, far: 220 },
   litter: { lod: [() => litter(0), () => litter(1)], swap: 13, far: 40 },
   aroid: { lod: [() => aroid(0), () => aroid(1)], swap: 22, far: 95 },
-  sapling: { lod: [() => sapling(0), () => sapling(1)], swap: 24, far: 130 },
+  sapling: { lod: [() => sapling(0), () => sapling(1)], swap: 14, far: 130 },
   log: { lod: [() => log(0), () => log(1)], swap: 30, far: 130 },
   flower0: { lod: [() => flower(0, 0), () => flower(0, 1)], swap: 14, far: 58 },
   flower1: { lod: [() => flower(1, 0), () => flower(1, 1)], swap: 14, far: 58 },
@@ -550,10 +595,10 @@ const SPECIES = {
   cassava: { lod: [() => cassava(0), () => cassava(1)], swap: 18, far: 170 },
   greens: { lod: [() => greens(0), () => greens(1)], swap: 16, far: 130 },
   banana: { lod: [() => banana(0), () => banana(1)], swap: 26, far: 170, shadow: true },
-  shrub0: { lod: [() => shrub(0, 0), () => shrub(0, 1)], swap: 26, far: 170 },
-  shrub1: { lod: [() => shrub(1, 0), () => shrub(1, 1)], swap: 26, far: 170 },
-  scrub0: { lod: [() => shrub(0, 0), () => shrub(0, 1)], swap: 26, far: 1e9 },
-  scrub1: { lod: [() => shrub(1, 0), () => shrub(1, 1)], swap: 26, far: 1e9 },
+  shrub0: { lod: [() => shrub(0, 0), () => shrub(0, 1)], swap: 14, far: 170 },
+  shrub1: { lod: [() => shrub(1, 0), () => shrub(1, 1)], swap: 14, far: 170 },
+  scrub0: { lod: [() => shrub(0, 0), () => clump(0)], swap: 26, far: 1e9 },
+  scrub1: { lod: [() => shrub(1, 0), () => clump(1)], swap: 26, far: 1e9 },
   fern: { lod: [() => fern(0), () => fern(1)], swap: 20, far: 90 },
   grass0: { lod: [() => grass(0, 0), () => grass(0, 1)], swap: 15, far: 52 },
   grass1: { lod: [() => grass(1, 0), () => grass(1, 1)], swap: 15, far: 52 },
@@ -755,7 +800,7 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
     if (t.main) country(x, z); const thick = brushAt(x, z, forestDensity(t, x, z)) * (dry ? 0.55 : 1); if (k > thick * 0.9) continue;
     if (fields.has(plot(x, z))) continue;
     if (coastDistance(t, x, z) < 26 || road(x, z) > 0.02 || blocked(x, z, 3) || k > thick * 0.9 * roomFor(layout, x, z)) continue; const y = height(x, z); if (y < 1.7 || slopeAt(x, z) > 0.95) continue;
-    const sp = brushFor(dry, m, thick, y); if (sp) out.push({ sp, x, y: y - (sp === 'thicket' ? 0.22 : 0.05), z, s: size * (sp === 'thicket' ? 0.95 : 1), sy: 0.85 + 0.35 * ((m * 29) % 1), yaw, c: dry ? tone(c, STRAW) : c });
+    const sp = brushFor(dry, m, thick, y); if (sp) out.push({ sp, x, y: y - (sp === 'thicket' ? 0.22 : 0.05), z, s: size * (sp === 'thicket' ? 1.25 : 1), sy: 0.85 + 0.35 * ((m * 29) % 1), yaw, c: dry ? tone(c, STRAW) : c });
   }
   // Under the trees nothing is bare for long: seedlings, young fern and broad leaves in carpets, with the old litter showing between. Its own dice again.
   if (!dry || t.tile) { const cr = new RNG(layout.portId, 'carpet'), K = 1.3 / Math.sqrt(density);
