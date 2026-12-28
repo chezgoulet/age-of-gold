@@ -601,7 +601,7 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
   const country = (x, z) => { if (t.tile) { land = countryAt(t.main.x + x + Math.sin(z * 0.043) * 40 + r.float(-60, 60), t.main.z + z + Math.sin(x * 0.037) * 40 + r.float(-60, 60)).land; dry = land === 'dry'; } };
   const R = t.islandRadius * 1.1, height = layout.heightAt || ((x, z) => rawHeight(t, x, z));
   const blocked = (x, z, pad) => layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad)
-    || (layout.clear || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + pad)
+    || (layout.clear || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + pad) || (layout.beds || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + pad * 0.5) // nobody lets weeds into the beds
     || (Math.abs(x) < 9 && z > 0 && z < 90) || (Math.abs(x) < 23 && z > 40 && z < 66) || byQuay(layout, x, z);
   const kept = (x, z) => (layout.clear || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r); // ground cleared round a landmark
   const slopeAt = (x, z) => Math.hypot(height(x + 2, z) - height(x - 2, z), height(x, z + 2) - height(x, z - 2)) / 4;

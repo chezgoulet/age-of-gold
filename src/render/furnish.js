@@ -7,6 +7,7 @@ import { PropField, heap, FRUIT, PRODUCE } from './dressing.js';
 import { localSize } from './townplan.js';
 import { byQuay } from './quays.js';
 import { furnishCommons, dugout } from './commons.js';
+import { coastDistance } from './terrain.js';
 import { RIMS, dryLid } from './lid.js';
 
 const Y = 2.2, TAU = Math.PI * 2;
@@ -181,7 +182,8 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
   }
   const plan = layout.plan; if (plan.well) { const grand = !layout.isVillage && !layout.isMission && !plan.dirt && prof.wealth >= 3; put(plan.well.x, plan.well.z, 0.3, () => (grand ? fountain : well)(k), 0, Y); clutter.push({ x: plan.well.x, z: plan.well.z, r: grand ? 2.65 : 1.2 }); }
   const by = (t) => layout.buildings.find((b) => b.type === t), town = !layout.isVillage && !layout.isMission;
-  const rural = town ? { hearths: [], spots: [] } : furnishCommons(k, layout, r, { heightAt, free, clutter, seats });
+  const tilled = (x, z, pad) => free(x, z, pad) && coastDistance(layout.terra, x, z) > 40 && !(Math.abs(x) < 60 && Math.abs(z + 72) < 3 + pad) && !((layout.trodden?.(x, z) || 0) > 0.2); // not in sand, under the town wall or across a path
+  const rural = furnishCommons(k, town ? { ...layout, isTown: true } : layout, town ? new RNG(layout.portId, 'grounds') : r, { heightAt, free: town ? tilled : free, clutter, seats }); // (a port's have dice of their own, so nothing else in it moves)
   if (!layout.isVillage) for (const [x, z, yaw] of plan.carts.slice(0, 2 + Math.min(3, prof.wealth || 2))) put(x, z, yaw, () => cart(k, 0.2), 1.3);
   if (town && plan.stocks) put(plan.stocks.x, plan.stocks.z, 0.5, () => stocks(k), 1.1);
   const wares = new PropField(), open = (x, z, rad) => free(x, z, rad) && !clutter.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + rad), sell = new RNG(layout.portId, 'wares');
@@ -225,5 +227,5 @@ export function furnishTown(scene, layout, parent, prof, { heightAt, free }) {
   const meshes = [...k.build(scene, parent, `furnish_${layout.portId}`), ...wares.build(scene, parent, `wares_${layout.portId}`)];
   // Afloat at the pier; returned separately so the swell can rock them.
   const afloat = (layout.isVillage ? [] : [[8.6, 66, 0.1], [9.4, 74, -0.15], [-8.8, 70, 3.0]]).map(([x, z, yaw], i) => { const b = new Kit(); boat(b, 5, 1.7, PAINT[(i + r.int(0, 3)) % 4]); const meshes = b.build(scene, parent, `skiff_${layout.portId}_${i}`); for (const m of meshes) m.metadata = { ...(m.metadata || {}), noMerge: true, afloat: true }; meshes.push(dryLid(scene, parent, RIMS.boat(5, 1.7), `skiffLid_${i}`)); return { x, z, yaw, meshes }; });
-  return { meshes, clutter, seats, afloat, hearths: rural.hearths, spots: rural.spots };
+  return { meshes, clutter, seats, afloat, hearths: rural.hearths, spots: rural.spots, beds: rural.beds };
 }

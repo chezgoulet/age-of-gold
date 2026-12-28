@@ -1,7 +1,7 @@
 // What people make of the ground they live on. In a native town: the batey with
 // its carved stones, cooking fires, the barbacoa, hammocks, mounded gardens and
 // dugouts. At a mission: rows under the hoe, the plaza cross, the oven and the
-// graves. Also the smoke and fire that rise from any hearth.
+// graves. Behind a port: its provision grounds. Also the smoke and fire that rise from any hearth.
 import { ParticleSystem, Vector3, Color4 } from '@babylonjs/core';
 import { puffSheet } from './naval.js';
 import { breeze } from './faces.js';
@@ -106,7 +106,7 @@ function hay(k) { const c = [1.25, 1.05, 0.62]; k.cyl('thatch', 0, 0, 0, 1.15, 1
 
 /** Lay out a village or mission commons. `free` answers for walls, the road and clutter already down. */
 export function furnishCommons(k, layout, r, { heightAt, free, clutter, seats }) {
-  const out = { hearths: [], torches: [], spots: [] }, q = (yaw) => yaw / (Math.PI / 2);
+  const out = { hearths: [], torches: [], spots: [], beds: [] }, q = (yaw) => yaw / (Math.PI / 2);
   const open = (x, z, pad) => free(x, z, pad) && !clutter.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + pad);
   const at = (o, lx, lz) => { const c = Math.cos(o.yaw), s = Math.sin(o.yaw); return { x: o.x + lx * c + lz * s, z: o.z - lx * s + lz * c }; };
   /** Find level, empty ground for a w × d rectangle between two radii. */
@@ -123,7 +123,7 @@ export function furnishCommons(k, layout, r, { heightAt, free, clutter, seats })
   const beds = (crops, n, r0, r1, mounds, fenced) => {
     for (let i = 0; i < n; i++) {
       const w = mounds ? 6.4 : 5.6, d = mounds ? 5.2 : 6.6, o = site(w + 1.6, d + 1.6, r0, r1, { yaws: mounds ? null : [0, Math.PI / 2, Math.PI] }); if (!o) continue;
-      put(o, 0, 0, 0, () => { garden(k, r, w, d, crops[i % crops.length], mounds); if (fenced) wattle(k, r, w + 1, d + 1); });
+      put(o, 0, 0, 0, () => { garden(k, r, w, d, crops[i % crops.length], mounds); if (fenced) wattle(k, r, w + 1, d + 1); }); out.beds.push({ x: o.x, z: o.z, r: Math.hypot(w, d) / 2 });
       for (const [x, z] of [[-w / 4, -d / 4], [w / 4, -d / 4], [-w / 4, d / 5], [w / 4, d / 5]]) clutter.push({ ...at(o, x, z), r: w / 3.3 });
       if (fenced) spot('plant', o, 0, d / 2 + 1.15, Math.PI, 'workFix', { long: true });
       else for (const s of [-1, 1]) spot('plant', o, s * (w / 2 + 0.75), s * d * 0.2, -s * Math.PI / 2, s > 0 ? 'workHarvest' : 'workPlant', { long: true });
@@ -135,6 +135,13 @@ export function furnishCommons(k, layout, r, { heightAt, free, clutter, seats })
     if (cook) spot('plant', o, 0, -1.35, 0, 'workFix', { long: true });
   };
 
+  if (layout.isTown) {
+    // Provision grounds behind the last houses: a port eats what is grown within a walk of it, and a big one keeps more under the hoe.
+    beds(['greens', 'cassava', 'greens', 'maize', 'greens'], 5, 36, 66, false, true); // where townsfolk walk (NavGrid ends at seventy metres)
+    beds(['maize', 'cassava', 'greens'], 3, layout.plateau * 0.72, layout.plateau * 0.99, false, true);
+    { const o = site(3.2, 3.2, layout.plateau * 0.6, layout.plateau * 0.95); if (o) put(o, 0, 0, 0, () => hay(k), 1.35); }
+    return out;
+  }
   if (layout.folk) {
     // Somebody else's fires: beef smoking on green sticks, hides pegged out, hammocks where there is shade.
     const beef = layout.folk === 'hunters' || layout.folk === 'cimarrons' ? 3 : 1;

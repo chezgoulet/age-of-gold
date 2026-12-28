@@ -35,6 +35,11 @@ describe('village and mission commons', () => {
     const v = lay(true); expect(v.court).toBeTruthy(); expect(v.hearths.filter((h) => h.fire >= 1).length).toBeGreaterThan(1); expect(v.torches).toBeDefined();
     for (const t of ['court', 'plant', 'chat']) expect(v.spots.some((s) => s.type === t), t).toBe(true); expect(v.seats.length).toBeGreaterThan(5);
   });
+  it('grows a port its food behind the last houses, clear of road and buildings', () => {
+    const layout = { portId: 'x', isTown: true, plateau: 95, buildings: [{ type: 'church', x: 0, z: -27, w: 13, d: 22 }] }, clutter = [], free = (x, z, r) => !layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + r && Math.abs(z - b.z) < b.d / 2 + r) && !(Math.abs(x) < 3 + r && z > -8);
+    const g = furnishCommons(new Kit(), layout, new RNG('x', 'g'), { heightAt: () => 2.2, free, clutter, seats: [] }); expect(g.beds.length).toBeGreaterThan(3); expect(g.spots.every((s) => s.type === 'plant')).toBe(true);
+    for (const b of g.beds) { expect(Math.hypot(b.x, b.z)).toBeGreaterThan(30); expect(free(b.x, b.z, 2)).toBe(true); }
+  });
   it('gives a mission its cross, oven, graves and fields, and keeps the road open', () => {
     const m = lay(false); expect(m.spots.some((s) => s.type === 'church')).toBe(true); expect(m.spots.filter((s) => s.type === 'plant').length).toBeGreaterThan(2);
     for (const c of m.clutter) expect(Math.abs(c.x) > 2.4 || c.z < 0, `${c.x},${c.z}`).toBe(true);

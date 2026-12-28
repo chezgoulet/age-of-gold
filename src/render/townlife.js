@@ -97,8 +97,8 @@ export function townSpots(layout, prof, seats, nav, rng) {
 }
 
 const WORK = {
-  vendor: ['stall'], merchant: ['stall', 'chat', 'store'], dockworker: ['cargo', 'store'], sailor: ['cargo', 'tavern', 'sea'], crew: ['cargo'], blacksmith: ['yard'], carpenter: ['yard'], shipwright: ['yard'],
-  priest: ['church', 'chat'], native: ['plant', 'stall', 'chat', 'cargo'], beggar: ['church', 'bench'], refugee: ['church', 'bench', 'well'], drunk: ['tavern'], musician: ['tavern'], smuggler: ['sea', 'tavern', 'chat'], scoundrel: ['tavern', 'sea', 'chat'],
+  vendor: ['stall'], merchant: ['stall', 'chat', 'store'], dockworker: ['cargo', 'store', 'plant'], sailor: ['cargo', 'tavern', 'sea'], crew: ['cargo'], blacksmith: ['yard'], carpenter: ['yard'], shipwright: ['yard'],
+  priest: ['church', 'chat'], native: ['plant', 'stall', 'chat', 'cargo'], beggar: ['church', 'bench'], refugee: ['plant', 'church', 'bench', 'well'], drunk: ['tavern'], musician: ['tavern'], smuggler: ['sea', 'tavern', 'chat'], scoundrel: ['tavern', 'sea', 'chat'],
 };
 /** Utility of a kind of place for a trade at an hour. Exported for tests. */
 export function appetite(role, type, hour, storm = 0) {
@@ -108,7 +108,7 @@ export function appetite(role, type, hour, storm = 0) {
   if (night) return type === 'home' ? (reveller ? 3 : 60) : type === 'tavern' ? (reveller ? 9 : 0.5) : type === 'sea' && role === 'smuggler' ? 3 : 0;
   if (type === 'watch') return role === 'child' ? 12 : ['vendor', 'crew', 'blacksmith'].includes(role) ? 0 : 7;
   const work = WORK[role]?.includes(type) ? (evening ? 2 : 8) : 0;
-  const base = { stall: 0, yard: 0, cargo: 0, store: 0, plant: 0, court: evening ? 4 : 1.6, tavern: evening ? 4 : 1, shop: evening ? 0.8 : 2.4, chat: 2.2, stroll: evening ? 2.4 : 1.7, bench: 1.6, sea: 0.7, church: hour > 6 && hour < 9 ? 2.5 : 0.6, well: 1.1, home: evening ? 1.2 : 0.25 }[type] ?? 0;
+  const base = { stall: 0, yard: 0, cargo: 0, store: 0, plant: ['sailor', 'beggar', 'crew', 'drunk'].includes(role) && !evening ? 4 : 0, court: evening ? 4 : 1.6, tavern: evening ? 4 : 1, shop: evening ? 0.8 : 2.4, chat: 2.2, stroll: evening ? 2.4 : 1.7, bench: 1.6, sea: 0.7, church: hour > 6 && hour < 9 ? 2.5 : 0.6, well: 1.1, home: evening ? 1.2 : 0.25 }[type] ?? 0;
   return role === 'child' ? (['shop', 'chat', 'well', 'sea', 'church', 'stroll'].includes(type) ? 1 : 0) + (type === 'home' && evening ? 3 : 0) : work + base;
 }
 

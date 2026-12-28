@@ -619,8 +619,6 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   // ---- Island dressing: palms, broadleaf trees, ferns, flowers, grass, rocks, flotsam ----
   const dressRoot = new TransformNode(`dress_${port.id}`, scene);
   dressRoot.parent = root;
-  const flora = buildFoliage(scene, plantIsland(layout, { density: { low: 0.35, medium: 0.7, high: 1 }[quality] ?? 1 }), dressRoot);
-  const palmsPlanted = flora.count;
   if (rocksReady()) scatterRocks(scene, layout, dressRoot);
   timings.palms = performance.now() - _t; _t = performance.now();
 
@@ -632,7 +630,9 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     free: (x, z, r) => !inHouse(x, z, r) && !(Math.abs(x) < 3 + r && z > -8) && !dressing.clutter.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r),
   });
   layout.clutter = [...dressing.clutter, ...furniture.clutter, ...shoreBlocks(layout)]; dressing.seats.push(...furniture.seats);
-  layout.spots = furniture.spots;
+  layout.spots = furniture.spots; layout.beds = furniture.beds;
+  const flora = buildFoliage(scene, plantIsland(layout, { density: { low: 0.35, medium: 0.7, high: 1 }[quality] ?? 1 }), dressRoot); // after the beds, so that nothing wild comes up in them
+  const palmsPlanted = flora.count;
   // Hearths: camp and kitchen fires, and smoke from the chimneys of northern towns.
   for (const h of furniture.hearths) if (h.fire) nightLights.push(new Vector3(h.x, h.y + 0.7, h.z));
   const chimneys = layout.buildings.filter((b) => b.stack).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).filter((b, i) => i % 3 === 0).slice(0, 6).map((b) => ({ ...b.stack, fire: 0, smoke: 1.3 }));
