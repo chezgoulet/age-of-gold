@@ -12,7 +12,7 @@ import { plantSteps, foliageSteps } from './foliage.js';
 
 export const TILE = 600; const NEAR = 1500, SIGHT = 3300;
 /** Beyond the tiles the land goes on, bare of leaves, in great blocks: the blue line of a coast or a mountain a day's sail off. */
-export const BLOCK = 4; const FAR = 5600, BN = 32, SUB = BN / BLOCK;
+export const BLOCK = 4; const FAR = 5600, BN = 64, SUB = BN / BLOCK;
 const towns = PORTS.filter((p) => !isIsle(p.id)).map((p) => ({ id: p.id, ...portPosition(p), half: islandRadiusFor(p) * 1.36 }));
 /** How far inside the square a town's own ground covers, or below zero outside them all. */
 const covered = (x, z) => { let d = -1e9; for (const t of towns) d = Math.max(d, t.half - Math.max(Math.abs(x - t.x), Math.abs(z - t.z))); return d; };
@@ -42,8 +42,10 @@ function* tileSteps(scene, i, j, fine) {
     into.push(k, k + 1, k + w, k + 1, k + w + 1, k + w);
   }
   yield; const plugs = [];
-  const lay = (name, list) => { const mesh = new Mesh(name, scene), v = new VertexData(); v.positions = pos; v.normals = nrm; v.indices = new Uint32Array(list); v.applyToMesh(mesh); mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), info, 'terrInfo', false, false, 3)); mesh.material = material(scene); mesh.receiveShadows = fine; mesh.isPickable = false; mesh.parent = root; return mesh; };
-  for (const [id, list] of room) { plugs.push({ id, mesh: lay(`plug_${id}_${i}_${j}`, list) }); yield; }
+  // A plug is seen only from afar and has no trees: it is given the height and colour of their crowns.
+  const far = room.size ? { pos: pos.slice(), info: info.slice() } : null; if (far) for (let k = 0; k < w * w; k++) if (S[k] > 40) { far.pos[k * 3 + 1] += crowns(S[k]); far.info[k * 3 + 1] = 200; far.info[k * 3] = Math.max(0.5, info[k * 3]); }
+  const lay = (name, list, from = { pos, info }) => { const mesh = new Mesh(name, scene), v = new VertexData(); v.positions = from.pos; v.normals = nrm; v.indices = new Uint32Array(list); v.applyToMesh(mesh); mesh.setVerticesBuffer(new VertexBuffer(scene.getEngine(), from.info, 'terrInfo', false, false, 3)); mesh.material = material(scene); mesh.receiveShadows = fine; mesh.isPickable = false; mesh.parent = root; return mesh; };
+  for (const [id, list] of room) { plugs.push({ id, mesh: lay(`plug_${id}_${i}_${j}`, list, far) }); yield; }
   const strip = () => { for (const q of plugs) q.mesh.material = null; };
   if (!idx.length) return { root, flora: null, plugs, dispose() { strip(); root.dispose(false, false); } };
   const mesh = lay(`island_main_${i}_${j}`, idx); yield;
@@ -54,14 +56,16 @@ function* tileSteps(scene, i, j, fine) {
   return { root, flora, plugs, dispose() { flora?.dispose?.(); strip(); mesh.material = null; root.dispose(false, false); } };
 }
 
+/** The height of the trees that far land goes without, rising from nothing behind the beach. */
+const crowns = (s) => 6 * Math.max(0, Math.min(1, (s - 30) / 45));
 /** A far block: one mesh, with a square left out wherever a nearer tile stands. */
 function* blockSteps(scene, I, J) {
   const size = TILE * BLOCK, x0 = I * size, z0 = J * size, root = new TransformNode(`far_${I}_${J}`, scene); root.position.set(x0, 0, z0); yield root;
   const w = BN + 1, cell = size / BN, pos = new Float32Array(w * w * 3), nrm = new Float32Array(w * w * 3), info = new Float32Array(w * w * 3), H = new Float32Array((w + 2) * (w + 2)), S = new Float32Array(w * w), ground = { tile: true, main: { x: x0, z: z0 }, plateau: 0 };
   for (let b = -1; b <= w; b++) { for (let a = -1; a <= w; a++) {
     const X = x0 + a * cell, Z = z0 + b * cell, s = mainCoast(X, Z), y = mainHeight(X, Z, s), q = (b + 1) * (w + 2) + a + 1; H[q] = y; if (a < 0 || b < 0 || a >= w || b >= w) continue;
-    const k = b * w + a; S[k] = s; pos[k * 3] = a * cell; pos[k * 3 + 1] = y + (s > 60 ? 5 : 0); pos[k * 3 + 2] = b * cell; // the height of the trees it goes without
-    info[k * 3] = s > 24 ? Math.max(0.5, forestDensity(ground, a * cell, b * cell)) : 0; info[k * 3 + 1] = s > 60 ? 200 : Math.max(-60, s); info[k * 3 + 2] = drynessAt(X, Z);
+    const k = b * w + a; S[k] = s; pos[k * 3] = a * cell; pos[k * 3 + 1] = y + crowns(s); pos[k * 3 + 2] = b * cell;
+    info[k * 3] = s > 24 ? Math.max(0.5, forestDensity(ground, a * cell, b * cell)) : 0; info[k * 3 + 1] = s > 40 ? 200 : Math.max(-60, s); info[k * 3 + 2] = drynessAt(X, Z);
   } if (b % 4 === 3) yield; }
   for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) { const k = b * w + a, q = (b + 1) * (w + 2) + a + 1, nx = H[q - 1] - H[q + 1], nz = H[q - w - 2] - H[q + w + 2], l = 1 / Math.hypot(nx, 2 * cell, nz); nrm[k * 3] = nx * l; nrm[k * 3 + 1] = 2 * cell * l; nrm[k * 3 + 2] = nz * l; }
   const parts = [], N = w * w, twice = (a, drop = 0) => { const b = new Float32Array(a.length * 2); b.set(a); b.set(a, a.length); if (drop) for (let k = a.length + 1; k < b.length; k += 3) b[k] -= drop; return b; }; let any = false;

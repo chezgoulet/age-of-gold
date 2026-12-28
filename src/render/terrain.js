@@ -249,6 +249,10 @@ class TerrainPlugin extends MaterialPluginBase {
           return mix(mix(tHash(i), tHash(i+vec2(1,0)), f.x), mix(tHash(i+vec2(0,1)), tHash(i+vec2(1,1)), f.x), f.y); }
         // Drops on standing water: a ring opens in each cell at its own moment.
         vec2 tRings(vec2 p, float t) { vec2 c = floor(p), f = fract(p) - 0.5, o = vec2(tHash(c) - 0.5, tHash(c + 17.0) - 0.5) * 0.5; float k = fract(t + tHash(c + 5.0)), d = length(f - o); return (f - o) / max(d, 0.02) * sin((d - k * 0.45) * 42.0) * (1.0 - smoothstep(0.0, 0.09, abs(d - k * 0.45))) * (1.0 - k); }
+        // The tops of a forest: a dome to each cell, some taller, its own shade; x height, yz the lean of the leaf there, w which tree.
+        vec4 tCrown(vec2 p) { vec2 c = floor(p), f = fract(p), at = vec2(0.0); float top = 0.0, who = 0.0;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(float(i), float(j)), h = c + g; float a = tHash(h), b = tHash(h + 37.0); vec2 d = g + 0.2 + 0.6 * vec2(a, b) - f; float z = (0.70 + 0.55 * a) - dot(d, d) * (1.5 - 0.6 * b); if (z > top) { top = z; at = d; who = fract(a * 7.3 + b * 3.1); } }
+          return vec4(top, -at, who); }
         vec3 tToLin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
         // Two rotated scales hide the tile without a second material.
         void tLayer(vec2 uv, vec2 dx, vec2 dy, float far, float l, float w, inout vec3 alb, inout vec3 nr, inout float tot) {
@@ -281,7 +285,7 @@ class TerrainPlugin extends MaterialPluginBase {
         float dirtN = smoothstep(0.5 - cut, 0.5 + cut, dirt + (n3 - 0.5) * 0.5 + (n2 - 0.5) * 0.35 + (tuft - 0.5) * 0.7 * nigh);
         float soft = (1.0 - rock) * (1.0 - cob) * (1.0 - dirtN);
         float shoal = sand * smoothstep(0.55, 0.8, n1) * smoothstep(0.2, -1.2, y);
-        vec3 alb = vec3(0.0), nr = vec3(0.0); float tot = 0.0;
+        vec3 alb = vec3(0.0), nr = vec3(0.0), lean = vec3(0.0); float tot = 0.0;
         tLayer(wp / 3.1, pdx.xz / 3.1, pdy.xz / 3.1, far, 0.0, soft * sand * (1.0 - shoal), alb, nr, tot);
         tLayer(wp / 4.0, pdx.xz / 4.0, pdy.xz / 4.0, far, 6.0, soft * shoal, alb, nr, tot);
         tLayer(wp / 2.7, pdx.xz / 2.7, pdy.xz / 2.7, far, 1.0, soft * (1.0 - sand) * (1.0 - forest), alb, nr, tot);
@@ -331,7 +335,10 @@ class TerrainPlugin extends MaterialPluginBase {
         if (shore > 130.0) { // land too far off to plant: the colour of the crowns, in light and shade
           float cr = tNoise(wp * 0.11) * 0.6 + tNoise(wp * 0.031 + 5.0) * 0.4;
           vec3 crown = mix(vec3(0.050, 0.085, 0.022), vec3(0.150, 0.205, 0.060), cr); crown = mix(crown, vec3(0.200, 0.175, 0.085), vTerr.z * 0.6);
-          alb = mix(alb, crown, (0.35 + 0.65 * forest) * (1.0 - rock * 0.7)); }
+          vec2 cp = wp / 8.0; float seen = 1.0 - smoothstep(0.35, 1.1, max(length(pdx.xz), length(pdy.xz)) / 8.0); // they melt together before they could shimmer
+          if (seen > 0.01) { vec2 rag = vec2(tNoise(wp * 0.55), tNoise(wp * 0.55 + 19.0)) - 0.5; vec4 cw = tCrown(cp + (n2 - 0.5) * 0.5 + rag * 0.55); float deep = smoothstep(0.30, 1.05, cw.x + (n3 - 0.5) * 0.35);
+            crown *= mix(1.0, (0.42 + 0.78 * deep) * (0.84 + 0.32 * cw.w), seen); crown = mix(crown, crown * vec3(1.20, 1.05, 0.80), smoothstep(0.6, 1.0, cw.w) * seen); lean = vec3(cw.y, 0.0, cw.z) * 1.15 * seen; }
+          float held = (0.55 + 0.45 * forest) * (1.0 - smoothstep(0.50, 0.72, slope)); lean *= held; alb = mix(alb, crown, held); }
         float wet = 1.0 - smoothstep(0.10, 0.62, y + (n2 - 0.5) * 0.22);
         float beach = sand * soft * smoothstep(-0.45, -0.05, y) * (1.0 - smoothstep(0.10, 0.22, slope));
         // The last wave reaches up in tongues: dark, smooth sand that holds the sky, with a thin edge of dried foam.
@@ -380,7 +387,7 @@ class TerrainPlugin extends MaterialPluginBase {
           vec2 rings = vec2(0.0); if (pool > 0.05 && terrNight.w > 0.0 && dist < 30.0) { float rt = floor(terrNight.w) * 0.01, ra = fract(terrNight.w); rings = (tRings(wp * 3.1, rt * 1.7) + tRings(wp * 4.7 + 9.0, rt * 2.1)) * 0.16 * ra * (1.0 - dist / 30.0); }
           tn = mix(tn, rings, pool); gTPool = pool;
         }
-        normalW = normalize(normalW + vec3(tn.x, 0.0, tn.y));
+        normalW = normalize(normalW + vec3(tn.x, 0.0, tn.y) + lean);
       }
       albedoOpacityOutParams albedoOpacityOut;`,
       CUSTOM_FRAGMENT_UPDATE_ALBEDO: 'surfaceAlbedo = mix(gTAlb, mix(vec3(dot(gTAlb, vec3(0.2126, 0.7152, 0.0722))), gTAlb, 0.45) * 0.85, terrNight.x);',
