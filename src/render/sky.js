@@ -304,18 +304,20 @@ export class SkySystem {
     if (refreshLights) this._lightClock = 0;
     const moon = new Vector3(0.45, 0.33, 0.55).normalize(), day = Math.max(0, elevation);
     const lit = night > 0.45 ? moon : dir;
+    // The golden hour: as the sun goes down the sky stays bright, and the eye opens to the land under it. Without this the land goes to mud while it is still day.
+    const gold = Math.exp(-(((sinElev - 0.2) / 0.17) ** 2)) * (1 - night) * stormDim;
     if (this.sunLight && refreshLights) {
       this.sunLight.direction = new Vector3(lit.x, Math.max(lit.y, 0.09), lit.z).normalize().scale(-1);
-      this.sunLight.intensity = night > 0.45 ? 2.1 * (night - 0.45) / 0.55 * stormDim : (0.25 + Math.pow(day, 0.55) * 4.9) * stormDim * (1 - night / 0.45);
+      this.sunLight.intensity = night > 0.45 ? 2.1 * (night - 0.45) / 0.55 * stormDim : ((0.25 + Math.pow(day, 0.55) * 4.9) * stormDim + gold * 2.2) * (1 - night / 0.45);
       this.sunLight.diffuse = night > 0.45 ? new Color3(0.50, 0.60, 0.86) : mixC3(new Color3(1, 0.94, 0.84), new Color3(1.0, 0.55, 0.26), low);
     }
     if (this.sunLight) this.sunLight.position.copyFrom(camera.position).addInPlace(lit.scale(300));
     if (this.hemi && refreshLights) {
       // The afterglow: a low sun leaves the streets to the light of the whole sky.
-      this.hemi.intensity = (0.16 + low * 0.42 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * (0.42 + w.storm * 0.22) + dusk * 0.26;
+      this.hemi.intensity = (0.16 + low * 0.42 + Math.pow(day, 0.6) * 0.36) * (1 - w.storm * 0.35) * (1 - night * 0.62) + night * (0.42 + w.storm * 0.22) + dusk * 0.26 + gold * 0.4;
       this.hemi.diffuse = mixC3(mixC3(new Color3(0.60, 0.77, 1.0), new Color3(0.78, 0.66, 0.72), low), new Color3(0.34, 0.425, 0.66), night); // paler than it looks: a bluer night turned white hair and walls to denim
       // Sunlit ground lights whatever stands in the shade beside it, and the more so the higher the sun.
-      const thrown = Math.pow(day, 0.6) * (1 - night) * stormDim;
+      const thrown = Math.pow(day, 0.6) * (1 - night) * stormDim + gold * 0.25;
       this.hemi.groundColor = mixC3(new Color3(0.40 + 1.75 * thrown, 0.34 + 1.55 * thrown, 0.25 + 1.24 * thrown), new Color3(0.05, 0.08, 0.13), night);
     }
     this.nightEyes(this.indoors ? 0 : night, w.storm);
