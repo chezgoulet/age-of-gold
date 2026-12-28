@@ -121,7 +121,7 @@ export class Held {
   put(id, m) {
     if (!this.sees(m.m)) return;
     let k = this.kinds.get(id);
-    if (!k) { k = { n: 0, buf: new Float32Array(16 * 64), meshes: (TOOLS.includes(id) ? toolParts(id, this.scene) : propParts(id)).map((p, i) => { const h = new Mesh(`held_${id}_${i}`, this.scene); p.data.applyToMesh(h); h.material = p.mat; h.isPickable = false; h.hasVertexAlpha = false; h.alwaysSelectAsActiveMesh = true; h.metadata = { noMerge: true }; return h; }) }; for (const h of k.meshes) h.thinInstanceSetBuffer('matrix', k.buf, 16, false); this.kinds.set(id, k); }
+    if (!k) { k = { n: 0, buf: new Float32Array(16 * 64), meshes: (TOOLS.includes(id) ? toolParts(id, this.scene) : propParts(id)).map((p, i) => { const h = new Mesh(`held_${id}_${i}`, this.scene); p.data.applyToMesh(h); h.material = p.mat; h.isPickable = false; h.hasVertexAlpha = false; h.alwaysSelectAsActiveMesh = true; h.metadata = { noMerge: true, held: this.parent }; return h; }) }; for (const h of k.meshes) h.thinInstanceSetBuffer('matrix', k.buf, 16, false); this.kinds.set(id, k); }
     if (k.n < 64) m.copyToArray(k.buf, k.n++ * 16);
   }
   end() { for (const k of this.kinds.values()) for (const h of k.meshes) { if (h.isEnabled(false) !== k.n > 0) h.setEnabled(k.n > 0); h.thinInstanceCount = k.n; if (k.n) h.thinInstanceBufferUpdated('matrix'); } }
