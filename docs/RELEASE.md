@@ -7,10 +7,22 @@ keys, not by a test alone. What is not ticked is not known.
 
 These were added after rc.3; they sit alongside the checklist below.
 
-- [ ] **Linux and Windows packages.** Linux packages (Snap and Flatpak at parity, plus the `.deb`), and a Windows package, each built and smoke-tested; a real Windows machine is still needed for a true Windows check.
+- [ ] **Linux and Windows packages.** All six are built (27 December 2026, on Linux). Open until Windows and the Snap have run:
+  - [x] `.deb`: installed in a clean Ubuntu 24.04 container and played there with no network; its contents also played on the RX 590 with WebGPU
+  - [x] AppImage and Flatpak: started, sailed by key, saved, and the save found after a restart, on the RX 590 with WebGPU
+  - [ ] `.deb` on Debian 12: installs, starts and keeps a save, but on a virtual display without a graphics card it stops drawing after a few frames. Needs a real Debian desktop
+  - [ ] Snap: builds, strict and without the network; never run, since installing it needs root
+  - [ ] Windows installer and portable zip: built, and the installer's contents match the unpacked game; never run on Windows. Under wine the installer stopped with code 2, cause unknown
+  - [ ] The release workflow has never run on GitHub
+  - [ ] Store reviews. Flathub needs `chezgoulet.org` to resolve, and it did not on 27 December 2026
 - [x] **The trailer on the site.** The 60-second rc.3 trailer plays from the `#trailer` section of ageofgold.org as a 720p web copy (22 MB, with poster); recut it from the build at every big release.
-- [ ] **Mobile/touch controls and full gamepad support.** The browser build plays with touch on phones and tablets, and every flow is reachable on a physical gamepad, not only the current movement, sailing and combat mappings.
-- [ ] **Playtests by other people.** A few sessions run by a couple of different people beyond the owner, with observations recorded.
+- [ ] **Mobile/touch controls and full gamepad support.** Written, and checked with made-up devices only. Open until a hand has held each:
+  - [x] First voyage by touch alone, on an emulated phone (800x360), to a won duel
+  - [x] Every screen and place on that phone, sideways and upright: nothing cut off, too small or covered
+  - [x] Every page and place entered and left by a simulated gamepad, buttons changed and kept, and the pad pulled out
+  - [ ] A real phone and tablet (Android Chrome, iOS Safari): reach, heat, memory, frame rate, the size of the download
+  - [ ] Real Xbox and PlayStation gamepads
+- [ ] **Playtests by other people.** A few sessions run by a couple of different people beyond the owner, with observations recorded. How to run one: [PLAYTEST.md](PLAYTEST.md). None has been run.
 
 **Where it stands:** 1.0 is not released. The latest tag is `v1.0.0-rc.4`; the public
 preview at <https://play.ageofgold.org/> is built from `main` on every push, after the
@@ -20,7 +32,7 @@ hand, and the figures below are as recorded on the commits named.
 ## Can a stranger play it?
 
 - [x] First voyage, start to finish, by keyboard (England 1680, 5 min; Spain 1630)
-- [x] First voyage by simulated gamepad (England 1680)
+- [x] First voyage by simulated gamepad (England 1680), again on `e2bad23`
 - [x] Fencing lesson: seven steps, by keyboard
 - [x] First dance: she waits for each step, then the music, by keyboard
 - [x] First landing taught step by step, by keyboard and mouse, to a win
@@ -43,7 +55,7 @@ hand, and the figures below are as recorded on the commits named.
 
 ## Does it run?
 
-- [x] Tests (1,005) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `397bc55`, 27 December 2026. Tests have been added since: `npm test` gives the current count
+- [x] Tests (1,041) and production build; the three browser suites (68, 25 and 31 checks) and the release check on `e2bad23`, 27 December 2026. `npm test` gives the current count
 - [ ] 60 fps at 1080p high on an RX 590, everywhere. All 54 settlements timed alone, by day, turning and at dusk, on `a2b5d0d` (`scripts/plays/frame-rates.mjs`, which prints to the console; no report is committed): 53 hold 59 or better; Puerto Cabello falls to 54 to 57 at dusk and 58 turning, where forest fills the view. Open sea 60. Single frames can still take 20 ms or so
 - [x] WebGL2 in rain and storm, by day and night, beside WebGPU
 - [x] From a sub-path with no outside network; old saves of versions 4 to 6 open

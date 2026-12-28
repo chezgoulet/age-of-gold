@@ -10,10 +10,10 @@ A browser-native, open-world pirate simulation and spiritual successor to *Sid M
 
 ## Status
 
-This is a preview: the latest tag is `v1.0.0-rc.3`, and 1.0 has not been released.
+This is a preview: the latest tag is `v1.0.0-rc.4`, and 1.0 has not been released.
 The title screen and `package.json` already read 1.0.0, the version being prepared.
 What still stands between the two, including a first hour played by a stranger, a
-real gamepad, and 60 fps in every town, is listed in
+real phone, gamepad and Windows machine, and 60 fps in every town, is listed in
 [docs/RELEASE.md](docs/RELEASE.md).
 
 <https://play.ageofgold.org/> is rebuilt from `main` on every push, so it can be
@@ -34,12 +34,27 @@ npm run build
 npm run preview
 ```
 
+On the desktop (Linux and Windows), in a window of its own and without the network:
+
+```bash
+npm run desktop          # the built game in its shell
+npm run package:linux    # .deb and AppImage, into release/
+npm run package:win      # Windows installer and portable zip
+npm run package:flatpak  # and package:snap, after package:linux
+```
+
+What each needs, how to check one, and what is known about them is in
+[packaging/README.md](packaging/README.md). No package has been released yet.
+
 Tests:
 
 ```bash
 npm test             # unit tests (simulation, content, saves, replay, playstyles, weapons, towns, assets)
 npm run smoke        # headless Chromium: boot + every mode + save/load
 node scripts/e2e.mjs # deep playthrough: 68 checks across every system
+node scripts/pad-check.mjs                    # a made-up gamepad through every place
+node scripts/touch-shots.mjs shots 800x360    # every screen on a phone: clipped, small or covered buttons
+scripts/desktop-check.sh x11 <program>        # a desktop build: starts, sails, saves, offline
 ```
 
 The smoke/e2e scripts need a running dev server. Set `GAME_URL` if it is not
@@ -100,7 +115,7 @@ to an heir.
 
 **Technical.** WebGPU compute + WebGL2 fallback, PBR/IBL materials with runtime port GI probes, full battle replay theatre with save persistence, mid-duel/boarding/storm saves, IndexedDB saves with localStorage fallback and versioned
 migrations, deterministic seeded RNG, externalised English/Spanish/French
-strings, remappable keyboard/gamepad controls, colourblind palettes, subtitles,
+strings, remappable keyboard and gamepad controls, touch controls, colourblind palettes, subtitles,
 reduced motion, difficulty settings, quality scaling, photo mode, codex and
 tutorial overlays.
 
@@ -125,8 +140,19 @@ tutorial overlays.
 | Photo mode | `F2` |
 | Battle theatre | Pause menu / radial → Battle Theatre |
 
-Gamepad is mapped for movement, camera, sailing, combat, duelling and menus.
-All bindings are remappable in Settings.
+**Gamepad.** Everything can be done with one: sailing, fighting, dancing, landings,
+stealth, digging and every page. The left stick moves and the right looks round; in
+menus the cross chooses, `A` presses, `B` goes back, the bumpers turn the leaves of a
+book and the right stick scrolls. The signs on screen follow the pad in use (Xbox or
+PlayStation). Pulling it out pauses the game.
+
+**Touch.** On a phone or a tablet, turned sideways: a stick wherever the left thumb comes
+down, drag on the open view to look round, and buttons on the right that change with the
+place. Tap a prompt to do what it says, and a company or the ground to command a landing.
+The game pauses when you leave the page.
+
+Every key and every gamepad button can be changed under Settings → View all controls,
+which also lists what does what in each place.
 
 ## Project layout
 
@@ -141,7 +167,9 @@ src/
   data/      ports, ships, items/goods, skills, eras, nemeses, daughters,
              treasure, quests, codex (all JSON)
 tests/       vitest suites
-scripts/     headless smoke and deep playthrough QA
+scripts/     headless smoke and deep playthrough QA, packaging
+electron/    the desktop shell
+packaging/   Linux and Windows packages: manifests, icons, shop pages
 docs/        architecture, modding, audio, QA, release and completion reports,
              screenshots
 ```
@@ -149,6 +177,8 @@ docs/        architecture, modding, audio, QA, release and completion reports,
 ## Documentation
 
 * [`docs/RELEASE.md`](docs/RELEASE.md) — the road to 1.0: what is done, and what is still open.
+* [`docs/PLAYTEST.md`](docs/PLAYTEST.md) — how to run a first-hour session with somebody new.
+* [`packaging/README.md`](packaging/README.md) — building and checking the desktop packages.
 * [`docs/NOTES-1.0.md`](docs/NOTES-1.0.md) — draft release notes: what you can do, what it needs, known limits.
 * [`GOAL.md`](GOAL.md) — the original brief. It states aims, not current status.
 * [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — engine, simulation, ocean, save format.

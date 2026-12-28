@@ -94,6 +94,12 @@ and 20 December. All but the `rc3` set predate the rebuild of the townsfolk.
   frame or two a second, which says nothing certain about Safari on a Mac.
   `scripts/browsers.mjs` prints the versions it ran; no report is committed.
 * Integrated graphics.
+* A real phone or tablet. Touch has been played on an emulated phone (Chromium,
+  800x360) with emulated fingers: the thumbs' reach, heat, frame rate and Safari on iOS
+  are unknown.
+* A real gamepad. Every pad check feeds the game a made-up one: a real pad's
+  own numbering, dead zones, rumble and disconnects are unknown.
+* A real Windows machine, a Snap or Flatpak store, and a desktop other than GNOME.
 * Audio output is exercised (no exceptions) but not listened to in CI.
 
 `docs/COMPLETION.md` lists the feature-by-feature status with these gaps called
@@ -113,6 +119,25 @@ out explicitly.
 * `scripts/e2e.mjs` needs the dev server, not a build: it imports source modules. On
   software drawing its timed checks (the parry, the ball, the crew, the conversation
   camera) can fail for slowness alone; `REAL_GPU=1` with `CHROME_PATH` runs it on a card.
+
+## Touch and gamepad
+
+* `node scripts/touch-shots.mjs <dir> 800x360` (and `360x800`) opens every screen and
+  place on an emulated phone, photographs it, and fails on a button that is cut off, too
+  small or covered.
+* `scripts/first-voyage-touch.mjs` and `scripts/first-voyage-pad.mjs` play the first
+  voyage by touch alone and by gamepad alone, through `scripts/play.mjs` (`PHONE=800x360`
+  makes it a phone). Two fingers at once are sent as pointer events, because the browser's
+  tools cannot lift one of two; everything else is a real tap.
+* `node scripts/pad-check.mjs` changes a button, opens and leaves every page and place,
+  and pulls the pad out.
+
+## Desktop packages
+
+`scripts/desktop-check.sh x11|wayland <program>` checks a build away from the desk of
+whoever is at the machine; [packaging/README.md](../packaging/README.md) says how. The
+workflow `.github/workflows/packages.yml` runs it on the installed .deb and on the
+unpacked Windows build.
 
 ## Firefox and WebKit
 

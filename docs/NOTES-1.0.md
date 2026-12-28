@@ -22,16 +22,20 @@ by you as far as the next harbour if you ask him to.
 
 ## What it needs
 
-A desktop browser with WebGPU (Chrome or Edge) or WebGL2. It is a large
+Keyboard and mouse, a gamepad, or a touch screen held sideways.
+
+A browser with WebGPU (Chrome or Edge) or WebGL2, or one of the desktop packages for Linux and Windows,
+which need no connection. In a browser it is a large
 download: the build carries about 215 MiB of models, textures and sound, and much of it,
 the 25 townsfolk (78 MiB) included, is fetched before the title. For the measured figure
-run `npm run build`, then `node scripts/release-check.mjs`. A connection is needed: nothing
-is installed for offline play. Frame rates, measured on a Radeon RX 590 at 1920x1080, high:
+run `npm run build`, then `node scripts/release-check.mjs`. In a browser a connection is needed. Frame rates, measured on a Radeon RX 590 at 1920x1080, high:
 see `docs/RELEASE.md`.
 
 ## Known limits
 
-- Real Safari, integrated graphics and a gamepad in the hand have not been tried.
+- Real Safari, integrated graphics, a gamepad in the hand and a real phone have not been tried. On a phone
+  the size of the download and the memory it takes may be too much.
+- The packages are not signed, so Windows will warn before it runs them.
 - Spanish and French are complete but have not been read by a native speaker.
 - The largest towns can fall below 60 frames a second.
 - Houses do not collapse; forts and masts do.
