@@ -713,8 +713,18 @@ export function* plantSteps(layout, { distant = false, density = 1 } = {}) {
     if (coastDistance(t, x, z) < 26 || road(x, z) > 0.02 || blocked(x, z, 3) || k > thick * 0.9 * roomFor(layout, x, z)) continue; const y = height(x, z); if (y < 1.7 || slopeAt(x, z) > 0.95) continue;
     const sp = brushFor(dry, m, thick, y); if (sp) out.push({ sp, x, y: y - (sp === 'thicket' ? 0.22 : 0.05), z, s: size * (sp === 'thicket' ? 0.95 : 1), sy: 0.85 + 0.35 * ((m * 29) % 1), yaw, c: dry ? tone(c, STRAW) : c });
   }
+  // Under the trees nothing is bare for long: seedlings, young fern and broad leaves in carpets, with the old litter showing between. Its own dice again.
+  if (!dry || t.tile) { const cr = new RNG(layout.portId, 'carpet'), K = 1.3 / Math.sqrt(density);
+    for (let gz = -R; gz < R; gz += K) for (let gx = -R; gx < R; gx += K) {
+      if (gx === -R) yield;
+      const x = gx + cr.float(0, K), z = gz + cr.float(0, K), k = cr.next(), m = cr.next(), yaw = cr.float(0, 6.28), size = cr.float(0.75, 1.3), c = tint(cr, 0.92), f = forestDensity(t, x, z); if (f < 0.25 || k > carpetAt(x, z) * Math.min(1, f * 1.5)) continue;
+      if (t.tile) country(x, z); if (dry || road(x, z) > 0.04 || blocked(x, z, 1.2)) continue; const y = height(x, z); if (y < 1.7 || slopeAt(x, z) > 1.15) continue;
+      const sp = m < 0.46 ? 'fern' : m < 0.86 ? 'aroid' : m < 0.95 ? 'sapling' : 'heliconia'; out.push({ sp, x, y: y - 0.05, z, s: size * (sp === 'fern' ? 0.48 : sp === 'aroid' ? 0.5 : sp === 'sapling' ? 0.6 : 0.8), yaw, c });
+    } }
   return layout.clear?.length ? out.filter((p) => !kept(p.x, p.z)) : out;
 }
+/** How close the low growth stands under the trees, 0 to 1: carpets a few strides across, and worn ground between. */
+export function carpetAt(x, z) { const d = 0.5 + 0.34 * Math.sin(x * 0.21 + 1.8 * Math.sin(z * 0.09)) + 0.28 * Math.sin(z * 0.24 - 1.5 * Math.sin(x * 0.11) + 2.1), k = clamp((d - 0.22) * 2.2, 0, 1); return 0.08 + 0.62 * k * k * (3 - 2 * k); }
 
 export function buildFoliage(scene, plan, parent, o) { return finish(foliageSteps(scene, plan, parent, o)); }
 /** Trees within this many metres are planted whether they are in view or not: their shadows may be. */

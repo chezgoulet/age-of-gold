@@ -330,7 +330,7 @@ class TerrainPlugin extends MaterialPluginBase {
         // Where it seldom rains the grass is straw and the earth shows through it.
         alb = mix(alb, dot(alb, vec3(0.30, 0.55, 0.15)) * mix(vec3(1.62, 1.22, 0.72), vec3(1.55, 1.02, 0.66), n1), vTerr.z * soft * (1.0 - sand) * (0.55 + 0.4 * n2));
         // Under the trees the ground is old leaves, not lawn.
-        alb = mix(alb, alb * mix(vec3(1.75, 1.32, 1.05), vec3(0.62, 0.86, 0.50), smoothstep(30.0, 110.0, dist)), forest * soft * (1.0 - sand)); // far off, what shows between the crowns is undergrowth
+        alb = mix(alb, alb * mix(mix(vec3(1.18, 1.05, 0.88), vec3(0.62, 1.02, 0.46), smoothstep(0.42, 0.72, n1 * 0.6 + n2 * 0.4) * 0.75), vec3(0.62, 0.86, 0.50), smoothstep(30.0, 110.0, dist)), forest * soft * (1.0 - sand)); // leaf mould and moss underfoot // far off, what shows between the crowns is undergrowth
         alb *= mix(vec3(1.0), vec3(0.66, 0.84, 0.62), smoothstep(0.10, 0.30, slope) * smoothstep(40.0, 140.0, dist) * (1.0 - sand) * (1.0 - cob) * (1.0 - rock) * (1.0 - forest));
         if (shore > 130.0) { // land too far off to plant: the colour of the crowns, in light and shade
           float cr = tNoise(wp * 0.11) * 0.6 + tNoise(wp * 0.031 + 5.0) * 0.4;
