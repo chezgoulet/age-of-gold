@@ -63,8 +63,15 @@ class FoliagePlugin extends MaterialPluginBase {
     return {
       // Leaves between the lens and the captain thin out rather than fill the screen.
       CUSTOM_FRAGMENT_MAIN_BEGIN: `{
+        vec3 gaFace = cross(dFdx(vPositionW), dFdy(vPositionW));
         float gaNear = distance(vPositionW, vEyePosition.xyz);
         float gaDots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+        // A spray of leaves seen along its own card is a smear of green: thin it out as it turns edge-on. Sprays only, not bark, fronds or grass.
+        float gaRow = 1.0 - vAlbedoUV.y;
+        if (gaNear < 60.0 && (gaRow < 0.25 || (vAlbedoUV.x > 0.75 && gaRow > 0.5 && gaRow < 0.75))) {
+          float gaTurn = abs(dot(gaFace, vPositionW - vEyePosition.xyz)) / max(length(gaFace) * gaNear, 1e-12);
+          if (gaDots > mix(smoothstep(0.30, 0.62, gaTurn), 1.0, smoothstep(35.0, 60.0, gaNear))) discard;
+        }
         // Eased in over a few metres of height, so a trunk thins away instead of ending in a saw cut.
         if (gaNear < 5.5 && gaDots > mix(1.0, smoothstep(1.2, 5.5, gaNear), smoothstep(-3.2, 0.2, vPositionW.y - vEyePosition.y))) discard;
         // Whatever stands between the lens and the captain parts around them.
@@ -107,7 +114,7 @@ export function foliageMaterial(scene) {
   if (shared && shared.getScene() === scene) return shared;
   const m = new PBRMaterial('gaFoliage', scene, true);
   const t = new Texture(`${import.meta.env?.BASE_URL || './'}assets/world/foliage.webp`, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
-  t.hasAlpha = true; t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 4;
+  t.hasAlpha = true; t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 8;
   m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true;
   m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST; m.alphaCutOff = 0.36;
   m.metallic = 0; m.roughness = 0.72; m.specularIntensity = 0.35; m.environmentIntensity = 0.5;
