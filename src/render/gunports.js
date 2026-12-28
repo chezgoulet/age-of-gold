@@ -32,14 +32,14 @@ export function portsFor(hull, perSide) {
 /** How far out the planking stands at the corners of every port, both sides, from the hull's own triangles. */
 export function measurePorts(hull, meshes) {
   const h = HALF[hull] + 0.07, pts = [];
-  for (const row of ROWS[hull]) for (const p of row) for (const s of [-1, 1]) { const at = { p, s, x: [0, 0, 0, 0] }; at.c = [[p[0] - h, p[1] - h], [p[0] + h, p[1] - h], [p[0] + h, p[1] + h], [p[0] - h, p[1] + h]]; pts.push(at); }
+  for (const row of ROWS[hull]) for (const p of row) for (const s of [-1, 1]) { const at = { p, s, x: Array(9).fill(0) }; at.c = [[p[0] - h, p[1] - h], [p[0] + h, p[1] - h], [p[0] + h, p[1] + h], [p[0] - h, p[1] + h], [p[0], p[1] - h * 0.7], [p[0] + h * 0.7, p[1]], [p[0], p[1] + h * 0.7], [p[0] - h * 0.7, p[1]], p]; pts.push(at); }
   for (const { positions: P, indices: I } of meshes) for (let i = 0; i < I.length; i += 3) {
     const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, z0 = Math.min(P[a + 2], P[b + 2], P[c + 2]), z1 = Math.max(P[a + 2], P[b + 2], P[c + 2]), y0 = Math.min(P[a + 1], P[b + 1], P[c + 1]), y1 = Math.max(P[a + 1], P[b + 1], P[c + 1]);
     if (y1 < 0.5 || y0 > 7.5) continue;
     const det = (P[b + 1] - P[c + 1]) * (P[a + 2] - P[c + 2]) + (P[c + 2] - P[b + 2]) * (P[a + 1] - P[c + 1]); if (Math.abs(det) < 1e-9) continue;
     for (const q of pts) {
       if (z1 < q.p[0] - h || z0 > q.p[0] + h || y1 < q.p[1] - h || y0 > q.p[1] + h) continue;
-      for (let k = 0; k < 4; k++) {
+      for (let k = 0; k < 9; k++) {
         const [z, y] = q.c[k], u = ((P[b + 1] - P[c + 1]) * (z - P[c + 2]) + (P[c + 2] - P[b + 2]) * (y - P[c + 1])) / det, v = ((P[c + 1] - P[a + 1]) * (z - P[c + 2]) + (P[a + 2] - P[c + 2]) * (y - P[c + 1])) / det;
         if (u < 0 || v < 0 || u + v > 1) continue;
         const x = (P[a] * u + P[b] * v + P[c] * (1 - u - v)) * q.s; if (x > q.x[k]) q.x[k] = x;
@@ -47,11 +47,15 @@ export function measurePorts(hull, meshes) {
     }
   }
   const map = new Map();
-  for (const q of pts) { const m = [...q.x].sort((a, b) => a - b), mid = (m[1] + m[2]) / 2; map.set(`${q.p[0]}/${q.s}`, q.x.map((x) => Math.max(mid - 0.14, Math.min(mid + 0.14, x)))); } // a ladder or an anchor in the way is not planking
+  for (const q of pts) {
+    const m = [...q.x].sort((a, b) => a - b), hold = q.x.map((x) => Math.max(m[4] - 0.16, Math.min(m[4] + 0.16, x))), [a, b, c, d, lo, r, hi, l, o] = hold; // a ladder or an anchor in the way is not planking
+    const bulge = Math.max(0, o - (a + b + c + d) / 4, lo - (a + b) / 2, r - (b + c) / 2, hi - (c + d) / 2, l - (a + d) / 2); // stand clear of any wale between the corners
+    map.set(`${q.p[0]}/${q.s}`, [a, b, c, d].map((x) => x + Math.min(0.16, bulge)));
+  }
   return map;
 }
 
-const IRON = [0.035, 0.037, 0.042, 1], BORE = [0.004, 0.004, 0.004, 1], OAK = [0.12, 0.065, 0.032, 1], RED = [0.2, 0.03, 0.018, 1];
+const IRON = [0.035, 0.037, 0.042, 1], BORE = [0.004, 0.004, 0.004, 1], OAK = [0.07, 0.04, 0.022, 1], RED = [0.2, 0.03, 0.018, 1];
 /** Open ports, lids triced up, and the guns: one mesh's worth of vertices, and the muzzles by side. */
 export function gunGeometry(hull, ports, reach) {
   const positions = [], normals = [], colors = [], indices = [], muzzles = { [-1]: [], 1: [] }, half = HALF[hull];
@@ -83,7 +87,7 @@ export function gunGeometry(hull, ports, reach) {
     const ring = ([o, rad], i) => { const a = i / N * Math.PI * 2; return [s * (x0 + o), cy + Math.sin(a) * rad, z + Math.cos(a) * rad]; };
     for (let k = 0; k < prof.length - 1; k++) for (let i = 0; i < N; i++) {
       const A = prof[k], B = prof[k + 1], n = [i, i + 1].map((j) => { const a = j / N * Math.PI * 2; return k < 4 ? [0, Math.sin(a), Math.cos(a)] : [s, 0, 0]; }), col = k > 4 ? BORE : IRON;
-      tri(ring(A, i), ring(B, i), ring(B, i + 1), [n[0], n[0], n[1]], col); if (B[1] || k < 5) tri(ring(A, i), ring(B, i + 1), ring(A, i + 1), [n[0], n[1], n[1]], col);
+      if (B[1]) tri(ring(A, i), ring(B, i), ring(B, i + 1), [n[0], n[0], n[1]], col); tri(ring(A, i), ring(B, i + 1), ring(A, i + 1), [n[0], n[1], n[1]], col);
     }
     muzzles[s].push([x0 + 0.62, cy, z]);
   }

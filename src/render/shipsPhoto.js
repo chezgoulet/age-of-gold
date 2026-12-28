@@ -16,6 +16,18 @@ import { furlOf } from '../sim/topmen.js';
 
 const lib = new Map();
 let decks = null;
+// Pieces the scans left hanging in the air where a yard was cut away: [part, middle, half its size], in the hull's metres.
+const YARD_F = [[0, 9.4, 8.2], [0.75, 0.25, 0.35]], STRAY = [[2.55, 4.1, -1.5], [0.2, 0.45, 0.12]];
+const LOOSE = {
+  fluyt: { rig_fore: [[[0, 7.75, 5.9], [0.6, 0.2, 0.3]]], rig_main: [[[0, 8.7, -0.7], [0.7, 0.25, 0.35]]] },
+  galleon: { rig_fore: [YARD_F], rig_main: [STRAY] }, merchant: { rig_fore: [YARD_F], rig_main: [STRAY] }, frigate: {},
+};
+function clearLoose(data, boxes) {
+  if (!boxes) return data;
+  const P = data.positions, I = data.indices, hung = (i) => boxes.some(([c, h]) => c.every((v, a) => Math.abs(P[i * 3 + a] - v) < h[a])), out = [];
+  for (let i = 0; i < I.length; i += 3) if (!(hung(I[i]) && hung(I[i + 1]) && hung(I[i + 2]))) out.push(I[i], I[i + 1], I[i + 2]);
+  data.indices = out; return data;
+}
 export function shipsReady() { return lib.size === 4; }
 export async function loadShips(scene) {
   if (shipsReady()) return;
@@ -26,7 +38,7 @@ export async function loadShips(scene) {
     for (const m of c.meshes) {
       if (!m.getTotalVertices()) continue;
       m.computeWorldMatrix(true); m.bakeTransformIntoVertices(m.getWorldMatrix());
-      parts[m.name.replace(/_primitive\d+$/, '')] = { data: VertexData.ExtractFromMesh(m, true, true), mat: m.material };
+      const part = m.name.replace(/_primitive\d+$/, ''); parts[part] = { data: clearLoose(VertexData.ExtractFromMesh(m, true, true), LOOSE[name][part.replace('_lod', '')]), mat: m.material };
     }
     for (const mat of c.materials) { mat.environmentIntensity = 0.9; mat.transparencyMode = 0; mat.albedoColor = new Color3(1.7, 1.6, 1.5); mat.metallic = 0; mat.twoSidedLighting = false; scene.addMaterial(mat); }
     const wood = new Map(c.materials.filter((mat) => !/rigging/.test(mat.name)).map((mat) => [mat, timbered(scene, mat)])); for (const p of Object.values(parts)) p.mat = wood.get(p.mat) || p.mat;
