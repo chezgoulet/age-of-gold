@@ -172,7 +172,7 @@ export async function createRenderer(canvas, { quality = 'auto' } = {}) {
     generator.cascadeBlendPercentage = 0.06;
     generator.usePercentageCloserFiltering = true;
     generator.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
-    generator.bias = 0.0022; generator.normalBias = 0.02; // bias is a share of the layer’s depth: 12 cm in the near one, 46 in the far
+    generator.bias = 0.0008; generator.normalBias = 0.02; // bias is a share of the layer’s depth: 4 cm in the near one, 17 in the far. At 0.0022 shadows began a hand’s breadth from the boots
     generator.transparencyShadow = false;
     for (const c of casters) if (!c.isDisposed()) generator.addShadowCaster(c, false);
     return generator;
