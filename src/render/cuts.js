@@ -24,6 +24,29 @@ export const MOVES = {
 };
 const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
 export const soften = (x, most) => most * Math.tanh(x / most);
+/** Wrist anatomy for sword play: twist about the forearm and bend from rest stay plausible, and never snap. */
+export const WRIST_LIMITS = { twist: 30, bend: 45, step: 14 };
+const RAD_TO_DEG = 180 / Math.PI;
+/** Twist about the forearm and bend of a hand local rotation from its rest orientation, in degrees. */
+export function wristAngles(q, rest, fore) {
+  let d = q.multiply(Quaternion.Inverse(rest)).normalize(); if (d.w < 0) d = d.scale(-1);
+  const ang = 2 * Math.acos(Math.max(-1, Math.min(1, d.w))) * RAD_TO_DEG, sin = Math.sqrt(Math.max(0, 1 - d.w * d.w));
+  const axis = sin > 1e-6 ? new Vector3(d.x / sin, d.y / sin, d.z / sin) : fore.clone();
+  const dFore = Math.max(-1, Math.min(1, Vector3.Dot(axis, fore))), side = Math.sqrt(Math.max(0, 1 - dFore * dFore));
+  return { twist: ang * dFore, bend: ang * side, axis, fore: dFore, side };
+}
+/** Pull a hand back toward its neutral (guard) grip just far enough to pass the limits. */
+export function tameWrist(q, neutral, rest, fore, lim = WRIST_LIMITS) {
+  const fits = (x) => { const a = wristAngles(x, rest, fore); return Math.abs(a.twist) <= lim.twist && a.bend <= lim.bend; };
+  if (fits(q)) return q.clone();
+  if (!fits(neutral)) return neutral.clone();
+  let lo = 0, hi = 1, best = neutral.clone();
+  for (let i = 0; i < 18; i++) {
+    const k = (lo + hi) / 2, x = Quaternion.Slerp(neutral, q, k).normalize();
+    if (fits(x)) { lo = k; best = x; } else hi = k;
+  }
+  return best;
+}
 /** How far a turn goes about an axis. */
 export const twist = (q, up) => { const a = 2 * Math.atan2(q.x * up.x + q.y * up.y + q.z * up.z, q.w); return Math.atan2(Math.sin(a), Math.cos(a)); };
 
@@ -59,6 +82,16 @@ export function makeCuts(scene, clips, clipMeta) {
       const F = Q.map((q, j) => Quaternion.Slerp(G.Q[j], q, e)); // his eyes stay where they were: on the other
       for (const [k, w] of [['neck_01', 0.4], ['Head', 0.85]]) { const b = I(k), M = solve(F, G.hip).W; F[b] = Quaternion.Inverse(M[bones[b].parent]).multiply(Quaternion.Slerp(M[b], S.W[b], w)).normalize(); }
       frames.push(F);
+    }
+    // Keep both wrists readable: clamp candy-wrapper twist and excessive bend, then cap frame-to-frame turns.
+    const wrists = ['l', 'r'].map((side) => { const i = I(`hand_${side}`); return { i, neutral: G.Q[i].clone(), rest: bones[i].q.clone(), fore: bones[i].t.clone().normalize(), prev: null }; });
+    for (const F of frames) for (const w of wrists) {
+      let q = tameWrist(F[w.i], w.neutral, w.rest, w.fore);
+      if (w.prev) {
+        let d = Math.abs(Quaternion.Dot(w.prev, q)); const step = 2 * Math.acos(Math.min(1, d)) * RAD_TO_DEG;
+        if (step > WRIST_LIMITS.step) q = Quaternion.Slerp(q, w.prev, 1 - WRIST_LIMITS.step / step).normalize();
+      }
+      F[w.i] = q; w.prev = q.clone();
     }
     // The blow lands where the hand is going fastest.
     const hand = frames.map((Q) => solve(Q, G.hip).P[I('hand_r')]); let strike = 1, most = 0; const from = Math.round(c.lead * FPS); for (let i = from + 1; i <= N; i++) { const v = Vector3.Distance(hand[i], hand[i - 1]); if (v > most) { most = v; strike = i; } }
