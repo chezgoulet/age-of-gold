@@ -1,9 +1,11 @@
+@font-face{font-family:'IM Fell Great Primer SC';src:url('/fonts/IMFellGreatPrimerSC-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
 :root{
   --ink:#0a1219; --night:#0b1622; --parchment:#ead9b7; --parchment2:#d9c49a;
   --gold:#e8c26a; --gold-dim:#b58f3f; --crimson:#a8323a; --sea:#3f8aa8;
   --good:#7fc78c; --warn:#e0a44a; --bad:#cf5b5b;
   --panel:rgba(10,20,29,.72); --panel-solid:#101d29; --line:rgba(232,194,106,.35);
   --ui:'Inter','Segoe UI',system-ui,sans-serif; --serif:'Cinzel','Palatino Linotype','Book Antiqua',Georgia,serif;
+  --title:'IM Fell Great Primer SC','Cinzel','Palatino Linotype',Georgia,serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--parchment);font-family:var(--ui)}
@@ -135,7 +137,7 @@ tr:hover td{background:rgba(232,194,106,.04)}
 #loading{position:absolute;inset:0;z-index:100;display:none;align-items:center;justify-content:center;background:var(--night)}
 #loading.show{display:flex}
 .loading-inner{text-align:center}
-.loading-inner h1{font-family:var(--serif);letter-spacing:.3em;color:var(--gold);margin:6px 0 4px;font-size:32px}
+.loading-inner h1{font-family:var(--title);font-weight:400;letter-spacing:.12em;color:var(--gold);margin:6px 0 4px;font-size:34px}
 .loading-inner p{color:#8fa1ac;font-size:12px;letter-spacing:.15em;text-transform:uppercase}
 .loading-inner .crest{font-size:36px;color:var(--gold)}
 .loading-bar{width:280px;height:2px;background:rgba(255,255,255,.1);margin:20px auto 0;overflow:hidden}
@@ -224,7 +226,7 @@ em{font-style:normal;opacity:.7}
   linear-gradient(180deg,rgba(9,19,27,.94),rgba(5,11,16,.98));min-height:min(700px,90vh)}
 .title-hero{text-align:center;max-width:720px}
 .title-crest{font-size:46px;color:var(--gold);text-shadow:0 0 40px rgba(232,194,106,.5)}
-.game-title{font-family:var(--serif);font-size:clamp(48px,8vw,92px);letter-spacing:.14em;margin:6px 0 0;
+.game-title{font-family:var(--title);font-weight:400;font-size:clamp(46px,7.8vw,90px);letter-spacing:.06em;line-height:.95;margin:6px 0 0;
   background:linear-gradient(180deg,#f6e3a8,#c69a3f 60%,#8a6420);-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 4px 20px rgba(0,0,0,.6))}
 .game-sub{font-family:var(--serif);font-style:italic;color:#cbbd9c;letter-spacing:.22em;text-transform:uppercase;font-size:12px;margin:2px 0 22px}
@@ -381,7 +383,7 @@ em{font-style:normal;opacity:.7}
 #loading.show{display:flex}
 .loading-inner{text-align:center}
 .loading-inner .crest{font-size:38px;color:var(--gold)}
-.loading-inner h1{font-family:var(--serif);letter-spacing:.2em;color:var(--gold);font-size:30px;margin:10px 0 4px}
+.loading-inner h1{font-family:var(--title);font-weight:400;letter-spacing:.12em;color:var(--gold);font-size:32px;margin:10px 0 4px}
 .loading-inner p{color:#8b9aa2;font-size:12px}
 .loading-bar{width:240px;height:3px;background:rgba(255,255,255,.1);border-radius:2px;margin:18px auto;overflow:hidden}
 #loading-fill{height:100%;width:0;background:linear-gradient(90deg,#9a7428,#e8c26a);transition:width .5s}
@@ -727,7 +729,7 @@ body.touch input[type=range]{height:34px} body.touch input[type=checkbox]{width:
 .coin img,.coin canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .coin canvas{opacity:0} .coin.turning canvas{opacity:1} .coin.turning img{opacity:0}
 .title-crest.coin{width:clamp(110px,24vh,240px);margin-bottom:8px}
-.title-screen .game-title{font-size:clamp(32px,5vw,60px);letter-spacing:.12em;white-space:nowrap} .title-hero{position:relative}
+.title-screen .game-title{font-size:clamp(32px,5vw,58px);letter-spacing:.07em;white-space:nowrap} .title-hero{position:relative}
 body.touch .title-crest.coin{width:clamp(64px,16vh,120px)}
 @media (min-width:640px){body.touch .title-crest.coin{position:absolute;left:-88px;top:0;width:76px}}
 .loading-inner .crest.coin{width:clamp(120px,30vh,240px);margin-bottom:18px;perspective:900px}
