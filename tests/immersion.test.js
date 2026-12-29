@@ -68,7 +68,7 @@ describe('Quaternius CC0 asset library integration', () => {
       expect(j.meshes?.length, key).toBeGreaterThan(0);
     }
     for (const [state, def] of Object.entries(ANIM_STATES)) {
-      if (def.clip === 'Run_Loop') { expect(clips.has('Jog_Fwd_Loop')).toBe(true); continue; } // straightened at load
+      const made = { Run_Loop: 'Jog_Fwd_Loop', Dash_Loop: 'Sprint_Loop' }[def.clip]; if (made) { expect(clips.has(made)).toBe(true); continue; } // levelled at load
       if (def.clip.startsWith('Cap_')) { expect(CAUGHT[def.clip.slice(4)], state).toBeTruthy(); continue; } // taken from people
       const shipped = STANCES[def.clip]?.[0] || CUTS[def.clip]?.of[0] || (MOVES[def.clip] ? 'Sword_Idle' : def.clip); // standing clips are made from a library one at load
       expect(clips.has(shipped), `${state} -> ${shipped}`).toBe(true);

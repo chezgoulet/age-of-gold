@@ -6,7 +6,7 @@ import { readSkeleton } from './skeleton.js';
 
 const FINGER = /^(index|middle|ring|pinky|thumb)_/;
 /** What to play if the captures could not be had. */
-export const STAND_IN = (name) => (/^Cap_walk/.test(name) ? 'Walk_Loop' : /^Cap_/.test(name) ? 'Idle_Stand_Loop' : name === RUN ? 'Jog_Fwd_Loop' : name);
+export const STAND_IN = (name) => (/^Cap_walk/.test(name) ? 'Walk_Loop' : /^Cap_/.test(name) ? 'Idle_Stand_Loop' : LEVEL[name]?.of || name);
 /** Clip name → { speed: metres a second with the foot planted, on a body of scale 1; down: when feet land, 0 to 1 }. */
 export const captured = new Map();
 
@@ -17,24 +17,25 @@ export function unpack(clip, bones) {
 }
 
 /** How far the hips ride up and down, and how high both feet clear the ground, against the library's own. */
-const BOB = 0.36, FLIGHT = 0.3, RIDE = 0.035;
+const LEVEL = { Run_Loop: { of: 'Jog_Fwd_Loop', bob: 0.36, flight: 0.3, ride: 0.035, back: 0.65 }, Dash_Loop: { of: 'Sprint_Loop', bob: 0.6, flight: 0.45, ride: 0.02, back: 0.4 } };
 /** The library's jog is a cartoon's: thrown forward from the waist, squatting at each step and bounding a foot off the ground between.
  *  Most of the pitch is taken out of the back; the hips are levelled, and the legs reach from them to feet that skim. */
-export function straightenRun(scene, clips, clipMeta) {
-  const from = clips.get('Jog_Fwd_Loop'); if (!from || clips.has(RUN)) return;
+export function straightenRun(scene, clips, clipMeta) { for (const name of Object.keys(LEVEL)) level(name, LEVEL[name], scene, clips, clipMeta); }
+function level(name, how, scene, clips, clipMeta) {
+  const from = clips.get(how.of); if (!from || clips.has(name)) return;
   const K = readSkeleton(from), { I, up, leg, solve, bones } = K, N = 32, height = (v) => Vector3.Dot(v, up), poses = Array.from({ length: N + 1 }, (_, i) => K.poseAt(from, from.from + (from.to - from.from) * i / N));
   const seen = poses.map(({ Q, hip }) => { const { W, P } = solve(Q, hip); return { W, P, hipAt: height(P[K.hipBone]), low: Math.min(height(P[I('ball_l')]), height(P[I('ball_r')])) }; }), ground = Math.min(...seen.map((q) => q.low)), mean = seen.slice(0, N).reduce((a, q) => a + q.hipAt, 0) / N;
-  const g = new AnimationGroup(RUN, scene), fps = from.targetedAnimations[0].animation.framePerSecond, frame = (i) => from.from + (from.to - from.from) * i / N;
+  const g = new AnimationGroup(name, scene), fps = from.targetedAnimations[0].animation.framePerSecond, frame = (i) => from.from + (from.to - from.from) * i / N;
   const hips = poses.map(({ Q, hip }, i) => {
-    const was = seen[i], moved = K.shiftHip(Q, hip, up.scale(mean + (was.hipAt - mean) * BOB + leg * RIDE - was.hipAt)), sink = (was.low - ground) * (FLIGHT - 1);
-    for (const [k, back] of [['spine_01', 0.65], ['spine_02', 0.65], ['neck_01', 0.25]]) { const b = I(k); Q[b] = Quaternion.Slerp(Q[b], bones[b].q, back); }
+    const was = seen[i], moved = K.shiftHip(Q, hip, up.scale(mean + (was.hipAt - mean) * how.bob + leg * how.ride - was.hipAt)), sink = (was.low - ground) * (how.flight - 1);
+    for (const [k, back] of [['spine_01', how.back], ['spine_02', how.back], ['neck_01', 0.25]]) { const b = I(k); Q[b] = Quaternion.Slerp(Q[b], bones[b].q, back); }
     for (const s of ['l', 'r']) { const [T, C, F] = ['thigh', 'calf', 'foot'].map((q) => I(`${q}_${s}`)), knee = was.P[C].subtract(was.P[T].add(was.P[F]).scale(0.5)).add(K.fwd.scale(leg * 0.04)); K.reach(Q, moved, s, was.P[F].add(up.scale(sink)), knee); Q[F] = Quaternion.Inverse(solve(Q, moved).W[C]).multiply(was.W[F]).normalize(); }
     return moved;
   });
-  const track = (b, prop, type, keys) => { const a = new Animation(`${RUN}_${b}_${prop}`, prop, fps, type, Animation.ANIMATIONLOOPMODE_CYCLE); a.setKeys(keys); g.addTargetedAnimation(a, K.nodes.get(b)); };
+  const track = (b, prop, type, keys) => { const a = new Animation(`${name}_${b}_${prop}`, prop, fps, type, Animation.ANIMATIONLOOPMODE_CYCLE); a.setKeys(keys); g.addTargetedAnimation(a, K.nodes.get(b)); };
   bones.forEach((r, j) => { let last = null; track(r.name, 'rotationQuaternion', Animation.ANIMATIONTYPE_QUATERNION, poses.map(({ Q }, i) => { const q = Q[j]; if (last && Quaternion.Dot(last, q) < 0) q.scaleInPlace(-1); last = q; return { frame: frame(i), value: q }; })); });
   track('pelvis', 'position', Animation.ANIMATIONTYPE_VECTOR3, hips.map((value, i) => ({ frame: frame(i), value })));
-  g.normalize(from.from, from.to); clips.set(RUN, g); clipMeta.set(RUN, { ...clipMeta.get('Jog_Fwd_Loop'), targets: g.targetedAnimations.length, source: 'straightened' });
+  g.normalize(from.from, from.to); clips.set(name, g); clipMeta.set(name, { ...clipMeta.get(how.of), targets: g.targetedAnimations.length, source: 'straightened' });
 }
 export const RUN = 'Run_Loop';
 

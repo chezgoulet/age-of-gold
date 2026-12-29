@@ -51,7 +51,7 @@ export const ANIM_STATES = {
   idle: { clip: 'Cap_idle', loop: true, speed: 1 },
   walk: { clip: 'Cap_walkProud', loop: true, speed: 1 },
   run: { clip: 'Run_Loop', loop: true, speed: 1.1 },
-  sprint: { clip: 'Sprint_Loop', loop: true, speed: 1.12 },
+  sprint: { clip: 'Dash_Loop', loop: true, speed: 1.12 },
   talk: { clip: 'Talk_Stand_Loop', loop: true, speed: 1 },
   sit: { clip: 'Sitting_Idle_Loop', loop: true, speed: 1 },
   sitTalk: { clip: 'Sitting_Talking_Loop', loop: true, speed: 1 },
