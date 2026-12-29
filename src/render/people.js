@@ -599,7 +599,7 @@ export function instantiatePerson(scene, name, { id = name, dye = null, kin = id
 // Metres a second each clip covers with the foot planted, on a body of scale 1.
 // Where in each looping clip the feet come down (0 to 1).
 export const FOOTFALL = { walk: [0.22, 0.46, 0.71, 0.95], stroll: [0.24, 0.47, 0.72, 0.97], wheel: [0.22, 0.46, 0.71, 0.95], workCarry: [0.22, 0.46, 0.71, 0.95], crouchWalk: [0.3, 0.65], run: [0.02, 0.52], hoodRun: [0.02, 0.52], hoodWalk: [0.22, 0.46, 0.71, 0.95], sprint: [0.98, 0.6] };
-export const STRIDE = { walk: 0.87, stroll: 1.1, workCarry: 0.87, workPush: 0.95, wheel: 0.87, crouchWalk: 0.72, run: 5.6, hoodRun: 5.6, hoodWalk: 0.87, sprint: 9.0 };
+export const STRIDE = { walk: 0.87, stroll: 1.1, workCarry: 0.87, workPush: 0.95, wheel: 0.87, crouchWalk: 0.72, run: 5.8, hoodRun: 5.8, hoodWalk: 0.87, sprint: 9.1 };
 
 // ------------------------------------------------------------------ baking
 const FPS = 30;
