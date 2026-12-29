@@ -40,6 +40,6 @@ describe('what they look like', () => {
   });
   it('gives every daughter one look of her own', () => {
     const looks = DAUGHTERS.map((d) => daughterLook(d.id)); expect(new Set(looks.map((l) => l.name)).size).toBe(DAUGHTERS.length);
-    expect(new Set(looks.map((l) => l.color)).size).toBeGreaterThan(4); expect(daughterLook(DAUGHTERS[0].id)).toEqual(looks[0]);
+    expect(new Set(looks.map((l) => l.color)).size).toBeGreaterThan(4); expect(daughterLook(DAUGHTERS[0].id)).toEqual(looks[0]); expect(new Set(looks.map((l) => l.person))).toEqual(new Set(['daughter', 'lady'])); for (const l of looks) { expect(l.scale).toBeGreaterThan(0.95); expect(l.scale).toBeLessThan(1.04); }
   });
 });

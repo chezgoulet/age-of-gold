@@ -571,7 +571,7 @@ export const parsonLook = (port) => { let name = `parson_${port.id}`; for (let i
 /** One woman at her father's door, at the ball and at home when she is married: her looks go with who she is, not with where she stands. */
 export function daughterLook(id) {
   const name = `daughter_${id}`, h = hashSeed(name);
-  return { kind: 'daughter', name, female: true, person: 'daughter', color: SILKS[(h >>> 9) % SILKS.length] };
+  return { kind: 'daughter', name, female: true, person: (h >>> 14) % 5 < 2 ? 'lady' : 'daughter', color: SILKS[(h >>> 9) % SILKS.length], scale: 0.955 + ((h >>> 18) % 9) / 100 };
 }
 
 /** Live, individually skinned copy. Root faces +Z. */
