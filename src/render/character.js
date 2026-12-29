@@ -69,14 +69,16 @@ export const ANIM_STATES = {
   block: { clip: 'Block_Stand_Loop', loop: true, speed: 1 },
   feint: { clip: 'Cut_Left', loop: false, next: 'swordIdle', duration: 0.42, speed: 1.4 },
   hit: { clip: 'Hit_Chest', loop: false, next: 'idle', duration: 0.55 },
+  hitArmed: { clip: 'Take_Blow', loop: false, next: 'swordIdle', duration: 0.68 },
   hitHead: { clip: 'Hit_Head', loop: false, next: 'idle', duration: 0.55 },
   death: { clip: 'Death01', loop: false, next: null, duration: 1.6, hold: true },
   pistolIdle: { clip: 'Pistol_Idle_Loop', loop: true, speed: 1 },
   pistolAim: { clip: 'Pistol_Aim_Neutral', loop: true, speed: 1 },
   pistolFire: { clip: 'Pistol_Shoot', loop: false, next: 'pistolIdle', duration: 0.65, speed: 1.25 },
   pistolReload: { clip: 'Pistol_Reload', loop: false, next: 'pistolIdle', duration: 1.7, speed: 1.1 },
-  dodge: { clip: 'Roll', loop: false, next: 'swordIdle', duration: 0.7, speed: 1.25 },
-  kick: { clip: 'Punch_Jab', loop: false, next: 'swordIdle', duration: 0.45, speed: 1.3 },
+  dodge: { clip: 'Spring_Back', loop: false, next: 'swordIdle', duration: 0.6 },
+  kick: { clip: 'Kick_Front', loop: false, next: 'swordIdle', duration: 0.78, speed: 1.15 },
+  punch: { clip: 'Punch_Jab', loop: false, next: 'idle', duration: 0.45, speed: 1.3 },
   dance: { clip: 'Dance_Loop', loop: true, speed: 1 },
   cheer: { clip: 'Yes', loop: false, next: 'idle', duration: 0.8 },
   pickUp: { clip: 'PickUp_Table', loop: false, next: 'idle', duration: 0.8 },
@@ -491,6 +493,7 @@ function createRiggedCharacter(scene, opts, cfg) {
     } else if (['swordHeavy', 'swordCombo', 'parry', 'feint', 'block', 'dodge', 'kick', 'pistolFire', 'pistolReload', 'hit', 'hitHead', 'cheer', 'pickUp', 'drink'].includes(action)) {
       if (!autoLocomotion && !baseState) baseState = 'idle';
     }
+    if (name === 'hit' && baseState === 'swordIdle') name = 'hitArmed'; // he keeps his guard up through it
     const next = afterMove(name, baseState);
     startState(name, { force: true, next });
     drawing = 0; const strike = getClipMeta(currentClip)?.strike;

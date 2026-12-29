@@ -14,6 +14,13 @@ export const CUTS = {
   Cut_Down: { of: ['Sword_Attack'], lead: 0.12, step: 0.32 },
   Cut_Great: { of: ['Sword_Attack'], lead: 0.2, step: 0.46, pace: 0.85, tip: -0.12 },
 };
+/** Moves made whole, from the guard itself: a kick with a foot in it, a spring back out of reach, and a blow taken. `at(t)`: how far through, 0 to 1 and back; amounts are shares of a leg's length and radians. */
+const wave = (t, up, hold, down) => smooth(t / up) * (1 - smooth((t - up - hold) / down));
+export const MOVES = {
+  Kick_Front: { long: 0.8, strike: 0.27, at(t) { const k = wave(t, 0.27, 0.06, 0.4), chamber = wave(t, 0.14, 0.05, 0.12); return { kick: k, chamber, hipF: 0.12 * k, hipU: 0.02 * k, lean: -0.3 * k, turn: 0.22 * k }; } },
+  Spring_Back: { long: 0.62, at(t) { const air = Math.sin(Math.PI * Math.min(1, t / 0.3)), sink = wave(Math.max(0, t - 0.22), 0.12, 0.02, 0.24); return { hop: 0.1 * air, hipF: -0.16 * wave(t, 0.16, 0.1, 0.32), hipU: 0.07 * air - 0.12 * sink, lean: -0.16 * wave(t, 0.14, 0.06, 0.2) + 0.2 * sink, turn: -0.18 * wave(t, 0.16, 0.12, 0.32) }; } },
+  Take_Blow: { long: 0.7, at(t) { const k = wave(t, 0.09, 0.05, 0.5); return { hipF: -0.12 * k, hipU: -0.07 * k, lean: 0.3 * k, turn: 0.45 * k, nod: 0.2 * wave(t, 0.13, 0.02, 0.4) }; } },
+};
 const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
 export const soften = (x, most) => most * Math.tanh(x / most);
 const between = (a, b) => { const d = Vector3.Dot(a, b); if (d < -0.9999) return Quaternion.RotationAxis(new Vector3(1, 0, 0), Math.PI); const c = Vector3.Cross(a, b); return new Quaternion(c.x, c.y, c.z, 1 + d).normalize(); };
@@ -30,6 +37,14 @@ export function makeCuts(scene, clips, clipMeta) {
   const R = solve(bones.map((r) => r.q), bones[hipBone].t), up = R.P[I('Head')].subtract(R.P[hipBone]).normalize(), fwd = R.P[I('ball_l')].subtract(R.P[I('foot_l')]); fwd.subtractInPlace(up.scale(Vector3.Dot(fwd, up))).normalize();
   const G = poseAt(guard, guard.from), S = solve(G.Q, G.hip), leg = Vector3.Distance(R.P[I('thigh_l')], R.P[I('calf_l')]) + Vector3.Distance(R.P[I('calf_l')], R.P[I('foot_l')]);
   const ahead = (s) => Vector3.Dot(S.P[I(`foot_${s}`)], fwd), front = ahead('l') > ahead('r') ? 'l' : 'r', across = Vector3.Cross(up, fwd).normalize();
+  const pitch = Vector3.Dot(up.applyRotationQuaternion(Quaternion.RotationAxis(across, 0.1)), fwd) > 0 ? 1 : -1; // which way round is forward
+  /** Put a foot at a point, the knee bending the way the guard's does, or towards `lift`. */
+  const legTo = (Q, hip, T, C, F, goal, lift = null) => {
+    const aim = (b, child, to) => { const { W, P } = solve(Q, hip), w = between(P[child].subtract(P[b]).normalize(), to.subtract(P[b]).normalize()).multiply(W[b]); Q[b] = Quaternion.Inverse(W[bones[b].parent]).multiply(w).normalize(); };
+    Q[T] = G.Q[T].clone(); Q[C] = G.Q[C].clone(); const { P } = solve(Q, hip), a = Vector3.Distance(P[T], P[C]), b = Vector3.Distance(P[C], P[F]), d = Math.min(a + b - 1e-4 * leg, Vector3.Distance(goal, P[T])), dir = goal.subtract(P[T]).normalize(), x = (a * a - b * b + d * d) / (2 * d);
+    const knee = S.P[C].subtract(S.P[T].add(S.P[F]).scale(0.5)).add(fwd.scale(leg * 0.05)); if (lift) knee.normalize().addInPlace(lift.scale(2)); knee.subtractInPlace(dir.scale(Vector3.Dot(knee, dir))).normalize();
+    aim(T, C, P[T].add(dir.scale(x)).add(knee.scale(Math.sqrt(Math.max(0, a * a - x * x))))); aim(C, F, goal);
+  };
   const hipUp = bones[hipBone].parent < 0 ? null : (W) => Quaternion.Inverse(W[bones[hipBone].parent]);
 
   for (const [name, c] of Object.entries(CUTS)) {
@@ -59,17 +74,34 @@ export function makeCuts(scene, clips, clipMeta) {
       const move = fwd.scale(leg * c.step * 0.5 * go).subtract(up.scale(leg * 0.075 * go)), hip = G.hip.add(hipUp ? move.applyRotationQuaternion(hipUp(W0)) : move);
       for (const s of ['l', 'r']) { // both feet where the guard had them, the front one a step on
         const [T, C, F] = ['thigh', 'calf', 'foot'].map((q) => I(`${q}_${s}`)), lead = s === front, goal = S.P[F].clone(); if (lead) goal.addInPlace(fwd.scale(leg * c.step * go)).addInPlace(up.scale(leg * 0.13 * 4 * go * (1 - go)));
-        const aim = (b, child, to) => { const { W, P } = solve(Q, hip), w = between(P[child].subtract(P[b]).normalize(), to.subtract(P[b]).normalize()).multiply(W[b]); Q[b] = Quaternion.Inverse(W[bones[b].parent]).multiply(w).normalize(); };
-        Q[T] = G.Q[T].clone(); Q[C] = G.Q[C].clone(); const { P } = solve(Q, hip), a = Vector3.Distance(P[T], P[C]), b = Vector3.Distance(P[C], P[F]), d = Math.min(a + b - 1e-4 * leg, Vector3.Distance(goal, P[T])), dir = goal.subtract(P[T]).normalize(), x = (a * a - b * b + d * d) / (2 * d);
-        const knee = S.P[C].subtract(S.P[T].add(S.P[F]).scale(0.5)).add(fwd.scale(leg * 0.05)); knee.subtractInPlace(dir.scale(Vector3.Dot(knee, dir))).normalize();
-        aim(T, C, P[T].add(dir.scale(x)).add(knee.scale(Math.sqrt(Math.max(0, a * a - x * x))))); aim(C, F, goal);
+        legTo(Q, hip, T, C, F, goal);
         const M = solve(Q, hip).W; Q[F] = Quaternion.Inverse(M[C]).multiply(S.W[F]).normalize(); const ball = I(`ball_${s}`); if (ball !== undefined) Q[ball] = G.Q[ball].clone();
       }
       return hip;
     });
-    const out = new AnimationGroup(name, scene), track = (b, prop, type, K) => { const a = new Animation(`${name}_${b}_${prop}`, prop, FPS, type, Animation.ANIMATIONLOOPMODE_CYCLE); a.setKeys(K); out.addTargetedAnimation(a, nodes.get(b)); };
+    lay(name, frames, hips, { strike: strike / FPS });
+  }
+  function lay(name, frames, hips, meta) {
+    const N = frames.length - 1, out = new AnimationGroup(name, scene), track = (b, prop, type, K) => { const a = new Animation(`${name}_${b}_${prop}`, prop, FPS, type, Animation.ANIMATIONLOOPMODE_CYCLE); a.setKeys(K); out.addTargetedAnimation(a, nodes.get(b)); };
     bones.forEach((r, j) => { let last = null; track(r.name, 'rotationQuaternion', Animation.ANIMATIONTYPE_QUATERNION, frames.map((Q, i) => { const q = Q[j]; if (last && Quaternion.Dot(last, q) < 0) q.scaleInPlace(-1); last = q; return { frame: i, value: q }; })); });
     track('pelvis', 'position', Animation.ANIMATIONTYPE_VECTOR3, hips.map((value, i) => ({ frame: i, value })));
-    out.normalize(0, N); clips.set(name, out); clipMeta.set(name, { from: 0, to: N, frames: N, fps: FPS, duration: N / FPS, strike: strike / FPS, targets: out.targetedAnimations.length, source: 'cut' });
+    out.normalize(0, N); clips.set(name, out); clipMeta.set(name, { from: 0, to: N, frames: N, fps: FPS, duration: N / FPS, ...meta, targets: out.targetedAnimations.length, source: 'cut' });
+  }
+  for (const [name, m] of Object.entries(MOVES)) {
+    const N = Math.round(m.long * FPS), frames = [], hips = [];
+    for (let i = 0; i <= N; i++) {
+      const p = m.at(i / FPS), Q = G.Q.map((q) => q.clone()), W0 = S.W, move = fwd.scale(leg * (p.hipF || 0)).add(up.scale(leg * (p.hipU || 0))), hip = G.hip.add(hipUp ? move.applyRotationQuaternion(hipUp(W0)) : move);
+      const about = (bone, axis, by) => { if (!by) return; const M = solve(Q, hip).W, b = I(bone); Q[b] = Quaternion.Inverse(M[bones[b].parent]).multiply(Quaternion.RotationAxis(axis, by)).multiply(M[b]).normalize(); };
+      for (const b of ['spine_01', 'spine_02']) { about(b, across, (p.lean || 0) / 2 * pitch); about(b, up, (p.turn || 0) / 2); }
+      const M = solve(Q, hip).W, h = I('Head'); Q[h] = Quaternion.Inverse(M[bones[h].parent]).multiply(Quaternion.Slerp(M[h], S.W[h], 0.8)).normalize(); about('Head', across, (p.nod || 0) * pitch);
+      for (const s of ['l', 'r']) {
+        const [T, C, F] = ['thigh', 'calf', 'foot'].map((q) => I(`${q}_${s}`)), kicks = p.kick !== undefined && s !== front, goal = S.P[F].clone().addInPlace(up.scale(leg * (p.hop || 0)));
+        const P0 = solve(Q, hip).P, up1 = P0[T].add(fwd.scale(leg * 0.42)).subtract(up.scale(leg * 0.5)), out1 = P0[T].add(fwd.scale(leg * 0.93)).subtract(up.scale(leg * 0.16)); if (kicks) { Vector3.LerpToRef(goal, up1, Math.max(p.chamber, p.kick), goal); Vector3.LerpToRef(goal, out1, p.kick * p.kick, goal); }
+        legTo(Q, hip, T, C, F, goal, kicks ? fwd.scale(0.6).add(up).scale(p.kick) : null);
+        const w = solve(Q, hip).W, foot = kicks ? Quaternion.RotationAxis(across, -0.9 * pitch * p.kick).multiply(S.W[F]) : S.W[F]; Q[F] = Quaternion.Inverse(w[C]).multiply(foot).normalize();
+      }
+      frames.push(Q); hips.push(hip);
+    }
+    lay(name, frames, hips, m.strike ? { strike: m.strike } : {});
   }
 }

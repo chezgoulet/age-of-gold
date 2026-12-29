@@ -3107,7 +3107,7 @@ export class Game {
       const clean = stealth.isBehind(foe, player) || !(foe.sees || foe.state === 'alert');
       prompt = clean ? `<kbd>E</kbd> Put him to sleep${foe.turnkey && !stealth.keys ? (stealth.camp ? ' and take his knife' : ' and take his keys') : ''}` : 'He is looking straight at you';
       if (input.consume('interact')) {
-        const res = stealth.takedown(player, foe.id); this.playerChar.playAction?.('kick'); this._stealthBusy = 0.7;
+        const res = stealth.takedown(player, foe.id); this.playerChar.playAction?.('punch'); this._stealthBusy = 0.7;
         if (res.ok) { this.audio.sfx('hit'); this.ui.toast(res.keys ? `He folds up without a word, and ${stealth.camp ? 'his knife is' : 'the keys are'} yours.` : 'He folds up without a word. He will wake before long.', 'good', 3000); } else { this.audio.sfx('clash'); this.ui.toast(`${res.reason}!`, 'bad', 2500); }
       }
     } else if (task) {
