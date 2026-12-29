@@ -4,7 +4,9 @@
 // AssetContainers, then instantiated cheaply per character, town or ship.
 import { makeStances } from './stance.js';
 import { makeCuts } from './cuts.js';
-import { makeMotion, straightenRun } from './motion.js';
+import { makeMotion, straightenRun, captured } from './motion.js';
+import { makeGaits } from './gait.js';
+import { skeletonFromGlb } from './rig.js';
 import '@babylonjs/loaders/glTF/index.js';
 import {
   LoadAssetContainerAsync, TransformNode, Vector3, Quaternion, Matrix, AnimationGroup, Texture, Color3,
@@ -136,9 +138,14 @@ export async function loadQuaterniusAssets(scene, { onProgress = null } = {}) {
     let done = 0;
     const total = ANIMS.length + HAIR_ASSETS.length + 1;
     await Promise.all(jobs.map((p) => p.then(() => { done++; report(0.15 + 0.55 * (done / total), 'Rigging characters…'); })));
+    let restSkeleton = null;
+    try { const ref = await fetch(new URL('../world/people/captain.glb', new URL(ROOT, globalThis.location?.href || 'http://localhost/'))); if (ref.ok) restSkeleton = skeletonFromGlb(await ref.arrayBuffer()); } catch { /* use master skeleton proportions */ }
     try { makeStances(scene, lib.clips, lib.clipMeta); } catch (err) { lib.failures.push(`stances: ${err.message}`); }
-    try { makeCuts(scene, lib.clips, lib.clipMeta); } catch (err) { lib.failures.push(`cuts: ${err.message}`); }
-    const caught = await motion; try { straightenRun(scene, lib.clips, lib.clipMeta); if (caught) makeMotion(scene, caught, lib.clips, lib.clipMeta); } catch (err) { lib.failures.push(`motion: ${err.message}`); }
+    try { makeCuts(scene, lib.clips, lib.clipMeta, restSkeleton); } catch (err) { lib.failures.push(`cuts: ${err.message}`); }
+    const caught = await motion; try {
+      straightenRun(scene, lib.clips, lib.clipMeta); if (caught) makeMotion(scene, caught, lib.clips, lib.clipMeta);
+      await makeGaits(scene, lib.clips, lib.clipMeta, captured, restSkeleton);
+    } catch (err) { lib.failures.push(`motion: ${err.message}`); }
     // Environment models load in parallel; a single missing prop should never stop the game.
     const keys = Object.keys(MODEL_CATALOG);
     let mdone = 0;

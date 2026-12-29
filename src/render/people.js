@@ -599,14 +599,14 @@ export function instantiatePerson(scene, name, { id = name, dye = null, kin = id
 // Metres a second each clip covers with the foot planted, on a body of scale 1.
 // Where in each looping clip the feet come down (0 to 1).
 export const FOOTFALL = { walk: [0.22, 0.46, 0.71, 0.95], stroll: [0.24, 0.47, 0.72, 0.97], wheel: [0.22, 0.46, 0.71, 0.95], workCarry: [0.22, 0.46, 0.71, 0.95], crouchWalk: [0.3, 0.65], run: [0.02, 0.52], hoodRun: [0.02, 0.52], hoodWalk: [0.22, 0.46, 0.71, 0.95], sprint: [0.98, 0.6] };
-export const STRIDE = { walk: 0.87, stroll: 1.1, workCarry: 0.87, workPush: 0.95, wheel: 0.87, crouchWalk: 0.72, run: 5.6, hoodRun: 5.6, hoodWalk: 0.87, sprint: 9.0 };
+export const STRIDE = { walk: 0.87, stroll: 1.1, workCarry: 0.87, workPush: 0.95, wheel: 0.87, crouchWalk: 0.72, run: 5.2, hoodRun: 5.2, hoodWalk: 0.87, sprint: 8.58 };
 
 // ------------------------------------------------------------------ baking
 const FPS = 30;
 export const CROWD_CLIPS = {
   idle: 'Cap_idle', walk: 'Cap_walk', stroll: 'Cap_walkProud', walkSwagger: 'Cap_walkSwagger', walkBrisk: 'Cap_walkBrisk', walkStoop: 'Cap_walkStoop', walkHeavy: 'Cap_walkHeavy', walkProud: 'Cap_walkProud', walkEasy: 'Cap_walkEasy',
   walkStraight: 'Cap_walkStraight', walkSad: 'Cap_walkSad', walkLimp: 'Cap_walkLimp', walkDrunk: 'Cap_walkDrunk', standProud: 'Cap_standProud', standOld: 'Cap_standOld', standDrunk: 'Cap_standDrunk', standStraight: 'Cap_standStraight',
-  run: 'Run_Loop', talk: 'Talk_Stand_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop',
+  run: 'Pro_Run', talk: 'Talk_Stand_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop',
   armsFolded: 'FoldArms_Stand_Loop', railLean: 'Idle_Rail_Loop', workLantern: 'Lantern_Stand_Loop', workTorch: 'Torch_Stand_Loop', workChop: 'TreeChopping_Loop', workHarvest: 'Farm_Harvest', workPlant: 'Farm_PlantSeed',
   workFix: 'Fixing_Kneeling', workCarry: 'Walk_Carry_Loop', workPush: 'Push_Loop', crouch: 'Crouch_Idle_Loop', crouchWalk: 'Crouch_Fwd_Loop', dance: 'Dance_Loop', drink: 'Consume', cheer: 'Yes', interact: 'Interact',
   aim: 'Pistol_Aim_Neutral', fire: 'Pistol_Shoot', guardUp: 'Guard_Stand_Loop', attack: 'Sword_Regular_A', death: 'Death01',

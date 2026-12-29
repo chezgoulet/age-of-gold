@@ -6,7 +6,7 @@ import { readSkeleton } from './skeleton.js';
 
 const FINGER = /^(index|middle|ring|pinky|thumb)_/;
 /** What to play if the captures could not be had. */
-export const STAND_IN = (name) => (/^Cap_walk/.test(name) ? 'Walk_Loop' : /^Cap_/.test(name) ? 'Idle_Stand_Loop' : LEVEL[name]?.of || name);
+export const STAND_IN = (name) => (/^(Cap_walk|Pro_Walk)$/.test(name) ? 'Walk_Loop' : name === 'Pro_Run' ? 'Jog_Fwd_Loop' : name === 'Pro_Sprint' ? 'Sprint_Loop' : /^Cap_/.test(name) ? 'Idle_Stand_Loop' : LEVEL[name]?.of || name);
 /** Clip name → { speed: metres a second with the foot planted, on a body of scale 1; down: when feet land, 0 to 1 }. */
 export const captured = new Map();
 
