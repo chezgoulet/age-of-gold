@@ -20,6 +20,7 @@ import { terrainParams, rawHeight, gridHeight, coastDistance, buildTerrain, terr
 import { plantIsland, plantSteps, buildFoliage, foliageSteps, NearFade } from './foliage.js';
 import { Kit, buildArchitecture, architectureSteps, surfaceMaterial } from './architecture.js';
 import { planQuays, gateBlocks, deckAt, buildHarbour } from './quays.js';
+import { buildLamps, lampTurn } from './streetlamps.js';
 import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
 import { Crowd, peopleReady, governorLook, parsonLook, daughterLook } from './people.js';
@@ -535,9 +536,9 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     lantern: sharedMat(`lantern_${wealthTag}`, () => {
       const m = new Mat(`townLantern_${wealthTag}`, scene);
       const c = Color3.FromHexString(lightsCfg.color);
-      m.diffuseColor = c.scale(0.9);
+      m.diffuseColor = new Color3(0.42, 0.39, 0.33); // smoky glass by day; `applyNight` lights it
       m.emissiveColor = c.scale(0.55 + lightsCfg.intensity * 0.35);
-      m.roughness = 0.45;
+      m.roughness = 0.16; m.backFaceCulling = false;
       m.metallic = 0;
       return m;
     }),
@@ -571,27 +572,11 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   const shore = buildShore(scene, layout, root, { detail: quality === 'low' ? 0 : 2 });
   for (const f of shore.fires) nightLights.push(new Vector3(f.x, f.y, f.z));
   // Dock lantern posts at the head and foot of the pier.
-  for (const dz of [46, 81]) for (const s of [-1, 1]) {
-    const post = MeshBuilder.CreateCylinder('dockLampPost', { height: 3.4, diameter: 0.16, tessellation: 6 }, scene);
-    post.material = mats.wood; post.position.set(s * 4.4, 3.2, dz); post.parent = dock;
-    const arm = MeshBuilder.CreateBox('dockLampArm', { width: 0.9, height: 0.1, depth: 0.1 }, scene);
-    arm.material = mats.wood; arm.position.set(s * 4.0, 4.78, dz); arm.parent = dock;
-    const lamp = MeshBuilder.CreateCylinder('dockLamp', { height: 0.3, diameterTop: 0.24, diameterBottom: 0.17, tessellation: 4 }, scene);
-    lamp.material = mats.lantern; lamp.position.set(s * 3.65, 4.55, dz); lamp.parent = dock;
-    const cap = MeshBuilder.CreateCylinder('dockLampCap', { height: 0.16, diameterTop: 0.06, diameterBottom: 0.42, tessellation: 6 }, scene);
-    cap.material = mats.iron; cap.position.set(s * 3.65, 4.7, dz); cap.parent = dock;
-    nightLights.push(new Vector3(s * 3.65, 4.4, dz));
-  }
+  const pierLamps = [46, 81].flatMap((dz) => [-1, 1].map((s) => ({ x: s * 4.4, y: 1.5, z: dz, turn: -s * Math.PI / 2 })));
   dock.parent = root;
 
   timings.roads = performance.now() - _t; _t = performance.now();
   const arch = buildArchitecture(scene, layout, root, { wealth, defense: prof.defense, stalls: prof.stalls, detail: quality === 'low' ? 1 : 2, breach: port.breach || 0 });
-  for (const l of arch.lamps) {
-    const lamp = MeshBuilder.CreateCylinder('wallLamp', { height: 0.26, diameterTop: 0.2, diameterBottom: 0.13, tessellation: 4 }, scene);
-    lamp.material = mats.lantern; lamp.position.set(l.x, l.y, l.z); lamp.parent = root;
-    const hood = MeshBuilder.CreateCylinder('wallLampHood', { height: 0.12, diameterTop: 0.03, diameterBottom: 0.3, tessellation: 4 }, scene);
-    hood.material = mats.iron; hood.position.set(l.x, l.y + 0.18, l.z); hood.parent = root; nightLights.push(new Vector3(l.x, l.y, l.z));
-  }
   for (const sg of arch.signs) hangingSign(scene, root, sg, mats);
   const flags = layout.buildings.filter((b) => b.grand || b.fort).map((b) => {
     const at = b.flag || { x: b.x, y: TOWN_Y + b.top, z: b.z }, h = b.fort ? 11 : 6;
@@ -603,19 +588,9 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
   });
   timings.buildings = performance.now() - _t; _t = performance.now();
   // Lantern posts around the plaza and harbour road, driven by town wealth/defence.
-  if (!layout.isVillage) for (const l of (layout.lanterns || []).slice(0, Math.max(3, lightsCfg ? prof.lanternCount : 8))) {
-    const base = MeshBuilder.CreateCylinder('lampBase', { height: 0.32, diameter: 0.46, tessellation: 8 }, scene);
-    base.material = mats.iron; base.position.set(l.x, 2.36, l.z); base.parent = root;
-    const post = MeshBuilder.CreateCylinder('lampPost', { height: 3.3, diameter: 0.14, tessellation: 6 }, scene);
-    post.material = mats.wood; post.position.set(l.x, 2.2 + 1.65, l.z); post.parent = root;
-    const arm = MeshBuilder.CreateBox('lampArm', { width: 0.56, height: 0.08, depth: 0.08 }, scene);
-    arm.material = mats.iron; arm.position.set(l.x, 2.2 + 3.26, l.z); arm.parent = root;
-    const lamp = MeshBuilder.CreateCylinder('lamp', { height: 0.3, diameterTop: 0.24, diameterBottom: 0.17, tessellation: 4 }, scene);
-    lamp.material = mats.lantern; lamp.position.set(l.x, 2.2 + 3.12, l.z); lamp.parent = root;
-    const cap = MeshBuilder.CreateCylinder('lampCap', { height: 0.18, diameterTop: 0.06, diameterBottom: 0.46, tessellation: 6 }, scene);
-    cap.material = mats.iron; cap.position.set(l.x, 2.2 + 3.27, l.z); cap.parent = root;
-    nightLights.push(new Vector3(l.x, 4.4, l.z));
-  }
+  const streetLamps = layout.isVillage ? [] : (layout.lanterns || []).slice(0, Math.max(3, lightsCfg ? prof.lanternCount : 8)).map((l) => ({ x: l.x, z: l.z, turn: lampTurn(l, layout.plan?.streets, layout.plan?.square) }));
+  const lampwork = buildLamps(scene, root, `lamps_${port.id}`, mats.lantern, { street: streetLamps, pier: pierLamps, walls: arch.lamps }, TOWN_Y);
+  for (const p of lampwork.at) nightLights.push(new Vector3(...p));
   // ---- Island dressing: palms, broadleaf trees, ferns, flowers, grass, rocks, flotsam ----
   const dressRoot = new TransformNode(`dress_${port.id}`, scene);
   dressRoot.parent = root;
@@ -935,7 +910,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
     const lit = night ? (0.75 + lightsCfg.windowsLit * 1.4) : (0.14 + lightsCfg.windowsLit * 0.08);
     mats.window.emissiveColor = cols.scale(lit);
     surfaceMaterial(scene, 'glass').emissiveColor = night ? cols.scale(0.5 + lightsCfg.windowsLit * 1.1) : new Color3(0, 0, 0);
-    mats.lantern.emissiveColor = cols.scale(night ? 3.2 : 0.25);
+    mats.lantern.emissiveColor = cols.scale(night ? 3.2 : 0);
     lampClock = 0; if (!night && lamps?.owner === tenant) for (const l of lights) l.intensity = 0;
   }
 
