@@ -575,7 +575,7 @@ export function* architectureSteps(scene, layout, parent, { wealth = 2, defense 
     if (b.bars) {
       const H = 5.6, f = faces(W, D); S.wall = 'rubble'; S.tint = [0.85, 0.8, 0.74]; S.shutters = false;
       for (const s of Object.keys(f)) facade(k, f[s].F, f[s].n, f[s].W, H, S.wall, S.tint, rows(f[s].W, 1, 3, { kind: 'bars', win: [0.9, 0.8], sill: 3.2, door: s === 'front' ? 1 : null }), S);
-      parapetRoof(k, W, D, H, 'rubble', S.tint, 0.9); lamps.push(world(1.6, 3, D / 2 + 0.4)); continue;
+      parapetRoof(k, W, D, H, 'rubble', S.tint, 0.9); lamps.push(world(1.6, 3, D / 2 + 0.2)); continue;
     }
     const r = house(k, b, W, D, S, rng, !b.house);
     if (b.sign) signs.push({ ...world(r.doorX + 1.7, 2.9, r.front + 0.75), label: b.label, type: b.type });
