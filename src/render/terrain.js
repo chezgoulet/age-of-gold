@@ -351,9 +351,9 @@ class TerrainPlugin extends MaterialPluginBase {
         // The last wave reaches up in tongues: dark, smooth sand that holds the sky, with a thin edge of dried foam.
         float reach = 0.52 + (n1 - 0.5) * 0.34 + (n2 - 0.5) * 0.30 + (n3 - 0.5) * 0.05, lap = beach * (1.0 - smoothstep(reach - 0.10, reach + 0.03, y));
         wet = max(wet * (1.0 - beach), lap);
-        alb *= mix(vec3(1.0), mix(vec3(0.56), vec3(0.50, 0.42, 0.33), sand), wet); // soaked sand goes brown, not grey
+        alb *= mix(1.0, 0.56, wet);
         alb = mix(alb, vec3(0.62, 0.60, 0.55), beach * 0.26 * smoothstep(0.09 * max(length(normalW.xz), 0.01), 0.0, abs(y - reach - 0.03)) * smoothstep(0.35, 0.6, n3) * (1.0 - far));
-        gTShine = lap * (1.0 - smoothstep(reach - 0.30, reach - 0.02, y) * 0.65) * smoothstep(0.30, 0.62, n2 * 0.6 + n1 * 0.4 + (reach - y) * 0.55); // it holds the sky in patches, most near the water
+        gTShine = lap * (1.0 - smoothstep(reach - 0.30, reach - 0.02, y) * 0.65);
         // Above it the tide has left its line: weed, broken shell and small sticks, in a wavering band.
         float line = 0.86 + (n1 - 0.5) * 0.40 + (n2 - 0.5) * 0.22, band = beach * smoothstep(0.16, 0.02, abs(y - line));
         if (band > 0.01) {

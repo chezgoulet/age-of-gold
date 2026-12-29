@@ -283,19 +283,6 @@ describe('controls help tells the truth', () => {
   });
 });
 
-describe('the purse is shown where money is spent', () => {
-  it('shows the current gold on the tavern, market and shipwright/armoury screens', () => {
-    const { ui } = makeUI();
-    const world = makeWorld(), port = world.ports.tortuga;
-    world.player.gold = 1234;
-    const game = { uiState: { marketTab: 'buy' }, getGossip: () => [] };
-    const gold = new Intl.NumberFormat('en-US').format(1234);
-    ui.tavernPanel(game, world, port); expect(ui.overlay.innerHTML).toContain(gold);
-    ui.marketPanel(game, world, port); expect(ui.overlay.innerHTML).toContain(gold);
-    ui.shipyardPanel(game, world, port); expect(ui.overlay.innerHTML).toContain(gold);
-  });
-});
-
 describe('per-screen Escape actions', () => {
   it('maps Escape to the expected action for every screen type', () => {
     const { ui, game, fireKey } = makeUI({

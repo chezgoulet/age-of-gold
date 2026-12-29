@@ -48,7 +48,6 @@ export function boat(k, len, beam, paint, { lie = false, oars = true, slope = [0
   for (const s of [-1, 1]) for (let i = 0; i < N; i++) k.beam('timber', P(i, M, s), P(i + 1, M, s), 0.06, DARK);
   for (let j = 0; j < M; j++) for (const n of [-1, 1]) k.poly('planks', [P(0, j, -1), P(0, j, 1), P(0, j + 1, 1), P(0, j + 1, -1)], [0, 0, n], n < 0 ? PLANK : TARRED);
   for (let i = 0; i < N; i++) k.beam('timber', P(i, 0, 0), P(i + 1, 0, 0), 0.08, DARK);
-  for (let j = 0; j < M; j++) { k.beam('timber', P(N, j, 0), P(N, j + 1, 0), 0.1, DARK); for (const e of [-1, 1]) k.beam('timber', P(0, j, e), P(0, j + 1, e), 0.055, DARK); } // stem and transom corners: the planks end on them, or daylight shows between
   if (lie) return;
   for (const t of [3, 6, 9]) { const a = P(t, M - 1.6, -1), b = P(t, M - 1.6, 1); k.box('planks', 0, a[1], a[2], b[0] - a[0], 0.045, 0.26, PLANK); }
   if (!slope[1]) k.box('planks', 0, 0.17, 0, beam * 0.5, 0.03, len * 0.62, TARRED);

@@ -6,7 +6,7 @@ import { readSkeleton } from './skeleton.js';
 
 const FINGER = /^(index|middle|ring|pinky|thumb)_/;
 /** What to play if the captures could not be had. */
-export const STAND_IN = (name) => (/^(Cap_walk|Pro_Walk)$/.test(name) ? 'Walk_Loop' : name === 'Pro_Run' ? 'Jog_Fwd_Loop' : name === 'Pro_Sprint' ? 'Sprint_Loop' : /^Cap_/.test(name) ? 'Idle_Stand_Loop' : LEVEL[name]?.of || name);
+export const STAND_IN = (name) => (/^Cap_walk/.test(name) ? 'Walk_Loop' : /^Cap_/.test(name) ? 'Idle_Stand_Loop' : LEVEL[name]?.of || name);
 /** Clip name → { speed: metres a second with the foot planted, on a body of scale 1; down: when feet land, 0 to 1 }. */
 export const captured = new Map();
 
@@ -39,30 +39,16 @@ function level(name, how, scene, clips, clipMeta) {
 }
 export const RUN = 'Run_Loop';
 
-/** Arms hanging in the captured stands sit inside the padded coats and broad shoulders of the townsfolk;
- *  lift each shoulder a few degrees clear of the body while keeping the captured sway and breath. */
-export const ARM_CLEAR = { idle: 0.20, standProud: 0.16, standOld: 0.20, standStraight: 0.20, standDrunk: 0.18 };
-const ARM_CHAIN = (side) => ['pelvis', 'spine_01', 'spine_02', 'spine_03', `clavicle_${side}`];
-function armClearFrame(m, frame, side, bones, rootQ, angle) {
-  const q = (name) => { const k = bones.indexOf(name); return k < 0 ? null : m.turn(frame, k); };
-  const ku = bones.indexOf(`upperarm_${side}`); if (ku < 0) return null;
-  let W = rootQ.clone(); for (const n of ARM_CHAIN(side)) { const w = q(n); if (w) W = W.multiply(w); }
-  const delta = Quaternion.RotationAxis(new Vector3(0, 0, 1), side === 'l' ? angle : -angle);
-  return Quaternion.Inverse(W).multiply(delta).multiply(W).multiply(m.turn(frame, ku)).normalize();
-}
-
 /** Make groups of the captures and register them beside the library's own. */
-export function makeMotion(scene, data, clips, clipMeta, restSkeleton = null) {
+export function makeMotion(scene, data, clips, clipMeta) {
   const like = clips.get('Idle_Loop'); if (!like) return; const nodes = new Map(like.targetedAnimations.map((t) => [t.target.name, t.target]));
-  const rootQ = restSkeleton?.get?.('root')?.q?.clone?.() || nodes.get('root')?.rotationQuaternion?.clone?.() || Quaternion.Identity();
   // The instruments did not see fingers: they hang half closed, as the library has them.
   const loose = like.targetedAnimations.filter((t) => FINGER.test(t.target.name) && t.animation.targetProperty === 'rotationQuaternion').map((t) => [t.target, Quaternion.Slerp(t.animation.evaluate(like.from), t.target.rotationQuaternion, 0.45)]);
   for (const [short, c] of Object.entries(data.clips)) {
     const name = `Cap_${short}`, m = unpack(c, data.bones), g = new AnimationGroup(name, scene);
-    const clear = ARM_CLEAR[short] || 0;
     const track = (node, prop, type, keys) => { const a = new Animation(`${name}_${node.name}_${prop}`, prop, c.fps, type, Animation.ANIMATIONLOOPMODE_CYCLE); a.setKeys(keys); g.addTargetedAnimation(a, node); };
     const frames = Array.from({ length: m.n }, (_, f) => f);
-    data.bones.forEach((b, k) => { let was = null; if (nodes.has(b)) track(nodes.get(b), 'rotationQuaternion', Animation.ANIMATIONTYPE_QUATERNION, frames.map((frame) => { let value = m.turn(frame, k); if (clear && (b === 'upperarm_l' || b === 'upperarm_r')) value = armClearFrame(m, frame, b.endsWith('_l') ? 'l' : 'r', data.bones, rootQ, clear) || value; if (was && Quaternion.Dot(was, value) < 0) value.scaleInPlace(-1); was = value; return { frame, value }; })); });
+    data.bones.forEach((b, k) => { let was = null; if (nodes.has(b)) track(nodes.get(b), 'rotationQuaternion', Animation.ANIMATIONTYPE_QUATERNION, frames.map((frame) => { const value = m.turn(frame, k); if (was && Quaternion.Dot(was, value) < 0) value.scaleInPlace(-1); was = value; return { frame, value }; })); });
     track(nodes.get('pelvis'), 'position', Animation.ANIMATIONTYPE_VECTOR3, frames.map((frame) => ({ frame, value: m.hip(frame) })));
     for (const [node, q] of loose) track(node, 'rotationQuaternion', Animation.ANIMATIONTYPE_QUATERNION, [{ frame: 0, value: q }, { frame: c.n, value: q.clone() }]);
     g.normalize(0, c.n); clips.set(name, g); captured.set(name, { speed: c.speed || 0, down: c.down || null, fps: c.fps });

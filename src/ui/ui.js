@@ -112,7 +112,6 @@ export class UI {
     l.classList.toggle('show', v);
     const fill = $('#loading-fill');
     if (fill) fill.style.width = v ? '100%' : '0%';
-    if (v) turnCoin(document.querySelector('#loading .crest.coin')); // the seal turns on every loading card, boot, career and city load alike
   }
 
   fadeOut(ms = 400) {
@@ -423,9 +422,6 @@ export class UI {
   actions(list) {
     return `<div class="actions">${list.map((a) => `<button class="btn ${a.kind || ''}" data-action="${a.action}" data-value="${esc(a.value ?? '')}" ${a.disabled ? 'disabled' : ''}>${esc(a.label)}</button>`).join('')}</div>`;
   }
-  goldStat(world) {
-    return `<div class="stat"><span>Gold</span><strong>${fmt(world.player.gold)}</strong></div>`;
-  }
 
   titleScreen({ hasSave = false } = {}) {
     const page = this.showScreen(`
@@ -606,7 +602,7 @@ export class UI {
       <div class="market-wrap">
         ${this.panelHeader(`${port.name} Market`, `${port.owner} · Wealth ${Math.round(port.wealth)}`)}
         <div class="market-top">
-          ${this.goldStat(world)}
+          <div class="stat"><span>Gold</span><strong>${fmt(world.player.gold)}</strong></div>
           <div class="stat"><span>Hold</span><strong>${Math.max(0, cargoFree(ship)).toFixed(0)}t free</strong></div>
           <div class="stat"><span>Stores</span><strong>${crewReport(ship, world.modifiers).foodDays} days</strong></div>
           <div class="stat"><span>Warehouse</span><strong>${port.warehouseInvested ? `${Object.values(port.warehouse || {}).reduce((a, b) => a + b, 0)}t` : 'none'}</strong></div>
@@ -658,7 +654,6 @@ export class UI {
     const gossip = game.getGossip(port);
     return this.showScreen(`
       ${this.panelHeader(port.tavern || 'The Tavern', `${port.name} · Morale ${crew.morale} · ${crew.mutinyRisk === 'high' ? 'Mutiny is close!' : crew.mutinyRisk === 'brewing' ? 'The crew is grumbling.' : 'The crew is content.'}`, !!port.tavern)}
-      <div class="market-top">${this.goldStat(world)}</div>
       <div class="tavern-grid">
         <div class="tavern-col">
           <h3>The Crew</h3>
@@ -711,7 +706,6 @@ export class UI {
     };
     return this.showScreen(`
       ${this.panelHeader(`${port.name} Shipwright & Armoury`, `${cls.name} · hull ${dmg.hullPct}% · sails ${dmg.sailsPct}% · ${loadout.sword.name} / ${loadout.firearm.name}`)}
-      <div class="market-top">${this.goldStat(world)}</div>
       <div class="yard-grid">
         <div class="yard-col">
           <h3>Repairs</h3>

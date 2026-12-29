@@ -122,13 +122,13 @@ export class DuelState {
 
   beginEnemyAttack() {
     const e = this.enemy;
-    let stance = STANCES[Math.floor(this.rng.next() * STANCES.length)];
+    const stance = STANCES[Math.floor(this.rng.next() * STANCES.length)];
     e.attackQueued = true;
+    e.telegraphStance = stance;
     e.windupMax = clamp(1.05 - e.skill * 0.04 - this.difficulty * 0.05, 0.45, 1.1);
     e.windup = e.windupMax;
     e.stamina = Math.max(0, e.stamina - 12);
-    e.chain = false; e.heavy = e.skill >= 5 && this.rng.next() < 0.1 + (e.skill - 5) * 0.025; if (e.heavy) { e.windup = e.windupMax = e.windupMax * 1.2; stance = 'high'; } // a great blow comes down from high, and looks it
-    e.telegraphStance = stance;
+    e.chain = false; e.heavy = e.skill >= 5 && this.rng.next() < 0.1 + (e.skill - 5) * 0.025; if (e.heavy) e.windup = e.windupMax = e.windupMax * 1.2;
     e.feint = !e.heavy && e.skill > 7 && this.rng.next() < (e.skill - 7) * 0.09; // masters show you one line and cut another
     this.emit('telegraph', { stance, windup: e.windupMax, heavy: e.heavy });
   }

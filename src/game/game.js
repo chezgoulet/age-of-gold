@@ -40,10 +40,10 @@ import { tradeLabel, townName } from '../sim/gossip.js';
 import { theNation } from '../sim/nations.js';
 import { moorShips } from './harbour.js';
 import { Converse, hostShot } from './converse.js';
-import { loadShips, shipsReady, prewarmHulls, DUEL_VIEW, DUEL_LOOK } from '../render/shipsPhoto.js';
+import { loadShips, shipsReady, prewarmHulls } from '../render/shipsPhoto.js';
 import { setFoliageWind, subject } from '../render/foliage.js';
 import { forestDensity } from '../render/terrain.js';
-import { loadQuaterniusAssets, loadSpareOutfits, assetStats, getAssetLib, getClipMeta } from '../render/assets.js';
+import { loadQuaterniusAssets, loadSpareOutfits, assetStats, getAssetLib } from '../render/assets.js';
 import { weaponLoadout, effectiveLoadout, buyWeapon, equipWeapon, weaponStockFor, rollWeaponDiscovery, slotForItem, allWeapons } from '../sim/weapons.js';
 import { reformed, townProfile, townMoodLine, sortOfTown } from '../sim/towns.js';
 import { createTownGI, createGodRays } from '../render/gi.js';
@@ -74,7 +74,7 @@ import { Settings } from '../core/settings.js';
 import { SaveManager, migrate, newCareer, autoSlot, newSlot } from '../core/save.js';
 import { RNG, clamp, fmt } from '../core/rng.js';
 import { World } from '../sim/world.js';
-import { avoidIslands, portPosition, islandReach, toOpenWater, landDistance, isIsle } from '../sim/geography.js';
+import { avoidIslands, portPosition, islandReach, toOpenWater, landDistance, isIsle, roadstead } from '../sim/geography.js';
 import { PLAYER, WORLD, TIME, SHIP, CREW, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
 import { GOOD_BY_ID,
   SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID,
@@ -126,7 +126,7 @@ import { StealthState } from '../sim/stealth.js';
 import { STEADY, LandBattle } from '../sim/landbattle.js';
 import { DigState, unfoundTreasures, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { useLandmark, landmarkOffer, SPOTS } from '../sim/landmarks.js';
-import { deckAt, atDock } from '../render/quays.js';
+import { deckAt } from '../render/quays.js';
 import { shoreDeck, shoreSpot, stairBlocks, onTower } from '../render/shoreline.js';
 import { KIN, kinAct, bringHome, nemesisYields, fatherBehind } from '../sim/kin.js';
 import { clueNow, fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFragment, noteLead, doorOf, doorNotes, buyChart, chartAmongPapers, giveChart, hoardDirections, cityDirections } from '../sim/clues.js';
@@ -141,7 +141,7 @@ import { setLocale } from '../core/i18n.js';
 const NATION_COLORS = { England: '#c9463f', France: '#4a6fbf', Spain: '#d8b13c', Netherlands: '#e08a3c', Pirate: '#6c6c6c', Native: '#5f8a4c' };
 
 /** Which way a cut on each line swings. */
-const CUT = { high: 'swordAttackC', mid: 'swordThrust', low: 'swordAttackD', left: 'swordAttackB', right: 'swordCutRight' };
+const CUT = { high: 'swordAttackC', mid: 'swordAttackC', low: 'swordAttackD', left: 'swordAttackB', right: 'swordAttack' };
 const TAUNTS = ['You fence like a clerk!', 'Is that a sword or a soup spoon?', 'My grandmother parries better, and she is dead!', 'Strike, sir, or strike your colours!', 'I have had harder fights with a hammock!', 'Shall I wait while you find the sharp end?'];
 
 // How each story rival is cast.
@@ -1138,19 +1138,15 @@ export class Game {
     }
   }
 
-  // The port whose harbour mouth is closest, if a boat could be sent in: within
-  // a short run of the pier head and dock, never leagues offshore.
-  /** Metres from the dock at which the go-ashore prompt appears. */
-  static get PORT_ENTRY_RANGE() { return 110; }
+  // The port whose shore is closest, if a boat could be sent in. Measured from
+  // the shore, not the island's middle, or a big port loses to a small neighbour.
   portInReach(x, z) {
-    let best = null, gap = Infinity, range = Game.PORT_ENTRY_RANGE;
+    let best = null, gap = Infinity;
     for (const port of Object.values(this.world.ports)) {
-      const pos = portPosition(port);
-      if (Math.hypot(pos.x - x, pos.z - z) > range + 100) continue; // no town layout for distant ports
-      const dock = this.layoutFor(port.id).points?.dock || { x: 0, z: 62 };
-      const cx = pos.x + dock.x, cz = pos.z + dock.z, d = Math.hypot(cx - x, cz - z);
-      if (d > range || d >= gap) continue;
-      gap = d; best = port;
+      const pos = portPosition(port), d = Math.hypot(pos.x - x, pos.z - z);
+      if (d > 900) continue;
+      const R = this.layoutFor(port.id).islandRadius;
+      if (d < R * 1.12 + 70 && d - R < gap) { gap = d - R; best = port; }
     }
     return best;
   }
@@ -2277,7 +2273,7 @@ export class Game {
     const candidates = [];
     for (const [id, p] of Object.entries(points)) {
       if (!p || p.hidden || (id === 'plaza' && (!taleOf(port.id) || !storied(this.world, port) || hasHeard(this.world, port.id)))) continue; // the square has its story to give, once
-      candidates.push({ id, label: p.label || id, x: p.x, z: p.z, r: id === 'dock' ? 12 : 10, within: id === 'dock' ? (x, z) => atDock(layout, p, x, z) : null });
+      candidates.push({ id, label: p.label || id, x: p.x, z: p.z, r: id === 'dock' ? 12 : 10 });
     }
     // A mark on the quay, or a harbour master with something in his strongbox.
     const part = points.dock && fragmentsAt(this.world, port.id, 'quay')[0];
@@ -2291,7 +2287,7 @@ export class Game {
     let best = null, bd = Infinity;
     for (const c of candidates) {
       const d = Math.hypot(c.x - this.charPos.x, c.z - this.charPos.z);
-      if ((c.within ? c.within(this.charPos.x, this.charPos.z) : d < c.r) && d < bd) { bd = d; best = c; }
+      if (d < c.r && d < bd) { bd = d; best = c; }
     }
     // Somebody within arm's reach outranks a doorway.
     const soul = partner || this.portVisual.life?.addressable(this.charPos);
@@ -2514,7 +2510,7 @@ export class Game {
     // Two marks to fight on: given (ashore), or a clear stretch of the nearest deck.
     const deckVis = (deckOf && this.aiVisuals.get(deckOf.id)) || this.playerVisual;
     this.duelStage = stage;
-    let pPos, ePos; const ground = stage ? null : deckVis?.duelGround?.(); this.duelView = ground?.view || DUEL_VIEW;
+    let pPos, ePos; const ground = stage ? null : deckVis?.duelGround?.(); this.duelView = ground?.view || { side: 1, back: 2.15, out: 1, up: 2.05 };
     if (ground) { pPos = new Vector3(...ground.player); ePos = new Vector3(...ground.enemy); } else if (stage) { pPos = stage.player.clone(); ePos = stage.enemy.clone(); } else {
       const L = deckVis?.cls?.length || 24, spot = deckVis?.clearings?.(3.6, 1)[0] || [0, L * 0.04, deckVis?.deckAt?.(L * 0.04) ?? 2.1];
       pPos = new Vector3(spot[0], spot[2], spot[1] + 1.15); ePos = new Vector3(spot[0], spot[2], spot[1] - 1.15);
@@ -2549,7 +2545,7 @@ export class Game {
     if (stage && this.preDuelMode === 'port') { const o = this.portOrigin; this.portVisual?.life?.makeRoom({ x: (pPos.x + ePos.x) / 2 - o.x, z: (pPos.z + ePos.z) / 2 - o.z }, Math.atan2(pPos.x - ePos.x, pPos.z - ePos.z), context === 'practice' ? 6 : 0); }
     this.duelMarks = [pPos, ePos]; this.duelCenter = Vector3.Center(pPos, ePos).add(new Vector3(0, 1.05, 0));
     if (!stage && deckVis) this.duelCenter = Vector3.TransformCoordinates(this.duelCenter, deckVis.root.computeWorldMatrix(true));
-    this.duelRoot = stage ? null : deckVis?.root || null; this.footwork = new Footwork(pPos, ePos); this._pendingStrike = null; this._measureT = 2.0; this._recoilDelay = null;
+    this.duelRoot = stage ? null : deckVis?.root || null; this.footwork = new Footwork(pPos, ePos);
     if (context === 'boarding') this.boardingMelee(deckOf, deckVis);
     this.stunts?.dispose(); this.stunts = new Stunts(this.scene, { root: this.duelRoot, marks: this.duelMarks, player: this.duelPlayerChar, foe: this.duelEnemyChar, fx: this.naval, crate: duel.player.crate, ropes: duel.player.rope });
     this.duelStart = performance.now() / 1000;
@@ -2579,25 +2575,11 @@ export class Game {
       const inp = this.input, look = inp.lookDelta(dt), G = (this._guard ||= { x: 0, y: 0, hold: 0, at: null }), key = inp.isDown('left') ? 'left' : inp.isDown('right') ? 'right' : inp.isDown('forward') ? 'high' : inp.isDown('back') ? 'low' : null;
       G.x = G.x * Math.exp(-dt * 7) + look.dx; G.y = G.y * Math.exp(-dt * 7) + look.dy; if (Math.hypot(G.x, G.y) > 0.045) { G.at = Math.abs(G.x) > Math.abs(G.y) ? (G.x < 0 ? 'left' : 'right') : G.y < 0 ? 'high' : 'low'; G.hold = 0.9; G.x = G.y = 0; }
       G.hold -= dt; if (G.hold <= 0) G.at = null; duel.setGuard(key || G.at || 'mid');
-      this.duelPlayerChar?.setGuardLine?.(duel.player.guard); this.duelEnemyChar?.setGuardLine?.(duel.enemy.guard);
       if (inp.consume('fire') || (inp.pointerLocked && inp.consumeMouse(0))) this.duelAction('attack', duel.player.guard);
       if (inp.consumeMouse(2)) this.duelAction('parry');
       this.updateDeckFight(dt);
-      // Player blows resolve when the blade actually arrives, not on the key press.
-      if (this._pendingStrike) {
-        const ps = this._pendingStrike; ps.t -= dt;
-        if (duel.player.stagger > 0 || duel.player.hp <= 0 || !duel.active) this._pendingStrike = null;
-        else if (ps.t <= 0) {
-          this._pendingStrike = null;
-          if (ps.kind === 'attack') { const r = duel.attack(ps.stance); if (r === 'hit') this.audio.sfx('sword'); else if (r === 'blocked') this.audio.sfx('clash'); }
-          else if (ps.kind === 'kick') { const ok = duel.kick(); this.audio.sfx(ok ? 'hit' : 'sword'); }
-        }
-      }
       const events = duel.update(dt);
-      this.duelPlayerChar?.setGuardLine?.(duel.player.guard); this.duelEnemyChar?.setGuardLine?.(duel.enemy.guard);
       for (const ev of events) { this.onDuelEvent(ev); this.heartens(ev); if (duel.coach && duel.active && duel.coach.hear(ev) === 'done') this.audio.sfx('ding'); }
-      // The beaten blade stays in contact for its blow's hold frame, then the attacker reels.
-      if (this._recoilDelay) { this._recoilDelay.t -= dt; if (this._recoilDelay.t <= 0) { const rd = this._recoilDelay; this._recoilDelay = null; this.duelEnemyChar?.playAction?.('stagger', { line: rd.line }); } }
     }
     // Camera circles the pair, leaning in.
     const t = performance.now() / 1000 - (this.duelStart || 0);
@@ -2606,27 +2588,12 @@ export class Game {
     if (this.duelMarks && !this.freeCamera) {
       const M = this.duelRoot?.computeWorldMatrix(true), at = (v) => (M ? Vector3.TransformCoordinates(v, M) : v.clone()), a = at(this.duelMarks[0]), b = at(this.duelMarks[1]);
       const f = b.subtract(a).normalize(), V = this.duelView, r = new Vector3(f.z, 0, -f.x).scaleInPlace(V.side), sway = Math.sin(t * 0.3) * 0.22;
-      const eye = a.subtract(f.scale(V.back)).add(r.scale(V.out + sway)).add(new Vector3(0, V.up, 0)), look = Vector3.Lerp(a, b, DUEL_LOOK).add(new Vector3(0, 1.18, 0));
+      const eye = a.subtract(f.scale(V.back)).add(r.scale(V.out + sway)).add(new Vector3(0, V.up, 0)), look = Vector3.Lerp(a, b, 0.72).add(new Vector3(0, 1.18, 0));
       cam.lowerRadiusLimit = 1; cam.target = look; const d = eye.subtract(look); cam.radius = d.length(); cam.alpha = Math.atan2(d.z, d.x); cam.beta = Math.acos(d.y / d.length());
     }
     this.danceScene?.update(dt, this.dance, true);
     this.updateMelee(dt);
     this.stunts?.update(dt);
-    // A little measure play between exchanges: one fencer takes a short step in or out, feet and body together.
-    if (duel.active && this.footwork && !this.stunts?.busy && !this._pendingStrike) {
-      this._measureT = (this._measureT ?? 2.0) - dt;
-      const readyP = this.duelPlayerChar?.state === 'swordIdle', readyE = this.duelEnemyChar?.state === 'swordIdle';
-      if (this._measureT <= 0 && readyP && readyE && !duel.enemy.attackQueued && duel.enemy.stagger <= 0 && duel.player.stagger <= 0) {
-        this._measureT = 2.6 + Math.random() * 2.2;
-        const k = Math.random() < 0.65 ? 1 : 0, dir = Math.random() < 0.55 ? 1 : -1;
-        const ch = k === 0 ? this.duelPlayerChar : this.duelEnemyChar;
-        if (this.footwork.step(k, dir)) ch?.playAction?.(dir > 0 ? 'stepAdvance' : 'stepRetreat');
-      }
-    }
-    if (this.footwork) for (const k of [0, 1]) {
-      const ch = k === 0 ? this.duelPlayerChar : this.duelEnemyChar; // a blow or parry interrupts a step where it stands
-      if (this.footwork.stepping(k) && ch && ch.state !== 'stepAdvance' && ch.state !== 'stepRetreat') this.footwork.cancel(k);
-    }
     if (this.footwork && !this.stunts?.busy && this.duelMarks) {
       const [a, b] = this.footwork.update(dt, duel.active), yaw = this.footwork.yaw; if (duel.active || duel.outcome !== 'loss') { this.duelPlayerChar?.setPosition(a.x, a.y, a.z); this.duelPlayerChar?.setRotation(yaw); } if (duel.active) { this.duelEnemyChar?.setPosition(b.x, b.y, b.z); this.duelEnemyChar?.setRotation(yaw + Math.PI); }
     }
@@ -2655,27 +2622,15 @@ export class Game {
     if (!duel) return;
     let result;
     switch (kind) {
-      case 'attack': {
-        if (!duel.active || this._pendingStrike || duel.player.stagger > 0) { result = false; break; }
-        if (duel.player.stamina < 8) { duel.player.exhaustFlash = 0.4; duel.emit('exhausted'); result = false; break; }
-        const name = this.duelPlayerChar?.playAction?.(CUT[stance] || 'swordAttack');
-        const strike = this.duelPlayerChar?.actionStrike?.() || 0.26;
-        this._pendingStrike = { kind: 'attack', stance, t: Math.max(0.05, strike) };
-        this.audio.sfx('sword'); result = true; break;
-      }
-      case 'parry': result = duel.parry(); if (result) { this.duelPlayerChar?.playAction?.('parry', { line: duel.player.guard }); this.audio.sfx('clash'); } break;
-      case 'feint': result = duel.feint(); if (result) { this.duelPlayerChar?.playAction?.('feint'); this.audio.sfx('sword'); } break;
+      case 'attack': result = duel.attack(stance); this.footwork?.lunge(0, { strike: 0.32 }); this.duelPlayerChar?.setCombatStance?.('sword'); this.duelPlayerChar?.playAction?.(CUT[stance] || 'swordAttack'); this.audio.sfx(result === 'hit' ? 'sword' : 'clash'); break;
+      case 'parry': result = duel.parry(); this.duelPlayerChar?.playAction?.('parry'); this.audio.sfx('clash'); break;
+      case 'feint': result = duel.feint(); this.duelPlayerChar?.playAction?.('feint'); this.audio.sfx('sword'); break;
       case 'crate': if (this.stunts?.busy || !duel.player.crate) { result = false; break; } { const hit = duel.throwCrate(); this.stunts?.throw(hit); this.duelPlayerChar?.playAction?.('swordAttackB'); } break;
       case 'swing': if (this.stunts?.busy) { result = false; break; } result = duel.swing(); if (result) { this.stunts?.swing(result === 'hit'); this.audio.sfx('sword'); } else this.ui.toast(duel.player.rope ? 'No line within reach yet.' : 'There is no rigging here.', 'bad', 1000); break;
       case 'taunt': result = duel.taunt(); if (result) { const l = TAUNTS[Math.floor(Math.random() * TAUNTS.length)]; this.duelPlayerChar?.face?.say(l); this.ui.toast(`\u201C${l}\u201D`, 'good', 1800); } break;
-      case 'dodge': result = duel.dodge(); if (result) { this.duelPlayerChar?.playAction?.('dodge'); this.audio.sfx('sword'); } break;
-      case 'kick': {
-        if (!duel.active || this._pendingStrike || duel.player.stagger > 0) { result = false; break; }
-        if (duel.player.stamina < 18) { duel.player.exhaustFlash = 0.4; duel.emit('exhausted'); result = false; break; }
-        this.duelPlayerChar?.playAction?.('kick');
-        const strike = this.duelPlayerChar?.actionStrike?.() || 0.267;
-        this._pendingStrike = { kind: 'kick', t: Math.max(0.05, strike) }; this.audio.sfx('sword'); result = true; break;
-      }
+      case 'dodge': result = duel.dodge(); this.footwork?.recoil(0, 1.2); this.duelPlayerChar?.playAction?.('dodge'); this.audio.sfx('sword'); break;
+      case 'kick': result = duel.kick(); this.footwork?.lunge(0, { gap: 1.08, strike: 0.24 }); // right in: a leg is shorter than a sword
+        this.duelPlayerChar?.playAction?.('kick'); this.audio.sfx('hit'); break;
       case 'pistol': {
         const had = duel.player.pistolShots;
         const ok = duel.pistol();
@@ -2696,20 +2651,20 @@ export class Game {
 
   onDuelEvent(ev) {
     if (this.duel?.coach && ev.type === 'victory') { this.duelEnemyChar?.setCombatStance?.(null); return; }
-    if (ev.type === 'hit') { this.audio.sfx('hit'); this.duelPlayerChar?.playAction?.('hit', { line: ev.stance }); this.ui.toast(ev.wrong ? `Wrong line! Struck for ${ev.damage}.` : `You are struck for ${ev.damage}.`, 'bad', 1400); }
-    if (ev.type === 'smashed') { this.audio.sfx('clash'); this.duelPlayerChar?.playAction?.('hit', { line: ev.stance }); this.ui.toast(`He beats down your guard: ${ev.damage}. Parry the heavy ones, or be elsewhere.`, 'bad', 2200); }
-    if (ev.type === 'blocked') { this.audio.sfx('clash'); this.duelPlayerChar?.playAction?.('block', { line: ev.stance }); }
-    if (ev.type === 'raiderHit') { this.audio.sfx('hit'); this.duelPlayerChar?.playAction?.('hit', { line: ev.stance }); this.raiderGoes(false); this.ui.toast(`A boarder cuts you for ${ev.damage}!`, 'bad', 1600); }
-    if (ev.type === 'raiderMet') { this.audio.sfx('clash'); if (ev.how === 'beaten') this.duelPlayerChar?.playAction?.('parry', { line: ev.stance }); this.raiderGoes(ev.how === 'beaten'); this.ui.toast(ev.how === 'beaten' ? 'You cut him down as he comes.' : 'He goes past you.', 'good', 1400); }
-    if (ev.type === 'enemyHit') { this.audio.sfx('sword'); this.duelEnemyChar?.setCombatStance?.('sword'); this.duelEnemyChar?.playAction?.('hit', { line: ev.stance }); }
-    if (ev.type === 'parried') { this.audio.sfx('clash'); this.duelPlayerChar?.playAction?.('parryBeat', { line: ev.stance }); this._recoilDelay = { t: 0.07, line: ev.stance }; this.ui.toast('Parried!', 'good', 1200); }
+    if (ev.type === 'hit') { this.audio.sfx('hit'); this.duelPlayerChar?.playAction?.('hit'); this.ui.toast(ev.wrong ? `Wrong line! Struck for ${ev.damage}.` : `You are struck for ${ev.damage}.`, 'bad', 1400); }
+    if (ev.type === 'smashed') { this.audio.sfx('clash'); this.duelPlayerChar?.playAction?.('hit'); this.ui.toast(`He beats down your guard: ${ev.damage}. Parry the heavy ones, or be elsewhere.`, 'bad', 2200); }
+    if (ev.type === 'blocked') { this.audio.sfx('clash'); this.duelPlayerChar?.playAction?.('block'); }
+    if (ev.type === 'raiderHit') { this.audio.sfx('hit'); this.duelPlayerChar?.playAction?.('hit'); this.raiderGoes(false); this.ui.toast(`A boarder cuts you for ${ev.damage}!`, 'bad', 1600); }
+    if (ev.type === 'raiderMet') { this.audio.sfx('clash'); if (ev.how === 'beaten') this.duelPlayerChar?.playAction?.('parry'); this.raiderGoes(ev.how === 'beaten'); this.ui.toast(ev.how === 'beaten' ? 'You cut him down as he comes.' : 'He goes past you.', 'good', 1400); }
+    if (ev.type === 'enemyHit') { this.audio.sfx('sword'); this.duelEnemyChar?.setCombatStance?.('sword'); this.duelEnemyChar?.playAction?.('hit'); }
+    if (ev.type === 'parried') { this.audio.sfx('clash'); this.duelEnemyChar?.playAction?.('parry'); this.ui.toast('Parried!', 'good', 1200); }
     if (ev.type === 'crate' || ev.type === 'swing') setTimeout(() => { if (!this.duel) return; if (ev.connected) { this.audio.sfx('hit'); if (this.duel.active) this.duelEnemyChar?.playAction?.('hit'); } this.ui.toast(ev.type === 'crate' ? (ev.connected ? 'The crate bursts on him.' : 'He sidesteps the crate.') : ev.connected ? 'Both boots, full in the chest!' : 'You swing wide.', ev.connected ? 'good' : 'bad', 1400); }, ev.type === 'crate' ? 420 : 860);
-    if (ev.type === 'enemyFeint') { const left = Math.max(0.3, this.duel?.enemy.windup || 0.48); this.duelEnemyChar?.playAction?.(CUT[ev.stance] || 'swordAttack', { land: left }); this.ui.toast('A feint! The blow comes elsewhere!', 'bad', 900); }
+    if (ev.type === 'enemyFeint') { const left = Math.max(0.3, this.duel?.enemy.windup || 0.48); this.footwork?.lunge(1, { wait: Math.max(0, left - 0.3), strike: Math.min(0.3, left) }); this.duelEnemyChar?.playAction?.(CUT[ev.stance] || 'swordAttack', { land: left }); this.ui.toast('A feint! The blow comes elsewhere!', 'bad', 900); }
     if (ev.type === 'feintRead') this.ui.toast('You read his feint.', 'good', 900);
-    if (ev.type === 'feint' && ev.opened) this.duelEnemyChar?.playAction?.('guardOpen');
-    if (ev.type === 'telegraph') { this.duelEnemyChar?.drawWeapon?.('sword'); this.duelEnemyChar?.playAction?.(ev.heavy ? 'swordHeavy' : CUT[ev.stance] || 'swordAttack', { land: ev.windup }); if (ev.heavy) this.ui.toast('A great swinging blow! A guard will not stop it.', 'bad', 1300); }
-    if (ev.type === 'enemyBlocked') { this.duelEnemyChar?.playAction?.('block', { line: ev.stance }); }
-    if (ev.type === 'pistol' && ev.fired) { this.duelEnemyChar?.playAction?.('hit', { line: 'mid' }); this.duelPlayerChar?.playAction?.('hit', { line: 'mid' }); }
+    if (/^(hit|smashed|raiderHit)$/.test(ev.type)) this.footwork?.recoil(0, ev.type === 'smashed' ? 1.5 : 1); if (/^(enemyHit|parried)$/.test(ev.type)) this.footwork?.recoil(1, ev.type === 'parried' ? 0.5 : 1);
+    if (ev.type === 'telegraph') { this.footwork?.lunge(1, { gap: ev.heavy ? 1.25 : 1.35, wait: Math.max(0, ev.windup - 0.3), strike: Math.min(0.3, ev.windup) }); this.duelEnemyChar?.drawWeapon?.('sword'); this.duelEnemyChar?.playAction?.(ev.heavy ? 'swordHeavy' : CUT[ev.stance] || 'swordAttack', { land: ev.windup }); if (ev.heavy) this.ui.toast('A great swinging blow! A guard will not stop it.', 'bad', 1300); }
+    if (ev.type === 'enemyBlocked') { this.duelEnemyChar?.playAction?.('block'); }
+    if (ev.type === 'pistol' && ev.fired) { this.duelEnemyChar?.playAction?.('hit'); this.duelPlayerChar?.playAction?.('hit'); }
     if (ev.type === 'victory') { this.duelEnemyChar?.setCombatStance?.(null); if (!this.duel?.struck) this.duelEnemyChar?.playAction?.('death'); }
     if (ev.type === 'defeat') { this.duelPlayerChar?.setCombatStance?.(null); this.duelPlayerChar?.playAction?.('death'); }
     if (ev.type === 'victory') this.ui.banner('Victory');
@@ -4806,14 +4761,12 @@ export class Game {
       this.mode = 'sail';
     }
     const layout = this.layoutFor(portId);
-    const pp = portPosition(port), dock = layout.points?.dock || { x: 0, z: 62 };
-    // In the harbour mouth, inside the go-ashore reach: deterministic QA can sailTo and dock or press E.
-    this.body.x = pp.x + dock.x; this.body.z = pp.z + dock.z + 80;
+    const pp = portPosition(port);
+    { const r = roadstead(port); this.body.x = r.x; this.body.z = r.z; }
     this.body.heading = Math.PI * 1.04;
     this.body.speed = 2;
     this.world.playerPos = { x: this.body.x, z: this.body.z };
     this.world.flags.atPort = null;
-    this.currentPortId = portId;
     this.ensurePlayerVisual();
     this.ensureIslandVisuals();
     // Set dock candidate directly for deterministic QA.

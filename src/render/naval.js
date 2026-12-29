@@ -23,16 +23,6 @@ export function smokeLight({ sunColor, zenith, horizon, night = 0 }) {
   return v.map((x, i) => Math.min(1.15, (grey + (x - grey) * 0.42) * (0.62 + 0.38 * Math.min(1, grey)) + moon[i] * night));
 }
 
-/**
- * Room for every ball that can be in the air at once. Babylon starts with room
- * for 32 and swaps in a bigger buffer when they run out; on WebGPU a recorded
- * draw goes on using the old one, and the whole screen is black until they land.
- */
-export function roomForShot(ball, most = 1024) {
-  const usual = ball._getInstanceDataStorage;
-  ball._getInstanceDataStorage = function () { const s = usual.call(this); if (!s.instancesBuffer) s.instancesBufferSize = Math.max(s.instancesBufferSize, most * 64); return s; };
-}
-
 export class NavalEffects {
   constructor(scene) {
     this.scene = scene; this.t = 0; this.shake = 0; this.later = []; this.shot = []; this.wind = new Vector3();
@@ -64,7 +54,7 @@ export class NavalEffects {
     this.wood = make('splinters', 420, chip, { life: [0.7, 1.7], spin: 13, gravity: -11, size: [[0, 0.16, 0.6], [1, 0.16, 0.6]], color: [[0, [0.34, 0.2, 0.1, 1]], [0.85, [0.28, 0.17, 0.09, 1]], [1, [0.28, 0.17, 0.09, 0]]] });
     this.all = [this.haze, this.spark, this.smoke, this.soot, this.fire, this.flame, this.vent, this.water, this.surf, this.scud, this.wood];
     const iron = new PBRMaterial('shotIron', scene); iron.albedoColor = new Color3(0.02, 0.02, 0.022); iron.metallic = 0.4; iron.roughness = 0.6;
-    this.ball = MeshBuilder.CreateSphere('shotBall', { diameter: 1, segments: 8 }, scene); this.ball.material = iron; this.ball.isVisible = false; this.pool = []; roomForShot(this.ball);
+    this.ball = MeshBuilder.CreateSphere('shotBall', { diameter: 1, segments: 8 }, scene); this.ball.material = iron; this.ball.isVisible = false; this.pool = [];
   }
   _ball(d) { const m = this.pool.pop() || this.ball.createInstance('shot'); m.isPickable = false; m.scaling.setAll(d); m.setEnabled(true); return m; }
   _put(sys, n, at, dir, spread, jitter = 0.3) { for (let i = 0; i < n && sys.queue.length < sys.cap; i++) sys.queue.push([at.x + R(-jitter, jitter), at.y + R(-jitter, jitter), at.z + R(-jitter, jitter), dir.x + R(-spread, spread), dir.y + R(-spread, spread) * 0.6, dir.z + R(-spread, spread)]); }

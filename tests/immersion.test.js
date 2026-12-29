@@ -4,8 +4,7 @@ import path from 'node:path';
 import { NullEngine, Scene } from '@babylonjs/core';
 import { ANIM_STATES, PALETTES } from '../src/render/character.js';
 import { STANCES } from '../src/render/stance.js';
-import { CUTS, CUT_CLIP_NAMES } from '../src/render/cuts.js';
-import { GAIT_CLIP_NAMES } from '../src/render/gait.js';
+import { CUTS, MOVES } from '../src/render/cuts.js';
 import { MODEL_CATALOG, assetStats } from '../src/render/assets.js';
 import { buildWeaponMesh } from '../src/render/weapons.js';
 import { allWeapons } from '../src/sim/weapons.js';
@@ -30,7 +29,6 @@ describe('Quaternius CC0 asset library integration', () => {
   const ual1 = glbJson(path.join(QROOT, 'characters/anims/ual1.glb'));
   const ual2 = glbJson(path.join(QROOT, 'characters/anims/ual2.glb'));
   const clips = new Set([...ual1.animations, ...ual2.animations].map((a) => a.name.replace(/^Armature\|/, '')));
-  const generated = new Set([...CUT_CLIP_NAMES, ...GAIT_CLIP_NAMES]); // built on the master rig at load
 
   it('ships the selected CC0 outfits, animation libraries and licenses, with credits', () => {
     for (const outfit of ['Male_Peasant', 'Female_Peasant', 'Male_Ranger', 'Female_Ranger']) {
@@ -72,8 +70,7 @@ describe('Quaternius CC0 asset library integration', () => {
     for (const [state, def] of Object.entries(ANIM_STATES)) {
       const made = { Run_Loop: 'Jog_Fwd_Loop', Dash_Loop: 'Sprint_Loop' }[def.clip]; if (made) { expect(clips.has(made)).toBe(true); continue; } // levelled at load
       if (def.clip.startsWith('Cap_')) { expect(CAUGHT[def.clip.slice(4)], state).toBeTruthy(); continue; } // taken from people
-      if (generated.has(def.clip)) continue; // procedural gaits and fencing clips exist in the shipped assets built at load
-      const shipped = STANCES[def.clip]?.[0] || CUTS[def.clip]?.of[0] || def.clip;
+      const shipped = STANCES[def.clip]?.[0] || CUTS[def.clip]?.of[0] || (MOVES[def.clip] ? 'Sword_Idle' : def.clip); // standing clips are made from a library one at load
       expect(clips.has(shipped), `${state} -> ${shipped}`).toBe(true);
     }
     // Coverage required by the gauntlet brief.

@@ -238,7 +238,7 @@ try {
   });
   evidence.duel = { player: { rigged: duel.p0.rigged, bones: duel.p0.boneCount, weapon: duel.pW0, afterAttack: duel.p1.state, afterParry: duel.p3.state }, enemy: { rigged: duel.e0.rigged, weapon: duel.eW0, state: duel.e0.state }, modeAfter: duel.modeAfter };
   check('duel stages two rigged, armed, animated duelists', duel.p0.rigged && duel.e0.rigged && duel.p0.boneCount === 65 && duel.pW0 === 'sword' && duel.eW0 === 'sword' && duel.p1.state !== 'idle', JSON.stringify(evidence.duel));
-  check('duel sword attack/parry animation states update and duel resolves', duel.p1.frame !== undefined && ['swordAttack', 'swordAttackB', 'swordAttackC', 'swordAttackD', 'swordThrust', 'swordCutRight', 'swordIdle'].includes(duel.p1.state) && duel.modeAfter !== 'duel', JSON.stringify({ state: duel.p1.state, after: duel.p3.state, mode: duel.modeAfter }));
+  check('duel sword attack/parry animation states update and duel resolves', duel.p1.frame !== undefined && ['swordAttack', 'swordAttackB', 'swordAttackC', 'swordIdle'].includes(duel.p1.state) && duel.modeAfter !== 'duel', JSON.stringify({ state: duel.p1.state, after: duel.p3.state, mode: duel.modeAfter }));
 
   console.log('• poor vs wealthy ports (systemic population & dressing)');
   const compare = await page.evaluate(async () => {

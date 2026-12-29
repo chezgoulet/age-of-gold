@@ -8,7 +8,7 @@ import { Mat } from './materials.js';
 import { createCharacter } from './character.js';
 import { Crowd, peopleReady, daughterLook } from './people.js';
 import { PropField, propsReady } from './dressing.js';
-import { boat as clinker } from './furnish.js';
+import { dugout } from './commons.js';
 import { buildFoliage, plantIsland } from './foliage.js';
 import { rocksReady, scatterRocks } from './rocks.js';
 import { buildTerrain, gridHeight, paintTownMask, terrainParams, terrainReady, coastDistance, rawHeight } from './terrain.js';
@@ -358,8 +358,8 @@ export function buildDigSite(scene, treasure, { quality = 'high' } = {}) {
   if (propsReady()) { new PropField().add('chest', 0, 0, 0, 0.5, 1).build(scene, hoard, 'hoard'); const f = new PropField(), camp = { x: landing.x + (SX - landing.x) * 0.1 - 3.4, z: landing.z + (SZ - landing.z) * 0.1 + 2.4 }, at = (n, x, z, yaw, k = 1) => f.add(n, camp.x + x, heightAt(camp.x + x, camp.z + z) - 0.03, camp.z + z, yaw, k);
     at('barrel', 3.4, -2.6, 1); at('lantern', 2.5, -2.2, 0.4); at('crate', 4.4, -2.1, 0.3); at('basket', 3.6, -1.5, 1); at('bucket', -2.6, -1.4, 0.7); at('bottles', 4.1, -3.2, 2); f.build(scene, root, 'camp'); }
   { const L = Math.hypot(landing.x - SX, landing.z - SZ), ux = (landing.x - SX) / L, uz = (landing.z - SZ) / L; // the longboat that brought them, run up above the tide
-    const boat = new TransformNode('longboat', scene), bx = landing.x + ux * 1.2 + uz * 4.4, bz = landing.z + uz * 1.2 - ux * 4.4, b = new Kit(); boat.parent = root; boat.position.set(bx, Math.min(heightAt(bx, bz), (heightAt(bx + 0.9, bz + 2.6) + heightAt(bx - 0.9, bz - 2.6)) / 2) - 0.17, bz);
-    clinker(b, 6.2, 1.9, [0.42, 0.12, 0.09]); // the same build as the boats along the quays
+    const boat = new TransformNode('longboat', scene), bx = landing.x + ux * 1.2 + uz * 4.4, bz = landing.z + uz * 1.2 - ux * 4.4, b = new Kit(); boat.parent = root; boat.position.set(bx, Math.min(heightAt(bx, bz), (heightAt(bx + 0.9, bz + 2.6) + heightAt(bx - 0.9, bz - 2.6)) / 2) - 0.2, bz); boat.scaling.setAll(1.75);
+    dugout(b, 3.4); for (const z of [-0.8, 0, 0.8]) b.box('planks', 0, 0.42, z, 0.72, 0.03, 0.16, [0.9, 0.75, 0.55]); for (const e of [-1, 1]) { b.beam('timber', [e * 0.16, 0.47, -1.2], [e * 0.2, 0.47, 1.25], 0.028, [1.1, 0.92, 0.68]); b.box('timber', e * 0.21, 0.47, 1.4, 0.09, 0.015, 0.34, [1.1, 0.92, 0.68]); }
     b.build(scene, boat, 'longboat'); for (const e of [-2, 0, 2]) blocks.push({ x: bx + e * 0.34, z: bz + e * 0.94, r: 1 }); boat.rotation.set(Math.atan2(heightAt(bx, bz - 2) - heightAt(bx, bz + 2), 4), 0.35, 0.09);
   }
   const wilds = new Wilds(scene, root, { id, life: country(treasure.lat, treasure.lon), heightAt, quality, trees: isle.trees, bushes: isle.bushes, about: { x: SX, z: SZ, r: 46 }, clear: [{ ...landing, r: 15 }, { ...hunt.spot, r: 9 }], open: (x, z) => !blocks.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 0.45) });

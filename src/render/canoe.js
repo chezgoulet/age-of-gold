@@ -64,7 +64,7 @@ export function buildCanoe(scene, { nation = 'Native', nameKey = 'a', quality = 
   return {
     root, body, hull: hull[0], sails: mat, masts: [sail], flag, pennants: [], crew, cls, rig: cls.rig, hero, deckAt: () => floor, floorAt: () => floor, clearings: () => [[0, 0, floor]], dismasted: false,
     gunPorts: (side) => [[side * 0.8, 0.8, -1], [side * 0.8, 0.8, 1]],
-    duelGround: () => ({ bad: 0, player: [0, floor, -1.15], enemy: [0, floor, 1.0], view: { side: -1, back: 3.5, out: 1.6, up: 2.45 } }),
+    duelGround: () => ({ bad: 0, player: [0, floor, -1.15], enemy: [0, floor, 1.0], view: { side: -1, back: 2.3, out: 1.25, up: 2.25 } }),
     setSailDamage() {}, setDismasted(down) { sail.setEnabled(!down); this.dismasted = !!down; }, stow() { furled = true; set = 0.05; },
     setNation() {},
     update(dt, { sailState = 2, sinking = false, time = 0, windDir = 0, windSpeed = 12 } = {}) {

@@ -13,7 +13,6 @@ import {
 } from './assets.js';
 import { Head } from './faces.js';
 import { STAND_IN, captured } from './motion.js';
-import { FootPlanter } from './footplant.js';
 import { peopleReady, personFor, hashSeed, instantiatePerson, STRIDE } from './people.js';
 import charStyles from '../data/character_styles.json';
 import garmentRecipes from '../data/garment_recipes.json';
@@ -50,42 +49,35 @@ export const ROLE_CFG = Object.fromEntries(
 // State machine table. Each state maps to a Quaternius Universal Animation clip.
 export const ANIM_STATES = {
   idle: { clip: 'Cap_idle', loop: true, speed: 1 },
-  walk: { clip: 'Pro_Walk', loop: true, speed: 1 },
-  run: { clip: 'Pro_Run', loop: true, speed: 1 },
-  sprint: { clip: 'Pro_Sprint', loop: true, speed: 1 },
+  walk: { clip: 'Cap_walkProud', loop: true, speed: 1 },
+  run: { clip: 'Run_Loop', loop: true, speed: 1.1 },
+  sprint: { clip: 'Dash_Loop', loop: true, speed: 1.12 },
   talk: { clip: 'Talk_Stand_Loop', loop: true, speed: 1 },
   sit: { clip: 'Sitting_Idle_Loop', loop: true, speed: 1 },
   sitTalk: { clip: 'Sitting_Talking_Loop', loop: true, speed: 1 },
   crouch: { clip: 'Crouch_Idle_Loop', loop: true, speed: 1 },
   crouchWalk: { clip: 'Crouch_Fwd_Loop', loop: true, speed: 1 },
-  swordIdle: { clip: 'Guard_Mid_Loop', loop: true, speed: 1 },
+  swordIdle: { clip: 'Guard_Stand_Loop', loop: true, speed: 1 },
   swordDraw: { clip: 'Interact', loop: false, next: 'swordIdle', duration: 0.6 },
-  swordAttack: { clip: 'Cut_Right', loop: false, next: 'swordIdle', duration: 22 / 30, speed: 1 },
-  swordCutRight: { clip: 'Cut_Right', loop: false, next: 'swordIdle', duration: 22 / 30, speed: 1 },
-  swordAttackB: { clip: 'Cut_Left', loop: false, next: 'swordIdle', duration: 22 / 30, speed: 1 },
-  swordAttackC: { clip: 'Cut_High', loop: false, next: 'swordIdle', duration: 23 / 30, speed: 1 },
-  swordAttackD: { clip: 'Cut_Low', loop: false, next: 'swordIdle', duration: 23 / 30, speed: 1 },
-  swordThrust: { clip: 'Thrust_Mid', loop: false, next: 'swordIdle', duration: 20 / 30, speed: 1 },
-  swordHeavy: { clip: 'Cut_Great', loop: false, next: 'swordIdle', duration: 32 / 30, speed: 1 },
-  swordCombo: { clip: 'Thrust_Mid', loop: false, next: 'swordIdle', duration: 20 / 30, speed: 1 },
-  parry: { clip: 'Parry_Mid', loop: false, next: 'swordIdle', duration: 12 / 30, speed: 1, blend: 0.55 },
-  parryBeat: { clip: 'Parry_Mid', loop: false, next: 'swordIdle', duration: 12 / 30, speed: 1, blend: 0.55 },
-  block: { clip: 'Block_Mid', loop: false, next: 'swordIdle', duration: 12 / 30, speed: 1, blend: 0.55 },
-  stagger: { clip: 'Stagger', loop: false, next: 'swordIdle', duration: 26 / 30, speed: 1, blend: 0.55 },
-  feint: { clip: 'Feint', loop: false, next: 'swordIdle', duration: 15 / 30, speed: 1 },
-  guardOpen: { clip: 'Guard_Open', loop: false, next: 'swordIdle', duration: 14 / 30, speed: 1, blend: 0.55 },
+  swordAttack: { clip: 'Cut_Right', loop: false, next: 'swordIdle', duration: 1.5, speed: 1.3 },
+  swordAttackB: { clip: 'Cut_Left', loop: false, next: 'swordIdle', duration: 1.8, speed: 1.5 },
+  swordAttackC: { clip: 'Cut_Down', loop: false, next: 'swordIdle', duration: 1.63, speed: 1.4 },
+  swordAttackD: { clip: 'Cut_Low', loop: false, next: 'swordIdle', duration: 1.8, speed: 1.5 },
+  swordHeavy: { clip: 'Cut_Great', loop: false, next: 'swordIdle', duration: 1.95, speed: 1.2 },
+  swordCombo: { clip: 'Cut_Down', loop: false, next: 'swordIdle', duration: 1.63, speed: 1.2 },
+  parry: { clip: 'Block_Stand_Loop', loop: false, next: 'swordIdle', duration: 0.45, speed: 1.3 },
+  block: { clip: 'Block_Stand_Loop', loop: true, speed: 1 },
+  feint: { clip: 'Cut_Left', loop: false, next: 'swordIdle', duration: 0.42, speed: 1.4 },
   hit: { clip: 'Hit_Chest', loop: false, next: 'idle', duration: 0.55 },
-  hitArmed: { clip: 'Hit_Mid', loop: false, next: 'swordIdle', duration: 20 / 30, speed: 1, blend: 0.55 },
+  hitArmed: { clip: 'Take_Blow', loop: false, next: 'swordIdle', duration: 0.68 },
   hitHead: { clip: 'Hit_Head', loop: false, next: 'idle', duration: 0.55 },
   death: { clip: 'Death01', loop: false, next: null, duration: 1.6, hold: true },
   pistolIdle: { clip: 'Pistol_Idle_Loop', loop: true, speed: 1 },
   pistolAim: { clip: 'Pistol_Aim_Neutral', loop: true, speed: 1 },
   pistolFire: { clip: 'Pistol_Shoot', loop: false, next: 'pistolIdle', duration: 0.65, speed: 1.25 },
   pistolReload: { clip: 'Pistol_Reload', loop: false, next: 'pistolIdle', duration: 1.7, speed: 1.1 },
-  dodge: { clip: 'Spring_Back', loop: false, next: 'swordIdle', duration: 18 / 30, speed: 1, blend: 0.55 },
-  kick: { clip: 'Kick_Front', loop: false, next: 'swordIdle', duration: 22 / 30, speed: 1, blend: 0.55 },
-  stepAdvance: { clip: 'Step_Advance', loop: false, next: 'swordIdle', duration: 15 / 30, speed: 1 },
-  stepRetreat: { clip: 'Step_Retreat', loop: false, next: 'swordIdle', duration: 15 / 30, speed: 1 },
+  dodge: { clip: 'Spring_Back', loop: false, next: 'swordIdle', duration: 0.6 },
+  kick: { clip: 'Kick_Front', loop: false, next: 'swordIdle', duration: 0.78, speed: 1.15 },
   punch: { clip: 'Punch_Jab', loop: false, next: 'idle', duration: 0.45, speed: 1.3 },
   dance: { clip: 'Dance_Loop', loop: true, speed: 1 },
   cheer: { clip: 'Yes', loop: false, next: 'idle', duration: 0.8 },
@@ -399,23 +391,6 @@ function createRiggedCharacter(scene, opts, cfg) {
     });
   };
   const mindHook = person ? scene.onAfterAnimationsObservable.add(minded) : null;
-  // Feet stay planted: after each frame's clips are applied, the stance leg is solved back to its ground anchor.
-  const groundBallY = (() => { try { return restPos('ball_l').y; } catch { return 0.017; } })();
-  const planter = new FootPlanter(root, boneNode, { groundBallY });
-  root.metadata = { ...(root.metadata || {}), groundBallY, planter };
-  const plantHook = scene.onAfterAnimationsObservable.add(() => {
-    if (animPaused || !root.isEnabled()) return;
-    const active = LOCO.has(state) && !!currentGroup;
-    if (!active) { planter.update(false, null); return; }
-    const cap = captured.get(currentClip), duty = cap?.duty;
-    let st = { l: null, r: null }, ph = 0;
-    if (duty && currentGroup) {
-      const a = currentGroup.animatables?.[0], span = (currentGroup.to - currentGroup.from) || 1;
-      let f = a?.masterFrame ?? currentGroup.from; ph = ((f - currentGroup.from) / span) % 1; if (ph < 0) ph += 1;
-      st = { l: ph < duty, r: ((ph + 0.5) % 1) < duty };
-    }
-    st.phase = ph; planter.update(true, st);
-  });
   /** Weight: he leans into a start, back from a stop, and in on a bend. */
   function carry(dt) {
     if (!(dt > 1e-4)) return; let spin = lean.yaw === null ? 0 : root.rotation.y - lean.yaw; lean.yaw = root.rotation.y; spin -= Math.round(spin / (Math.PI * 2)) * Math.PI * 2;
@@ -433,24 +408,18 @@ function createRiggedCharacter(scene, opts, cfg) {
   let useLodPose = false;
   let animPaused = false;
   let pace = 0, lastX = root.position.x, lastZ = root.position.z;
-  let guardLine = 'mid';
   const LOCO = new Set(['walk', 'run', 'sprint']);
   const clipNames = new Set(libraryClipNames());
 
-  const LINE_STATE = {
-    swordIdle: (L) => `Guard_${L}_Loop`, parry: (L) => `Parry_${L}`, parryBeat: (L) => `Parry_${L}`,
-    block: (L) => `Block_${L}`, hitArmed: (L) => `Hit_${L}`,
-  };
-  function clipFor(stateName, line = null) {
+  function clipFor(stateName) {
     const def = ANIM_STATES[stateName] || ANIM_STATES.idle;
-    const L = String(line || guardLine || 'mid'); const Cap = L[0].toUpperCase() + L.slice(1);
-    let clip = LINE_STATE[stateName] ? LINE_STATE[stateName](Cap) : def.clip;
-    if (stateName === 'walk') { const own = opts.walk || (kind === 'captain' ? 'Pro_Walk' : cfg.female ? 'Cap_walkStraight' : null); if (own && clipNames.has(own)) return own; } // a captain walks as if he were expected
-    if (clipNames.has(clip)) return clip; if (clipNames.has(STAND_IN(clip))) return STAND_IN(clip);
+    if (stateName === 'walk') { const own = opts.walk || (kind === 'captain' ? 'Cap_walkBrisk' : cfg.female ? 'Cap_walkStraight' : null); if (own && clipNames.has(own)) return own; } // a captain walks as if he were expected
+    if (clipNames.has(def.clip)) return def.clip; if (clipNames.has(STAND_IN(def.clip))) return STAND_IN(def.clip);
     if (clipNames.has('Idle_Loop')) return 'Idle_Loop';
     return null;
   }
-  function getGroupFor(clip) {
+  function getGroupFor(stateName) {
+    const clip = clipFor(stateName);
     if (!clip) return null;
     if (groups.has(clip)) return groups.get(clip);
     const g = retargetClip(scene, clip, boneMap, uid);
@@ -460,47 +429,37 @@ function createRiggedCharacter(scene, opts, cfg) {
     }
     return g;
   }
-  /** Phase of the incoming gait whose legs lie nearest the body's legs now, so a change of pace never snaps or skates. */
-  const LEG = ['thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r'];
-  function phaseMatch(g) {
-    if (!currentGroup || !currentGroup.isPlaying) return g.from;
-    const cur = LEG.map((n) => boneNode(n)?.rotationQuaternion).filter(Boolean); if (!cur.length) return g.from;
-    const tracks = g.targetedAnimations.filter((t) => t.animation.targetProperty === 'rotationQuaternion' && LEG.includes(t.target.name));
-    if (!tracks.length) return g.from;
-    let best = g.from, near = -Infinity;
-    for (let i = 0; i < 32; i++) {
-      const f = g.from + (g.to - g.from) * i / 32; let s = 0;
-      for (const t of tracks) { const q = boneNode(t.target.name)?.rotationQuaternion; if (q) s += Math.abs(Quaternion.Dot(t.animation.evaluate(f), q)); }
-      if (s > near) { near = s; best = f; }
-    }
+  /** The moment of a gait at which the legs lie most nearly as they do now. */
+  function inStepNow(g) {
+    const T = g.targetedAnimations.filter((x) => /^(thigh|calf)_[lr]$/.test(x.animation.name.match(/(thigh|calf)_[lr]/)?.[0] || x.target.name.match(/(thigh|calf)_[lr]$/)?.[0] || '') && x.animation.targetProperty === 'rotationQuaternion'); if (!T.length) return g.from;
+    let best = g.from, near = -1; for (let i = 0; i < 24; i++) { const f = g.from + (g.to - g.from) * i / 24; let s = 0; for (const x of T) if (x.target.rotationQuaternion) s += Math.abs(Quaternion.Dot(x.animation.evaluate(f), x.target.rotationQuaternion)); if (s > near) { near = s; best = f; } }
     return best;
   }
   function stopCurrent() {
     if (currentGroup) { try { currentGroup.stop(); } catch { /* ignore */ } }
   }
-  function startState(name, { force = false, speed = null, next = null, base = false, line = null } = {}) {
+  function startState(name, { force = false, speed = null, next = null, base = false } = {}) {
     const def = ANIM_STATES[name] || ANIM_STATES.idle;
     if (base) baseState = name;
     if (!force && state === name && currentGroup) return;
-    const clip = clipFor(name, line);
-    const g = getGroupFor(clip);
+    const g = getGroupFor(name);
     if (!g) return;
-    const step = def.loop && STRIDE[name] && g !== currentGroup ? phaseMatch(g) : null;
+    const step = def.loop && STRIDE[name] && g !== currentGroup ? inStepNow(g) : null;
     stopCurrent();
     state = name;
     currentGroup = g;
-    currentClip = clip;
+    currentClip = clipFor(name);
     activeSpeed = (speed ?? 1) * (def.speed || 1);
-    g.blendingSpeed = def.blend ?? (def.loop ? 0.085 : 0.2); // blows land quickly, everything else eases
+    g.blendingSpeed = def.loop ? 0.085 : 0.2; // blows land quickly, everything else eases
     if (!animPaused) {
-      try { g.start(!!def.loop, activeSpeed, g.from, g.to, false); if (step !== null) g.goToFrame(step); } catch { /* ignore */ }
+      try { g.start(!!def.loop, activeSpeed, g.from, g.to, false); if (step !== null && step > g.from) g.goToFrame(step); } catch { /* ignore */ }
     } else {
       // Keep the group dormant while offscreen; resume via play() later.
       g.loopAnimation = !!def.loop;
       g.speedRatio = activeSpeed;
     }
     if (!def.loop) {
-      const dur = def.duration ?? getClipMeta(currentClip)?.duration ?? (getLibraryClip(currentClip) ? Math.max(0.25, (g.to - g.from) / 60) : 0.6);
+      const dur = def.duration ?? (getLibraryClip(currentClip) ? Math.max(0.25, (g.to - g.from) / 60) : 0.6);
       oneShotTimer = dur / Math.max(0.3, activeSpeed);
       returnState = next ?? def.next ?? baseState ?? 'idle';
     } else {
@@ -524,21 +483,22 @@ function createRiggedCharacter(scene, opts, cfg) {
     startState(name, { force: true, base: true, speed });
   }
   /** Play a move. `land`: seconds until a blow must arrive; he draws back for as long as that leaves him, and strikes at full speed. */
-  function playAction(action, { land = 0, line = null } = {}) {
+  function playAction(action, { land = 0 } = {}) {
     let name = action;
     if (action === 'swordAttack') {
       name = ['swordAttack', 'swordAttackB', 'swordAttackC'][actionSeq % 3];
       actionSeq++;
       autoLocomotion = false;
       baseState = 'swordIdle';
-    } else if (['swordHeavy', 'swordCombo', 'parry', 'parryBeat', 'feint', 'block', 'stagger', 'dodge', 'kick', 'stepAdvance', 'stepRetreat', 'pistolFire', 'pistolReload', 'hit', 'hitHead', 'cheer', 'pickUp', 'drink'].includes(action)) {
+    } else if (['swordHeavy', 'swordCombo', 'parry', 'feint', 'block', 'dodge', 'kick', 'pistolFire', 'pistolReload', 'hit', 'hitHead', 'cheer', 'pickUp', 'drink'].includes(action)) {
       if (!autoLocomotion && !baseState) baseState = 'idle';
     }
     if (name === 'hit' && baseState === 'swordIdle') name = 'hitArmed'; // he keeps his guard up through it
     const next = afterMove(name, baseState);
-    startState(name, { force: true, next, line });
+    startState(name, { force: true, next });
     drawing = 0; const strike = getClipMeta(currentClip)?.strike;
-    if (land && strike && currentGroup) { const quick = 0.2, slow = strike - quick, wait = Math.max(0.05, land - quick); drawing = wait; currentGroup.speedRatio = Math.max(0.12, slow / wait); oneShotTimer = wait + ((ANIM_STATES[name].duration || strike) - slow); }
+    if (land && strike && currentGroup) { const quick = 0.2, slow = strike - quick, wait = Math.max(0.05, land - quick); drawing = wait; currentGroup.speedRatio = Math.max(0.12, slow / wait); oneShotTimer = wait + (ANIM_STATES[name].duration - slow); }
+    if (name === 'block') { oneShotTimer = 0.5; returnState = next; } // the clip runs round and round; the blow does not
     return name;
   }
   function equipWeapon(slot, itemId) {
@@ -605,8 +565,6 @@ function createRiggedCharacter(scene, opts, cfg) {
     setIdleMode,
     setCombatStance,
     playAction,
-    setGuardLine(line) { if (!['high', 'mid', 'low', 'left', 'right'].includes(line) || line === guardLine) return; guardLine = line; if (state === 'swordIdle') startState('swordIdle', { force: true }); },
-    actionStrike() { return getClipMeta(currentClip)?.strike ?? 0; },
     gripFrame,
     equipWeapon,
     drawWeapon,
@@ -627,8 +585,7 @@ function createRiggedCharacter(scene, opts, cfg) {
       t += dt;
       talkingAmt = talking;
       // How fast the body is really going, whatever anyone says about it.
-      let rawSpeed = 0;
-      if (dt > 1e-4) { const d = Math.hypot(root.position.x - lastX, root.position.z - lastZ), v = d / dt; if (v < 14) { rawSpeed = v; pace += (v - pace) * Math.min(1, dt * 14); } lastX = root.position.x; lastZ = root.position.z; }
+      if (dt > 1e-4) { const d = Math.hypot(root.position.x - lastX, root.position.z - lastZ), v = d / dt; if (v < 14) pace += (v - pace) * Math.min(1, dt * 14); lastX = root.position.x; lastZ = root.position.z; }
       carry(dt);
       if (drawing > 0 && (drawing -= dt) <= 0 && currentGroup) currentGroup.speedRatio = 1;
       if (oneShotTimer > 0) {
@@ -642,22 +599,23 @@ function createRiggedCharacter(scene, opts, cfg) {
       // A drawn blade is carried at the run, not slid along in a fencer's stance.
       const armed = !autoLocomotion && ['swordIdle', 'pistolIdle', 'idle'].includes(baseState);
       if (armed) {
-        const want = moving > 0.08 ? (pace >= 6.2 ? 'sprint' : pace >= 2.5 ? 'run' : 'walk') : baseState;
+        const want = moving > 0.86 && pace > 1 ? 'sprint' : moving > 0.6 && pace > 0.6 ? 'run' : moving > 0.08 && pace > 0.3 ? 'walk' : baseState;
         if (want !== state && (LOCO.has(want) || LOCO.has(state))) startState(want, { force: true });
       }
       if (autoLocomotion) {
         const movingNow = Math.max(moving, curBaseMoving);
         let desired;
         if (talking > 0.5) desired = 'talk';
-        else if (movingNow > 0.08 || pace > 0.2) desired = pace >= 6.2 ? 'sprint' : pace >= 2.5 ? 'run' : 'walk';
+        else if (movingNow > 0.86) desired = 'sprint';
+        else if (movingNow > 0.6) desired = 'run';
+        else if (movingNow > 0.08) desired = 'walk';
         else desired = 'idle';
         if (desired !== state) startState(desired, { force: true });
       }
-      // Feet keep time with the ground: the loop advances by the distance actually covered this frame.
-      if (currentGroup && STRIDE[state] && LOCO.has(state)) {
-        const ground = (captured.get(currentClip)?.speed || STRIDE[state]) * (root.scaling.x || 1);
-        const rate = rawSpeed > 0.02 ? Math.max(0.12, Math.min(3.6, rawSpeed / ground)) : 1;
-        if (Math.abs(currentGroup.speedRatio - rate) > 0.02) currentGroup.speedRatio = rate;
+      // Feet keep time with the ground.
+      if (currentGroup && STRIDE[state] && pace > 0.15) {
+        const rate = Math.max(0.45, Math.min(2.6, pace / ((captured.get(currentClip)?.speed || STRIDE[state]) * (root.scaling.x || 1))));
+        if (Math.abs(currentGroup.speedRatio - rate) > 0.03) currentGroup.speedRatio = rate;
       }
     },
     debugInfo() {
@@ -688,7 +646,7 @@ function createRiggedCharacter(scene, opts, cfg) {
       };
     },
     dispose() {
-      if (reachHook) scene.onAfterAnimationsObservable.remove(reachHook); if (mindHook) scene.onAfterAnimationsObservable.remove(mindHook); scene.onAfterAnimationsObservable.remove(plantHook); planter.reset();
+      if (reachHook) scene.onAfterAnimationsObservable.remove(reachHook); if (mindHook) scene.onAfterAnimationsObservable.remove(mindHook);
       stopCurrent();
       for (const g of groups.values()) { try { g.dispose(); } catch { /* ignore */ } }
       groups.clear();
