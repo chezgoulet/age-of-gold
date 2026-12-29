@@ -2,6 +2,7 @@
 // skeleton by tools/build-motion.py and closed into loops. They join the clip
 // library under Cap_<name>; whoever plays one asks here how fast its feet go.
 import { Animation, AnimationGroup, Quaternion, Vector3 } from '@babylonjs/core';
+import { readSkeleton } from './skeleton.js';
 
 const FINGER = /^(index|middle|ring|pinky|thumb)_/;
 /** What to play if the captures could not be had. */
@@ -15,14 +16,25 @@ export function unpack(clip, bones) {
   return { n, turn: (f, k) => new Quaternion(...v.subarray(f * w + k * 4, f * w + k * 4 + 4)).normalize(), hip: (f) => Vector3.FromArray(v, n * w + f * 3).scaleInPlace(1e-4) };
 }
 
-/** The library's jog is thrown forward from the waist like a sprinter's. Half of that is taken out of the back; the legs and arms are left alone. */
+/** How far the hips ride up and down, and how high both feet clear the ground, against the library's own. */
+const BOB = 0.36, FLIGHT = 0.3, RIDE = 0.035;
+/** The library's jog is a cartoon's: thrown forward from the waist, squatting at each step and bounding a foot off the ground between.
+ *  Most of the pitch is taken out of the back; the hips are levelled, and the legs reach from them to feet that skim. */
 export function straightenRun(scene, clips, clipMeta) {
-  const from = clips.get('Jog_Fwd_Loop'); if (!from || clips.has(RUN)) return; const g = new AnimationGroup(RUN, scene);
-  for (const t of from.targetedAnimations) {
-    let a = t.animation; if (/^(spine_0[12]|neck_01)$/.test(t.target.name) && a.targetProperty === 'rotationQuaternion') { const rest = t.target.rotationQuaternion.clone(), back = t.target.name === 'neck_01' ? 0.25 : 0.65; a = a.clone(); a.setKeys(a.getKeys().map((k) => ({ frame: k.frame, value: Quaternion.Slerp(k.value, rest, back) }))); }
-    g.addTargetedAnimation(a, t.target);
-  }
-  g.normalize(from.from, from.to); clips.set(RUN, g); clipMeta.set(RUN, { ...clipMeta.get('Jog_Fwd_Loop'), source: 'straightened' });
+  const from = clips.get('Jog_Fwd_Loop'); if (!from || clips.has(RUN)) return;
+  const K = readSkeleton(from), { I, up, leg, solve, bones } = K, N = 32, height = (v) => Vector3.Dot(v, up), poses = Array.from({ length: N + 1 }, (_, i) => K.poseAt(from, from.from + (from.to - from.from) * i / N));
+  const seen = poses.map(({ Q, hip }) => { const { W, P } = solve(Q, hip); return { W, P, hipAt: height(P[K.hipBone]), low: Math.min(height(P[I('ball_l')]), height(P[I('ball_r')])) }; }), ground = Math.min(...seen.map((q) => q.low)), mean = seen.slice(0, N).reduce((a, q) => a + q.hipAt, 0) / N;
+  const g = new AnimationGroup(RUN, scene), fps = from.targetedAnimations[0].animation.framePerSecond, frame = (i) => from.from + (from.to - from.from) * i / N;
+  const hips = poses.map(({ Q, hip }, i) => {
+    const was = seen[i], moved = K.shiftHip(Q, hip, up.scale(mean + (was.hipAt - mean) * BOB + leg * RIDE - was.hipAt)), sink = (was.low - ground) * (FLIGHT - 1);
+    for (const [k, back] of [['spine_01', 0.65], ['spine_02', 0.65], ['neck_01', 0.25]]) { const b = I(k); Q[b] = Quaternion.Slerp(Q[b], bones[b].q, back); }
+    for (const s of ['l', 'r']) { const [T, C, F] = ['thigh', 'calf', 'foot'].map((q) => I(`${q}_${s}`)), knee = was.P[C].subtract(was.P[T].add(was.P[F]).scale(0.5)).add(K.fwd.scale(leg * 0.04)); K.reach(Q, moved, s, was.P[F].add(up.scale(sink)), knee); Q[F] = Quaternion.Inverse(solve(Q, moved).W[C]).multiply(was.W[F]).normalize(); }
+    return moved;
+  });
+  const track = (b, prop, type, keys) => { const a = new Animation(`${RUN}_${b}_${prop}`, prop, fps, type, Animation.ANIMATIONLOOPMODE_CYCLE); a.setKeys(keys); g.addTargetedAnimation(a, K.nodes.get(b)); };
+  bones.forEach((r, j) => { let last = null; track(r.name, 'rotationQuaternion', Animation.ANIMATIONTYPE_QUATERNION, poses.map(({ Q }, i) => { const q = Q[j]; if (last && Quaternion.Dot(last, q) < 0) q.scaleInPlace(-1); last = q; return { frame: frame(i), value: q }; })); });
+  track('pelvis', 'position', Animation.ANIMATIONTYPE_VECTOR3, hips.map((value, i) => ({ frame: frame(i), value })));
+  g.normalize(from.from, from.to); clips.set(RUN, g); clipMeta.set(RUN, { ...clipMeta.get('Jog_Fwd_Loop'), targets: g.targetedAnimations.length, source: 'straightened' });
 }
 export const RUN = 'Run_Loop';
 
