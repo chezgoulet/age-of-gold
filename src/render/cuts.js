@@ -17,7 +17,7 @@ export const CUTS = {
 /** Moves made whole, from the guard itself: a kick with a foot in it, a spring back out of reach, and a blow taken. `at(t)`: how far through, 0 to 1 and back; amounts are shares of a leg's length and radians. */
 const wave = (t, up, hold, down) => smooth(t / up) * (1 - smooth((t - up - hold) / down));
 export const MOVES = {
-  Kick_Front: { long: 0.8, strike: 0.27, at(t) { const k = wave(t, 0.27, 0.06, 0.4), chamber = wave(t, 0.14, 0.05, 0.12); return { kick: k, chamber, hipF: 0.12 * k, hipU: 0.02 * k, lean: -0.3 * k, turn: 0.22 * k }; } },
+  Kick_Front: { long: 0.8, strike: 0.27, at(t) { const k = wave(t, 0.27, 0.06, 0.4), chamber = wave(t, 0.14, 0.05, 0.12); return { kick: k, chamber, hop: 0.05 * Math.sin(Math.PI * Math.min(1, t / 0.2)), hipF: 0.12 * k, hipU: 0.02 * k, lean: -0.3 * k, turn: 0.22 * k }; } },
   Spring_Back: { long: 0.62, at(t) { const air = Math.sin(Math.PI * Math.min(1, t / 0.3)), sink = wave(Math.max(0, t - 0.22), 0.12, 0.02, 0.24); return { hop: 0.1 * air, hipF: -0.16 * wave(t, 0.16, 0.1, 0.32), hipU: 0.07 * air - 0.12 * sink, lean: -0.16 * wave(t, 0.14, 0.06, 0.2) + 0.2 * sink, turn: -0.18 * wave(t, 0.16, 0.12, 0.32) }; } },
   Take_Blow: { long: 0.7, at(t) { const k = wave(t, 0.09, 0.05, 0.5); return { hipF: -0.12 * k, hipU: -0.07 * k, lean: 0.3 * k, turn: 0.45 * k, nod: 0.2 * wave(t, 0.13, 0.02, 0.4) }; } },
 };
