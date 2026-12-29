@@ -181,6 +181,13 @@ class HullGrain extends MaterialPluginBase {
               vec3 wood = lum * vec3(1.40, 0.95, 0.58) * mix(0.80, 1.18, ghHash(vec2(row, floor(along)))) * (1.0 - 0.75 * smoothstep(0.90 - soft * 2.0, 0.97, seam)) * (1.0 - 0.6 * (1.0 - smoothstep(0.003, 0.010 + wideX, butt)));
               surfaceAlbedo = mix(surfaceAlbedo, wood, laid);
             }
+            if (!level) { // the scan's smear is every colour at once: keep the paint of the whole strake, and lay it in planks
+              vec3 broadP = pow(max(textureLod(albedoSampler, vAlbedoUV, 6.0).rgb, vec3(0.02)), vec3(2.2)); vec3 w3 = vec3(0.3, 0.59, 0.11); float hereL = max(dot(surfaceAlbedo, w3), 0.002), broadL = max(dot(broadP, w3), 0.002);
+              vec3 paint = mix(vec3(broadL), broadP, 0.8) / broadL; float even = mix(hereL, clamp(hereL, broadL * 0.6, broadL * 1.5), 0.8);
+              float plank = gu.y / 0.21, tier = floor(plank), run = gu.x / 3.4 + ghHash(vec2(tier, 9.0)), edge = abs(fract(plank) - 0.5) * 0.42, end = (0.5 - abs(fract(run) - 0.5)) * 3.4;
+              vec3 strake = paint * even * mix(0.86, 1.12, ghHash(vec2(tier, floor(run) + 3.0))) * (1.0 - 0.55 * smoothstep(0.202 - wide, 0.208, edge)) * (1.0 - 0.45 * (1.0 - smoothstep(0.003, 0.009 + wideX, end)));
+              surfaceAlbedo = mix(surfaceAlbedo, strake, big * 0.9);
+            }
             #endif
             surfaceAlbedo *= mix(1.0, (0.78 + 0.10 * g.x + 0.34 * fleck) * mix(0.90, 1.10, ghNoise(gu * vec2(3.1, 13.0) + 31.0)) * (1.0 - 0.5 * check) * (1.0 - 0.22 * dent), big);
           }
