@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildWaterfront } from '../src/render/waterfront.js';
-import { planQuays, deckAt, gateBlocks } from '../src/render/quays.js';
+import { planQuays, deckAt, gateBlocks, atDock, PIER } from '../src/render/quays.js';
 import { Kit } from '../src/render/architecture.js';
 import { generateTownLayout, walkHeightAt } from '../src/render/port.js';
 import { PORTS } from '../src/sim/content.js';
@@ -17,6 +17,17 @@ describe('the waterfront', () => {
   it('keeps the landmarks on the shore clear of the quays', () => {
     for (const p of PORTS) { const l = generateTownLayout(p); for (const f of l.shore) for (const h of f.huts || f.houses || (f.pts ? [] : [f])) if (Number.isFinite(h.x)) for (const d of l.quay.decks) {
       const gap = Math.hypot(Math.max(d.x0 - h.x, 0, h.x - d.x1), Math.max(d.z0 - h.z, 0, h.z - d.z1)); expect(gap, `${p.id} ${f.kind}`).toBeGreaterThan(4); } }
+  });
+  it('keeps the way back to the ship open all along the dock, not just at the landing mark', () => {
+    for (const p of PORTS) {
+      const l = generateTownLayout(p), dock = l.points.dock, far = PIER.z1 - 1;
+      expect(atDock(l, dock, dock.x, dock.z), p.id).toBe(true);
+      expect(far - dock.z, `${p.id} pier runs beyond the junction`).toBeGreaterThan(12);
+      for (const z of [(dock.z + far) / 2, far]) {
+        expect(deckAt(l, 0, z), `${p.id} pier at ${z}`).toBeTruthy();
+        expect(atDock(l, dock, 0, z), `${p.id} return zone at ${z}`).toBe(true);
+      }
+    }
   });
   it('gives villages no quay to stand on in thin air', () => {
     const l = generateTownLayout(PORTS.find((p) => p.type === 'village')); expect(deckAt(l, 12, 60)).toBe(null); expect(walkHeightAt(l, 12, 64)).toBeLessThan(0.5);

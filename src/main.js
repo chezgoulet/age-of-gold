@@ -4,8 +4,11 @@ import './render/lampreach.js';
 // hooks used by the headless smoke test.
 import { Game } from './game/game.js';
 import { aground } from './ui/aground.js';
+import { turnCoin } from './ui/coin.js';
 import * as BABYLON from '@babylonjs/core';
 window.BABYLON = BABYLON;
+// The boot card carries the same turning seal as the title and the load cards.
+turnCoin(document.querySelector('#loading .crest.coin'));
 
 let game = null;
 window.__GAME_READY__ = Promise.resolve()

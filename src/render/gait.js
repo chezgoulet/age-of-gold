@@ -19,7 +19,7 @@ export const GAITS = {
     hipY: 0.83, bob: 0.020, sway: 0.020, pelvisYaw: 0.11, pelvisRoll: 0.045, lean: 0.06,
     chestYaw: 1.35, chestSide: 0.02, armSwing: 0.42, armBias: 0.0, armOut: 0.07, elbow: 0.38,
     lift: 0.12, liftPeak: 0.45, pitchOff: 1.10, pitchLand: 0.02, pitchSwing: -0.10,
-    pelvisBounce: 1, headBob: 0.01, shoulderSwing: 0.045,
+    swingKick: 0.06, pelvisBounce: 1, headBob: 0.01, shoulderSwing: 0.045,
   },
   run: {
     speed: 5.2, cadence: 3.0, duty: 0.22, frames: 20,
@@ -27,7 +27,7 @@ export const GAITS = {
     hipY: 0.82, bob: 0.038, sway: 0.012, pelvisYaw: 0.17, pelvisRoll: 0.05, lean: 0.14,
     chestYaw: 1.75, chestSide: 0.02, armSwing: 0.62, armBias: -0.14, armOut: 0.09, elbow: 1.42,
     lift: 0.38, liftPeak: 0.42, pitchOff: 1.08, pitchLand: 0.08, pitchSwing: -0.16,
-    pelvisBounce: -1, headBob: 0.03, shoulderSwing: 0.08,
+    swingKick: 0.07, pelvisBounce: -1, headBob: 0.03, shoulderSwing: 0.08,
   },
   sprint: {
     speed: 8.58, cadence: 4.0, duty: 0.16, frames: 15,
@@ -35,7 +35,7 @@ export const GAITS = {
     hipY: 0.80, bob: 0.042, sway: 0.008, pelvisYaw: 0.21, pelvisRoll: 0.05, lean: 0.23,
     chestYaw: 1.9, chestSide: 0.015, armSwing: 0.78, armBias: -0.16, armOut: 0.11, elbow: 1.55,
     lift: 0.38, liftPeak: 0.38, pitchOff: 1.10, pitchLand: 0.07, pitchSwing: -0.16,
-    pelvisBounce: -1, headBob: 0.035, shoulderSwing: 0.11,
+    swingKick: 0.08, pelvisBounce: -1, headBob: 0.035, shoulderSwing: 0.11,
   },
 };
 
@@ -62,8 +62,10 @@ export function footTarget(g, side, p, ballY = BALL_Y) {
     return { ball: new Vector3(x, ballY, z), yaw, pitch, planted: true, stanceU: u };
   }
   const u = (p - g.duty) / (1 - g.duty);
-  // z velocity continuous with the stance foot sliding back under the body at ground speed
-  const slope = -g.speed * T * (1 - g.duty);
+  // Keep the end velocity toward the ground, but cap it: an unclamped Hermite throws the
+  // swing foot far past both stance marks at a run, splitting the legs (and the coat) wide.
+  // The cubic's overshoot beyond either end is 0.0962 * |slope|, so cap it to swingKick.
+  const rawSlope = -g.speed * T * (1 - g.duty), slope = Math.max(rawSlope, -(g.swingKick ?? 0.07) / 0.096225);
   const z = hermite(zBack, g.zFront, slope, slope, u);
   const arc = Math.pow(Math.sin(PI * Math.pow(u, Math.log(0.5) / Math.log(g.liftPeak))), 1.25);
   const y = ballY + g.lift * arc;

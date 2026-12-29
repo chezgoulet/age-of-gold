@@ -46,6 +46,20 @@ describe('procedural gait mechanics', () => {
       }
     }
   });
+  it('keeps the swing foot within a short kick of its stance marks (no rubber-legged overshoot)', () => {
+    for (const name of names) {
+      const g = GAITS[name], T = g.frames / 30, zBack = g.zFront - g.speed * g.duty * T, kick = g.swingKick;
+      expect(kick, `${name} swingKick`).toBeGreaterThan(0); expect(kick).toBeLessThan(0.12);
+      let lo = Infinity, hi = -Infinity;
+      for (const side of ['l', 'r']) for (let k = 0; k <= 60; k++) {
+        const u = k / 60, t = footTarget(g, side, g.duty + u * (1 - g.duty), BALL);
+        lo = Math.min(lo, t.ball.z); hi = Math.max(hi, t.ball.z);
+      }
+      expect(zBack - lo, `${name} backward overshoot`).toBeLessThanOrEqual(kick + 1e-6);
+      expect(hi - g.zFront, `${name} forward overshoot`).toBeLessThanOrEqual(kick + 1e-6);
+      expect(lo, `${name} still swings behind`).toBeLessThan(-0.25);
+    }
+  });
   it('swings the free foot forward on a lifted arc with continuous contacts', () => {
     for (const name of names) {
       const g = GAITS[name], T = g.frames / 30;

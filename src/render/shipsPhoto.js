@@ -441,6 +441,10 @@ class LiveRig {
   }
 }
 
+/** Where the deck-duel camera stands back, out and up from the player's mark: far enough to see both fighters and the deck. */
+export const DUEL_VIEW = { side: 1, back: 4.0, out: 1.9, up: 2.55 };
+export const DUEL_LOOK = 0.55;
+
 /**
  * What stands on a hull's deck, as a grid of the highest thing below head height.
  * Read once per hull from its own triangles, so nobody fights in the ship's boat.
@@ -548,8 +552,8 @@ export function buildPhotoShip(scene, classId, { nation = 'England', nameKey = '
   function duelGround() {
     let best = null; const spots = clearings(3.6, 6); if (!spots.length) return null;
     spots.forEach(([x, z], n) => {
-      for (const way of [1, -1]) for (const side of [1, -1]) for (const [back, out, up] of [[2.15, 1, 2.05], [2.15, 0.7, 2.45], [1.7, 1.25, 2.2], [2.6, 0.5, 2.7]]) {
-        const a = [x, z + 1.15 * way], b = [x, z - 1.15 * way], ya = floorAt(...a), yb = floorAt(...b); let bad = n * 0.6 + (up - 2.05) * 1.5 + Math.abs(ya - yb) * 6;
+      for (const way of [1, -1]) for (const side of [1, -1]) for (const [back, out, up] of [[4.0, 1.9, 2.55], [3.5, 1.7, 2.4], [4.4, 2.1, 2.7], [3.1, 1.5, 2.3]]) {
+        const a = [x, z + 1.15 * way], b = [x, z - 1.15 * way], ya = floorAt(...a), yb = floorAt(...b); let bad = n * 0.6 + (up - 2.55) * 1.5 + Math.abs(ya - yb) * 6;
         for (const sway of [-0.22, 0, 0.22]) {
           const ex = x - way * (out + sway) * side, ez = a[1] + back * way, ey = ya + up;
           for (const [gx, gz] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) if (floorAt(ex + gx, ez + gz) > Math.min(ey - 0.3, deckAt(ez) + 2.05)) bad += 4;

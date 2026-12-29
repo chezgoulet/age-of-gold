@@ -50,9 +50,9 @@ export const MANNERS = {
   standBelt: { on: 'idle', at: (u) => ({ k: 1, lean: -0.02, turn: -0.35 * wave(u, 1), nod: 0.03, ...both(HAND.belt) }) },
   standLean: { on: 'idle', at: (u) => ({ k: 1, lean: 0.02, turn: 0.3 * wave(u, 1), nod: 0.08, sway: 0.05, l: HAND.hip }) },
 };
-/** Arms folded, one hand laid on the other arm and one round the elbow. The library's own clip put the hands inside the sleeves. */
+/** Arms folded, each hand laid on the opposite arm: right above left, clear of the cuffs and the coat front. */
 export const FOLDED = { armsFolded: { on: 'Cap_standFolded', at: (u) => ({ k: 1, lean: -0.03, turn: 0.3 * wave(u, 1), nod: 0.03,
-  r: { at: [-0.01, 1.2, 0.235], tip: [-0.88, 0.12, -0.42], thumb: [0.1, 0.95, 0.2], elbow: [1, -0.75, -0.1] }, l: { at: [0.02, 1.115, 0.25], tip: [-0.88, 0.05, -0.42], thumb: [0, 0.95, 0.25], elbow: [1, -0.75, -0.1] } }) } };
+  r: { at: [-0.105, 1.23, 0.23], tip: [-0.9, 0.1, -0.38], thumb: [0.1, 0.95, 0.2], elbow: [0.9, -0.85, 0.05] }, l: { at: [-0.07, 1.14, 0.2], tip: [-0.9, 0.04, -0.38], thumb: [0, 0.95, 0.25], elbow: [0.9, -0.85, 0.05] } }) } };
 
 const GRIP = { tip: [-0.35, 0.15, 0.9], thumb: [0.1, 1, 0.1] }, YARD = { tip: [-0.25, -0.35, 0.9], thumb: [-0.95, 0.1, 0.1] };
 const climb = (S) => (u) => { // each hand goes with the other foot, up the shrouds while the feet use the ratlines

@@ -143,7 +143,7 @@ export async function loadQuaterniusAssets(scene, { onProgress = null } = {}) {
     try { makeStances(scene, lib.clips, lib.clipMeta); } catch (err) { lib.failures.push(`stances: ${err.message}`); }
     try { makeCuts(scene, lib.clips, lib.clipMeta, restSkeleton); } catch (err) { lib.failures.push(`cuts: ${err.message}`); }
     const caught = await motion; try {
-      straightenRun(scene, lib.clips, lib.clipMeta); if (caught) makeMotion(scene, caught, lib.clips, lib.clipMeta);
+      straightenRun(scene, lib.clips, lib.clipMeta); if (caught) makeMotion(scene, caught, lib.clips, lib.clipMeta, restSkeleton);
       await makeGaits(scene, lib.clips, lib.clipMeta, captured, restSkeleton);
     } catch (err) { lib.failures.push(`motion: ${err.message}`); }
     // Environment models load in parallel; a single missing prop should never stop the game.
