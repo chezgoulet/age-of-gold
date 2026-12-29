@@ -24,7 +24,7 @@ import { createFlag, flagMaterial } from './flags.js';
 import { propsReady, dressTown } from './dressing.js';
 import { Crowd, peopleReady, governorLook, parsonLook, daughterLook } from './people.js';
 import { lie } from '../sim/buoyancy.js';
-import { createTownLife } from './townlife.js';
+import { comeRound, createTownLife, gather } from './townlife.js';
 import { Stage } from './happenings.js';
 import { furnishTown } from './furnish.js';
 import { Hearths } from './commons.js';
@@ -1052,7 +1052,7 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
         if (d > 0.12) {
           const step = Math.min(d, person.speed * dt);
           person.x += (dx / d) * step; person.z += (dz / d) * step;
-          c.setRotation(Math.atan2(dx, dz));
+          c.setRotation(person.yaw = comeRound(person.yaw ?? c.root?.rotation.y ?? 0, Math.atan2(dx, dz), dt, 4));
           person.moving = person.speed > 1.5 ? 0.92 : 0.45;
         } else person.moving = 0;
         c.setPosition(person.x, yAt(person.x, person.z), person.z);
@@ -1071,21 +1071,22 @@ export function buildPortVisuals(scene, port, { quality = 'high', deferPeople = 
           const there = (o) => o !== g && !o.inside && Math.hypot(o.x - target.x - g.abreast, o.z - target.z - g.abreast) < 1, bout = life?.ctx.bout; // a comrade, or townsfolk with something to discuss: he stops short of them
           if (bout && Math.hypot(target.x - bout.x, target.z - bout.z) < bout.r + 0.6 || d < (guards.some(there) || d < 1.6 && life?.agents.some(there) ? 1.5 : 0.4)) { g.pointIndex = (g.pointIndex + 1) % post.length; g.pause = 1.1 + (g.pointIndex % 3) * 0.4; }
           else {
-            const step = Math.min(d, g.speed * dt);
+            g.yaw ??= c.root.rotation.y; const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - g.yaw), Math.cos(Math.atan2(dx, dz) - g.yaw))); g.way = gather(g.moving ? g.way ?? 0 : 0, g.speed, d, off, dt);
+            const step = Math.min(d, g.way * dt);
             // Round anybody on the way: a comrade, a porter, the captain.
             const hx = dx / d, hz = dz / d; g.look = (g.look || 0) - dt; if (g.look <= 0 || !g.near) { g.look = 0.2; const you = life?.ctx.player && life.ctx.self; g.near = [...guards, ...(life?.agents || []), ...(you ? [you] : []), ...(bout ? [{ x: bout.x, z: bout.z, r: bout.r / 0.72 }] : [])].filter((o) => o !== g && !o.inside && Math.abs(o.x - g.x) < 4.5 && Math.abs(o.z - g.z) < 4.5); }
             const w = steer(g, hx, hz, g.speed, g.near), give = giveWay(g, g.near, dt), nx = g.x + w.x * step * w.slow + give.x, nz = g.z + w.z * step * w.slow + give.z;
             g.vx = w.x * g.speed * w.slow; g.vz = w.z * g.speed * w.slow;
             if (!hitsBuilding(nx, nz, 0.7)) { g.x = nx; g.z = nz; }
             else { g.pointIndex = (g.pointIndex + 1) % post.length; }
-            c.setRotation(Math.atan2(w.x, w.z));
+            c.setRotation(g.yaw = comeRound(g.yaw ?? c.root.rotation.y, Math.atan2(w.x, w.z), dt, 3.4)); // a man under a musket does not spin on his heel
             c.setPosition(g.x, 2.26, g.z);
             if (g._animActive !== false) c.update(dt, 0.62, 0);
             g.moving = true;
             continue;
           }
         }
-        g.vx = g.vz = 0; c.setPosition(g.x, 2.26, g.z);
+        g.vx = g.vz = 0; g.moving = false; c.setPosition(g.x, 2.26, g.z);
         if (g._animActive !== false) c.update(dt, 0, 0);
       }
       // Key NPCs.

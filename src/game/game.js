@@ -49,6 +49,7 @@ import { reformed, townProfile, townMoodLine, sortOfTown } from '../sim/towns.js
 import { createTownGI, createGodRays } from '../render/gi.js';
 import { NightWatch, Companies } from '../render/fieldops.js';
 import { setBreeze } from '../render/faces.js';
+import { comeRound } from '../render/townlife.js';
 import { Footwork } from '../render/footwork.js';
 import { Stunts } from '../render/stunts.js';
 import { NavalEffects } from '../render/naval.js';
@@ -3547,7 +3548,7 @@ export class Game {
       pos.z += (fwd.z * mz + right.z * mx) * speed * dt;
       const zz = site.summit?.z || 0, from = { x: was.x, z: was.z - zz }, to = { x: pos.x, z: pos.z - zz };
       if (A && this.cityRun?.status === 'cleared' && A.holds(from, to)) { const q = A.walk(from, to); pos.x = q.x; pos.z = q.z + zz; } else Object.assign(pos, site.resolve(pos, this.cityRun?.status));
-      this.playerChar.setRotation(Math.atan2(fwd.x * mz + right.x * mx, fwd.z * mz + right.z * mx));
+      this.playerChar.setRotation(comeRound(this.playerChar.root.rotation.y, Math.atan2(fwd.x * mz + right.x * mx, fwd.z * mz + right.z * mx), dt, 9));
       moving = low || this._limp ? 0.35 : input.isDown('sprint') ? 0.92 : 0.7;
     }
     { const pose = A?.climb ? 'walk' : low ? (moving ? 'crouchWalk' : 'crouch') : null; if (A?.climb) { const o = onFace(A.climb.q, 0, -1); this.playerChar.setRotation(Math.atan2(o.x, o.z)); } if (pose !== this._ruinPose) { this._ruinPose = pose; if (pose) this.playerChar.setBaseState?.(pose); else this.playerChar.setIdleMode?.(); } }

@@ -2,6 +2,7 @@
 // the fight if you will not have them.
 import { Vector3 } from '@babylonjs/core';
 import { TIME } from '../sim/config.js';
+import { comeRound } from '../render/townlife.js';
 import { AFFRAY, struck, fineFor, payFine, resisted } from '../sim/affray.js';
 import { DuelState, duelSkill } from '../sim/duel.js';
 import { effectiveLoadout } from '../sim/weapons.js';
@@ -27,7 +28,7 @@ export class Watchmen {
       q.led = true; q.pause = Math.max(0, (q.pause || 0) - dt); const dx = g.charPos.x - q.x, dz = g.charPos.z - q.z, d = Math.hypot(dx, dz) || 1; near = Math.min(near, d); if (q.pause > 0) { q.character.update(dt, 0, 0); continue; }
       if (d < AFFRAY.reach) { this.challenge(q); return; }
       const step = Math.min(d, 3.5 * dt), a = Math.atan2(dx, dz), turn = [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9].map((o) => ({ x: q.x + Math.sin(a + o) * step, z: q.z + Math.cos(a + o) * step })).find((p) => { const r = g.resolveWalkCollision({ ...p }); return Math.hypot(r.x - p.x, r.z - p.z) < 0.12 || Math.hypot(p.x - g.charPos.x, p.z - g.charPos.z) < 2.4; });
-      if (turn) { q.x = turn.x; q.z = turn.z; } q.character.setRotation(a); q.character.setPosition(q.x, 2.26, q.z); q.character.update(dt, 0.95, 0);
+      if (turn) { q.x = turn.x; q.z = turn.z; } q.character.setRotation(q.yaw = comeRound(q.yaw ?? a, a, dt, 7)); q.character.setPosition(q.x, 2.26, q.z); q.character.update(dt, 0.95, 0);
     }
     if (near > AFFRAY.far || this.calm > AFFRAY.cool * 3) { this.stop(); g.ui.toast('They have lost you, for now.', 'info', 4000); }
   }

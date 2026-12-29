@@ -325,9 +325,9 @@ class TerrainPlugin extends MaterialPluginBase {
             vec2 o = gf - (vec2(h2, h3) - 0.5) * 0.6; float an = h1 * 40.0; o = vec2(cos(an) * o.x - sin(an) * o.y, sin(an) * o.x + cos(an) * o.y);
             float loose = bare * nigh * (1.0 - smoothstep(0.45, 0.75, worn) * 0.75);
             float stone = step(0.80, h1) * smoothstep(0.02, -0.015, length(o * vec2(1.0, 1.35)) - 0.05 - 0.07 * h2) * loose;
-            float leaf = step(h1, 0.13) * smoothstep(0.012, -0.012, length(o * vec2(1.0, 2.6 + h3)) - 0.10 - 0.04 * h2) * loose;
+            float leaf = step(h1, 0.13) * smoothstep(0.012, -0.012, length(o * vec2(1.0, 2.1 + h3)) - 0.065 - 0.035 * h2) * loose * smoothstep(0.50, 0.68, tNoise(wp * 0.42 + 9.0)); // they gather where the wind leaves them
             alb = mix(alb, mix(vec3(0.17, 0.15, 0.13), vec3(0.36, 0.33, 0.29), h3) * (0.75 + 2.6 * clamp(o.y + 0.08, 0.0, 0.16)), stone * 0.85);
-            alb = mix(alb, mix(vec3(0.16, 0.085, 0.030), vec3(0.30, 0.20, 0.070), h3) * (0.8 + 3.0 * smoothstep(0.015, 0.0, abs(o.y)) * 0.15), leaf * 0.9);
+            alb = mix(alb, mix(alb * 0.62, mix(vec3(0.16, 0.085, 0.030), vec3(0.24, 0.155, 0.070), h3), 0.6) * (0.8 + 3.0 * smoothstep(0.015, 0.0, abs(o.y)) * 0.15), leaf * 0.9);
           }
         }
         // Turf is not a lawn: olive overall, straw where it dries, deep where it holds water.
