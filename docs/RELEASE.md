@@ -24,7 +24,7 @@ These were added after rc.3; they sit alongside the checklist below.
   - [ ] Real Xbox and PlayStation gamepads
 - [ ] **Playtests by other people.** A few sessions run by a couple of different people beyond the owner, with observations recorded. How to run one: [PLAYTEST.md](PLAYTEST.md). None has been run.
 
-**Where it stands:** 1.0 is not released. The latest tag is `v1.0.0-rc.9`; the public
+**Where it stands:** 1.0 is not released. The latest tag is `v1.0.0-rc.10`; the public
 preview at <https://play.ageofgold.org/> is built from `main` on every push, after the
 unit tests and the production build only. Browser suites, frame rates and soaks are run by
 hand, and the figures below are as recorded on the commits named.
