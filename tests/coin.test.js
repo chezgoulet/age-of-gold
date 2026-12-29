@@ -13,4 +13,13 @@ describe('the doubloon', () => {
     expect(readFileSync('src/ui/ui.js', 'utf8')).toMatch(/class="title-crest coin"/); expect(aground(new Error('x'))).toMatch(/brand\/coin\.webp/);
     for (const f of ['coin.webp', 'coin-turn.webp', 'icon-48.png', 'icon-180.png']) expect(existsSync(`public/brand/${f}`), f).toBe(true);
   });
+  it('turns the seal on every loading card, boot and city load alike, and stays still for reduced motion', () => {
+    const page = readFileSync('index.html', 'utf8');
+    expect(page).toMatch(/id="loading"[\s\S]*class="crest coin"[\s\S]*<canvas>/);
+    expect(readFileSync('src/main.js', 'utf8')).toMatch(/turnCoin\(document\.querySelector\('#loading \.crest\.coin'\)\)/);
+    expect(readFileSync('src/ui/ui.js', 'utf8')).toMatch(/showLoading\([\s\S]*?if \(v\) turnCoin\(document\.querySelector\('#loading \.crest\.coin'\)\)/);
+    const css = readFileSync('src/styles.css', 'utf8');
+    expect(css).toMatch(/\.loading-inner \.crest\.coin img,#loading \.crest\.coin img\{animation:coin-sway/);
+    expect(css).toMatch(/prefers-reduced-motion:reduce\)\{\.coin canvas\{visibility:hidden\}[^}]*\.loading-inner \.crest\.coin img,#loading \.crest\.coin img\{animation:none\}/);
+  });
 });

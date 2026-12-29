@@ -38,6 +38,8 @@ export function deckAt(layout, x, z) {
 }
 /** Whether a point is on or near the built waterfront. */
 export const byQuay = (layout, x, z, pad = 3) => (Math.abs(x) < PIER.x1 + pad && z > PIER.z0 - pad && z < PIER.z1 + pad) || (layout.quay?.decks || []).some((d) => x > d.x0 - pad && x < d.x1 + pad && z > d.z0 - pad && z < d.z1 + pad);
+/** The return-to-ship zone: the whole pier and its decks, all the way out to the flagship's berth, and the landing mark itself. */
+export const atDock = (layout, point, x, z) => !!point && (!!deckAt(layout, x, z) || Math.hypot((point.x ?? 0) - x, (point.z ?? 0) - z) < 12);
 
 const FACE = [0.8, 0.76, 0.68], PILE = [0.75, 0.68, 0.6];
 const pile = (k, x, z, top, detail) => { k.cyl('timber', x, -5, z, 0.24, 0.21, top + 5, 8, PILE); if (detail) for (let r = 0; r < 3; r++) k.cyl('thatch', x, top - 0.45 + r * 0.09, z, 0.27, 0.27, 0.08, 8, [0.75, 0.62, 0.42]); };

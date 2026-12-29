@@ -40,7 +40,7 @@ import { tradeLabel, townName } from '../sim/gossip.js';
 import { theNation } from '../sim/nations.js';
 import { moorShips } from './harbour.js';
 import { Converse, hostShot } from './converse.js';
-import { loadShips, shipsReady, prewarmHulls } from '../render/shipsPhoto.js';
+import { loadShips, shipsReady, prewarmHulls, DUEL_VIEW, DUEL_LOOK } from '../render/shipsPhoto.js';
 import { setFoliageWind, subject } from '../render/foliage.js';
 import { forestDensity } from '../render/terrain.js';
 import { loadQuaterniusAssets, loadSpareOutfits, assetStats, getAssetLib } from '../render/assets.js';
@@ -74,7 +74,7 @@ import { Settings } from '../core/settings.js';
 import { SaveManager, migrate, newCareer, autoSlot, newSlot } from '../core/save.js';
 import { RNG, clamp, fmt } from '../core/rng.js';
 import { World } from '../sim/world.js';
-import { avoidIslands, portPosition, islandReach, toOpenWater, landDistance, isIsle, roadstead } from '../sim/geography.js';
+import { avoidIslands, portPosition, islandReach, toOpenWater, landDistance, isIsle } from '../sim/geography.js';
 import { PLAYER, WORLD, TIME, SHIP, CREW, FAME, dateParts, fameTitle, DIFFICULTY, ECONOMY } from '../sim/config.js';
 import { GOOD_BY_ID,
   SHIP_BY_ID, PORTS, PORT_BY_ID, DAUGHTER_BY_ID, NEMESES, NEMESIS_BY_ID,
@@ -126,7 +126,7 @@ import { StealthState } from '../sim/stealth.js';
 import { STEADY, LandBattle } from '../sim/landbattle.js';
 import { DigState, unfoundTreasures, nearestTreasure, treasureWorldPos, cityWorldPos, claimTreasure, LostCityRun, knownMaps, cityChainStatus } from '../sim/treasure.js';
 import { useLandmark, landmarkOffer, SPOTS } from '../sim/landmarks.js';
-import { deckAt } from '../render/quays.js';
+import { deckAt, atDock } from '../render/quays.js';
 import { shoreDeck, shoreSpot, stairBlocks, onTower } from '../render/shoreline.js';
 import { KIN, kinAct, bringHome, nemesisYields, fatherBehind } from '../sim/kin.js';
 import { clueNow, fragmentsAt, termsFor, recoverFragment, rumourLead, promisedFragment, noteLead, doorOf, doorNotes, buyChart, chartAmongPapers, giveChart, hoardDirections, cityDirections } from '../sim/clues.js';
@@ -1138,15 +1138,19 @@ export class Game {
     }
   }
 
-  // The port whose shore is closest, if a boat could be sent in. Measured from
-  // the shore, not the island's middle, or a big port loses to a small neighbour.
+  // The port whose harbour mouth is closest, if a boat could be sent in: within
+  // a short run of the pier head and dock, never leagues offshore.
+  /** Metres from the dock at which the go-ashore prompt appears. */
+  static get PORT_ENTRY_RANGE() { return 110; }
   portInReach(x, z) {
-    let best = null, gap = Infinity;
+    let best = null, gap = Infinity, range = Game.PORT_ENTRY_RANGE;
     for (const port of Object.values(this.world.ports)) {
-      const pos = portPosition(port), d = Math.hypot(pos.x - x, pos.z - z);
-      if (d > 900) continue;
-      const R = this.layoutFor(port.id).islandRadius;
-      if (d < R * 1.12 + 70 && d - R < gap) { gap = d - R; best = port; }
+      const pos = portPosition(port);
+      if (Math.hypot(pos.x - x, pos.z - z) > range + 100) continue; // no town layout for distant ports
+      const dock = this.layoutFor(port.id).points?.dock || { x: 0, z: 62 };
+      const cx = pos.x + dock.x, cz = pos.z + dock.z, d = Math.hypot(cx - x, cz - z);
+      if (d > range || d >= gap) continue;
+      gap = d; best = port;
     }
     return best;
   }
@@ -2273,7 +2277,7 @@ export class Game {
     const candidates = [];
     for (const [id, p] of Object.entries(points)) {
       if (!p || p.hidden || (id === 'plaza' && (!taleOf(port.id) || !storied(this.world, port) || hasHeard(this.world, port.id)))) continue; // the square has its story to give, once
-      candidates.push({ id, label: p.label || id, x: p.x, z: p.z, r: id === 'dock' ? 12 : 10 });
+      candidates.push({ id, label: p.label || id, x: p.x, z: p.z, r: id === 'dock' ? 12 : 10, within: id === 'dock' ? (x, z) => atDock(layout, p, x, z) : null });
     }
     // A mark on the quay, or a harbour master with something in his strongbox.
     const part = points.dock && fragmentsAt(this.world, port.id, 'quay')[0];
@@ -2287,7 +2291,7 @@ export class Game {
     let best = null, bd = Infinity;
     for (const c of candidates) {
       const d = Math.hypot(c.x - this.charPos.x, c.z - this.charPos.z);
-      if (d < c.r && d < bd) { bd = d; best = c; }
+      if ((c.within ? c.within(this.charPos.x, this.charPos.z) : d < c.r) && d < bd) { bd = d; best = c; }
     }
     // Somebody within arm's reach outranks a doorway.
     const soul = partner || this.portVisual.life?.addressable(this.charPos);
@@ -2510,7 +2514,7 @@ export class Game {
     // Two marks to fight on: given (ashore), or a clear stretch of the nearest deck.
     const deckVis = (deckOf && this.aiVisuals.get(deckOf.id)) || this.playerVisual;
     this.duelStage = stage;
-    let pPos, ePos; const ground = stage ? null : deckVis?.duelGround?.(); this.duelView = ground?.view || { side: 1, back: 2.15, out: 1, up: 2.05 };
+    let pPos, ePos; const ground = stage ? null : deckVis?.duelGround?.(); this.duelView = ground?.view || DUEL_VIEW;
     if (ground) { pPos = new Vector3(...ground.player); ePos = new Vector3(...ground.enemy); } else if (stage) { pPos = stage.player.clone(); ePos = stage.enemy.clone(); } else {
       const L = deckVis?.cls?.length || 24, spot = deckVis?.clearings?.(3.6, 1)[0] || [0, L * 0.04, deckVis?.deckAt?.(L * 0.04) ?? 2.1];
       pPos = new Vector3(spot[0], spot[2], spot[1] + 1.15); ePos = new Vector3(spot[0], spot[2], spot[1] - 1.15);
@@ -2588,7 +2592,7 @@ export class Game {
     if (this.duelMarks && !this.freeCamera) {
       const M = this.duelRoot?.computeWorldMatrix(true), at = (v) => (M ? Vector3.TransformCoordinates(v, M) : v.clone()), a = at(this.duelMarks[0]), b = at(this.duelMarks[1]);
       const f = b.subtract(a).normalize(), V = this.duelView, r = new Vector3(f.z, 0, -f.x).scaleInPlace(V.side), sway = Math.sin(t * 0.3) * 0.22;
-      const eye = a.subtract(f.scale(V.back)).add(r.scale(V.out + sway)).add(new Vector3(0, V.up, 0)), look = Vector3.Lerp(a, b, 0.72).add(new Vector3(0, 1.18, 0));
+      const eye = a.subtract(f.scale(V.back)).add(r.scale(V.out + sway)).add(new Vector3(0, V.up, 0)), look = Vector3.Lerp(a, b, DUEL_LOOK).add(new Vector3(0, 1.18, 0));
       cam.lowerRadiusLimit = 1; cam.target = look; const d = eye.subtract(look); cam.radius = d.length(); cam.alpha = Math.atan2(d.z, d.x); cam.beta = Math.acos(d.y / d.length());
     }
     this.danceScene?.update(dt, this.dance, true);
@@ -4761,12 +4765,14 @@ export class Game {
       this.mode = 'sail';
     }
     const layout = this.layoutFor(portId);
-    const pp = portPosition(port);
-    { const r = roadstead(port); this.body.x = r.x; this.body.z = r.z; }
+    const pp = portPosition(port), dock = layout.points?.dock || { x: 0, z: 62 };
+    // In the harbour mouth, inside the go-ashore reach: deterministic QA can sailTo and dock or press E.
+    this.body.x = pp.x + dock.x; this.body.z = pp.z + dock.z + 80;
     this.body.heading = Math.PI * 1.04;
     this.body.speed = 2;
     this.world.playerPos = { x: this.body.x, z: this.body.z };
     this.world.flags.atPort = null;
+    this.currentPortId = portId;
     this.ensurePlayerVisual();
     this.ensureIslandVisuals();
     // Set dock candidate directly for deterministic QA.

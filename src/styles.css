@@ -733,7 +733,7 @@ body.touch input[type=range]{height:34px} body.touch input[type=checkbox]{width:
 body.touch .title-crest.coin{width:clamp(64px,16vh,120px)}
 @media (min-width:640px){body.touch .title-crest.coin{position:absolute;left:-88px;top:0;width:76px}}
 .loading-inner .crest.coin{width:clamp(120px,30vh,240px);margin-bottom:18px;perspective:900px}
-#loading .crest.coin img{animation:coin-sway 5.2s ease-in-out infinite;will-change:transform}
+.loading-inner .crest.coin img,#loading .crest.coin img{animation:coin-sway 5.2s ease-in-out infinite;will-change:transform}
 @keyframes coin-sway{0%,100%{transform:rotateY(-24deg)}50%{transform:rotateY(24deg)}}
-.loading-inner.aground .crest.coin{width:110px} #loading .aground .crest.coin img{animation:none}
-@media (prefers-reduced-motion:reduce){.coin canvas{visibility:hidden} #loading .crest.coin img{animation:none}}
+.loading-inner.aground .crest.coin{width:110px} .loading-inner.aground .crest.coin img,#loading .aground .crest.coin img{animation:none}
+@media (prefers-reduced-motion:reduce){.coin canvas{visibility:hidden} .loading-inner .crest.coin img,#loading .crest.coin img{animation:none}}
