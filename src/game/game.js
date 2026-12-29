@@ -140,7 +140,7 @@ import { setLocale } from '../core/i18n.js';
 const NATION_COLORS = { England: '#c9463f', France: '#4a6fbf', Spain: '#d8b13c', Netherlands: '#e08a3c', Pirate: '#6c6c6c', Native: '#5f8a4c' };
 
 /** Which way a cut on each line swings. */
-const CUT = { high: 'swordHeavy', mid: 'swordAttackC', low: 'swordAttackB', left: 'swordAttackB', right: 'swordAttack' };
+const CUT = { high: 'swordAttackC', mid: 'swordAttackC', low: 'swordAttackD', left: 'swordAttackB', right: 'swordAttack' };
 const TAUNTS = ['You fence like a clerk!', 'Is that a sword or a soup spoon?', 'My grandmother parries better, and she is dead!', 'Strike, sir, or strike your colours!', 'I have had harder fights with a hammock!', 'Shall I wait while you find the sharp end?'];
 
 // How each story rival is cast.
@@ -2657,10 +2657,10 @@ export class Game {
     if (ev.type === 'enemyHit') { this.audio.sfx('sword'); this.duelEnemyChar?.setCombatStance?.('sword'); this.duelEnemyChar?.playAction?.('hit'); }
     if (ev.type === 'parried') { this.audio.sfx('clash'); this.duelEnemyChar?.playAction?.('parry'); this.ui.toast('Parried!', 'good', 1200); }
     if (ev.type === 'crate' || ev.type === 'swing') setTimeout(() => { if (!this.duel) return; if (ev.connected) { this.audio.sfx('hit'); if (this.duel.active) this.duelEnemyChar?.playAction?.('hit'); } this.ui.toast(ev.type === 'crate' ? (ev.connected ? 'The crate bursts on him.' : 'He sidesteps the crate.') : ev.connected ? 'Both boots, full in the chest!' : 'You swing wide.', ev.connected ? 'good' : 'bad', 1400); }, ev.type === 'crate' ? 420 : 860);
-    if (ev.type === 'enemyFeint') { this.duelEnemyChar?.playAction?.('feint'); this.ui.toast('A feint! The blow comes elsewhere!', 'bad', 900); }
+    if (ev.type === 'enemyFeint') { const left = Math.max(0.3, this.duel?.enemy.windup || 0.48); this.footwork?.lunge(1, 1, left - 0.2); this.duelEnemyChar?.playAction?.(CUT[ev.stance] || 'swordAttack', { land: left }); this.ui.toast('A feint! The blow comes elsewhere!', 'bad', 900); }
     if (ev.type === 'feintRead') this.ui.toast('You read his feint.', 'good', 900);
     if (/^(hit|smashed|raiderHit)$/.test(ev.type)) this.footwork?.recoil(0, ev.type === 'smashed' ? 1.5 : 1); if (/^(enemyHit|parried)$/.test(ev.type)) this.footwork?.recoil(1, ev.type === 'parried' ? 0.5 : 1);
-    if (ev.type === 'telegraph') { this.footwork?.lunge(1, ev.heavy ? 1.3 : 1); this.duelEnemyChar?.drawWeapon?.('sword'); this.duelEnemyChar?.playAction?.(ev.heavy ? 'swordHeavy' : CUT[ev.stance] || 'swordAttack'); if (ev.heavy) this.ui.toast('A great swinging blow! A guard will not stop it.', 'bad', 1300); }
+    if (ev.type === 'telegraph') { this.footwork?.lunge(1, ev.heavy ? 1.3 : 1, Math.max(0, ev.windup - 0.2)); this.duelEnemyChar?.drawWeapon?.('sword'); this.duelEnemyChar?.playAction?.(ev.heavy ? 'swordHeavy' : CUT[ev.stance] || 'swordAttack', { land: ev.windup }); if (ev.heavy) this.ui.toast('A great swinging blow! A guard will not stop it.', 'bad', 1300); }
     if (ev.type === 'enemyBlocked') { this.duelEnemyChar?.playAction?.('block'); }
     if (ev.type === 'pistol' && ev.fired) { this.duelEnemyChar?.playAction?.('hit'); this.duelPlayerChar?.playAction?.('hit'); }
     if (ev.type === 'victory') { this.duelEnemyChar?.setCombatStance?.(null); if (!this.duel?.struck) this.duelEnemyChar?.playAction?.('death'); }

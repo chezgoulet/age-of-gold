@@ -7,10 +7,11 @@ const NEAR = 1.45; // metres they never come inside of
 export class Footwork {
   constructor(a, b, rnd = Math.random) { this.a = a.clone(); this.b = b.clone(); this.rnd = rnd; this.span = Math.hypot(b.x - a.x, b.z - a.z) || 2; this.x = [0, 0]; this.v = [0, 0]; this.rest = [0, 0]; this.wait = [0.8, 1.3]; this.turn = this.to = 0; this.left = 1.5; this.at = [a.clone(), b.clone()]; }
   /** Who (0 or 1) goes in behind a blow, or is driven back by one. */
-  lunge(k, hard = 1) { this.v[k] += 4.4 * hard; }
-  recoil(k, hard = 1) { this.v[k] -= 3 * hard; }
+  lunge(k, hard = 1, wait = 0) { if (wait > 0) this.due = { k, hard, wait }; else { if (this.due?.k === k) this.due = null; this.v[k] += 4.4 * hard; } }
+  recoil(k, hard = 1) { if (this.due?.k === k) this.due = null; this.v[k] -= 3 * hard; }
   update(dt, fighting = true) {
     const h = Math.min(dt, 0.05); if (!(h > 0)) return this.at;
+    if (this.due && (this.due.wait -= h) <= 0) { const { k, hard } = this.due; this.due = null; this.lunge(k, hard); }
     for (const k of [0, 1]) {
       if (fighting && (this.wait[k] -= h) <= 0) { this.wait[k] = 0.7 + this.rnd() * 1.6; this.rest[k] = (this.rnd() - 0.55) * 0.3; } // a half step in, a half step out
       const w = 6.5; this.v[k] += ((this.rest[k] - this.x[k]) * w * w - this.v[k] * 2 * w) * h; this.x[k] = Math.max(-0.45, Math.min(0.5, this.x[k] + this.v[k] * h));

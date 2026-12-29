@@ -9,7 +9,7 @@ import {
 } from '@babylonjs/core';
 import { Mat } from './materials.js';
 import {
-  assetsLoaded, getOutfitContainer, instantiateOutfit, instantiateHair, instantiateFpArm, retargetClip, getLibraryClip, libraryClipNames,
+  assetsLoaded, getOutfitContainer, instantiateOutfit, instantiateHair, instantiateFpArm, retargetClip, getLibraryClip, getClipMeta, libraryClipNames,
 } from './assets.js';
 import { Head } from './faces.js';
 import { STAND_IN, captured } from './motion.js';
@@ -59,14 +59,15 @@ export const ANIM_STATES = {
   crouchWalk: { clip: 'Crouch_Fwd_Loop', loop: true, speed: 1 },
   swordIdle: { clip: 'Guard_Stand_Loop', loop: true, speed: 1 },
   swordDraw: { clip: 'Interact', loop: false, next: 'swordIdle', duration: 0.6 },
-  swordAttack: { clip: 'Sword_Regular_A', loop: false, next: 'swordIdle', duration: 0.55, speed: 1.35 },
-  swordAttackB: { clip: 'Sword_Regular_B', loop: false, next: 'swordIdle', duration: 0.55, speed: 1.35 },
-  swordAttackC: { clip: 'Sword_Regular_C', loop: false, next: 'swordIdle', duration: 0.55, speed: 1.35 },
-  swordHeavy: { clip: 'Sword_Heavy_Combo', loop: false, next: 'swordIdle', duration: 0.85, speed: 1.2 },
-  swordCombo: { clip: 'Sword_Regular_Combo', loop: false, next: 'swordIdle', duration: 1.0, speed: 1.15 },
+  swordAttack: { clip: 'Cut_Right', loop: false, next: 'swordIdle', duration: 1.5, speed: 1.3 },
+  swordAttackB: { clip: 'Cut_Left', loop: false, next: 'swordIdle', duration: 1.8, speed: 1.5 },
+  swordAttackC: { clip: 'Cut_Down', loop: false, next: 'swordIdle', duration: 1.63, speed: 1.4 },
+  swordAttackD: { clip: 'Cut_Low', loop: false, next: 'swordIdle', duration: 1.8, speed: 1.5 },
+  swordHeavy: { clip: 'Cut_Great', loop: false, next: 'swordIdle', duration: 1.95, speed: 1.2 },
+  swordCombo: { clip: 'Cut_Down', loop: false, next: 'swordIdle', duration: 1.63, speed: 1.2 },
   parry: { clip: 'Block_Stand_Loop', loop: false, next: 'swordIdle', duration: 0.45, speed: 1.3 },
   block: { clip: 'Block_Stand_Loop', loop: true, speed: 1 },
-  feint: { clip: 'Sword_Regular_A_Rec', loop: false, next: 'swordIdle', duration: 0.35 },
+  feint: { clip: 'Cut_Left', loop: false, next: 'swordIdle', duration: 0.42, speed: 1.4 },
   hit: { clip: 'Hit_Chest', loop: false, next: 'idle', duration: 0.55 },
   hitHead: { clip: 'Hit_Head', loop: false, next: 'idle', duration: 0.55 },
   death: { clip: 'Death01', loop: false, next: null, duration: 1.6, hold: true },
@@ -397,7 +398,7 @@ function createRiggedCharacter(scene, opts, cfg) {
   }
   /** Where the thing he minds lies from his own eyes: [round, up], or null. */
   function mark(p) { if (!p) return [null, 0]; const o = root.getAbsolutePosition(), dx = p.x - o.x, dz = p.z - o.z, a = Math.atan2(dx, dz) - root.rotation.y; return [a - Math.round(a / (Math.PI * 2)) * Math.PI * 2, Math.atan2(p.y - o.y - 1.6 * (root.scaling.y || 1), Math.hypot(dx, dz))]; }
-  let oneShotTimer = 0;
+  let oneShotTimer = 0, drawing = 0; // seconds left of drawing back for a blow
   let actionSeq = 0;
   let t = 0;
   let talkingAmt = 0;
@@ -410,7 +411,7 @@ function createRiggedCharacter(scene, opts, cfg) {
 
   function clipFor(stateName) {
     const def = ANIM_STATES[stateName] || ANIM_STATES.idle;
-    if (stateName === 'walk' && kind === 'captain' && clipNames.has('Cap_walkBrisk')) return 'Cap_walkBrisk'; // a captain walks as if he were expected
+    if (stateName === 'walk') { const own = opts.walk || (kind === 'captain' ? 'Cap_walkBrisk' : cfg.female ? 'Cap_walkStraight' : null); if (own && clipNames.has(own)) return own; } // a captain walks as if he were expected
     if (clipNames.has(def.clip)) return def.clip; if (clipNames.has(STAND_IN(def.clip))) return STAND_IN(def.clip);
     if (clipNames.has('Idle_Loop')) return 'Idle_Loop';
     return null;
@@ -479,7 +480,8 @@ function createRiggedCharacter(scene, opts, cfg) {
     baseState = name;
     startState(name, { force: true, base: true, speed });
   }
-  function playAction(action) {
+  /** Play a move. `land`: seconds until a blow must arrive; he draws back for as long as that leaves him, and strikes at full speed. */
+  function playAction(action, { land = 0 } = {}) {
     let name = action;
     if (action === 'swordAttack') {
       name = ['swordAttack', 'swordAttackB', 'swordAttackC'][actionSeq % 3];
@@ -491,6 +493,8 @@ function createRiggedCharacter(scene, opts, cfg) {
     }
     const next = afterMove(name, baseState);
     startState(name, { force: true, next });
+    drawing = 0; const strike = getClipMeta(currentClip)?.strike;
+    if (land && strike && currentGroup) { const quick = 0.2, slow = strike - quick, wait = Math.max(0.05, land - quick); drawing = wait; currentGroup.speedRatio = Math.max(0.12, slow / wait); oneShotTimer = wait + (ANIM_STATES[name].duration - slow); }
     if (name === 'block') { oneShotTimer = 0.5; returnState = next; } // the clip runs round and round; the blow does not
     return name;
   }
@@ -580,6 +584,7 @@ function createRiggedCharacter(scene, opts, cfg) {
       // How fast the body is really going, whatever anyone says about it.
       if (dt > 1e-4) { const d = Math.hypot(root.position.x - lastX, root.position.z - lastZ), v = d / dt; if (v < 14) pace += (v - pace) * Math.min(1, dt * 14); lastX = root.position.x; lastZ = root.position.z; }
       carry(dt);
+      if (drawing > 0 && (drawing -= dt) <= 0 && currentGroup) currentGroup.speedRatio = 1;
       if (oneShotTimer > 0) {
         oneShotTimer -= dt;
         if (oneShotTimer <= 0) {

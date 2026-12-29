@@ -133,7 +133,7 @@ const HOLD = 1;
  * and the answer is where the captain is; she is his mirror about the centre.
  * x is across the room, z up it, towards the musicians.
  */
-const APART = 0.68;
+const APART = 0.56; // near enough to hold hands without straining
 export const FIGURES = {
   lead: { hands: true, at: (u, m) => ({ x: -APART, z: 1.7 * m * Math.sin(Math.PI * u) ** 2, cz: 1 }) }, // up the room side by side, and back
   right: { hands: true, at: (u) => ({ x: -APART * Math.cos(u * 2 * Math.PI), z: APART * Math.sin(u * 2 * Math.PI) }) },

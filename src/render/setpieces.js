@@ -136,7 +136,7 @@ export function buildBallroom(scene, port, daughter) {
   const spots = [[-10.2, -2.2, -1.57], [-10.3, 0.6, -1.3], [-9.6, 2.4, 2.6], [10.2, 3.4, -1.5], [10.6, 1.2, -1.9], [10, -3.6, -1.2], [-7.6, 7.6, 2.5], [-6.6, 8.2, 3.6], [7.4, 7.7, 3.7], [8.4, 7, 3.9], [6.4, 8.3, 2.9]];
   spots.forEach(([x, z, yaw], i) => guests.push({ c: place(person({ kind: ['governor', 'courtier', 'merchant', 'patrician', 'courtier'][i % 5], name: `guest${i}_${port.id}`, female: i % 5 === 1 || i % 5 === 4 }), x, 0, z, yaw, i % 3 === 0 ? 'armsFolded' : 'talk') }));
   const daughterChar = place(createCharacter(scene, { ...daughterLook(daughter?.id || port.daughterId), minimalGear: false }), 0, 0, -1, 0, 'idle');
-  const playerChar = place(createCharacter(scene, { kind: 'captain', name: 'dancePlayer' }), 0, 0, 1, Math.PI, 'idle');
+  const playerChar = place(createCharacter(scene, { kind: 'captain', name: 'dancePlayer', walk: 'Cap_walkProud', minimalGear: true }), 0, 0, 1, Math.PI, 'idle');
   const envWas = scene.environmentIntensity; scene.environmentIntensity = envWas * 0.45;
   // Where the next steps fall, drawn on the marble in gold.
   const markMat = new StandardMaterial('stepMark', scene); markMat.disableLighting = true; markMat.emissiveColor = new Color3(1, 0.72, 0.3); markMat.backFaceCulling = false;
@@ -152,7 +152,9 @@ export function buildBallroom(scene, port, daughter) {
   const say = (w, st) => { if (w.state !== st) { w.state = st; w.c.setBaseState?.(st); } };
   const PAIRS = [[-6.6, 1.6], [6.6, 1.6], [-3.7, 4.7], [3.7, 4.7]];
   for (const m of root.getChildMeshes()) m.alwaysSelectAsActiveMesh = true; // one room: compile and draw it whole, so turning round never stalls
-  let t = 0, slip = 0, spun = 0; const hand = new Vector3();
+  let t = 0, slip = 0, spun = 0; const hand = new Vector3(); const glance = { you: new Vector3(), she: new Vector3() }, wrist = new Vector3();
+  /** The wrist stops a palm's length short of where the hands meet. */
+  const palm = (w, yaw, s) => { const e = s === 'r' ? 0.18 : -0.18; wrist.set(origin.x + w.x + Math.cos(yaw) * e, origin.y + 1.4, origin.z + w.z - Math.sin(yaw) * e).subtractInPlace(hand).normalize(); return wrist.scaleInPlace(0.085).addInPlace(hand); };
   return {
     root, origin, floor: meshes[0], daughterChar, playerChar, musicians, guests, throng, interior: true, couple: new Vector3(),
     camera: { alpha: -Math.PI / 2, beta: 1.18, radius: 9.5, target: origin.add(new Vector3(0, 1.6, 0)) },
@@ -186,11 +188,12 @@ export function buildBallroom(scene, port, daughter) {
         const late = on && slip > 0 ? danceAt(q, clock - 0.32 * slip, { mirror: dance.mirror }) : F, me = on ? late.me : { x: -0.62, z: 0 }, her = on ? F.her : { x: 0.62, z: 0 }, turn = on && dance.holding;
         if (turn) spun = Math.min(1, (dance.time - turn.time) / turn.hold); else if (spun > 0) spun = spun > 0.5 ? Math.min(1, spun + dt * 2.5) : Math.max(0, spun - dt * 2.5); if (!turn && spun >= 1) spun = 0;
         const ease = spun * spun * (3 - 2 * spun);
+        playerChar.watch = glance.you.set(origin.x + her.x, origin.y + 1.5, origin.z + her.z); daughterChar.watch = glance.she.set(origin.x + me.x, origin.y + 1.62, origin.z + me.z); // eyes on one another, whichever way the figure takes them
         tread(you, me.x, me.z, her.x, her.z, dt); tread(she, her.x, her.z, me.x, me.z, dt, ease * TAU);
         if (!on) { say(you, dance?.phase === 'dialogue' ? 'idle' : 'talk'); say(she, dance?.phase === 'dialogue' ? 'talk' : 'idle'); }
         // Hands joined between them, and lifted over her head for a turn.
         const join = on && (F.hands || spun > 0) && Math.hypot(me.x - her.x, me.z - her.z) < 1.75; hand.set((me.x + her.x) / 2, 1.3, (me.z + her.z) / 2); if (spun > 0) { hand.set(me.x * 0.3 + her.x * 0.7, 1.3 + Math.sin(Math.min(1, spun * 1.2) * Math.PI) * 0.62, me.z * 0.3 + her.z * 0.7); } hand.addInPlace(origin);
-        for (const [w, o] of [[you, her], [she, me]]) { const yaw = w.yaw + (w === she ? ease * TAU : 0), side = (o.x - w.x) * Math.cos(yaw) - (o.z - w.z) * Math.sin(yaw) >= 0 ? 'r' : 'l'; if (!w.side || spun === 0 && Math.abs((o.x - w.x) * Math.cos(yaw) - (o.z - w.z) * Math.sin(yaw)) > 0.5) w.side = side; for (const s of ['l', 'r']) w.c.reach?.(s, join && s === w.side ? hand : null); }
+        for (const [w, o] of [[you, her], [she, me]]) { const yaw = w.yaw + (w === she ? ease * TAU : 0), side = (o.x - w.x) * Math.cos(yaw) - (o.z - w.z) * Math.sin(yaw) >= 0 ? 'r' : 'l'; if (!w.side || spun === 0 && Math.abs((o.x - w.x) * Math.cos(yaw) - (o.z - w.z) * Math.sin(yaw)) > 0.5) w.side = side; for (const s of ['l', 'r']) w.c.reach?.(s, join && s === w.side ? palm(w, yaw, s) : null); }
         this.couple.set((me.x + her.x) / 2, 0, (me.z + her.z) / 2);
       }
       const next = on ? dance.notes.filter((n) => !n.judged && n.dir !== 'look' && n.time - dance.time < 2.2).slice(0, 4) : [];

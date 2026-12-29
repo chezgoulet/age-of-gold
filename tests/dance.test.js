@@ -28,7 +28,7 @@ describe('an evening at the governor\u2019s', () => {
   it('points each step the way the captain then goes, and never makes him leap', () => {
     for (const q of DANCES) for (const mirror of [1, -1]) {
       for (const n of stepsOf(q, { mirror }).steps) { if (n.dir === 'look') continue; const a = danceAt(q, n.time, { mirror }).me, b = danceAt(q, n.time + 0.4, { mirror }).me, go = { up: b.z - a.z, down: a.z - b.z, left: a.x - b.x, right: b.x - a.x }; expect(go[n.dir]).toBe(Math.max(...Object.values(go))); }
-      let last = null; for (let t = 0; t < 34; t += 1 / 60) { const p = danceAt(q, t, { mirror }); if (last) { const v = Math.hypot(p.me.x - last.x, p.me.z - last.z) * 60; expect(v).toBeLessThan(2.4); } last = p.me; expect(Math.hypot(p.me.x - p.her.x, p.me.z - p.her.z)).toBeGreaterThan(1.2); }
+      let last = null; for (let t = 0; t < 34; t += 1 / 60) { const p = danceAt(q, t, { mirror }); if (last) { const v = Math.hypot(p.me.x - last.x, p.me.z - last.z) * 60; expect(v).toBeLessThan(2.4); } last = p.me; expect(Math.hypot(p.me.x - p.her.x, p.me.z - p.her.z)).toBeGreaterThan(1.1); }
     }
   });
   it('can be danced to the end: the later movements start with the music, not after it', () => {

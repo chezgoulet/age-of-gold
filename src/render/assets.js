@@ -3,6 +3,7 @@
 // libraries and the placed flora/fauna/props are loaded once into Babylon
 // AssetContainers, then instantiated cheaply per character, town or ship.
 import { makeStances } from './stance.js';
+import { makeCuts } from './cuts.js';
 import { makeMotion, straightenRun } from './motion.js';
 import '@babylonjs/loaders/glTF/index.js';
 import {
@@ -97,6 +98,7 @@ export function getLibraryClip(name) {
   const c = lib.clips.get(name);
   return c || null;
 }
+export function getClipMeta(name) { return lib.clipMeta.get(name) || null; }
 export function libraryClipNames() { return [...lib.clips.keys()]; }
 export function assetStats() {
   return {
@@ -135,6 +137,7 @@ export async function loadQuaterniusAssets(scene, { onProgress = null } = {}) {
     const total = ANIMS.length + HAIR_ASSETS.length + 1;
     await Promise.all(jobs.map((p) => p.then(() => { done++; report(0.15 + 0.55 * (done / total), 'Rigging characters…'); })));
     try { makeStances(scene, lib.clips, lib.clipMeta); } catch (err) { lib.failures.push(`stances: ${err.message}`); }
+    try { makeCuts(scene, lib.clips, lib.clipMeta); } catch (err) { lib.failures.push(`cuts: ${err.message}`); }
     const caught = await motion; try { straightenRun(scene, lib.clips, lib.clipMeta); if (caught) makeMotion(scene, caught, lib.clips, lib.clipMeta); } catch (err) { lib.failures.push(`motion: ${err.message}`); }
     // Environment models load in parallel; a single missing prop should never stop the game.
     const keys = Object.keys(MODEL_CATALOG);
