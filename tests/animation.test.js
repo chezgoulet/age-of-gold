@@ -60,7 +60,7 @@ describe('character animation anatomy and continuity guards', () => {
   });
 
   it('holds wrists to neutral twist/bend limits with no flips or snaps in every fencing clip', () => {
-    const names = ['Guard_Stand_Loop', 'Block_Stand_Loop', 'Cut_Right', 'Cut_Left', 'Cut_Down', 'Cut_Low', 'Cut_Great', 'Take_Blow', 'Kick_Front', 'Spring_Back'];
+    const names = ['Guard_Stand_Loop', 'Block_Stand_Loop', 'Cut_Right', 'Cut_Left', 'Cut_Down', 'Cut_Low', 'Cut_Great', 'Take_Blow', 'Kick_Front', 'Spring_Back', 'Death01'];
     for (const name of names) {
       const g = lib.clips.get(name), K = readSkeleton(g), I = K.I, R = K.R, N = frameN(g);
       const restHand = { l: K.bones[I('hand_l')].q.clone(), r: K.bones[I('hand_r')].q.clone() };
@@ -191,6 +191,27 @@ describe('character animation anatomy and continuity guards', () => {
         expect(Math.abs(speeds[0] - speeds[1]) / Math.max(...speeds), `${name} stride symmetry`).toBeLessThan(0.05);
       }
     }
+  });
+
+  it('makes the middle cut a grounded forward thrust with the sword arm clear of the coat', () => {
+    const g = lib.clips.get('Cut_Down'), guard = lib.clips.get('Guard_Stand_Loop');
+    const meta = lib.clipMeta.get('Cut_Down'), frac = meta.strike / meta.duration;
+    const cut = poseOnRest(g, rest, frac), grd = poseOnRest(guard, rest, 0);
+    const lean = (p) => { const v = p.P[p.I('neck_01')].subtract(p.P[p.I('pelvis')]).normalize(); return Math.acos(Math.max(-1, Math.min(1, v.y))) * DEG; };
+    expect(cut.P[cut.I('Head')].y, 'thrust keeps its height').toBeGreaterThan(grd.P[grd.I('Head')].y + 0.01);
+    expect(lean(cut), 'thrust is more upright than the guard').toBeLessThan(lean(grd) - 2);
+    const a = cut.P[cut.I('pelvis')], b = cut.P[cut.I('neck_01')], ax = b.subtract(a), L = ax.length(), u = ax.scale(1 / L);
+    const clear = (p) => { const v = p.subtract(a), t = Math.max(0, Math.min(L, Vector3.Dot(v, u))); return Vector3.Distance(p, a.add(u.scale(t))); };
+    const hand = cut.P[cut.I('hand_r')], elbow = cut.P[cut.I('lowerarm_r')];
+    expect(clear(hand), 'sword hand outside the coat').toBeGreaterThan(0.32);
+    expect(clear(elbow), 'sword elbow outside the coat').toBeGreaterThan(0.18);
+    for (const s of ['l', 'r']) {
+      expect(cut.P[cut.I(`ball_${s}`)].y, `boot ${s} grounded`).toBeLessThan(0.05);
+      expect(cut.P[cut.I(`ball_${s}`)].y, `boot ${s} not sunk`).toBeGreaterThan(0.0);
+    }
+    const sole = boots.skinned(g, frac); let low = 9; for (let v = 0; v < boots.count; v++) low = Math.min(low, sole[v * 3 + 1]);
+    expect(low, 'thrust boots on the ground').toBeGreaterThanOrEqual(-0.005);
+    expect(low, 'thrust boots not floating').toBeLessThan(0.025);
   });
 
   it('frames deck duels far enough back to show both fighters and the deck at true scale', () => {
