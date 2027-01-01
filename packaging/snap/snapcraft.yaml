@@ -1,0 +1,32 @@
+# Built by `node scripts/package.mjs snap`, which lays the unpacked Linux build beside a copy of this file.
+name: age-of-gold
+title: Age of Gold
+version: '@VERSION@'
+summary: An open-world pirate life in the Caribbean
+description: |
+  Sail by the wind, trade, fight broadside to broadside and blade to blade, dance, and dig for treasure in a
+  Caribbean that follows real history from 1600 to 1720. Keyboard and mouse, gamepad or touch. English, Spanish and
+  French. Plays offline, with no account and nothing collected.
+license: MIT
+website: https://ageofgold.org
+source-code: https://github.com/chezgoulet/age-of-gold
+issues: https://github.com/chezgoulet/age-of-gold/issues
+icon: icon.png
+base: core24
+grade: @GRADE@
+confinement: strict
+compression: lzo
+platforms: { amd64: }
+apps:
+  age-of-gold:
+    # Chromium's own sandbox needs rights that a strict snap has not got; the snap is the sandbox, and the game loads nothing from outside.
+    command: app/age-of-gold --no-sandbox
+    desktop: org.chezgoulet.AgeOfGold.desktop
+    extensions: [gnome] # brings desktop, desktop-legacy, gsettings, opengl, wayland and x11
+    plugs: [desktop, opengl, wayland, x11, audio-playback, browser-support, joystick] # and no network
+    environment: { TMPDIR: $XDG_RUNTIME_DIR }
+parts:
+  age-of-gold:
+    plugin: dump
+    source: files
+    stage-packages: [libnss3, libnspr4]

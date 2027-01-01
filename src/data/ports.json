@@ -1759,6 +1759,39 @@
         "rz": 220,
         "height": 16
       }
+    },
+    {
+      "id": "bermuda",
+      "name": "Bermuda",
+      "nation": "England",
+      "type": "port",
+      "lat": 32.3,
+      "lon": -64.8,
+      "wealth": 2,
+      "defense": 3,
+      "size": 2,
+      "style": "english",
+      "specialty": "lumber",
+      "tagline": "White roofs, cedar hulls, and reefs that have eaten better ships than yours.",
+      "governor": "Governor Nathaniel Butler",
+      "daughterId": null,
+      "tavern": "The Sea Venture",
+      "marketBias": "lumber",
+      "garrison": 120,
+      "fortLevel": 3,
+      "warehouseCost": 2200,
+      "isHaven": false,
+      "isPort": true,
+      "eraClosed": [],
+      "coords": {
+        "x": 12.32,
+        "z": 0.4
+      },
+      "island": {
+        "rx": 270,
+        "rz": 220,
+        "height": 22
+      }
     }
   ]
 }

@@ -39,8 +39,8 @@ fn evolve(@builtin(global_invocation_id) gid: vec3<u32>) {
   let jx = (N - gid.x) % N;
   let jy = (N - gid.y) % N;
   let j = jy * N + jx;
-  let kx = (2.0 * PI * (f32(gid.x) - 32.0)) / params.tile;
-  let ky = (2.0 * PI * (f32(gid.y) - 32.0)) / params.tile;
+  let kx = (2.0 * PI * (f32(gid.x) - select(0.0, 64.0, gid.x >= 32u))) / params.tile;
+  let ky = (2.0 * PI * (f32(gid.y) - select(0.0, 64.0, gid.y >= 32u))) / params.tile;
   let k = sqrt(kx * kx + ky * ky);
   let w = sqrt(G * k);
   let c = cos(w * params.time);
@@ -231,8 +231,8 @@ export class OceanCompute {
     };
     for (let iy = 0; iy < n; iy++) {
       for (let ix = 0; ix < n; ix++) {
-        const kx = (2 * Math.PI * (ix - n / 2)) / L;
-        const ky = (2 * Math.PI * (iy - n / 2)) / L;
+        const kx = (2 * Math.PI * (ix < n / 2 ? ix : ix - n)) / L;
+        const ky = (2 * Math.PI * (iy < n / 2 ? iy : iy - n)) / L;
         const i = iy * n + ix;
         const k2 = kx * kx + ky * ky;
         const k = Math.sqrt(k2);

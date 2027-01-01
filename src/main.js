@@ -1,14 +1,18 @@
+import './render/relief.js';
+import './render/lampreach.js';
 // Entry point: boot the renderer, world, UI and main loop, and expose the QA
 // hooks used by the headless smoke test.
 import { Game } from './game/game.js';
+import { aground } from './ui/aground.js';
+import { turnCoin } from './ui/coin.js';
 import * as BABYLON from '@babylonjs/core';
 window.BABYLON = BABYLON;
+// The boot card carries the same turning seal as the title and the load cards.
+turnCoin(document.querySelector('#loading .crest.coin'));
 
-const canvas = document.getElementById('scene');
-const game = new Game(canvas);
-window.GOLDEN_AGE = game;
-
-window.__GAME_READY__ = game.init()
+let game = null;
+window.__GAME_READY__ = Promise.resolve()
+  .then(() => { window.GOLDEN_AGE = game = new Game(document.getElementById('scene')); return game.init(); })
   .then(() => {
     document.getElementById('loading')?.classList.remove('show');
     window.__GAME_BOOTED__ = true;
@@ -18,15 +22,12 @@ window.__GAME_READY__ = game.init()
     console.error('[boot]', err);
     window.__GAME_BOOT_ERROR__ = String(err?.stack || err);
     const loading = document.getElementById('loading');
-    if (loading) {
-      loading.classList.add('show');
-      loading.innerHTML = `<div class="loading-inner"><div class="crest">⚓</div><h1>GOLDEN AGE</h1>
-        <p>The ship could not leave harbour.</p>
-        <pre style="max-width:80vw;white-space:pre-wrap;color:#e08a8a;font-size:11px;text-align:left">${String(err?.stack || err).replace(/[<>&]/g, '')}</pre></div>`;
-    }
+    if (loading) { loading.classList.add('show'); loading.innerHTML = aground(err); }
     return null;
   });
 
 // Audio contexts require a gesture; resume on the first interaction.
-document.addEventListener('pointerdown', () => { game.audio?.start?.(); }, { once: true });
-document.addEventListener('keydown', () => { game.audio?.start?.(); }, { once: true });
+document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') game?.audio?.start?.(); }, { once: true });
+// A finger only counts as a gesture when it is lifted, and a phone may put the sound to sleep again behind a call.
+document.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') return; const a = game?.audio; a?.start?.(); if (a?.ctx && a.ctx.state !== 'running') a.ctx.resume?.(); });
+document.addEventListener('keydown', () => { game?.audio?.start?.(); }, { once: true });

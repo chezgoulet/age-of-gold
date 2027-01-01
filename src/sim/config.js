@@ -2,17 +2,19 @@
 // All values are in world units (1 unit ≈ 1 metre) and simulated seconds unless
 // noted otherwise.
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 6;
 
 export const WORLD = {
   // Map bounds in world units. The Caribbean is compressed to a playable sea.
   xMin: 0,
-  xMax: 4200,
+  xMax: 24000,
   zMin: 0,
-  zMax: 2800,
-  // Longitude/latitude -> world units.
-  lonToX: (lon) => (lon + 100) * 100,
-  latToZ: (lat) => (32 - lat) * 112,
+  zMax: 17000,
+  margin: 60,
+  // Longitude/latitude -> world units: +x east, +z north. Use geography.js for
+  // the final (separated) island positions.
+  lonToX: (lon) => (lon + 98.4) * 600,
+  latToZ: (lat) => (lat - 6.4) * 640,
   seaLevel: 0,
   edgeFade: 900,
 };
@@ -20,10 +22,18 @@ export const WORLD = {
 export const TIME = {
   secondsPerDay: 240,      // one in-game day at 1× speed
   hoursPerDay: 24,
+  battlePace: 0.25,        // a fight of some minutes is an afternoon's work, not a day and a night
+  // Passages are long: each night the player sees stands for about a week, so the
+  // calendar, the seasons and the captain's age (PLAYER.daysPerYear nights) agree.
+  calendarPerDay: 8,
   daysPerMonth: 30,
   monthsPerYear: 12,
   daysPerYear: 360,
   startHour: 8,
+  // Affairs of state move faster than the calendar, or a voyage would see none of
+  // them: each four-second tick counts as this many days of politics. At 0.35 an
+  // hour's sailing sees a few wars, a few towns taken and a special ship every couple of minutes.
+  politicsDays: 0.35,
   // Speed multipliers exposed to the player (1× / 3× / 10×).
   speeds: [1, 3, 10],
 };
@@ -38,9 +48,9 @@ export const FAME = {
     { at: 35, title: 'Scourge of the Main' },
     { at: 50, title: 'Dread Captain' },
     { at: 70, title: 'Lord of the Caribbean' },
-    { at: 90, title: 'Legend of the Golden Age' },
+    { at: 90, title: 'Legend of Age of Gold' },
     { at: 110, title: 'Immortal of the Spanish Main' },
-    { at: 126, title: 'The Golden Age Incarnate' },
+    { at: 126, title: 'The Age of Gold Incarnate' },
   ],
   deeds: {
     sink_ship: 1,
@@ -59,6 +69,15 @@ export const FAME = {
     lose_ship: -2,
   },
 };
+
+// The Main tires of hearing the same story. The first ship taken is news; the
+// fiftieth is Tuesday. Each kind of routine deed is worth half as much once it has
+// been done this many times, a third at twice that, and so on. Deeds that can be
+// done only once (a rival beaten, a city found, a kinsman freed) are always news.
+// And a name already on every tongue is hard to make louder: past `from`, each `ease` of fame
+// again halves, thirds and quarters what a routine deed adds. Single great deeds are spared.
+export const LUSTRE = { from: 50, ease: { easy: 60, normal: 36, hard: 36 } };
+export const RENOWN = { boarded: 3, prize: 3, sunk: 4, port: 3, governor: 1, quest: 8, prisoner: 3, escape: 3, blockade: 4, fate: 3, loss: 4, honour: 6, peace: 2 }; // a beating is old news too, in time
 
 export const SHIP = {
   knotsToUnits: 0.9,       // data speed * this = units/second at full sail
@@ -95,7 +114,9 @@ export const ECONOMY = {
   buyMarkup: 1.06,
   sellMarkdown: 0.94,
   warehouseCapacity: 400,
-  contraband: ['guns', 'powder', 'slaves', 'rum'],
+  // What each crown forbids in its colonies. A port that makes a thing may sell it.
+  contraband: { Spain: ['guns', 'rum', 'cloth'], England: ['guns', 'cocoa', 'coffee'], France: ['guns', 'rum', 'tobacco'], Netherlands: ['guns', 'salt'] },
+  underCounter: 0.7, // what a frightened chandler gives for it by daylight
   blockadePriceShock: 1.8,
   warPriceShock: 1.35,
 };
@@ -122,8 +143,8 @@ export const startPoints = {
   // A small allowance of fame goes a long way toward starting skills.
   specialty: {
     Swordfighting: { sword: 2, stamina: 0.15 },
-    Navigation: { speed: 0.12, turn: 0.12 },
-    'Wit & Charm': { charm: 2, dance: 0.15 },
+    Navigation: { speed: 0.12, turn: 0.12, windward: 0.06 },
+    'Wit & Charm': { charm: 2, dance: 0.15, haggle: 0.05 },
     Gunnery: { reload: 0.15, accuracy: 0.15 },
     Medicine: { heal: 0.3, morale: 10 },
   },

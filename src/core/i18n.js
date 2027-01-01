@@ -1,211 +1,26 @@
-// Localisation pipeline. Every player-visible UI string flows through t().
-// English ships complete; Spanish and French ship with core-UI translations
-// and fall back to English for anything not yet translated. Adding a locale is
-// a matter of dropping a JSON file into src/locales and registering it here.
+// The languages of the game. The code is written in English and src/locales/en.json is the catalogue of all of it that a
+// player can read, gathered by tools/extract-strings.mjs. The other files there put it into other tongues; phrasebook.js
+// swaps the words as they reach the page. To add a language, write its file and name it here.
+import { Phrasebook, PageTranslator } from './phrasebook.js';
 
-export const LOCALES = {
-  en: { name: 'English', flag: '🇬🇧' },
-  es: { name: 'Español', flag: '🇪🇸' },
-  fr: { name: 'Français', flag: '🇫🇷' },
-};
+export const LOCALES = { en: { name: 'English' }, es: { name: 'Español', load: () => import('../locales/es.json') }, fr: { name: 'Français', load: () => import('../locales/fr.json') } };
 
-const STRINGS = {
-  en: {
-    'game.title': 'GOLDEN AGE',
-    'game.subtitle': 'A Pirate\u2019s Tale',
-    'menu.new': 'New Career',
-    'menu.continue': 'Continue',
-    'menu.settings': 'Settings',
-    'menu.credits': 'Credits',
-    'menu.save': 'Save Game',
-    'menu.load': 'Load Game',
-    'menu.retire': 'Retire',
-    'menu.resume': 'Resume',
-    'menu.quit': 'Abandon to Title',
-    'create.title': 'A Career Begins',
-    'create.name': 'Name',
-    'create.specialty': 'Specialty',
-    'create.nation': 'Allegiance',
-    'create.era': 'Era',
-    'create.start': 'Set Sail',
-    'hud.hull': 'Hull',
-    'hud.sails': 'Sails',
-    'hud.crew': 'Crew',
-    'hud.morale': 'Morale',
-    'hud.food': 'Food',
-    'hud.gold': 'Gold',
-    'hud.fame': 'Fame',
-    'hud.cargo': 'Cargo',
-    'hud.wind': 'Wind',
-    'hud.port': 'Port',
-    'hud.wanted': 'Wanted',
-    'prompt.dock': 'Go ashore at {port}',
-    'prompt.board': 'Board {ship}',
-    'prompt.talk': 'Speak to {name}',
-    'prompt.dig': 'Dig here',
-    'prompt.enter': 'Enter {place}',
-    'prompt.take': 'Take {item}',
-    'port.market': 'Market',
-    'port.tavern': 'Tavern',
-    'port.shipwright': 'Shipwright',
-    'port.governor': 'Governor\u2019s House',
-    'port.church': 'Church',
-    'port.prison': 'Prison',
-    'port.leave': 'Return to Ship',
-    'market.buy': 'Buy',
-    'market.sell': 'Sell',
-    'market.price': 'Price',
-    'market.stock': 'Stock',
-    'market.hold': 'Hold',
-    'market.warehouse': 'Warehouse',
-    'market.deposit': 'Deposit',
-    'market.withdraw': 'Withdraw',
-    'market.invest': 'Invest in Warehouse',
-    'tavern.hire': 'Hire Crew',
-    'tavern.rum': 'Buy a Round',
-    'tavern.gossip': 'Listen to Gossip',
-    'tavern.rest': 'Rest until Dawn',
-    'tavern.recruit': 'Recruit {name}',
-    'ship.buy': 'Purchase',
-    'ship.repair': 'Repair Hull',
-    'ship.upgrade': 'Fit Upgrade',
-    'ship.rename': 'Rename Ship',
-    'ship.sellPrize': 'Sell Prize',
-    'gov.mission': 'Ask for a Mission',
-    'gov.letter': 'Request a Letter of Marque',
-    'gov.pardon': 'Buy a Pardon',
-    'gov.daughter': 'Call on {name}',
-    'gov.audience': 'Request an Audience',
-    'duel.press': 'Strike!',
-    'duel.parry': 'Parry',
-    'duel.stamina': 'Stamina',
-    'duel.feint': 'Feint',
-    'dance.follow': 'Follow her lead',
-    'dance.charm': 'Say something charming',
-    'dance.gift': 'Offer a gift',
-    'dance.score': 'Grace',
-    'stealth.suspicion': 'Suspicion',
-    'battle.fire': 'Fire Broadside',
-    'battle.reload': 'Reloading',
-    'battle.sink': 'Sunk',
-    'battle.board': 'Board!',
-    'battle.range': 'Range',
-    'battle.fleet': 'Fleet',
-    'land.select': 'Select squad',
-    'land.move': 'Move',
-    'land.charge': 'Charge',
-    'land.hold': 'Hold',
-    'land.siege': 'Bombard',
-    'treasure.clue': 'Clue',
-    'treasure.dig': 'Dig',
-    'treasure.found': 'Treasure!',
-    'city.enter': 'Enter the ruins',
-    'city.puzzle': 'The glyphs wait',
-    'retire.title': 'The Sun Sets',
-    'retire.fame': 'Final Fame',
-    'retire.rank': 'Hall of Fame',
-    'retire.heir': 'Continue the Dynasty',
-    'save.saved': 'Game saved',
-    'save.loaded': 'Game loaded',
-    'save.slot': 'Slot {n}',
-    'common.cancel': 'Cancel',
-    'common.close': 'Close',
-    'common.confirm': 'Confirm',
-    'common.back': 'Back',
-    'common.yes': 'Yes',
-    'common.no': 'No',
-    'common.continue': 'Continue',
-    'common.gold': 'gold',
-    'common.days': 'days',
-    'common.age': 'Age',
-    'common.year': 'Year',
-  },
-  es: {
-    'game.subtitle': 'Un Cuento de Piratas',
-    'menu.new': 'Nueva Carrera',
-    'menu.continue': 'Continuar',
-    'menu.settings': 'Ajustes',
-    'menu.save': 'Guardar',
-    'menu.load': 'Cargar',
-    'menu.retire': 'Retirarse',
-    'menu.resume': 'Reanudar',
-    'create.title': 'Comienza una Carrera',
-    'create.name': 'Nombre',
-    'create.specialty': 'Especialidad',
-    'create.nation': 'Lealtad',
-    'create.era': 'Época',
-    'create.start': 'Zarpar',
-    'hud.hull': 'Casco',
-    'hud.sails': 'Velas',
-    'hud.crew': 'Tripulación',
-    'hud.morale': 'Moral',
-    'hud.food': 'Comida',
-    'hud.gold': 'Oro',
-    'hud.fame': 'Fama',
-    'port.market': 'Mercado',
-    'port.tavern': 'Taberna',
-    'port.shipwright': 'Carpintero',
-    'port.leave': 'Volver al Barco',
-    'market.buy': 'Comprar',
-    'market.sell': 'Vender',
-    'common.cancel': 'Cancelar',
-    'common.close': 'Cerrar',
-    'common.back': 'Atrás',
-  },
-  fr: {
-    'game.subtitle': 'Un Conte de Pirates',
-    'menu.new': 'Nouvelle Carrière',
-    'menu.continue': 'Continuer',
-    'menu.settings': 'Réglages',
-    'menu.save': 'Sauvegarder',
-    'menu.load': 'Charger',
-    'menu.retire': 'Prendre sa retraite',
-    'menu.resume': 'Reprendre',
-    'create.title': 'Une Carrière Commence',
-    'create.name': 'Nom',
-    'create.specialty': 'Spécialité',
-    'create.nation': 'Allégeance',
-    'create.era': 'Époque',
-    'create.start': 'Mettre les Voiles',
-    'hud.hull': 'Coque',
-    'hud.sails': 'Voiles',
-    'hud.crew': 'Équipage',
-    'hud.morale': 'Moral',
-    'hud.food': 'Vivres',
-    'hud.gold': 'Or',
-    'hud.fame': 'Renommée',
-    'port.market': 'Marché',
-    'port.tavern': 'Taverne',
-    'port.shipwright': 'Charpentier',
-    'port.leave': 'Retour au Navire',
-    'market.buy': 'Acheter',
-    'market.sell': 'Vendre',
-    'common.cancel': 'Annuler',
-    'common.close': 'Fermer',
-    'common.back': 'Retour',
-  },
-};
+let current = 'en', book = null, page = null;
+const wish = { n: 0 };
 
-let current = 'en';
-
-export function setLocale(locale) {
-  current = STRINGS[locale] ? locale : 'en';
-  if (globalThis.document) globalThis.document.documentElement.lang = current;
+/** Change language. What is on the screen follows as soon as the words have been fetched. */
+export async function setLocale(locale) {
+  const l = LOCALES[locale] ? locale : 'en', mine = ++wish.n; let next = null;
+  if (LOCALES[l].load) { try { const m = await LOCALES[l].load(); next = new Phrasebook(m.default || m, l); } catch (e) { console.warn(`The words for ${l} could not be loaded`, e); return current; } }
+  if (mine !== wish.n) return current; // changed again meanwhile
+  current = l; book = next;
+  if (globalThis.document?.body) { document.documentElement.lang = l; (page ||= new PageTranslator(document.body)).use(book); }
   return current;
 }
 export function getLocale() { return current; }
-export function t(key, vars = {}) {
-  const table = STRINGS[current] || STRINGS.en;
-  let s = table[key] ?? STRINGS.en[key] ?? key;
-  for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
-  return s;
-}
-export function translationCoverage() {
-  const out = {};
-  for (const [loc, table] of Object.entries(STRINGS)) {
-    const total = Object.keys(STRINGS.en).length;
-    out[loc] = { translated: Object.keys(table).length, total, pct: Math.round((Object.keys(table).length / total) * 100) };
-  }
-  return out;
-}
-export { STRINGS };
+/** What has been shown in English for want of a translation. */
+export function missed() { return book ? [...book.missed] : []; }
+/** English left standing inside a line that was otherwise translated. */
+export function half() { return book ? [...book.half] : []; }
+/** For words that are drawn and not written on the page. */
+export function say(text) { return book ? book.say(text) : text; }

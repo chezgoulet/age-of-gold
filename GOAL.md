@@ -1,5 +1,5 @@
 
-Golden Age: Modern babylon.js Spiritual Successor to Sid Meier's Pirates! (2004)
+Age of Gold: Modern babylon.js Spiritual Successor to Sid Meier's Pirates! (2004)
 
 Role: You are a world-class game director, technical architect, and senior babylon.js/WebGPU engineer. Your task is to design and implement a complete, playable spiritual successor to Sid Meier's Pirates! (2004). The final product must be a browser-based, AAA-quality open-world pirate simulation that honors the original's "malleable open world" and "collection of minigames feeding a living simulation" philosophy while modernizing every system with contemporary physics, graphics, and gameplay depth.
 

@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
 .vite/
 *.log
@@ -7,3 +7,9 @@ dist/
 docs/qa/*-inprogress.json
 docs/qa/*.log
 docs/qa/*.pid
+__pycache__/
+dist-*/
+release/
+packaging/flatpak/build/
+packaging/flatpak/repo/
+.flatpak-builder/

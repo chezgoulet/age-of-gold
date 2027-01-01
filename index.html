@@ -2,11 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1622" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%9A%93%3C/text%3E%3C/svg%3E" />
-    <meta name="description" content="Golden Age — an open-world pirate simulation for the browser, built with Babylon.js." />
-    <title>Golden Age — A Pirate's Tale</title>
+    <link rel="icon" type="image/png" href="./brand/icon-48.png" />
+    <link rel="apple-touch-icon" href="./brand/icon-180.png" />
+    <link rel="preload" as="image" href="./brand/coin.webp" />
+    <link rel="preload" href="./fonts/IMFellGreatPrimerSC-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <meta name="description" content="Age of Gold — an open-world pirate simulation for the browser, built with Babylon.js." />
+    <title>Age of Gold — A Pirate's Tale</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -16,7 +19,7 @@
 
       <div id="hud" aria-live="polite">
         <div id="hud-top-left" class="panel">
-          <div class="ship-name"><span id="hud-ship">Sloop</span><span id="hud-flag" class="flag-badge">⚑</span></div>
+          <div class="ship-name"><span id="hud-ship" translate="no">Sloop</span><span id="hud-flag" class="flag-badge">⚑</span></div>
           <div class="bar-row"><label>Hull</label><div class="bar"><div id="bar-hull" class="fill hull"></div></div><span id="hud-hull">100%</span></div>
           <div class="bar-row"><label>Sails</label><div class="bar"><div id="bar-sail" class="fill sail"></div></div><span id="hud-sail">100%</span></div>
           <div class="bar-row"><label>Crew</label><div class="bar"><div id="bar-crew" class="fill crew"></div></div><span id="hud-crew">20/40</span></div>
@@ -67,8 +70,8 @@
 
       <div id="loading" class="show">
         <div class="loading-inner">
-          <div class="crest">⚓</div>
-          <h1>GOLDEN AGE</h1>
+          <div class="crest coin"><img src="./brand/coin.webp" alt="" width="320" height="320" /><canvas></canvas></div>
+          <h1>AGE OF GOLD</h1>
           <p id="loading-text">Charting the Spanish Main…</p>
           <div class="loading-bar"><div id="loading-fill"></div></div>
         </div>

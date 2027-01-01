@@ -13,6 +13,7 @@ const ports = [
   P('antigua', 'Antigua', 'England', 'port', 17.12, -61.85, 3, 3, 3, 'english', 'sugar', 'A sugar island ringed by a hundred hiding coves.'),
   P('barbados', 'Barbados', 'England', 'port', 13.10, -59.62, 4, 3, 4, 'english', 'rum', 'The richest sugar colony in the English Main.'),
   P('eleuthera', 'Eleuthera', 'England', 'port', 25.15, -76.15, 2, 1, 1, 'english', 'salt', 'A thin green ribbon of an island and a sleepy harbour.'),
+  P('bermuda', 'Bermuda', 'England', 'port', 32.30, -64.80, 2, 3, 2, 'english', 'lumber', 'White roofs, cedar hulls, and reefs that have eaten better ships than yours.'),
   P('grand_bahama', 'Grand Bahama', 'England', 'port', 26.53, -78.70, 2, 1, 1, 'english', 'lumber', 'Wreckers, turtlers and honest fishermen live here. Mostly.'),
   P('montserrat', 'Montserrat', 'England', 'port', 16.79, -62.19, 2, 2, 2, 'english', 'tobacco', 'The Emerald Isle of the Caribbean, half-settled by Irishmen.'),
   P('nassau', 'Nassau', 'England', 'port', 25.06, -77.35, 3, 2, 3, 'english', 'spices', 'A lawless harbour where the King\u2019s writ stops at the reef.'),
@@ -151,9 +152,9 @@ const treasureNames = ['The Widow\u2019s Dowry', 'The Silver Bell', 'Morgan\u201
   'The Merchant\u2019s Regret', 'A Sailor\u2019s Promise', 'The Cane Cutters\u2019 Hoard', 'The Broken Compass',
   'The Governor\u2019s Bribe', 'The Last Pay Chest', 'The Sisters\u2019 Dowry', 'The Lighthouse Keeper', 'The Silent Bell',
   'The Captain\u2019s Widow'];
-const clueLandmarks = ['the third palm on the crescent beach', 'the black rock that looks like a sleeping dog',
-  'where the reef breaks white at dusk', 'the cannon buried muzzle-up in the sand', 'the freshwater spring behind the dunes',
-  'the skeleton of the whale', 'the old careening posts', 'the cave that breathes at low tide'];
+const clueLandmarks = ['by the third palm on the crescent beach', 'by the black rock that looks like a sleeping dog',
+  'where the reef breaks white at dusk', 'by the cannon buried muzzle-up in the sand', 'by the freshwater spring behind the dunes',
+  'by the skeleton of the whale', 'by the old careening posts', 'by the cave that breathes at low tide'];
 const treasures = [];
 const trng = mulberry32(0x5eed);
 for (let i = 0; i < 20; i++) {
@@ -166,7 +167,7 @@ for (let i = 0; i < 20; i++) {
   treasures.push({
     id: `treasure_${i + 1}`, name: treasureNames[i],
     lat, lon, coords: { x: +((lon + 100) * 0.35).toFixed(3), z: +((32 - lat) * 0.35).toFixed(3) },
-    clue: `Bury your spade ${clueLandmarks[Math.floor(trng() * clueLandmarks.length)]}, within sight of ${anchor.name}.`,
+    clue: `Set your spade ${clueLandmarks[Math.floor(trng() * clueLandmarks.length)]}, within sight of ${anchor.name}.`,
     nearPort: anchor.id, gold: 800 + Math.floor(trng() * 4000), item,
     depth: trng() < 0.3 ? 2 : 1, found: false,
   });

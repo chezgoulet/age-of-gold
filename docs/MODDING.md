@@ -1,4 +1,4 @@
-# Modding Golden Age
+# Modding Age of Gold
 
 All content is data. The game reads JSON files under `src/data/` through
 `src/sim/content.js`; nothing is hard-coded in the renderer. A mod can either
@@ -31,20 +31,24 @@ are immediately available in markets, shipyards, duels and HUDs.
   "id": "tortuga", "name": "Tortuga", "nation": "France", "type": "port",
   "lat": 19.93, "lon": -72.77, "wealth": 3, "defense": 2, "size": 3,
   "style": "french", "specialty": "rum",
-  "tagline": "The Brethren's own island: no laws, no questions, no mercy.",
-  "coords": { "x": 9.51, "z": 1.35 },
+  "tagline": "The Brethren’s own island: no laws, no questions, no mercy.",
   "governor": "Comte de Blénac", "daughterId": "marie",
-  "tavern": "The Gilded Rooster", "marketBias": "rum",
+  "tavern": "The Jolly Tar", "marketBias": "rum",
   "garrison": 120, "fortLevel": 2, "warehouseCost": 2400,
-  "isHaven": false, "isPort": true, "eraClosed": [],
-  "island": { "rx": 270, "rz": 220, "height": 20 }
+  "isHaven": true, "isPort": true, "eraClosed": [],
+  "coords": { "x": 9.53, "z": 4.224 },
+  "island": { "rx": 315, "rz": 260, "height": 20 }
 }
 ```
 
 `type` is `port`, `village`, `mission` or `haven`; `style` picks the town
 architecture (`english`, `french`, `spanish`, `dutch`, `native`, `mission`,
 `haven`). Wealth/defence are 1–4 and drive prices, garrisons and raid difficulty.
-`coords` are the map position (lon/lat are converted to world units at runtime).
+`coords` is required, and is used to judge which ports are near one another (gossip,
+for instance). It does not place the town. `sim/geography.js` does that: ports in
+`ports.json` are settled on the true coast from `lon`/`lat`, with a few moved by its
+`CHARTED` table, and a port registered at runtime lies exactly where its `lon`/`lat`
+project.
 
 ### `src/data/ships.json`
 
@@ -97,6 +101,10 @@ and are expanded into 40 live contracts at world creation. Types: escort,
 intercept, rescue, smuggle, bounty, hunt, explore, treasure, conquest,
 delivery. Rewards are `gold:[min,max]`, `fame`, optional `item`.
 
+### `src/data/tales.json`
+One entry per port id: `"port_id": ["Title", "The story, told by somebody who lives there."]`.
+A port without an entry simply never offers one.
+
 ### `src/data/codex.json`
 
 `category`, `title`, `text`. Categories become codex tabs.
@@ -104,8 +112,8 @@ delivery. Rewards are `gold:[min,max]`, `fame`, optional `item`.
 ## Adding a port
 
 1. Append to `ports.json` (or call `registerContent('ports', [...])`).
-2. Add the port's lat/lon and a `coords` object; the world map and town
-   generator use it.
+2. Add the port's `lat`/`lon`, which place it on the map, and a `coords` object,
+   which validation requires.
 3. Optional: add a daughter with `port: "your_port"` and set `daughterId`.
 4. Optional: give it a style/type. `village`, `mission` and `haven` get distinct
    building sets and interaction labels.
@@ -116,18 +124,31 @@ always builds the same streets, guard patrols and interaction points.
 
 ## Localisation
 
-Strings live in `src/core/i18n.js`. Add a locale table with the same keys as
-`en` and call `setLocale('xx')`; anything missing falls back to English.
-`translationCoverage()` reports coverage. The settings screen lists locales from
-`LOCALES`.
+The code is written in English. `tools/extract-strings.mjs` gathers everything a
+player can read into `src/locales/en.json`, as arrays under `ui`, `game`, `sim`,
+`scene` and `data` (5,374 entries). `es.json` and `fr.json` are flat maps from the
+English text to the translation, with `{0}`, `{1}` for what is filled in during play.
+`core/phrasebook.js` swaps the words as they reach the page.
+
+To add a language, write `src/locales/xx.json` in the same form and name it in
+`LOCALES` in `src/core/i18n.js`:
+
+```js
+xx: { name: 'My Language', load: () => import('../locales/xx.json') },
+```
+
+`await setLocale('xx')` fetches and applies it. Anything missing is shown in English:
+`missed()` lists lines shown untranslated so far, and `half()` lists English left
+inside a translated line. The settings screen lists locales from `LOCALES`.
 
 ## Save migrations
 
-Bump `SAVE_VERSION` in `sim/config.js` and add a migration step in
-`core/save.js`:
+`SAVE_VERSION` in `sim/config.js` is 6, and the chain in `core/save.js` runs from
+v1 to v6. For the next format, raise it to 7 and add a step at the end, keyed by the
+version it upgrades from:
 
 ```js
-migrations[4] = (d) => { d.newSystem = d.newSystem || {}; v = 5; return d; };
+6: (d) => { d.newSystem = d.newSystem || {}; v = 7; return d; },
 ```
 
 Saves are plain JSON; `SaveManager.export()` and `import()` give testers a
@@ -136,7 +157,7 @@ file-based backup path.
 ## Events
 
 `world.events` is an `EventBus`. Useful events: `day`, `newYear`, `aged`,
-`weather`, `storm`, `lightning`, `worldEvent`, `specialShip`, `crew`,
+`storm`, `lightning`, `worldEvent`, `specialShip`, `crew`,
 `specialist`, `mutiny`, `morale`, `trade`, `invest`, `shipSunk`, `nemesisHunt`,
 `nemesisNear`, `questAccepted`, `questComplete`, `questFailed`, `fragmentFound`,
 `cityDiscovered`, `cityCleared`, `treasureFound`, `romance`, `married`,
@@ -162,8 +183,6 @@ This is also how the headless QA scripts complete every mode without a human.
 
 ## Art and audio
 
-There are no image or audio files to replace: procedural textures are generated
-in `render/ship.js`, `render/port.js` and `render/textures`-style helpers, and
-music/SFX are synthesised in `core/audio.js`. A mod can swap a mesh/material by
-listening for `portBuilt`/`shipSpawned`-style events (see `Game`), or edit the
-builders directly.
+Sounds are ordinary Ogg files in `public/audio/` and can be replaced by name;
+tunes are text in `core/score.js` (see `docs/AUDIO.md`). To change a
+mesh or material, edit the builders directly.

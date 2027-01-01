@@ -3,7 +3,7 @@ import { World } from '../src/sim/world.js';
 import { FAME, TIME, PLAYER } from '../src/sim/config.js';
 import { PORTS, NEMESES, CITIES, FRAGMENTS, TREASURES } from '../src/sim/content.js';
 import { trade, priceFor, investWarehouse, createTradeRoute, tradeRouteTick, cargoFree } from '../src/sim/economy.js';
-import { crewTick, hireCrew, hireSpecialist, adjustMorale } from '../src/sim/crew.js';
+import { crewTick, hireCrew, adjustMorale } from '../src/sim/crew.js';
 import { resolveBroadside, resolveBoarding, addPrizeToFleet, repairShip } from '../src/sim/combat.js';
 import { DuelState } from '../src/sim/duel.js';
 import { DanceState, applyDanceResult } from '../src/sim/dance.js';
@@ -14,12 +14,13 @@ import { acceptQuest, governorMissions, completeQuest, questSummary } from '../s
 import { learnSkill, addFame, retirementSummary, createHeir, derivedStats, hallOfFame } from '../src/sim/player.js';
 import { declareWar, politicsTick, factionsAtWar, spawnSpecial, capturePort } from '../src/sim/politics.js';
 import { RNG } from '../src/core/rng.js';
+import { projectLonLat } from '../src/sim/geography.js';
 
 let world;
 beforeEach(() => {
   world = new World({ seed: 99, eraId: '1680', player: { name: 'Test', specialty: 'Navigation', nation: 'England' } });
   world.giveStartingShip('sloop');
-  world.playerPos = { x: 2500, z: 1400 };
+  world.playerPos = projectLonLat(-75, 15);
 });
 
 describe('world simulation', () => {
@@ -30,7 +31,7 @@ describe('world simulation', () => {
     expect(world.entities.length).toBeGreaterThan(startEntities);
     expect(world.weather.windSpeed).toBeGreaterThan(0);
     const ports = Object.values(world.ports);
-    expect(ports.length).toBe(53);
+    expect(ports.length).toBe(54);
     expect(ports.every((p) => p.market.sugar.price > 0)).toBe(true);
   });
 
@@ -119,7 +120,7 @@ describe('crew & morale', () => {
     const w2 = new World({ seed: 4 });
     w2.giveStartingShip('sloop');
     w2.ship.crew = 40; w2.ship.food = 20;
-    hireSpecialist(w2, 'cooper');
+    w2.ship.specialists.cooper = { name: 'Cooper', k: 1 };
     const withCooper = w2.ship.food;
     const w3 = new World({ seed: 4 });
     w3.giveStartingShip('sloop');
@@ -186,7 +187,7 @@ describe('directional duelling', () => {
     // Guarded attack is blocked.
     duel.enemy.guard = 'mid'; duel.enemy.stagger = 0; duel.enemy.guardBroken = 0;
     expect(duel.attack('mid')).toBe('blocked');
-    expect(duel.parry()).toBe(true);
+    duel.setGuard('high'); expect(duel.parry()).toBe(true);
     duel.enemy.attackQueued = true; duel.enemy.telegraphStance = 'high'; duel.enemy.windup = 0.001;
     duel.update(0.05);
     expect(duel.player.parries).toBeGreaterThan(0);
@@ -270,12 +271,11 @@ describe('land battles', () => {
     expect(battle.summary().status).toBe('victory');
   });
 
-  it('lets the player bombard the fort with naval guns', () => {
-    const battle = new LandBattle({ world, port: world.ports.tortuga });
-    const hp = battle.fort.hp;
-    expect(battle.bombard().ok).toBe(true);
-    expect(battle.fort.hp).toBeLessThan(hp);
-    expect(battle.bombard().ok).toBe(false);
+  it('gives the ship three salvos, which batter the fort but cannot take it', () => {
+    const battle = new LandBattle({ world, port: world.ports.tortuga }), hp = battle.fort.hp; let shots = 0;
+    for (let i = 0; i < 2000 && battle.salvos; i++) { if (battle.bombard().ok) shots++; for (const s of battle.squads()) s.morale = 80; battle.update(0.05); }
+    for (let i = 0; i < 50; i++) battle.update(0.05);
+    expect(shots).toBe(3); expect(battle.fort.hp).toBeLessThan(hp); expect(battle.fort.hp).toBeGreaterThan(0); expect(battle.bombard().ok).toBe(false);
   });
 });
 
@@ -401,5 +401,11 @@ describe('long-session entity bounds', () => {
     for (const e of world.entities) e.spawnedDay = world.time.totalDays - 10;
     world.updateShips(0.1);
     expect(world.entities.length).toBe(0);
+  });
+
+  it('lets a sea fight take an afternoon, not a day and a night', () => {
+    const took = (fight) => { const w = new World({ seed: 4 }); w.flags.inBattle = fight; const t0 = w.time.totalDays * 24 + w.time.hour; for (let i = 0; i < 1800; i++) w.advance(0.1); return w.time.totalDays * 24 + w.time.hour - t0; };
+    const sailing = took(false), fighting = took(true);
+    expect(sailing).toBeGreaterThan(12); expect(fighting).toBeLessThan(6); expect(fighting).toBeGreaterThan(2);
   });
 });

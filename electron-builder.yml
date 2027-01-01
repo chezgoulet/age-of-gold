@@ -1,0 +1,41 @@
+# Packages for the desktop. `npm run package:linux` and `npm run package:win` (scripts/package.mjs) drive it.
+appId: org.chezgoulet.AgeOfGold
+productName: Age of Gold
+copyright: Copyright © 2026 Chez Goulet LLC
+directories: { output: release, buildResources: packaging }
+# The web build carries everything it needs; no module of node_modules goes along.
+files: [dist/**, electron/**, packaging/icons/256x256.png, package.json, '!node_modules/**']
+extraFiles:
+  - { from: LICENSE, to: LICENSE.age-of-gold.txt }
+  - { from: CREDITS.md, to: CREDITS.md }
+  - { from: packaging/THIRD-PARTY-NOTICES.md, to: THIRD-PARTY-NOTICES.md }
+asar: true
+electronLanguages: [en-US, es, es-419, fr]
+publish: null
+npmRebuild: false
+linux:
+  category: Game
+  executableName: age-of-gold
+  icon: packaging/icons
+  synopsis: An open-world pirate life in the Caribbean
+  description: Sail, trade, fight, dance and dig for treasure in a Caribbean that follows real history from 1600 to 1720. Plays offline.
+  syncDesktopName: true
+  desktop:
+    entry: { Name: Age of Gold, GenericName: Pirate Game, Categories: 'Game;AdventureGame;Simulation;', Keywords: 'pirate;sailing;caribbean;', StartupWMClass: org.chezgoulet.AgeOfGold }
+  target: [deb, AppImage]
+deb:
+  artifactName: age-of-gold_${version}_${arch}.${ext}
+  packageCategory: games
+  # electron-builder's own list leaves out the last two, without which the game does not start on a bare system. In that order: on Ubuntu 24.04 plain libasound2 may bring an old OSS stand-in
+  depends: [libgtk-3-0, libnotify4, libnss3, libxss1, libxtst6, xdg-utils, libatspi2.0-0, libuuid1, libsecret-1-0, libgbm1, 'libasound2t64 | libasound2']
+appImage: { artifactName: 'age-of-gold-${version}-${arch}.${ext}' }
+win:
+  icon: packaging/icons/icon.ico
+  artifactName: 'age-of-gold-${version}-win-x64-portable.${ext}'
+  target: [{ target: nsis, arch: x64 }, { target: zip, arch: x64 }]
+nsis:
+  artifactName: age-of-gold-setup-${version}-x64.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false # the saves are the player's

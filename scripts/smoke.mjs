@@ -21,7 +21,7 @@ function check(name, cond, detail = '') {
 const browser = await chromium.launch({
   executablePath: CHROME,
   headless: true,
-  args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+  args: ['--no-sandbox', ...(process.env.REAL_GPU ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
     '--disable-dev-shm-usage', '--enable-webgl', '--ignore-gpu-blocklist'],
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -45,9 +45,9 @@ try {
   console.log('• new career');
   const state0 = await page.evaluate(async () => window.__GAME__.newGame({ name: 'QA Captain', specialty: 'Swordfighting', nation: 'England', era: '1680', seed: 42 }));
   check('career started', state0.mode === 'sail' && state0.gold >= 500, JSON.stringify(state0));
-  // Intro dialogue is open; dismiss it.
-  await page.evaluate(() => { document.querySelector('#dialogue [data-action="dialogue-choice"]')?.click(); });
-  await page.waitForTimeout(500);
+  // Intro dialogue is open: the vow.
+  // Then the quartermaster asks his question; the last answer is to be left alone.
+  for (let i = 0; i < 6; i++) { await page.evaluate(() => { [...document.querySelectorAll('#dialogue:not(.hidden) [data-action="dialogue-choice"]')].pop()?.click(); }); await page.waitForTimeout(400); }
   await page.screenshot({ path: `${OUT}/02-sail.png` });
 
   console.log('• sailing & simulation');

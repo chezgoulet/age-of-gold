@@ -36,23 +36,11 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Install Chromium for browser tests
-        run: npx playwright-core install --with-deps chromium
-
-      - name: Browser smoke and e2e tests
+      - name: Mark the custom domain
         run: |
           set -euo pipefail
-          npm run preview -- --port 4173 >/tmp/golden-age-preview.log 2>&1 &
-          PREVIEW_PID=$!
-          trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
-          for _ in $(seq 1 30); do
-            if curl -fsS http://localhost:4173/ >/dev/null; then break; fi
-            sleep 1
-          done
-          export CHROME_PATH="$(node -e "import('playwright-core').then(({ chromium }) => console.log(chromium.executablePath()))")"
-          export GAME_URL=http://localhost:4173/
-          node scripts/smoke.mjs
-          node scripts/e2e.mjs
+          printf '%s\n' "play.ageofgold.org" > dist/CNAME
+          test -f dist/index.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

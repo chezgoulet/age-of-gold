@@ -1,26 +1,20 @@
-// Adaptive WebAudio score and spatial sound effects, synthesised at runtime so
-// the game ships with no audio assets. Music is a mode-driven sequencer
-// (sail / port / combat / dance / storm / tense / retire) that layers
-// instruments as intensity rises. SFX are positional PannerNodes attached to
-// ships, guns and crowds.
+// Sound: recorded CC0 takes (samples.js) placed in space, looping beds that the
+// soundscape fades up and down, and a score played by modelled instruments
+// (score.js). Until a recording has loaded, or if it cannot, the synthesised
+// version of the same sound stands in.
 import { RNG } from './rng.js';
+import { Samples } from './samples.js';
+import { Score } from './score.js';
 
-const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12);
-
-const MODES = {
-  title: { root: 50, scale: [0, 3, 5, 7, 10], bpm: 62, layers: ['pad', 'harp'], mood: 'Dorian' },
-  sail: { root: 50, scale: [0, 2, 3, 7, 9], bpm: 76, layers: ['pad', 'harp', 'shanty'], mood: 'Minor pentatonic' },
-  port: { root: 55, scale: [0, 2, 4, 7, 9], bpm: 92, layers: ['harp', 'fiddle', 'pad'], mood: 'Major pentatonic' },
-  combat: { root: 45, scale: [0, 1, 3, 5, 7], bpm: 132, layers: ['drums', 'brass', 'pad'], mood: 'Phrygian' },
-  dance: { root: 57, scale: [0, 2, 4, 5, 7, 9, 11], bpm: 108, layers: ['harpsichord', 'fiddle', 'bass'], mood: 'Baroque' },
-  storm: { root: 43, scale: [0, 1, 5, 6, 8], bpm: 58, layers: ['pad', 'drums'], mood: 'Locrian' },
-  tense: { root: 48, scale: [0, 1, 4, 6, 7], bpm: 68, layers: ['pad', 'bass'], mood: 'Hungarian minor' },
-  retire: { root: 52, scale: [0, 2, 4, 7, 11], bpm: 54, layers: ['pad', 'harp', 'fiddle'], mood: 'Lydian' },
+// name: [recording, gain, how far the pitch may wander, reference distance, speed if not 1]
+const PLAY = {
+  cannon: ['cannon', 1, 0.08, 45], musket: ['musket', 0.55, 0.12, 14], strike: ['strike', 0.8, 0.1, 35], founder: ['founder', 0.9, 0.04, 60], splash: ['splash', 0.35, 0.12, 12], miss2: ['miss', 0.5, 0.12, 30], breaker: ['miss', 0.7, 0.1, 16, 0.55],
+  sword: ['swish', 0.4, 0.1, 6], clash: ['clash', 0.4, 0.07, 9], draw: ['draw', 0.4, 0.05, 5], hit: ['thud', 0.75, 0.1, 8], board: ['ram', 0.8, 0.05, 30], coin: ['coin', 0.4, 0.05, 5], chain: ['chain', 0.35, 0.08, 6],
+  sail: ['canvas', 0.8, 0.12, 12], creak: ['creak', 0.5, 0.14, 10], thunder: ['thunder', 0.9, 0.1, 0], bell: ['bell', 0.5, 0, 26], gull: ['gull', 0.3, 0.1, 14], bird: ['bird', 0.13, 0.1, 10], saw: ['saw', 0.75, 0.06, 9], snarl: ['snarl', 0.8, 0.06, 8], parrots: ['parrots', 0.4, 0.08, 10], bark: ['bark', 0.35, 0.12, 9], snort: ['snort', 0.35, 0.15, 6], anvil: ['anvil', 0.3, 0.03, 9],
+  door: ['door', 0.4, 0.06, 6], page: ['page', 0.4, 0.06, 5], stepsoft: ['stepsoft', 0.2, 0.12, 3.2], stepstone: ['stepstone', 0.26, 0.12, 3.6], stepwood: ['stepwood', 0.5, 0.12, 3.6], stepwet: ['stepwet', 0.2, 0.12, 3],
 };
-
-// A short sea-shanty motif (scale degrees) used by the sail layer.
-const SHANTY = [0, 2, 4, 2, 0, -3, 0, 2, 4, 7, 4, 2, 0, 2, 0, -3];
-const DANCE_MELODY = [0, 2, 4, 7, 4, 2, 5, 4, 2, 0, 2, 4, 9, 7, 4, 2];
+const BEDS = { surf: 1.3, wash: 1.1, wind: 0.8, rain: 1.3, crowd: 1, night: 1.1, hearth: 1 };
+const VOICES = 40;
 
 export class AudioEngine {
   constructor() {
@@ -32,20 +26,25 @@ export class AudioEngine {
     this.volumes = { music: 0.55, sfx: 0.8, ambient: 0.5 };
     this.rng = new RNG('audio');
     this.listeners = null;
-    this._tempoClock = 0;
-    this._beat = 0;
     this._ambient = null;
     this._listener = { x: 0, y: 0, z: 0 };
   }
-  async start() {
-    if (this.started) return;
+  /** Asked for at the title, and again at the first touch: a browser that refused the first time lets the same one go on. */
+  start() {
+    if (this.started) return Promise.resolve(); if (this._starting) { this.ctx?.resume?.().catch?.(() => {}); return this._starting; }
+    return (this._starting = this._start());
+  }
+  async _start() {
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC({ latencyHint: 'interactive' });
     await this.ctx.resume?.();
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 1;
-    this.master.connect(this.ctx.destination);
+    this.water = this.ctx.createBiquadFilter(); this.water.type = 'lowpass'; this.water.frequency.value = 20000;
+    // A broadside beside your ear should be loud, not broken.
+    this.limit = this.ctx.createDynamicsCompressor(); Object.entries({ threshold: -9, knee: 8, ratio: 14, attack: 0.002, release: 0.22 }).forEach(([k, v]) => { this.limit[k].value = v; });
+    this.master.connect(this.water); this.water.connect(this.limit); this.limit.connect(this.ctx.destination);
     this.musicBus = this.ctx.createGain();
     this.musicBus.gain.value = this.volumes.music;
     this.musicBus.connect(this.master);
@@ -56,7 +55,10 @@ export class AudioEngine {
     this.ambientBus.gain.value = this.volumes.ambient;
     this.ambientBus.connect(this.master);
     this.noise = this._makeNoise();
+    this.samples = new Samples(this.ctx); this.beds = new Map(); this.voices = 0;
+    this.score = new Score(this.ctx, this.musicBus); this.score.setMode(this.mode, this.intensity);
     this.started = true;
+    this.samples.load().catch((e) => console.warn('Recorded sound unavailable, using synthesis:', e.message));
     this._startAmbient();
     this._schedule();
   }
@@ -74,15 +76,16 @@ export class AudioEngine {
     this.sfxBus.gain.value = this.volumes.sfx;
     this.ambientBus.gain.value = this.volumes.ambient;
   }
+  /** Water in the ears: everything goes dull and close. */
+  setSubmerged(on) { if (!this.water || this._sub === on) return; this._sub = on; this.water.frequency.setTargetAtTime(on ? 420 : 20000, this.ctx.currentTime, 0.12); }
+
   setMuted(m) {
     this.muted = m;
     if (this.master) this.master.gain.value = m ? 0 : 1;
   }
   setMode(mode, intensity = 0.35) {
-    if (!MODES[mode]) return;
-    if (this.mode !== mode) this._beat = 0;
-    this.mode = mode;
-    this.intensity = Math.max(0, Math.min(1, intensity));
+    this.mode = mode; this.intensity = Math.max(0, Math.min(1, intensity));
+    this.score?.setMode(this.mode, this.intensity);
   }
   setListener(pos, forward) {
     if (!this.started) return;
@@ -111,154 +114,43 @@ export class AudioEngine {
     lfo.connect(lfoGain).connect(gain.gain);
     src.connect(filter).connect(gain).connect(this.ambientBus);
     src.start(); lfo.start();
-    this._ambient = { src, filter, gain };
+    this._ambient = { src, filter, gain, lfoGain };
   }
   setWeatherAmbient({ wind = 8, storm = 0 } = {}) {
     if (!this._ambient) return;
-    const t = this.ctx.currentTime;
+    const t = this.ctx.currentTime, real = this.samples?.has('wash') && this.samples.has('wind');
     this._ambient.filter.frequency.setTargetAtTime(300 + wind * 30 + storm * 900, t, 1.5);
-    this._ambient.gain.gain.setTargetAtTime(0.05 + storm * 0.22, t, 2);
+    this._ambient.gain.gain.setTargetAtTime(real ? 0 : 0.05 + storm * 0.22, t, 2); // hiss only until the real sea is in
+    this._ambient.lfoGain.gain.setTargetAtTime(real ? 0 : 0.05, t, 2);
   }
-  _schedule() {
+  /** Fade a looping bed (surf, wind, crowd...) towards a level. */
+  bed(name, level) {
     if (!this.started) return;
-    const tick = () => {
-      if (this.started) {
-        this._beatClock();
-        this._timer = setTimeout(tick, 60);
-      }
-    };
-    tick();
-  }
-  _beatClock() {
-    const mode = MODES[this.mode];
-    const spb = 60 / mode.bpm;
-    this._tempoClock += 0.06;
-    while (this._tempoClock >= spb) {
-      this._tempoClock -= spb;
-      this._beat++;
-      this._playBeat(mode, this._beat);
+    let b = this.beds.get(name);
+    if (!b) {
+      if (level < 0.01 || !this.samples.has(name)) return;
+      const src = this.ctx.createBufferSource(), gain = this.ctx.createGain(); src.buffer = this.samples.pick(name); src.loop = true; gain.gain.value = 0;
+      src.connect(gain).connect(this.ambientBus); src.start(0, Math.random() * src.buffer.duration); b = { src, gain, level: 0 }; this.beds.set(name, b);
     }
+    if (Math.abs(b.level - level) < 0.012) return;
+    b.level = level; b.gain.gain.setTargetAtTime(level * (BEDS[name] || 0.5), this.ctx.currentTime, 0.7);
   }
-  _playBeat(mode, beat) {
-    const bar = Math.floor(beat / 4) % 8;
-    const layers = mode.layers;
-    if (layers.includes('pad') && beat % 8 === 0) {
-      const chord = [0, 3, 7][bar % 3];
-      this._pad(mode.root + chord, mode.scale, 4.5);
+  _schedule() { this._timer = setInterval(() => this.score.tick(), 150); }
+  /** A recorded take in the world; far guns are late and dull. False if there is no recording. */
+  _take(name, { pos = null, volume = 1, wait = 0, take = null, rate = 1 } = {}) {
+    const def = PLAY[name]; if (!def || !this.samples?.has(def[0])) return false;
+    if (this.voices >= VOICES) return true;
+    const c = this.ctx, src = c.createBufferSource(), g = c.createGain(); let t = c.currentTime + wait, out = g;
+    src.buffer = take != null ? this.samples.takes.get(def[0])[take] : this.samples.pick(def[0]); src.playbackRate.value = rate * (def[4] || 1) * (1 + (Math.random() * 2 - 1) * def[2]); g.gain.value = def[1] * volume;
+    src.connect(g);
+    if (pos && def[3]) {
+      const l = this._listener, d = Math.hypot(pos.x - l.x, pos.y - l.y, pos.z - l.z); if (d > def[3] * 60) return true;
+      t += Math.min(2.2, d / 340);
+      if (d > 60) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(500, 16000 * Math.exp(-d / 320)); g.connect(f); out = f; }
+      const p = c.createPanner(); p.panningModel = name.startsWith('step') ? 'equalpower' : 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = def[3]; p.rolloffFactor = 1.1; setPannerPos(p, pos, c.currentTime); out.connect(p); out = p;
     }
-    if (layers.includes('bass') && beat % 2 === 0) {
-      this._pluck(mode.root - 12 + mode.scale[bar % mode.scale.length], 0.45, 'triangle', 0.08);
-    }
-    if (layers.includes('harp') && beat % 2 === 0) {
-      const deg = mode.scale[(beat * 3 + bar) % mode.scale.length];
-      this._pluck(mode.root + deg + 12, 0.7, 'sine', 0.05);
-    }
-    if (layers.includes('shanty') && this.intensity > 0.25) {
-      const step = SHANTY[beat % SHANTY.length];
-      this._pluck(mode.root + step + 12, 0.6, 'triangle', 0.06);
-    }
-    if (layers.includes('fiddle') && beat % 4 === 1) {
-      const step = mode.scale[(beat + bar) % mode.scale.length];
-      this._bowed(mode.root + step + 12, 1.4, 0.045);
-    }
-    if (layers.includes('harpsichord') && beat % 1 === 0) {
-      const m = DANCE_MELODY[beat % DANCE_MELODY.length];
-      this._pluck(mode.root + m + 12, 0.24, 'square', 0.028);
-    }
-    if (layers.includes('brass') && beat % 4 === 0) {
-      this._brass(mode.root + mode.scale[bar % mode.scale.length], 0.7, 0.05);
-    }
-    if (layers.includes('drums')) {
-      if (beat % 4 === 0) this._kick(0.22);
-      if (beat % 4 === 2) this._snare(0.08);
-      if (this.intensity > 0.6 && beat % 2 === 1) this._snare(0.04);
-    }
-  }
-  _env(node, gain, attack = 0.01, decay = 0.6) {
-    const t = this.ctx.currentTime;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
-    node.connect(g).connect(this.musicBus);
-    node.start(t); node.stop(t + decay + 0.05);
-  }
-  _envGain(gain, attack, decay) {
-    const t = this.ctx.currentTime;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
-    g.connect(this.musicBus);
-    return g;
-  }
-  _pluck(freq, dur, type = 'sine', gain = 0.06) {
-    if (!this.started) return;
-    const t = this.ctx.currentTime;
-    const o = this.ctx.createOscillator();
-    o.type = type; o.frequency.value = NOTE(freq);
-    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600;
-    const g = this._envGain(gain, 0.005, dur);
-    o.connect(f).connect(g);
-    o.start(t); o.stop(t + dur + 0.05);
-  }
-  _pad(freq, scale, dur) {
-    if (!this.started) return;
-    const t = this.ctx.currentTime;
-    const g = this._envGain(0.035, 1.2, dur);
-    for (const semis of [0, 7, 12]) {
-      const o = this.ctx.createOscillator();
-      o.type = 'sawtooth'; o.frequency.value = NOTE(freq + semis);
-      o.detune.value = this.rng.float(-6, 6);
-      const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
-      o.connect(f).connect(g); o.start(t); o.stop(t + dur + 0.1);
-    }
-  }
-  _bowed(freq, dur, gain) {
-    if (!this.started) return;
-    const t = this.ctx.currentTime;
-    const o = this.ctx.createOscillator();
-    o.type = 'sawtooth'; o.frequency.value = NOTE(freq);
-    const lfo = this.ctx.createOscillator(); lfo.frequency.value = 5.2;
-    const lg = this.ctx.createGain(); lg.gain.value = 4;
-    lfo.connect(lg).connect(o.detune); lfo.start(t); lfo.stop(t + dur + 0.05);
-    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 2;
-    const g = this._envGain(gain, 0.12, dur);
-    o.connect(f).connect(g);
-    o.start(t); o.stop(t + dur + 0.05);
-  }
-  _brass(freq, dur, gain) {
-    if (!this.started) return;
-    const t = this.ctx.currentTime;
-    const o = this.ctx.createOscillator();
-    o.type = 'sawtooth'; o.frequency.value = NOTE(freq);
-    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass';
-    f.frequency.setValueAtTime(400, t);
-    f.frequency.exponentialRampToValueAtTime(1800, t + 0.15);
-    const g = this._envGain(gain, 0.02, dur);
-    o.connect(f).connect(g);
-    o.start(t); o.stop(t + dur + 0.05);
-  }
-  _kick(gain) {
-    if (!this.started) return;
-    const o = this.ctx.createOscillator();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(110, this.ctx.currentTime);
-    o.frequency.exponentialRampToValueAtTime(42, this.ctx.currentTime + 0.18);
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(gain, this.ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.25);
-    o.connect(g).connect(this.musicBus); o.start(); o.stop(this.ctx.currentTime + 0.26);
-  }
-  _snare(gain) {
-    if (!this.started) return;
-    const src = this.ctx.createBufferSource(); src.buffer = this.noise;
-    const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1200;
-    const g = this.ctx.createGain();
-    const t = this.ctx.currentTime;
-    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-    src.connect(f).connect(g).connect(this.musicBus);
-    src.start(t); src.stop(t + 0.2);
+    out.connect(this.sfxBus); this.voices++; src.onended = () => { this.voices--; out.disconnect(); }; src.start(t);
+    return true;
   }
   // ---- SFX ----
   _noiseBurst({ dur = 0.25, freq = 800, q = 1, type = 'bandpass', gain = 0.3, pos = null, sweep = null } = {}) {
@@ -301,8 +193,9 @@ export class AudioEngine {
   }
   sfx(name, opts = {}) {
     if (!this.started) return;
+    if (this._take(opts.pos && { hit: 'strike', splash: 'miss2' }[name] && !opts.volume ? { hit: 'strike', splash: 'miss2' }[name] : name, opts)) return;
     switch (name) {
-      case 'cannon':
+      case 'musket': case 'cannon':
         this._noiseBurst({ dur: 0.9, freq: 180, sweep: 60, gain: 0.55, pos: opts.pos });
         this._tone({ freq: 90, slide: 30, dur: 0.5, type: 'sine', gain: 0.35 });
         break;
@@ -316,7 +209,7 @@ export class AudioEngine {
       case 'coin': this._tone({ freq: 1320, dur: 0.1, type: 'triangle', gain: 0.14 }); setTimeout(() => this._tone({ freq: 1760, dur: 0.12, type: 'triangle', gain: 0.1 }), 60); break;
       case 'ui': this._tone({ freq: 660, dur: 0.05, type: 'sine', gain: 0.06 }); break;
       case 'error': this._tone({ freq: 180, dur: 0.2, type: 'sawtooth', gain: 0.1 }); break;
-      case 'ding': this._tone({ freq: 880, dur: 0.4, type: 'sine', gain: 0.12 }); break;
+      case 'ding': this._tone({ freq: 880 * (opts.rate || 1), dur: opts.rate ? 1.1 : 0.4, type: 'sine', gain: 0.12 }); break;
       case 'bell': this._tone({ freq: 523, dur: 1.6, type: 'sine', gain: 0.16 }); setTimeout(() => this._tone({ freq: 784, dur: 1.4, type: 'sine', gain: 0.1 }), 200); break;
       case 'thunder':
         this._noiseBurst({ dur: 2.4, freq: 90, sweep: 40, gain: 0.45 });
@@ -325,7 +218,7 @@ export class AudioEngine {
       case 'wind': this._noiseBurst({ dur: 1.5, freq: 600, sweep: 1200, gain: 0.1 }); break;
       case 'chain': this._noiseBurst({ dur: 0.35, freq: 2600, q: 3, gain: 0.14 }); break;
       case 'board': this._noiseBurst({ dur: 0.6, freq: 400, gain: 0.3 }); this._tone({ freq: 130, slide: 60, dur: 0.4, gain: 0.2 }); break;
-      case 'dance': this._tone({ freq: NOTE(72), dur: 0.3, type: 'triangle', gain: 0.1 }); break;
+      case 'dance': this._tone({ freq: 523.25, dur: 0.3, type: 'triangle', gain: 0.1 }); break;
       case 'miss': this._tone({ freq: 220, dur: 0.25, type: 'sawtooth', gain: 0.08 }); break;
       case 'discover':
         [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this._tone({ freq: f, dur: 0.6, type: 'sine', gain: 0.12 }), i * 110));

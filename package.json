@@ -1,10 +1,22 @@
 {
-  "name": "golden-age",
+  "name": "age-of-gold",
   "version": "1.0.0",
+  "productName": "Age of Gold",
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "Golden Age — a browser-native spiritual successor to Sid Meier's Pirates! (2004)",
+  "main": "electron/main.cjs",
+  "desktopName": "org.chezgoulet.AgeOfGold.desktop",
+  "description": "Age of Gold — a browser-native spiritual successor to Sid Meier's Pirates! (2004)",
+  "homepage": "https://ageofgold.org",
+  "author": {
+    "name": "Chez Goulet LLC",
+    "email": "chezgoulet@users.noreply.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chezgoulet/age-of-gold.git"
+  },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
@@ -12,8 +24,29 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "smoke": "node scripts/smoke.mjs",
-    "e2e": "node scripts/e2e.mjs"
+    "e2e": "node scripts/e2e.mjs",
+    "gauntlet": "node scripts/gauntlet-check.mjs",
+    "shaders": "node scripts/shader-check.mjs",
+    "gauntlet:shots": "node scripts/gauntlet-shots.mjs",
+    "perf:gauntlet": "node scripts/perf-gauntlet.mjs",
+    "bench:gpu": "node scripts/gpu-gauntlet-benchmark.mjs",
+    "foundry:shots": "node scripts/foundry-shots.mjs",
+    "foundry:validate": "blender --background --python tools/validate-foundry.py",
+    "desktop": "vite build && electron .",
+    "package:linux": "node scripts/package.mjs linux",
+    "package:win": "node scripts/package.mjs win",
+    "package:flatpak": "node scripts/package.mjs flatpak",
+    "package:snap": "node scripts/package.mjs snap"
   },
-  "dependencies": { "@babylonjs/core": "^9.36.0" },
-  "devDependencies": { "playwright-core": "^1.65.1", "vite": "^8.3.8", "vitest": "^5.1.0" }
+  "dependencies": {
+    "@babylonjs/core": "^9.36.0",
+    "@babylonjs/loaders": "^9.36.0"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "^1.65.1",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
 }

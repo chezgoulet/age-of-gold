@@ -1,15 +1,16 @@
 // Treasure maps, digging, map-fragment chains and lost-city expeditions.
 // The clue text is authoritative data; these functions resolve where the hoard
 // is, whether the spade finds it, and what waits inside the ruins.
+import { found } from './deeds.js';
 import { clamp } from '../core/rng.js';
 import { TREASURES, CITIES, FRAGMENTS, PORT_BY_ID } from './content.js';
-import { WORLD } from './config.js';
+import { treasurePosition, cityPosition } from './geography.js';
 
 export function treasureWorldPos(t) {
-  return { x: WORLD.lonToX(t.lon), z: WORLD.latToZ(t.lat) };
+  return treasurePosition(t);
 }
 export function cityWorldPos(c) {
-  return { x: WORLD.lonToX(c.lon), z: WORLD.latToZ(c.lat) };
+  return cityPosition(c);
 }
 
 export function unfoundTreasures(world) {
@@ -26,26 +27,17 @@ export function nearestTreasure(world, x, z, radius = 40) {
   return best ? { treasure: best, dist: bd, pos: treasureWorldPos(best) } : null;
 }
 
-export function buyTreasureMap(world, treasureId, price = 400) {
-  const t = TREASURES.find((x) => x.id === treasureId);
-  if (!t) return { ok: false };
-  if (world.player.gold < price) return { ok: false, reason: 'Not enough gold' };
-  world.player.gold -= price;
-  world.player.items.treasure_map = (world.player.items.treasure_map || 0) + 1;
-  world.quests.maps = world.quests.maps || [];
-  world.quests.maps.push({ treasureId, clue: t.clue, nearPort: t.nearPort, day: world.time.totalDays });
-  return { ok: true, treasure: t };
-}
-
 export function knownMaps(world) {
   return (world.quests.maps || []).map((m) => ({ ...m, treasure: TREASURES.find((t) => t.id === m.treasureId) }));
 }
 
-// Digging is a small timing challenge: strikes drive the spade down.
+// Digging is a small timing challenge. The spade swings; strike as it comes over
+// the hole and it bites. Strike wild and the sand slides back in. Deeper is faster.
 export class DigState {
   constructor(treasure, { difficulty = 1, rng = Math.random } = {}) {
     this.treasure = treasure;
-    this.required = treasure?.depth || 2;
+    this.required = 3 + 2 * (treasure?.depth || 1);
+    this.phase = 0.9;
     this.progress = 0;
     this.strikes = 0;
     this.status = 'digging';
@@ -54,10 +46,13 @@ export class DigState {
     this.lastStrike = null;
     this.events = [];
   }
-  strike(accuracy = 0.8) {
+  update(dt) { if (this.status === 'digging') this.phase += dt * (2.3 + 1.5 * this.progress / this.required) * (0.7 + 0.3 * this.difficulty); }
+  /** Where the spade hangs, -1 to 1, with the hole at 0. */
+  get swing() { return Math.sin(this.phase); }
+  strike(accuracy = 1 - Math.abs(this.swing)) {
     if (this.status !== 'digging') return this.lastStrike;
     this.strikes++;
-    const gained = accuracy > 0.55 ? 1 : accuracy > 0.25 ? 0.5 : 0;
+    const gained = accuracy > 0.55 ? 1 : accuracy > 0.25 ? 0.5 : -0.5;
     this.progress = clamp(this.progress + gained, 0, this.required);
     this.lastStrike = { gained, progress: this.progress, done: this.progress >= this.required };
     this.events.push({ type: 'strike', ...this.lastStrike });
@@ -79,9 +74,9 @@ export function claimTreasure(world, treasure) {
   world.player.gold += gold;
   world.player.stats.goldEarned += gold;
   world.player.stats.treasuresFound++;
-  world.awardFame(3, `Found ${treasure.name}`);
+  world.awardFame(2, `Found ${treasure.name}`);
   if (treasure.item) world.player.items[treasure.item] = (world.player.items[treasure.item] || 0) + 1;
-  world.flags.treasureFound = true;
+  found(world, 'hoard', world.ports[treasure.nearPort], treasure.name);
   world.log(`Raised ${treasure.name}: ${gold} gold.`, 'treasure');
   world.events.emit('treasureFound', { treasure });
   return { ok: true, gold, item: treasure.item || null };
@@ -94,7 +89,9 @@ export function fragmentsForCity(cityId, world) {
 
 export function cityChainStatus(world, cityId) {
   const frags = fragmentsForCity(cityId, world);
-  return { total: frags.length, found: frags.filter((f) => f.found).length, complete: frags.length > 0 && frags.every((f) => f.found) };
+  // Three parts make a set, and any whole set charts the city. The other sets warn of what waits there.
+  const sets = [...new Set(frags.map((f) => f.chain))].filter((c) => frags.every((f) => f.chain !== c || f.found)).length;
+  return { total: frags.length, found: frags.filter((f) => f.found).length, sets, complete: sets > 0 };
 }
 
 export function findFragment(world, fragmentId) {
@@ -105,21 +102,16 @@ export function findFragment(world, fragmentId) {
   st.found = true;
   st.foundDay = world.time.totalDays;
   world.player.items.map_fragment = (world.player.items.map_fragment || 0) + 1;
-  world.awardFame(2, `Recovered ${frag.name}`);
+  world.awardFame(1, `Recovered ${frag.name}`);
   world.log(`Recovered a map fragment: ${frag.name}.`, 'treasure');
-  const status = cityChainStatus(world, frag.city);
-  if (status.complete) {
+  const status = cityChainStatus(world, frag.city), charted = status.complete && !world.cityState[frag.city].discovered;
+  if (charted) {
     world.cityState[frag.city].discovered = true;
     world.awardFame(4, `Chart complete: ${CITIES.find((c) => c.id === frag.city)?.name}`);
     world.events.emit('cityDiscovered', { cityId: frag.city });
   }
-  world.flags.fragmentFoundAt = frag.clue?.includes('harbour') ? 'harbour' : world.flags.atPort;
-  world.events.emit('fragmentFound', { fragment: frag, complete: status.complete });
-  return { ok: true, fragment: frag, cityComplete: status.complete };
-}
-
-export function availableFragmentsAt(world, portId) {
-  return fragmentsForCity.length ? FRAGMENTS.filter((f) => !world.fragmentState[f.id]?.found && (f.clue || '').includes(PORT_BY_ID.get(portId)?.name || '\u0000')) : [];
+  world.events.emit('fragmentFound', { fragment: frag, complete: charted });
+  return { ok: true, fragment: frag, cityComplete: status.complete, charted };
 }
 
 // ---- Lost cities ----
@@ -127,10 +119,10 @@ export function discoverableCities(world) {
   return CITIES.map((c) => ({ city: c, status: cityChainStatus(world, c.id), discovered: !!world.cityState[c.id]?.discovered, cleared: !!world.cityState[c.id]?.cleared }));
 }
 
-const GLYPHS = ['jaguar', 'serpent', 'sun', 'moon', 'rain', 'maize'];
+export const GLYPHS = ['jaguar', 'serpent', 'sun', 'moon', 'rain', 'maize'];
 
 export class LostCityRun {
-  constructor(city, { rng = Math.random, difficulty = 1, player = null } = {}) {
+  constructor(city, { rng = Math.random, difficulty = 1, player = null, door = null } = {}) {
     this.city = city;
     this.rng = typeof rng === 'function' ? { next: rng, float: (a, b) => a + rng() * (b - a), pick: (arr) => arr[Math.floor(rng() * arr.length)] } : rng;
     this.difficulty = difficulty;
@@ -138,7 +130,7 @@ export class LostCityRun {
     this.maxRoom = 4;
     this.traps = 0;
     this.hp = 100;
-    this.puzzle = this.makePuzzle();
+    this.puzzle = door ? { sequence: [...door], input: [], solved: false } : this.makePuzzle();
     this.attempts = 0;
     this.guardian = { hp: 80 + (city.danger || 3) * 20, maxHp: 80 + (city.danger || 3) * 20, defeated: false };
     this.status = 'exploring';
@@ -153,8 +145,14 @@ export class LostCityRun {
     return { sequence: seq, input: [], solved: false };
   }
 
-  // Advance through a ruin room; hazard checks resolve automatically based on
-  // preparation (lockpicks, torches) and a timing roll.
+  /** A walker has got through a gate. */
+  reach(room) { while (this.room < room) { this.room++; this.log.push({ room: this.room, text: ['A court of standing stones. The slabs behind you settle.', 'A second court. Something heavy swings behind you.', 'The last court, and the glyph door.'][Math.min(2, this.room - 1)] }); } if (this.room >= 3 && this.status === 'exploring') this.status = 'puzzle'; }
+
+  /** Hurt by the ruin itself. Returns true if it is more than anyone can take. */
+  wound(n) { this.traps++; this.hp = Math.max(0, this.hp - n); if (this.hp <= 0) this.status = 'beaten'; return this.hp <= 0; }
+
+  // A ruin room settled by a roll, for careers simulated without a walker
+  // (playstyles.js). In play the traps are in sim/ruins.js.
   advance({ careful = true } = {}) {
     if (this.status !== 'exploring') return { ok: false };
     this.room++;
@@ -171,7 +169,7 @@ export class LostCityRun {
   }
 
   attemptGlyph(glyph) {
-    if (this.status !== 'puzzle') return { ok: false, status: this.status };
+    if (this.status !== 'puzzle' && this.status !== 'exploring') return { ok: false, status: this.status };
     this.attempts++;
     const { sequence } = this.puzzle;
     const idx = this.puzzle.input.length;
@@ -187,6 +185,13 @@ export class LostCityRun {
     this.puzzle.input = [];
     this.hp = Math.max(1, this.hp - 6);
     return { ok: true, correct: false, hp: this.hp };
+  }
+
+  /** What the temple on the summit keeps, once its door is open. */
+  takeRelic(world, item) {
+    const st = world.cityState[this.city.id] || (world.cityState[this.city.id] = {}); if (st.relic || !item) return { ok: false };
+    st.relic = true; world.player.items[item] = (world.player.items[item] || 0) + 1; world.awardFame(4, `Climbed to the temple of ${this.city.name}`);
+    world.log(`You brought a relic down from the summit of ${this.city.name}.`, 'treasure'); return { ok: true, item };
   }
 
   // The guardian is resolved by a duel in the 3D scene; this reports state.
@@ -208,6 +213,7 @@ export class LostCityRun {
     world.player.stats.citiesFound++;
     world.awardFame(10, `Explored ${this.city.name}`);
     if (this.reward?.item) world.player.items[this.reward.item] = (world.player.items[this.reward.item] || 0) + 1;
+    { const at = cityWorldPos(this.city), port = Object.values(world.ports).filter((p) => p.isPort !== false).sort((a, b) => Math.hypot(a.coords.x - at.x, a.coords.z - at.z) - Math.hypot(b.coords.x - at.x, b.coords.z - at.z))[0]; found(world, 'city', port, this.city.name); }
     world.log(`You plundered ${this.city.name}: ${this.reward?.gold || 0} gold.`, 'treasure');
     world.events.emit('cityCleared', { city: this.city });
     return { ok: true, gold: this.reward?.gold || 0, item: this.reward?.item || null };

@@ -1,7 +1,9 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { UI } from '../src/ui/ui.js';
+import { portPosition } from '../src/sim/geography.js';
 import { Game } from '../src/game/game.js';
 import { DEFAULT_BINDINGS } from '../src/core/input.js';
+import { STEPS, TIPS } from '../src/game/lessons.js';
 import { World } from '../src/sim/world.js';
 import { ERAS, NATIONS } from '../src/sim/content.js';
 
@@ -66,7 +68,7 @@ function makeUI(gameOverrides = {}) {
   };
   const ui = new UI(game);
   const fireKey = (code = 'Escape') => {
-    for (const fn of docListeners.get('keydown') || []) fn({ code, preventDefault() {} });
+    for (const fn of docListeners.get('keydown') || []) fn({ stopPropagation() { fireKey.stopped = (fireKey.stopped || 0) + 1; }, code, preventDefault() {} });
   };
   return { ui, game, elements, fireKey };
 }
@@ -91,20 +93,10 @@ afterEach(() => {
   delete globalThis.document;
 });
 
-function tutorialHtml() {
-  const game = Object.create(Game.prototype);
-  Object.assign(game, {
-    settings: { data: { showTutorial: true } },
-    _tutorialStep: 0,
-  });
-  return [0, 1, 2, 3, 4].map((step) => {
-    game._tutorialStep = step;
-    return game._tutorialHtml();
-  }).join('\n');
-}
+const tutorialHtml = () => [...STEPS, ...TIPS].map((l) => l.how({ ui: {} }, {})).join('\n');
 
 function sailPrompt({ hostile = true } = {}) {
-  const prompts = [];
+  const prompts = [], at = portPosition({ id: 'havana' });
   const game = Object.create(Game.prototype);
   Object.assign(game, {
     mode: 'sail',
@@ -115,10 +107,10 @@ function sailPrompt({ hostile = true } = {}) {
       ship: { hull: 100, hullMax: 100 },
       weather: { windDir: 0, windSpeed: 1 },
       modifiers: {},
-      nearestPort: () => ({ port: { id: 'havana', name: 'Havana', owner: 'Spain', wealth: 500 }, dist: 10 }),
-      isHostile: () => hostile,
+      ports: { havana: { id: 'havana', name: 'Havana', owner: 'Spain', wealth: 500 } },
+      isHostile: () => hostile, shunned: () => hostile,
     },
-    body: { x: 100, y: 0, z: 100, sailState: 2, rudder: 0, heading: 0, pitch: 0, heel: 0, update: () => ({}) },
+    body: { x: at.x + 10, y: 0, z: at.z, sailState: 2, rudder: 0, heading: 0, pitch: 0, heel: 0, update: () => ({}) },
     ui: { prompt: (html) => prompts.push(html) },
     input: { consume: () => false, isDown: () => false, axis: { x: 0 } },
     audio: { sfx() {} },
@@ -141,11 +133,11 @@ describe('controls help tells the truth', () => {
     expect(html).toContain('Raise / lower sails');
     expect(html).toContain('<kbd>R</kbd> / <kbd>F</kbd>');
     expect(html).not.toContain('More / less sail');
-    expect(html).toMatch(/Land battle<\/span><span>.*<kbd>Ctrl<\/kbd> \/ <kbd>C<\/kbd> hold.*<kbd>Shift<\/kbd> charge.*<kbd>E<\/kbd> bombard/);
+    expect(html).toMatch(/Land battle<\/span><span>.*<kbd>Q<\/kbd> charge.*<kbd>Ctrl<\/kbd> \/ <kbd>C<\/kbd> hold.*<kbd>E<\/kbd> bombard/);
     expect(html).not.toContain('<kbd>C</kbd> charge');
     expect(html).not.toContain('<kbd>H</kbd> hold');
     expect(html).not.toContain('<kbd>B</kbd> bombard');
-    expect(html).toContain('<kbd>WASD</kbd> in time with the music');
+    expect(html).toContain('<kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye');
     expect(html).not.toContain('Arrow keys /');
     expect(html).toContain('Attack a hostile town');
     expect(html).toContain('<kbd>Ctrl</kbd> / <kbd>C</kbd> crouch');
@@ -160,22 +152,22 @@ describe('controls help tells the truth', () => {
     expect(ui.overlay.innerHTML).not.toContain('<kbd>Space</kbd> fire broadside');
 
     ui.settingsScreen(settingsStub);
-    expect(ui.overlay.innerHTML).toContain('in battle Space fires broadside');
+    expect(ui.overlay.innerHTML).toContain('Every key and every button of a gamepad can be changed');
     expect(ui.overlay.innerHTML).not.toContain('fire Space,');
     expect(ui.overlay.innerHTML).not.toContain('<kbd>W</kbd>/<kbd>S</kbd>');
 
     ui.landUI({});
-    expect(ui.modeHud.innerHTML).toContain('<kbd>Ctrl</kbd>/<kbd>C</kbd> hold');
-    expect(ui.modeHud.innerHTML).toContain('<kbd>Shift</kbd> charge');
+    expect(ui.modeHud.innerHTML).toContain('<kbd>C</kbd> hold');
+    expect(ui.modeHud.innerHTML).toContain('<kbd>Q</kbd> charge');
     expect(ui.modeHud.innerHTML).toContain('<kbd>E</kbd> bombard');
     expect(ui.modeHud.innerHTML).not.toContain('<kbd>H</kbd> hold');
     expect(ui.modeHud.innerHTML).not.toContain('<kbd>B</kbd> bombard');
 
     const tutorial = tutorialHtml();
-    expect(tutorial).toContain('<kbd>R</kbd>/<kbd>F</kbd> raise/lower sails');
+    expect(tutorial).toContain('<kbd>R</kbd> makes more sail. <kbd>F</kbd> takes it in.');
     expect(tutorial).not.toContain('<kbd>W</kbd>/<kbd>S</kbd>');
     expect(tutorial).not.toContain('more or less sail');
-    expect(tutorial).toContain('<kbd>Space</kbd> fires the broadside');
+    expect(tutorial).toContain('Hold down <kbd>Space</kbd> to lay the guns');
 
     const hostile = sailPrompt({ hostile: true });
     expect(hostile).toContain('<kbd>X</kbd> attack the town');
@@ -189,10 +181,10 @@ describe('controls help tells the truth', () => {
     expect(hint('sail')).not.toContain('Space');
     expect(hint('battle')).toContain('<kbd>R</kbd>/<kbd>F</kbd> sails');
     expect(hint('battle')).not.toContain('yards');
-    expect(hint('dance')).toBe('<kbd>WASD</kbd> in time with the music');
-    expect(hint('stealth')).toContain('<kbd>Ctrl</kbd>/<kbd>C</kbd> crouch');
-    expect(hint('land')).toContain('<kbd>Ctrl</kbd>/<kbd>C</kbd> hold');
-    expect(hint('land')).toContain('<kbd>Shift</kbd> charge');
+    expect(hint('dance')).toBe('<kbd>WASD</kbd> or arrows: the steps · hold for a turn · <kbd>Space</kbd> meet her eye');
+    expect(hint('stealth')).toContain('<kbd>C</kbd> crouch');
+    expect(hint('land')).toContain('<kbd>C</kbd> hold');
+    expect(hint('land')).toContain('<kbd>Q</kbd> charge');
     expect(hint('land')).toContain('<kbd>E</kbd> bombard');
     expect(hint('land')).not.toContain('<kbd>H</kbd> hold');
   });
@@ -267,6 +259,7 @@ describe('controls help tells the truth', () => {
     real.mode = 'title';
     real.ui.titleScreen({ hasSave: false });
     fireKey('Escape');
+    expect(fireKey.stopped).toBeUndefined();
     expect(titleCalls).toBe(0);
     expect(ui.currentPanel).toBe('title');
 
@@ -274,6 +267,7 @@ describe('controls help tells the truth', () => {
     expect(ui.currentPanel).toBe('controls');
     expect(real._panelReturn).toBe('title');
     fireKey('Escape');
+    expect(fireKey.stopped).toBe(1); // one press, one action: the game must not also see it and pause
     expect(titleCalls).toBe(1);
     expect(ui.currentPanel).toBe('title');
 
@@ -286,6 +280,19 @@ describe('controls help tells the truth', () => {
     fireKey('Escape');
     expect(ui.currentPanel).toBe('pause');
     game.onUIAction.mockClear();
+  });
+});
+
+describe('the purse is shown where money is spent', () => {
+  it('shows the current gold on the tavern, market and shipwright/armoury screens', () => {
+    const { ui } = makeUI();
+    const world = makeWorld(), port = world.ports.tortuga;
+    world.player.gold = 1234;
+    const game = { uiState: { marketTab: 'buy' }, getGossip: () => [] };
+    const gold = new Intl.NumberFormat('en-US').format(1234);
+    ui.tavernPanel(game, world, port); expect(ui.overlay.innerHTML).toContain(gold);
+    ui.marketPanel(game, world, port); expect(ui.overlay.innerHTML).toContain(gold);
+    ui.shipyardPanel(game, world, port); expect(ui.overlay.innerHTML).toContain(gold);
   });
 });
 

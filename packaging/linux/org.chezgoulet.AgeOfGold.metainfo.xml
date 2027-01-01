@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.chezgoulet.AgeOfGold</id>
+  <name>Age of Gold</name>
+  <summary>An open-world pirate life in the Caribbean</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="org.chezgoulet"><name>Chez Goulet LLC</name></developer>
+  <description>
+    <p>Take a small ship, a letter of marque and a grudge into a Caribbean that follows real history from 1600 to 1720. Sail by the wind, trade between colonies that go to war with one another, fight broadside to broadside and blade to blade, dance with governors' daughters and sons, and dig for treasure.</p>
+    <ul>
+      <li>The real coasts of the Caribbean, with ports that are founded, taken and lost as they were</li>
+      <li>Sea battles, boardings, duels, landings, stealth, dancing and lost cities</li>
+      <li>Keyboard and mouse, gamepad or touch; every key and gamepad button can be changed</li>
+      <li>English, Spanish and French</li>
+      <li>Plays offline, with no account and nothing collected</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">org.chezgoulet.AgeOfGold.desktop</launchable>
+  <url type="homepage">https://ageofgold.org</url>
+  <url type="bugtracker">https://github.com/chezgoulet/age-of-gold/issues</url>
+  <url type="vcs-browser">https://github.com/chezgoulet/age-of-gold</url>
+  <categories><category>Game</category><category>AdventureGame</category><category>Simulation</category></categories>
+  <screenshots>
+    <screenshot type="default"><caption>Under sail</caption><image>https://raw.githubusercontent.com/chezgoulet/age-of-gold/main/packaging/screenshots/sail.png</image></screenshot>
+    <screenshot><caption>In port</caption><image>https://raw.githubusercontent.com/chezgoulet/age-of-gold/main/packaging/screenshots/port.png</image></screenshot>
+    <screenshot><caption>A battle at sea</caption><image>https://raw.githubusercontent.com/chezgoulet/age-of-gold/main/packaging/screenshots/battle.png</image></screenshot>
+    <screenshot><caption>A duel on deck</caption><image>https://raw.githubusercontent.com/chezgoulet/age-of-gold/main/packaging/screenshots/duel.png</image></screenshot>
+  </screenshots>
+  <supports><control>keyboard</control><control>pointing</control><control>gamepad</control><control>touch</control></supports>
+  <requires><display_length compare="ge">640</display_length></requires>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-realistic">moderate</content_attribute>
+    <content_attribute id="violence-slavery">mild</content_attribute>
+    <content_attribute id="drugs-alcohol">mild</content_attribute>
+    <content_attribute id="money-gambling">mild</content_attribute>
+  </content_rating>
+  <releases><release version="@VERSION@" date="@DATE@" type="@TYPE@"/></releases>
+</component>

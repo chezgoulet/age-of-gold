@@ -11,6 +11,8 @@ import daughtersJson from '../data/daughters.json';
 import treasureJson from '../data/treasure.json';
 import questsJson from '../data/quests.json';
 import codexJson from '../data/codex.json';
+import settlementsJson from '../data/settlements.json';
+import historyJson from '../data/history.json';
 
 export const PORTS = portsJson.ports;
 export const PORT_BY_ID = new Map(PORTS.map((p) => [p.id, p]));
@@ -36,6 +38,8 @@ export const TREASURES = treasureJson.treasures;
 export const FRAGMENTS = treasureJson.fragments;
 export const QUEST_TEMPLATES = questsJson.templates;
 export const CODEX = codexJson.entries;
+export const SETTLEMENTS = settlementsJson.ports;
+export const HISTORY = historyJson.events;
 export const CODEX_BY_ID = new Map(CODEX.map((c) => [c.id, c]));
 
 export function portsOfType(type) { return PORTS.filter((p) => p.type === type); }
@@ -58,12 +62,14 @@ export const registry = {
   skillNodes: SKILL_NODES,
 };
 
+const LISTS = { ports: PORTS, ships: SHIPS, goods: GOODS, items: ITEMS };
 export function registerContent(kind, entries) {
-  const map = registry[kind];
+  const map = Object.hasOwn(registry, kind) ? registry[kind] : null;
   if (!map) throw new Error(`Unknown content kind "${kind}"`);
   for (const entry of entries) {
     if (!entry?.id) throw new Error(`Content entry in "${kind}" is missing an id`);
-    map.set(entry.id, entry);
+    map.set(entry.id, entry); const list = LISTS[kind], at = list ? list.findIndex((x) => x.id === entry.id) : -1; // shops and shipyards read the list, not the map
+    if (list) { if (at < 0) list.push(entry); else list[at] = entry; }
   }
 }
 
@@ -82,6 +88,8 @@ export function validateContent() {
     if (!p.coords || !Number.isFinite(p.coords.x)) errors.push(`Port ${p.id} missing coords`);
     if (!p.governor) errors.push(`Port ${p.id} missing governor`);
   }
+  for (const p of PORTS) if (!SETTLEMENTS[p.id]?.t?.length) errors.push(`Port ${p.id} has no dated course in settlements.json`);
+  for (const e of HISTORY) if (e.port && !PORT_BY_ID.has(e.port)) errors.push(`Event ${e.id} happens nowhere`);
   for (const s of SHIPS) {
     if (!(s.maxGuns >= 0) || !(s.maxCrew > 0) || !(s.speed > 0)) errors.push(`Ship ${s.id} has invalid stats`);
   }
