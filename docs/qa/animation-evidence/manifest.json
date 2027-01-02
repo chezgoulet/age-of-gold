@@ -1,0 +1,746 @@
+{
+  "baselineTag": "v1.0.0-rc.9",
+  "fps": 60,
+  "labels": {
+    "baseline-rc9": {
+      "clips": {
+        "duel-front-staged": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/duel-front-staged.mp4",
+          "duration": 15.0,
+          "captureFrames": 708,
+          "captureFps": 47.2,
+          "rafFps": 47.8,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "9989d3ba18b3099958f4fdd00b0712751c48325de24bbc515ada70f85a848a5a"
+        },
+        "duel-normal-camera": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/duel-normal-camera.mp4",
+          "duration": 23.687,
+          "captureFrames": 1114,
+          "captureFps": 47.0,
+          "rafFps": 46.7,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "23.700000",
+            "nb_frames": "1422"
+          },
+          "sha256": "a65b397e9e56a36618d71990ba1ef76fee4f969ba62e11c7d0f1261510297a47"
+        },
+        "duel-side-staged": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/duel-side-staged.mp4",
+          "duration": 14.999,
+          "captureFrames": 742,
+          "captureFps": 49.5,
+          "rafFps": 49.4,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "d43be4034a80e2b6a4b6cfaf4d28949e338b49f5e952132d655390203eab6fcb"
+        },
+        "duel-threequarter-staged": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/duel-threequarter-staged.mp4",
+          "duration": 15.0,
+          "captureFrames": 736,
+          "captureFps": 49.1,
+          "rafFps": 48.3,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "0d552bdb6cd27a11878e698a467573421cbfb2abbb5290b12d463ccc12853330"
+        },
+        "idle-back": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/idle-back.mp4",
+          "duration": 14.999,
+          "captureFrames": 768,
+          "captureFps": 51.2,
+          "rafFps": 48.4,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "8011e16dbda8d735a145b2494c6c061cd192d47164e9abfdf1e18ba099949f8d"
+        },
+        "idle-front": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/idle-front.mp4",
+          "duration": 14.999,
+          "captureFrames": 809,
+          "captureFps": 53.9,
+          "rafFps": 51.8,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "c90d17042787e98995bfcc1f5316f2035a94d86adc5a81025a5711cc905e6411"
+        },
+        "idle-side": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/idle-side.mp4",
+          "duration": 14.999,
+          "captureFrames": 761,
+          "captureFps": 50.7,
+          "rafFps": 48.6,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "3f947b194355f0c81b3f6fc6eeb224c8790aae7f88e6834fcec8e4afc6a4cc5a"
+        },
+        "idle-threequarter": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/idle-threequarter.mp4",
+          "duration": 15.003,
+          "captureFrames": 513,
+          "captureFps": 34.2,
+          "rafFps": 33.4,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.016667",
+            "nb_frames": "901"
+          },
+          "sha256": "db9a91537434b0a653835dd35d2ed6784d12149cafa3ddceed6e2469f67d6aca"
+        },
+        "locomotion-front": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/locomotion-front.mp4",
+          "duration": 20.001,
+          "captureFrames": 962,
+          "captureFps": 48.1,
+          "rafFps": 46.1,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "20.016667",
+            "nb_frames": "1201"
+          },
+          "sha256": "02b0befaedc5cbd0012fd5f65cde6600f51a15a124b64b7e5ee70a90022455c8"
+        },
+        "locomotion-side": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/locomotion-side.mp4",
+          "duration": 20.0,
+          "captureFrames": 944,
+          "captureFps": 47.2,
+          "rafFps": 45.2,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "20.000000",
+            "nb_frames": "1200"
+          },
+          "sha256": "29ab192e85ef8eafb4ae62fe3fb9d17d37927b528213c8c25ce02e40bce752aa"
+        },
+        "locomotion-threequarter": {
+          "path": "/tmp/opencode/anim-evidence/baseline-rc9/locomotion-threequarter.mp4",
+          "duration": 20.0,
+          "captureFrames": 884,
+          "captureFps": 44.2,
+          "rafFps": 42.6,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "20.000000",
+            "nb_frames": "1200"
+          },
+          "sha256": "50df201394caac999dc094d1be5f845bdc3c6b9736c8fd932ddaacdcb7b22756"
+        }
+      },
+      "stills": {
+        "duel-front-staged": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__cut-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__enemyAttack-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__parryPress-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__enemyStagger-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__cut-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__enemyAttack-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__enemyAttack-right-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__enemyAttack-mid-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__blockGuard-mid-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-front-staged__enemyAttack-mid-heavy-1.jpg"
+        ],
+        "duel-normal-camera": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__enemyAttack-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__parryPress-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__enemyStagger-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__cut-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__enemyAttack-right-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__playerHit-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__playerHit-2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__playerHit-3.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__playerHit-4.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__playerHit-5.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__outcome-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__defeatObserved-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__defeat-fall.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__defeat-down.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-normal-camera__defeat-rest.jpg"
+        ],
+        "duel-side-staged": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__enemyAttack-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__parryPress-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__enemyStagger-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__cut-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__enemyHit-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__cut-mid-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__cut-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__enemyAttack-low-heavy-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__cut-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__enemyHit-2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__enemyAttack-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__cut-right-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-side-staged__enemyAttack-mid-1.jpg"
+        ],
+        "duel-threequarter-staged": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__enemyStagger-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__cut-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__enemyAttack-right-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__blockGuard-right-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__cut-mid-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__cut-right-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__enemyAttack-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__parryPress-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__enemyAttack-high-heavy-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__cut-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__enemyAttack-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/duel-threequarter-staged__playerHit-1.jpg"
+        ],
+        "idle-back": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-back__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-back__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-back__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-back__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-back__sample3.jpg"
+        ],
+        "idle-front": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-front__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-front__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-front__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-front__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-front__sample3.jpg"
+        ],
+        "idle-side": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-side__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-side__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-side__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-side__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-side__sample3.jpg"
+        ],
+        "idle-threequarter": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-threequarter__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-threequarter__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-threequarter__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-threequarter__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/idle-threequarter__sample3.jpg"
+        ],
+        "locomotion-front": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-front__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-front__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-front__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-front__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-front__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-front__walkSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-front__runSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-front__sprintSteady-1.jpg"
+        ],
+        "locomotion-side": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-side__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-side__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-side__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-side__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-side__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-side__walkSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-side__runSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-side__sprintSteady-1.jpg"
+        ],
+        "locomotion-threequarter": [
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-threequarter__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-threequarter__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-threequarter__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-threequarter__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-threequarter__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-threequarter__walkSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-threequarter__runSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/baseline-rc9/locomotion-threequarter__sprintSteady-1.jpg"
+        ]
+      }
+    },
+    "candidate": {
+      "clips": {
+        "duel-front-staged": {
+          "path": "/tmp/opencode/anim-evidence/candidate/duel-front-staged.mp4",
+          "duration": 15.0,
+          "captureFrames": 649,
+          "captureFps": 43.3,
+          "rafFps": 36.6,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "149b23566ce5840133cee3562b9d6609fca1321964e01c19ef1c6b1b2306efbc"
+        },
+        "duel-normal-camera": {
+          "path": "/tmp/opencode/anim-evidence/candidate/duel-normal-camera.mp4",
+          "duration": 24.536,
+          "captureFrames": 1239,
+          "captureFps": 50.5,
+          "rafFps": 49.8,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "24.550000",
+            "nb_frames": "1473"
+          },
+          "sha256": "329b32b2d4b4db257a187f8ec9752b2497bc8a17a8ff7c55b9dbd507b47a7766"
+        },
+        "duel-side-staged": {
+          "path": "/tmp/opencode/anim-evidence/candidate/duel-side-staged.mp4",
+          "duration": 14.999,
+          "captureFrames": 956,
+          "captureFps": 63.7,
+          "rafFps": 63.1,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "f8df7a333ef02ef2f14616c57e4a7d56935177cf5bd23048d73a2e4f674e45e7"
+        },
+        "duel-threequarter-staged": {
+          "path": "/tmp/opencode/anim-evidence/candidate/duel-threequarter-staged.mp4",
+          "duration": 15.002,
+          "captureFrames": 737,
+          "captureFps": 49.1,
+          "rafFps": 49.3,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.016667",
+            "nb_frames": "901"
+          },
+          "sha256": "2e8c6e3825a16380fc3b7c3cd46e77caf77e1a15243ff5c0978685c6584aa535"
+        },
+        "idle-back": {
+          "path": "/tmp/opencode/anim-evidence/candidate/idle-back.mp4",
+          "duration": 14.999,
+          "captureFrames": 614,
+          "captureFps": 40.9,
+          "rafFps": 38.6,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "6e0d13e7162b0eebcdde1137ae406daafee980ea73cc908e9bdc6b714373446c"
+        },
+        "idle-front": {
+          "path": "/tmp/opencode/anim-evidence/candidate/idle-front.mp4",
+          "duration": 15.0,
+          "captureFrames": 758,
+          "captureFps": 50.5,
+          "rafFps": 48.6,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "eea4ca105816f92227777eceb85b9a127661c96b572247ca9b935da6915ac99f"
+        },
+        "idle-side": {
+          "path": "/tmp/opencode/anim-evidence/candidate/idle-side.mp4",
+          "duration": 14.999,
+          "captureFrames": 587,
+          "captureFps": 39.1,
+          "rafFps": 37.0,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "bd4447641f51625f8b2645b6ff49bff7d7e66ba5de98c353c42ffd0a43566fd6"
+        },
+        "idle-threequarter": {
+          "path": "/tmp/opencode/anim-evidence/candidate/idle-threequarter.mp4",
+          "duration": 14.999,
+          "captureFrames": 450,
+          "captureFps": 30.0,
+          "rafFps": 28.7,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "15.000000",
+            "nb_frames": "900"
+          },
+          "sha256": "03aa4b8602852b2d86cc3e3a81443e26c4112a8e3b42d9d2f36d674b8825ae56"
+        },
+        "locomotion-front": {
+          "path": "/tmp/opencode/anim-evidence/candidate/locomotion-front.mp4",
+          "duration": 19.999,
+          "captureFrames": 867,
+          "captureFps": 43.4,
+          "rafFps": 41.6,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "20.000000",
+            "nb_frames": "1200"
+          },
+          "sha256": "6e03650372d3e7febe16421d10c88e9a0b074bb8a3642683ddc9a4abff7e7be2"
+        },
+        "locomotion-side": {
+          "path": "/tmp/opencode/anim-evidence/candidate/locomotion-side.mp4",
+          "duration": 20.001,
+          "captureFrames": 853,
+          "captureFps": 42.6,
+          "rafFps": 41.2,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "20.016667",
+            "nb_frames": "1201"
+          },
+          "sha256": "b91cfc8acbf2496924a1fc4f4a1ef2684104f55a62c291e5a2be5b74d02a74e8"
+        },
+        "locomotion-threequarter": {
+          "path": "/tmp/opencode/anim-evidence/candidate/locomotion-threequarter.mp4",
+          "duration": 19.999,
+          "captureFrames": 801,
+          "captureFps": 40.1,
+          "rafFps": 38.5,
+          "probe": {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 720,
+            "r_frame_rate": "60/1",
+            "duration": "20.000000",
+            "nb_frames": "1200"
+          },
+          "sha256": "6724b74f33ea9feb7376874777720a652c63ee7da3986d78e54179059868a7e5"
+        }
+      },
+      "stills": {
+        "duel-front-staged": [
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__parryPress-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__enemyStagger-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__cut-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__enemyAttack-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__enemyAttack-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__blockGuard-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__cut-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__enemyAttack-mid-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-front-staged__cut-right-1.jpg"
+        ],
+        "duel-normal-camera": [
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__cut-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__enemyAttack-mid-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__parryPress-mid-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__enemyStagger-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__enemyAttack-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__playerHit-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__playerHit-2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__playerHit-3.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__playerHit-4.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__playerHit-5.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__playerHit-6.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__outcome-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__defeatObserved-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__defeat-fall.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__defeat-down.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-normal-camera__defeat-rest.jpg"
+        ],
+        "duel-side-staged": [
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__enemyAttack-low-heavy-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__parryPress-low-heavy-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__enemyStagger-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__cut-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__enemyAttack-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__cut-mid-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__enemyHit-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__enemyAttack-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__blockGuard-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__cut-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__enemyHit-2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__enemyAttack-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__playerHit-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__enemyAttack-right-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-side-staged__cut-right-1.jpg"
+        ],
+        "duel-threequarter-staged": [
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__blockGuard-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__cut-right-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__enemyAttack-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__parryPress-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__enemyStagger-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__enemyAttack-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__cut-left-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__enemyAttack-right-heavy-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__cut-high-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__enemyAttack-low-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/duel-threequarter-staged__enemyAttack-mid-heavy-1.jpg"
+        ],
+        "idle-back": [
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-back__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-back__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-back__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-back__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-back__sample3.jpg"
+        ],
+        "idle-front": [
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-front__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-front__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-front__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-front__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-front__sample3.jpg"
+        ],
+        "idle-side": [
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-side__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-side__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-side__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-side__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-side__sample3.jpg"
+        ],
+        "idle-threequarter": [
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-threequarter__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-threequarter__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-threequarter__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-threequarter__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/idle-threequarter__sample3.jpg"
+        ],
+        "locomotion-front": [
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-front__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-front__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-front__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-front__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-front__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-front__walkSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-front__runSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-front__sprintSteady-1.jpg"
+        ],
+        "locomotion-side": [
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-side__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-side__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-side__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-side__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-side__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-side__walkSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-side__runSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-side__sprintSteady-1.jpg"
+        ],
+        "locomotion-threequarter": [
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-threequarter__mid.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-threequarter__sample0.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-threequarter__sample1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-threequarter__sample2.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-threequarter__sample3.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-threequarter__walkSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-threequarter__runSteady-1.jpg",
+          "/tmp/opencode/anim-evidence/stills/candidate/locomotion-threequarter__sprintSteady-1.jpg"
+        ]
+      }
+    }
+  },
+  "sideBySide": {
+    "duel-front-staged": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/duel-front-staged.mp4",
+      "duration": 15.0,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "0cad85bfd48db76810aff68c37186aeb2d9fdfdf2403edd8de6e9df379576bad"
+    },
+    "duel-normal-camera": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/duel-normal-camera.mp4",
+      "duration": 23.687,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "a5ee6d654ede5f672d63d451928f763a5637e8273cabdd7634776d2eb1be9646"
+    },
+    "duel-side-staged": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/duel-side-staged.mp4",
+      "duration": 14.999,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "0022d0e915ec5b7ecdeab58c7dcbca71d7cb90dedb18b3b52a322bd5a43c3889"
+    },
+    "duel-threequarter-staged": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/duel-threequarter-staged.mp4",
+      "duration": 15.0,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "e8bf4aa9a5997f6ea274b49cfb951b17b70a7ebababc530212a511374f6c3ba7"
+    },
+    "idle-back": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/idle-back.mp4",
+      "duration": 14.999,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "c64d908f6ce304d7e342c744bb48bde6a23464ea59df6064d06860f6aeb4d880"
+    },
+    "idle-front": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/idle-front.mp4",
+      "duration": 14.999,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "1108cdf4542648d0ed2773c0583c3ee18f9e57b1363adcbe4f68b67fe19ced09"
+    },
+    "idle-side": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/idle-side.mp4",
+      "duration": 14.999,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "f5837e4295650086dd88db9f3993d5100d51349df6a3d1665a82855ac8df6c17"
+    },
+    "idle-threequarter": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/idle-threequarter.mp4",
+      "duration": 14.999,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "c070e7342b4e1a959790305d6277d0b7cf2bf3031355e158a0c93a4c74858094"
+    },
+    "locomotion-front": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/locomotion-front.mp4",
+      "duration": 19.999,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "ffe28cb2f4534c96d233549272f08466437fdf28888c370c58ae148adfe8d2c1"
+    },
+    "locomotion-side": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/locomotion-side.mp4",
+      "duration": 20.0,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "51642573fe20d4d150f27b693ccf1341ce2d22d7b9e28dd8b5e87f63fb93c72f"
+    },
+    "locomotion-threequarter": {
+      "path": "/tmp/opencode/anim-evidence/side-by-side/locomotion-threequarter.mp4",
+      "duration": 19.999,
+      "layout": "left=rc.9 baseline, right=candidate",
+      "width": 2560,
+      "height": 720,
+      "sha256": "a0280143c3fd13f1b57d6250e074c6d5c5db0fa5c5bfd961b36f356413beccfe"
+    }
+  },
+  "note": "All mp4 containers are 60 Hz. captureFps is the real painted/CDP frame rate delivered by the shared headless host; rafFps is the in-page rendered frame rate logged during the clip.",
+  "baselineCommit": "f065e96",
+  "candidateCommits": [
+    "e32c3dd",
+    "cef0917",
+    "0599b4c",
+    "a30ab49",
+    "eec7d7c"
+  ],
+  "baseBranch": "feat/rc11-salvage @ ce5bfa4",
+  "committedStillsRoot": "docs/qa/animation-evidence/stills",
+  "videoRoot": "/tmp/opencode/anim-evidence",
+  "status": "Reviewable evidence package, not a pass: no human watcher; container 60/1 Hz but real capture/render fps on shared host was below 60 in most clips (see captureFps/rafFps)."
+}

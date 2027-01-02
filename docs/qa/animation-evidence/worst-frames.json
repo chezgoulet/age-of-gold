@@ -1,0 +1,470 @@
+{
+  "method": "Offline audit of the same animation library built by tests/lib/animation.js (NullEngine). Frames are clip frames, 0-based.",
+  "clips": {
+    "Cap_idle": {
+      "frames": 90,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.217,
+          "f": 36,
+          "where": "upper l"
+        },
+        "maxWristTwist": {
+          "v": 24.3,
+          "f": 7,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 8.3,
+          "f": 88,
+          "side": "l"
+        },
+        "maxKnee": {
+          "v": 176,
+          "f": 10,
+          "side": "l"
+        },
+        "minKnee": {
+          "v": 174,
+          "f": 14,
+          "side": "r"
+        }
+      }
+    },
+    "Cap_walkBrisk": {
+      "frames": 42,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.229,
+          "f": 37,
+          "where": "upper l"
+        },
+        "maxWristTwist": {
+          "v": 22,
+          "f": 33,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 26.7,
+          "f": 33,
+          "side": "l"
+        },
+        "maxKnee": {
+          "v": 178.9,
+          "f": 32,
+          "side": "r"
+        },
+        "minKnee": {
+          "v": 97.1,
+          "f": 5,
+          "side": "r"
+        }
+      }
+    },
+    "Run_Loop": {
+      "frames": 28,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.236,
+          "f": 23,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 4.5,
+          "f": 0,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 23.6,
+          "f": 0,
+          "side": "r"
+        },
+        "maxKnee": {
+          "v": 147.5,
+          "f": 0,
+          "side": "l"
+        },
+        "minKnee": {
+          "v": 71.3,
+          "f": 18,
+          "side": "l"
+        }
+      }
+    },
+    "Dash_Loop": {
+      "frames": 20,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.229,
+          "f": 3,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 4.5,
+          "f": 0,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 23.6,
+          "f": 0,
+          "side": "r"
+        },
+        "maxKnee": {
+          "v": 147.5,
+          "f": 0,
+          "side": "l"
+        },
+        "minKnee": {
+          "v": 65.6,
+          "f": 12,
+          "side": "l"
+        }
+      }
+    },
+    "Guard_Stand_Loop": {
+      "frames": 50,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.241,
+          "f": 48,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 14.3,
+          "f": 0,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 10.2,
+          "f": 0,
+          "side": "l"
+        },
+        "maxKnee": {
+          "v": 146.5,
+          "f": 38,
+          "side": "l"
+        },
+        "minKnee": {
+          "v": 142.7,
+          "f": 24,
+          "side": "r"
+        }
+      }
+    },
+    "Block_Stand_Loop": {
+      "frames": 37,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.206,
+          "f": 26,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 10.6,
+          "f": 4,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 15.3,
+          "f": 0,
+          "side": "r"
+        },
+        "maxKnee": {
+          "v": 168.4,
+          "f": 0,
+          "side": "r"
+        },
+        "minKnee": {
+          "v": 131.9,
+          "f": 11,
+          "side": "r"
+        }
+      }
+    },
+    "Cut_Right": {
+      "frames": 46,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.192,
+          "f": 11,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 14.3,
+          "f": 0,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 10.2,
+          "f": 0,
+          "side": "l"
+        },
+        "maxKnee": {
+          "v": 156.2,
+          "f": 11,
+          "side": "r"
+        },
+        "minKnee": {
+          "v": 140.8,
+          "f": 4,
+          "side": "l"
+        }
+      }
+    },
+    "Cut_Left": {
+      "frames": 55,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.11,
+          "f": 19,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 14.3,
+          "f": 0,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 10.2,
+          "f": 0,
+          "side": "l"
+        },
+        "maxKnee": {
+          "v": 156.2,
+          "f": 16,
+          "side": "r"
+        },
+        "minKnee": {
+          "v": 140.8,
+          "f": 6,
+          "side": "l"
+        }
+      }
+    },
+    "Cut_Down": {
+      "frames": 50,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.154,
+          "f": 18,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 14.3,
+          "f": 0,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 10.2,
+          "f": 0,
+          "side": "l"
+        },
+        "maxKnee": {
+          "v": 156.2,
+          "f": 15,
+          "side": "r"
+        },
+        "minKnee": {
+          "v": 140.8,
+          "f": 38,
+          "side": "l"
+        }
+      }
+    },
+    "Cut_Low": {
+      "frames": 55,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.154,
+          "f": 16,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 14.3,
+          "f": 0,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 10.2,
+          "f": 0,
+          "side": "l"
+        },
+        "maxKnee": {
+          "v": 156.2,
+          "f": 16,
+          "side": "r"
+        },
+        "minKnee": {
+          "v": 141.1,
+          "f": 43,
+          "side": "l"
+        }
+      }
+    },
+    "Cut_Great": {
+      "frames": 60,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.232,
+          "f": 24,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 24.8,
+          "f": 41,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 45,
+          "f": 22,
+          "side": "r"
+        },
+        "maxKnee": {
+          "v": 153.4,
+          "f": 37,
+          "side": "r"
+        },
+        "minKnee": {
+          "v": 109.2,
+          "f": 31,
+          "side": "l"
+        }
+      }
+    },
+    "Take_Blow": {
+      "frames": 21,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.241,
+          "f": 0,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 14.3,
+          "f": 0,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 10.2,
+          "f": 0,
+          "side": "l"
+        },
+        "maxKnee": {
+          "v": 143.5,
+          "f": 0,
+          "side": "r"
+        },
+        "minKnee": {
+          "v": 122.3,
+          "f": 3,
+          "side": "r"
+        }
+      }
+    },
+    "Kick_Front": {
+      "frames": 24,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.227,
+          "f": 8,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 14.3,
+          "f": 0,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 10.2,
+          "f": 0,
+          "side": "l"
+        },
+        "maxKnee": {
+          "v": 146.5,
+          "f": 8,
+          "side": "l"
+        },
+        "minKnee": {
+          "v": 81.5,
+          "f": 3,
+          "side": "r"
+        }
+      }
+    },
+    "Spring_Back": {
+      "frames": 19,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.237,
+          "f": 4,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 14.3,
+          "f": 0,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 10.2,
+          "f": 0,
+          "side": "l"
+        },
+        "maxKnee": {
+          "v": 148.4,
+          "f": 7,
+          "side": "l"
+        },
+        "minKnee": {
+          "v": 111.5,
+          "f": 11,
+          "side": "r"
+        }
+      }
+    },
+    "Death01": {
+      "frames": 72,
+      "fps": null,
+      "worst": {
+        "minTorsoClearance": {
+          "v": 0.174,
+          "f": 32,
+          "where": "upper r"
+        },
+        "maxWristTwist": {
+          "v": 30,
+          "f": 20,
+          "side": "r"
+        },
+        "maxWristBend": {
+          "v": 17.4,
+          "f": 32,
+          "side": "r"
+        },
+        "maxKnee": {
+          "v": 179.7,
+          "f": 38,
+          "side": "l"
+        },
+        "minKnee": {
+          "v": 54.7,
+          "f": 26,
+          "side": "r"
+        }
+      }
+    }
+  }
+}
